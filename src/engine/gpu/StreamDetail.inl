@@ -18,7 +18,9 @@ bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const FrameUniforms& frame
     float distance=glm::distance(eye,glm::clamp(eye,lo,hi));
     float score=std::min(8.f,glm::length(hi-lo)/(.5f+distance))/(1+.08f*distance);
     if (score<.08f) continue;
-    for (auto& m:materials_->entries) if (item.materialName.starts_with("asset://") ? std::string_view(item.materialName).substr(8)==m.assetId : m.name==item.materialName) {
+    for (auto& entry:materials_->entries) if (item.materialName.starts_with("asset://") ? std::string_view(item.materialName).substr(8)==entry.assetId : entry.name==item.materialName) {
+      SurfaceMaterial inherited;
+      const auto& m=entry.parentId.empty() ? entry : (inherited=materials_->Effective(entry));
       demand.Add(uploadedPages_->Find(m.baseMap,true),false,score);
       demand.Add(uploadedPages_->Find(m.normalMap,false),true,score);
       demand.Add(uploadedPages_->Find(m.ormMap,false),false,score*.55f);

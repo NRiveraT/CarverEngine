@@ -319,6 +319,8 @@ bool WorldLighting::Trace(size_t index, glm::vec3 p, glm::vec3 d, glm::vec3 inv,
     const auto& t = triangles_[i];
     double hit;
     if (HitBothSides(p,d,t.a,t.b,t.c,hit) && hit > 0.0001f && hit < distance) {
+      if (materials_[t.material].params.variation.w>=1 &&
+          !SampleMaterial(t,p+d*float(hit),t.airNormal).covered) continue;
       distance = static_cast<float>(hit);
       if (!normal) return true;
       found = true;

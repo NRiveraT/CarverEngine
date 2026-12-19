@@ -134,7 +134,7 @@ foreach(src IN LISTS SHADER_SOURCES)
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
       COMMAND ${DXC} -spirv -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
+      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli
       COMMENT "dxc ${name}.${stage}"

@@ -11,7 +11,8 @@ float4 Reproject(float3 centre,float4 current,float localPeak)
   float4 old=history.SampleLevel(historySampler,uv,0);
   if(abs(old.a-current.a)>.2*max(current.a,.00001)) return current;
   // Fast response at moving light edges, including when a beam leaves.
-  if(settings.w==0) return lerp(old,current,.14);
+  float update=1-frame.fogTuning.w;
+  if(settings.w==0) return lerp(old,current,update);
   float peak=max(current.r,max(current.g,current.b));
   float oldPeak=max(old.r,max(old.g,old.b));
   float change=abs(oldPeak-peak)/max(.01,max(oldPeak,peak));
@@ -24,7 +25,7 @@ float4 Reproject(float3 centre,float4 current,float localPeak)
     if(distance(centre,sphere.xyz)<sphere.w) nearLamp=1;
   }
   float reactive=max(saturate(localPeak/max(.01,peak)),nearLamp*saturate(change*2-1));
-  return lerp(old,current,lerp(.14,.85,reactive));
+  return lerp(old,current,max(update,.85*reactive));
 }
 
 [numthreads(8,8,1)]
@@ -51,6 +52,15 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float3 tint=m.rgb/m.a;
   bool sunActive=settings.z>0 && frame.shadow.x>.5;
   float visible=sunActive ? SunVis(p,float2(sw,sh)) : 0;
+  if(mode==0 && sunActive && frame.fogTuning.y>0) {
+    // The second stratum catches visibility changes inside a deep slice.
+    float3 other=frame.cameraPos.xyz+dir*FogSlice(id.z+frac(offset+.5),reach);
+    float v=SunVis(other,float2(sw,sh));
+    if(abs(v-visible)>.5) {
+      float middle=SunVis(frame.cameraPos.xyz+dir*FogSlice(id.z+.5,reach),float2(sw,sh));
+      visible=(visible+v+middle)/3;
+    } else visible=.5*(visible+v);
+  }
   if(mode==5 && uv.x<.5 && sunActive) visible=1;
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
   float3 sun=SunTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);

@@ -34,6 +34,13 @@ bool SaveSurface(SurfaceMaterial& material,std::string& status) {
     SurfaceMaterial saved=material;
     if (!ContentId(saved.assetId)) saved.assetId=NewContentId();
     Require(!saved.name.empty() && saved.name.size()<=300,"Invalid material name");
+    // Publishing a child must never publish or overwrite its parent implicitly.
+    auto parent=saved.parentId;
+    for (size_t depth=1;!parent.empty();++depth) {
+      Require(depth<MaterialLibrary::maxChain && parent!=saved.assetId,"Invalid material parent chain");
+      Require(ContentId(parent) && fs::exists(MaterialPath(parent)),"Save the parent first or detach this instance");
+      parent=ReadSurface(parent).parentId;
+    }
     auto path=MaterialPath(saved.assetId);
     auto text=json(saved).dump();
     Require(text.size()<=32768,"Material metadata exceeds 32 KiB");
@@ -56,6 +63,21 @@ bool UseSurface(MaterialLibrary& library,const std::string& id,std::string& stat
   try {
     auto m=ReadSurface(id);
     auto next=library;
+    // Load missing ancestors transactionally. Preserve level-local edits
+    // to ancestors already present in the scene.
+    std::vector<SurfaceMaterial> parents;
+    auto parent=m.parentId;
+    while (!parent.empty() && !next.Parent(parent)) {
+      modelio::Require(parents.size()+1<MaterialLibrary::maxChain && parent!=id,"Invalid parent chain");
+      parents.push_back(ReadSurface(parent));
+      parent=parents.back().parentId;
+    }
+    for (auto p=parents.rbegin();p!=parents.rend();++p) {
+      auto base=p->name;
+      for (int suffix=2;std::any_of(next.entries.begin(),next.entries.end(),[&](auto& e){return e.name==p->name;});++suffix)
+        p->name=base+" "+std::to_string(suffix);
+      next.entries.push_back(*p);
+    }
     auto it=std::find_if(next.entries.begin(),next.entries.end(),[&](auto& e){return e.assetId==id;});
     if (it!=next.entries.end()) {
       m.name=it->name;
@@ -66,6 +88,9 @@ bool UseSurface(MaterialLibrary& library,const std::string& id,std::string& stat
         m.name=name+" "+std::to_string(suffix);
       next.entries.push_back(m);
     }
+    std::string issue;
+    next.Effective(m,&issue);
+    modelio::Require(issue.empty(),issue.c_str());
     auto pages=next.Pages();
     modelio::Require(!pages->overflow && pages->errors.empty(),"Missing map or level texture budget exceeded");
     library=std::move(next);
@@ -158,6 +183,12 @@ bool AttachContent(Scene& scene,const ContentAsset& asset,std::string& status,bo
       auto& binding=next.slots[i];
       const auto& src=asset.materials[i];
       auto m=src.surface;
+      if (!m.alphaImported) {
+        m.alphaImported=true;
+        m.alphaMask=src.alpha=="MASK";
+        m.alphaCutoff=src.cutoff;
+        m.textureOpacity=src.alpha=="BLEND";
+      }
       Require(src.key==binding.key && m.assetId==next.assetId+"/"+src.key,"Invalid slot dependency");
       auto found=std::find_if(library.entries.begin(),library.entries.end(),[&](auto& e){return e.assetId==m.assetId;});
       if (found==library.entries.end()) {
@@ -165,6 +196,12 @@ bool AttachContent(Scene& scene,const ContentAsset& asset,std::string& status,bo
         library.entries.push_back(m);
       } else {
         m.name=found->name;
+        if (!found->alphaImported) {
+          found->alphaImported=true;
+          found->alphaMask=m.alphaMask;
+          found->alphaCutoff=m.alphaCutoff;
+          found->textureOpacity=m.textureOpacity;
+        }
         if (preserve && old!=scene.models.end() && !old->completeMaps) {
           // Upgrade a snapshot that dropped bindings under the former 12-map policy.
           if (found->normalMap.empty()) found->normalMap=m.normalMap;

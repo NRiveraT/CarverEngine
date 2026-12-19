@@ -23,7 +23,7 @@ std::filesystem::path PreviewPath(const std::string& key) {
   if (!key.substr(2).starts_with("imported/") || key.size()>36 ||
       !(key.ends_with(".jpg") || key.ends_with(".png")) ||
       key.find_first_not_of("0123456789",11)!=key.size()-4) return {};
-  return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(key[0]=='s'?".color":".linear")+".v1.thumb");
+  return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(key[0]=='s'?".color":".linear")+".v2.thumb");
 }
 bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages::side) {
   namespace fs = std::filesystem;
@@ -41,7 +41,7 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
         if (input.seekg(0).read(reinterpret_cast<char*>(pages.pixels.data()+start),stride)) {
           uint64_t hash=1469598103934665603ull;
           for(size_t i=start;i<start+stride;i+=4)
-            for(int k=0;k<3;k++) hash=(hash^pages.pixels[i+k])*1099511628211ull;
+            for(int k=0;k<4;k++) hash=(hash^pages.pixels[i+k])*1099511628211ull;
           pages.names.push_back(name);
           pages.hashes.push_back(hash);
           return true;
@@ -72,8 +72,10 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
     const int x0=x*w/size, y0=y*h/size;
     const int x1=std::max(x0+1,(x+1)*w/size), y1=std::max(y0+1,(y+1)*h/size);
     glm::vec3 sum(0);
+    unsigned alpha=0;
     for (int j=y0;j<y1;++j) for (int i=x0;i<x1;++i) {
       const auto* p=image.get()+4*(j*w+i);
+      alpha+=p[3];
       sum+=glm::vec3(lut[p[0]],lut[p[1]],lut[p[2]]);
     }
     auto* dst = pages.pixels.data()+base+4*(y*size+x);
@@ -81,7 +83,8 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
       dst[k]=uint8_t(std::round(255.f*sum[k]/float((x1-x0)*(y1-y0))));
       hash=(hash^dst[k])*1099511628211ull;
     }
-    dst[3]=255;
+    dst[3]=uint8_t(std::round(float(alpha)/((x1-x0)*(y1-y0))));
+    hash=(hash^dst[3])*1099511628211ull;
   }
   pages.hashes.push_back(hash);
   pages.names.push_back(name);
@@ -103,6 +106,56 @@ int TexturePages::Find(const std::string& path,bool color) const {
   const auto it=std::find(names.begin(),names.end(),PageName(path,color));
   return it==names.end() ? -1 : int(it-names.begin());
 }
+bool SurfaceMaterial::Overrides(const std::string& field) const {
+  return std::find(overrides.begin(),overrides.end(),field)!=overrides.end();
+}
+void SurfaceMaterial::SetOverride(const std::string& field,bool enabled) {
+  if (!enabled) std::erase(overrides,field);
+  else if (!Overrides(field)) overrides.push_back(field);
+}
+
+const SurfaceMaterial* MaterialLibrary::Parent(const std::string& id) const {
+  if (id.empty()) return nullptr;
+  const SurfaceMaterial* found=nullptr;
+  for (auto& m:entries) if (m.assetId==id) {
+    if (found) return nullptr;
+    found=&m;
+  }
+  return found;
+}
+
+SurfaceMaterial MaterialLibrary::Effective(const SurfaceMaterial& leaf,std::string* issue) const {
+  if (issue) issue->clear();
+  const SurfaceMaterial* chain[maxChain]{&leaf};
+  size_t count=1;
+  while (!chain[count-1]->parentId.empty()) {
+    const auto& id=chain[count-1]->parentId;
+    auto* parent=Parent(id);
+    const bool cycle=std::any_of(chain,chain+count,[&](auto* m){return m->assetId==id;});
+    if (!parent || cycle || count==maxChain) {
+      if (issue) *issue=cycle ? "Circular material parent" : !parent ?
+        "Missing or ambiguous parent "+id : "Material chain exceeds 16 entries";
+      return leaf; // retain the serialized local fallback
+    }
+    chain[count++]=parent;
+  }
+  auto result=*chain[--count];
+  using Fields=boost::describe::describe_members<SurfaceMaterial,boost::describe::mod_public>;
+  while (count) {
+    const auto& child=*chain[--count];
+    boost::mp11::mp_for_each<Fields>([&](auto field) {
+      std::string_view name=field.name;
+      if (name=="assetId" || name=="name" || name=="parentId" || name=="overrides" || name=="shaderId") return;
+      if (child.Overrides(field.name)) result.*field.pointer=child.*field.pointer;
+    });
+  }
+  result.assetId=leaf.assetId;
+  result.name=leaf.name;
+  result.parentId.clear();
+  result.overrides.clear();
+  return result;
+}
+
 std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
   std::vector<std::string> keys;
   bool overflow=false;
@@ -113,7 +166,9 @@ std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
     if (keys.size()>=TexturePages::limit) { overflow=true; return; }
     keys.push_back(std::move(key));
   };
-  for (const auto& m:entries) {
+  for (const auto& entry:entries) {
+    SurfaceMaterial inherited;
+    const auto& m=entry.parentId.empty() ? entry : (inherited=Effective(entry));
     add(m.baseMap,true); add(m.normalMap,false); add(m.ormMap,false); add(m.emissionMap,true);
   }
   if (cached && cached->requested==keys && cached->overflow==overflow) return cached;
@@ -153,13 +208,16 @@ std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
   return pages;
 }
 glm::vec3 TexturePages::Sample(int layer,glm::vec2 uv) const {
-  if (layer<0 || size_t(layer)>=names.size()) return glm::vec3(1);
+  return glm::vec3(SampleRGBA(layer,uv));
+}
+glm::vec4 TexturePages::SampleRGBA(int layer,glm::vec2 uv) const {
+  if (layer<0 || size_t(layer)>=names.size()) return glm::vec4(1);
   auto p=glm::fract(uv)*float(side)-.5f;
   auto f=glm::fract(p);
   auto read=[&](int x,int y) {
     auto i=glm::ivec2(glm::floor(p))+glm::ivec2(x,y);
     size_t at=4*((layer*side+(unsigned(i.y)%side))*side+(unsigned(i.x)%side));
-    return glm::vec3(pixels[at],pixels[at+1],pixels[at+2])/255.f;
+    return glm::vec4(pixels[at],pixels[at+1],pixels[at+2],pixels[at+3])/255.f;
   };
   return glm::mix(glm::mix(read(0,0),read(1,0),f.x),glm::mix(read(0,1),read(1,1),f.x),f.y);
 }
@@ -169,7 +227,9 @@ MaterialInstance MaterialLibrary::Resolve(const std::string& name,glm::vec3 lega
   auto& p=result.params;
   p.tint=glm::vec4(glm::clamp(legacy,0.f,1.f),1);
   if (name.empty()) return result;
-  for (const auto& m:entries) if (name.starts_with("asset://") ? std::string_view(name).substr(8)==m.assetId : m.name==name) {
+  for (const auto& entry:entries) if (name.starts_with("asset://") ? std::string_view(name).substr(8)==entry.assetId : entry.name==name) {
+    SurfaceMaterial inherited;
+    const auto& m=entry.parentId.empty() ? entry : (inherited=Effective(entry));
     auto projection=m.projection==Projection::Auto ? automatic : m.projection;
     if (projection==Projection::Authored && automatic!=Projection::Authored) projection=Projection::Dominant;
     if (projection==Projection::Primitive && automatic!=Projection::Primitive) projection=Projection::Dominant;
@@ -184,6 +244,8 @@ MaterialInstance MaterialLibrary::Resolve(const std::string& name,glm::vec3 lega
     p.layers={pages.Find(m.baseMap,true),pages.Find(m.normalMap,false),pages.Find(m.ormMap,false),pages.Find(m.emissionMap,true)};
     const bool unusedRed=m.ormMap.starts_with("imported/") && p.layers.z>=0 && pages.zeroRed[p.layers.z];
     const float ao=m.occlusionStrength<0 ? (unusedRed?0.f:1.f) : glm::clamp(m.occlusionStrength,0.f,1.f);
+    // Positive codes store 1 + cutoff. Negative selects continuous texture opacity.
+    p.variation.w=m.alphaMask ? 1.f+glm::clamp(m.alphaCutoff,0.f,1.f) : m.textureOpacity ? -1.f : 0.f;
     p.variation.z=1.f-ao; // Amount to blend sampled occlusion toward neutral.
     break;
   }
@@ -203,6 +265,7 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
     if (mode==Projection::ZY) axis=0;
     weights=glm::vec3(0); weights[axis]=1;
   }
+  float alpha=0;
   glm::vec3 base(0),emit(0),orm(0);
   const float c=std::cos(m.uv.y),s=std::sin(m.uv.y);
   for (int i=0;i<3;++i) if (weights[i]>0) {
@@ -211,7 +274,9 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
     if (mode==Projection::Primitive)
       uv=PrimitiveUV(glm::vec3(inverseModel*glm::vec4(pos,1)),glm::normalize(glm::transpose(glm::inverse(glm::mat3(inverseModel)))*n),int(m.emission.w));
     uv=glm::mat2(c,s,-s,c)*uv*m.uv.x+glm::vec2(m.uv.z,m.uv.w);
-    base+=weights[i]*pages.Sample(m.layers.x,uv);
+    auto rgba=pages.SampleRGBA(m.layers.x,uv);
+    base+=weights[i]*glm::vec3(rgba);
+    alpha+=weights[i]*rgba.a;
     orm+=weights[i]*pages.Sample(m.layers.z,uv);
     emit+=weights[i]*pages.Sample(m.layers.w,uv);
   }
@@ -219,6 +284,7 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
   base*=glm::mix(glm::vec3(1),glm::vec3(m.floorTint),glm::smoothstep(m.floorTint.w,1.f,n.y));
   base*=glm::mix(glm::vec3(m.dampTint),glm::vec3(1),glm::smoothstep(0.f,m.variation.x,pos.y-m.dampTint.w));
   base*=1.f-m.variation.y*(.5f+.5f*std::sin(glm::dot(pos,glm::vec3(.71f,.39f,.58f))));
-  return {base*glm::mix(orm.x,1.f,m.variation.z)*(1.f-m.pbr.y*orm.z),emit*glm::vec3(m.emission)};
+  return {base*glm::mix(orm.x,1.f,m.variation.z)*(1.f-m.pbr.y*orm.z),emit*glm::vec3(m.emission),
+          m.variation.w<1 || alpha*m.tint.a>=m.variation.w-1};
 }
 } // namespace cave

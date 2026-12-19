@@ -433,7 +433,11 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
           slot.doubleSided=src->double_sided!=0;
           slot.cutoff=src->alpha_cutoff;
           slot.occlusion=job.Texture(src->occlusion_texture);
-          m.opacity=src->alpha_mode==cgltf_alpha_mode_blend ? src->pbr_metallic_roughness.base_color_factor[3] : 1.f;
+          m.alphaImported=true;
+          m.alphaMask=slot.alpha=="MASK";
+          m.alphaCutoff=slot.cutoff;
+          m.textureOpacity=slot.alpha=="BLEND";
+          m.opacity=src->alpha_mode!=cgltf_alpha_mode_opaque ? src->pbr_metallic_roughness.base_color_factor[3] : 1.f;
         }
         if (!m.baseMap.empty()) slot.average=job.averages.at(m.baseMap);
         slot.surface=m;

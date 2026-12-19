@@ -233,3 +233,46 @@ TEST_CASE("Local sky visibility matches a fresh bake after moving a distant wall
   CHECK(stats.reused > 0);
   CHECK(incremental->texels == reference->texels);
 }
+
+TEST_CASE("Narrow shafts use bounded stratification and reproject at the scattering centroid") {
+  using namespace atmosphere_test;
+  bool seen[64]{};
+  for(int i=0;i<64;++i) {
+    int bin=int(ShaftPhase(i)*64);
+    REQUIRE(bin>=0);
+    REQUIRE(bin<64);
+    CHECK_FALSE(seen[bin]);
+    seen[bin]=true;
+  }
+  int remaining=8,taps=0;
+  for(int i=0;i<64;++i) {
+    int n=ShaftSamples(4,remaining);
+    remaining-=n-2;
+    taps+=n;
+  }
+  CHECK(taps==136);
+  CHECK(ShaftSamples(.5f,8)==2);
+  CHECK(ShaftSamples(2,8)==3);
+  CHECK(ShaftAnchor(0,0,30)==0);
+  CHECK(ShaftAnchor(8+2*11,3,30)==10);
+  CHECK_FALSE(ShaftVisible(8,10));
+  CHECK(ShaftVisible(25,10));
+  // A half metre opening entirely between the endpoints of a 4 m segment.
+  float lit=0;
+  int n=ShaftSamples(4,8);
+  for(int frame=0;frame<64;++frame) for(int j=0;j<n;++j) {
+    float d=4*(j+ShaftPhase(frame))/n;
+    if(d>=1.25f && d<1.75f) lit+=1.f/(64*n);
+  }
+  CHECK(lit==doctest::Approx(.125f));
+}
+
+TEST_CASE("Shaft edge coverage preserves partial illumination and rejects outliers") {
+  using namespace atmosphere_test;
+  CHECK(FogEdgeCoverage(1,0,.2f,.3f)==doctest::Approx(.25f));
+  CHECK(FogEdgeCoverage(0,1,.2f,.3f)==doctest::Approx(.75f));
+  CHECK(FogEdgeCoverage(1,1,0,1)==1);
+  CHECK(FogSpatialWeight(1,1,0)==1);
+  CHECK(FogSpatialWeight(1,10,1)<.01f);
+  CHECK_FALSE(FogSameSurface(2,20));
+}

@@ -2,6 +2,7 @@
   "actors": [
     {
       "asset": "Door",
+      "bindings": [],
       "enabled": true,
       "id": 16,
       "name": "Door 16",
@@ -368,15 +369,18 @@
       }
     }
   ],
+  "playerBindings": [],
   "playerStart": [
     2.8657801151275635,
     0.0,
     3.770678997039795
   ],
   "render": {
+    "adaptiveFog": true,
     "adaptiveLighting": true,
     "ambient": 0.30000001192092896,
     "bounceSmoothing": 1.0,
+    "coloredSun": false,
     "exposure": 0.800000011920929,
     "firstBounce": 1.0,
     "flashlightShafts": 0.5,
@@ -390,10 +394,12 @@
     },
     "fogDensity": 0.015403270721435547,
     "fogFalloff": 0.0,
+    "fogHistoryWeight": 0.8799999952316284,
     "fogLampAnisotropy": 0.30000001192092896,
     "fogReach": 60.0,
     "fogSkyDistance": 0.0,
     "fogStart": 2.0,
+    "fogSteps": 8,
     "fogSunAnisotropy": 0.6000000238418579,
     "fogZones": [
       {
@@ -441,6 +447,8 @@
     "hybridLighting": true,
     "indirectIntensity": 1.0,
     "localShafts": 0.5,
+    "nearSunShadows": true,
+    "normalizedFog": false,
     "refinementLevel": 1,
     "screenSpaceFog": true,
     "secondBounce": 1.0,

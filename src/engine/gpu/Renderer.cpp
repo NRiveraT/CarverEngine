@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include <bit>
 #include "FogGrid.h"
 #include <engine/core/Files.h>
 
@@ -133,13 +134,15 @@ bool Renderer::Init(Gpu& gpu)
     info.target_info.has_depth_stencil_target = true;
     info.target_info.depth_stencil_format = gpu.DepthFormat();
     meshPipeline_ = SDL_CreateGPUGraphicsPipeline(dev, &info);
+    auto cutout=info;
+    cutout.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;
+    cutout_=SDL_CreateGPUGraphicsPipeline(dev,&cutout);
     auto glass=info;
     auto blend=ColorTarget(gpu.SwapchainFormat(),true);
     glass.target_info.color_target_descriptions=&blend;
     glass.depth_stencil_state.enable_depth_write=false;
     glassPipeline_=SDL_CreateGPUGraphicsPipeline(dev,&glass);
-    // Match the opaque vertex transform and culling exactly. Carver opaque
-    // surfaces currently have no alpha discard.
+    // Opaque fog depth uses a trivial fragment stage. Masks bind cutoutDepth_.
     if (SDL_GPUTextureSupportsFormat(dev,gpu.DepthFormat(),SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
       if (auto* empty=gpu.LoadShader("shadow",SDL_GPU_SHADERSTAGE_FRAGMENT,{})) {
@@ -200,16 +203,29 @@ bool Renderer::Init(Gpu& gpu)
     info.target_info.has_depth_stencil_target = true;
     info.target_info.depth_stencil_format = format;
     shadowPipeline_ = SDL_CreateGPUGraphicsPipeline(dev, &info);
+    auto mask=info;
+    attrs[2]={2,0,SDL_GPU_VERTEXELEMENTFORMAT_HALF2,offsetof(Vertex,texcoord)};
+    mask.vertex_input_state.num_vertex_attributes=3;
+    mask.vertex_shader=gpu.LoadShader("mask",SDL_GPU_SHADERSTAGE_VERTEX,{.uniformBuffers=1});
+    mask.fragment_shader=gpu.LoadShader("mask",SDL_GPU_SHADERSTAGE_FRAGMENT,{.samplers=1,.uniformBuffers=1});
+    if (mask.vertex_shader && mask.fragment_shader) {
+      cutoutShadow_=SDL_CreateGPUGraphicsPipeline(dev,&mask);
+      mask.target_info.depth_stencil_format=gpu.DepthFormat();
+      mask.depth_stencil_state.compare_op=SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+      cutoutDepth_=SDL_CreateGPUGraphicsPipeline(dev,&mask);
+    }
+    if (mask.vertex_shader) SDL_ReleaseGPUShader(dev,mask.vertex_shader);
+    if (mask.fragment_shader) SDL_ReleaseGPUShader(dev,mask.fragment_shader);
     const auto tintFormat=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM;
     if (SDL_GPUTextureSupportsFormat(dev,tintFormat,SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
       auto pane=info;
       auto color=ColorTarget(tintFormat,false);
-      pane.vertex_input_state.num_vertex_attributes=1;
+      pane.vertex_input_state.num_vertex_attributes=3;
       pane.target_info.color_target_descriptions=&color;
       pane.target_info.num_color_targets=1;
       pane.vertex_shader=gpu.LoadShader("transmit",SDL_GPU_SHADERSTAGE_VERTEX,{.uniformBuffers=1});
-      pane.fragment_shader=gpu.LoadShader("transmit",SDL_GPU_SHADERSTAGE_FRAGMENT,{.uniformBuffers=1});
+      pane.fragment_shader=gpu.LoadShader("transmit",SDL_GPU_SHADERSTAGE_FRAGMENT,{.samplers=1,.uniformBuffers=1});
       if (pane.vertex_shader && pane.fragment_shader)
         transmissionPipeline_=SDL_CreateGPUGraphicsPipeline(dev,&pane);
       if (pane.vertex_shader) SDL_ReleaseGPUShader(dev,pane.vertex_shader);
@@ -280,7 +296,7 @@ bool Renderer::Init(Gpu& gpu)
   }
 
   if (!shadowPipeline_ || !shadowMap_ || !depthSampler_ || !skySampler_ ||
-      !skyPipeline_ || !glassPipeline_ || !meshPipeline_ || !im3dStripPipeline_ || !im3dListPipeline_) {
+      !cutout_ || !cutoutDepth_ || !cutoutShadow_ || !skyPipeline_ || !glassPipeline_ || !meshPipeline_ || !im3dStripPipeline_ || !im3dListPipeline_) {
     SDL_Log("Pipeline creation failed: %s", SDL_GetError());
     return false;
   }
@@ -299,7 +315,7 @@ void Renderer::Shutdown()
     if (fence) SDL_ReleaseGPUFence(dev, fence);
     fence = nullptr;
   }
-  for (SDL_GPUGraphicsPipeline* p : {skyPipeline_, meshPipeline_, glassPipeline_, transmissionPipeline_, wirePipeline_, fogDepthPipeline_, im3dStripPipeline_, im3dListPipeline_, shadowPipeline_})
+  for (SDL_GPUGraphicsPipeline* p : {cutout_,cutoutDepth_,cutoutShadow_,skyPipeline_, meshPipeline_, glassPipeline_, transmissionPipeline_, wirePipeline_, fogDepthPipeline_, im3dStripPipeline_, im3dListPipeline_, shadowPipeline_})
     if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
   for (auto* tex:{screenRaw_,screenHistory_[0],screenHistory_[1]})
     if (tex) SDL_ReleaseGPUTexture(dev,tex);
@@ -551,18 +567,42 @@ glm::vec4 Renderer::GlassTint(const DrawItem& item) const
 void Renderer::ClassifyGlass(const std::vector<DrawItem>& items)
 {
   glassItems_.clear();
+  masks_.clear();
   if (!materials_ || std::none_of(materials_->entries.begin(),materials_->entries.end(),
-      [](auto& m){return m.opacity<1;})) return;
+      [](auto& m){return m.opacity<1 || m.alphaMask || m.textureOpacity;})) return;
   for (auto& item:items) {
     if (item.unlit || item.wireframe || item.materialName.empty()) continue;
     std::string_view key=item.materialName;
-    for (const auto& m:materials_->entries)
-      if (key.starts_with("asset://") ? key.substr(8)==m.assetId : key==m.name)
+    for (const auto& entry:materials_->entries)
+      if (key.starts_with("asset://") ? key.substr(8)==entry.assetId : key==entry.name)
       {
-        if (m.opacity<1) glassItems_.emplace(&item,glm::vec4(glm::clamp(m.baseColor.rgb,0.f,1.f),std::clamp(m.opacity,0.f,1.f)));
+        SurfaceMaterial inherited;
+        const auto& m=entry.parentId.empty() ? entry : (inherited=materials_->Effective(entry));
+        if (m.alphaMask && uploadedPages_) {
+          masks_.emplace(&item,materials_->Resolve(item.materialName,item.albedo,item.projection,item.primitive,item.model,*uploadedPages_));
+        } else if (m.opacity<1 || m.textureOpacity) glassItems_.emplace(&item,glm::vec4(glm::clamp(m.baseColor.rgb,0.f,1.f),std::clamp(m.opacity,0.f,m.textureOpacity ? .99999f : 1.f)));
         break;
       }
   }
+}
+
+void Renderer::BindDepth(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,const DrawItem& item,
+                         const glm::mat4& vp,float push,bool fog,bool& bound)
+{
+  auto it=masks_.find(&item);
+  bool masked=it!=masks_.end();
+  if (masked!=bound) {
+    SDL_BindGPUGraphicsPipeline(pass,masked ? (fog ? cutoutDepth_ : cutoutShadow_)
+                                            : (fog ? fogDepthPipeline_ : shadowPipeline_));
+    bound=masked;
+  }
+  if (!masked) return;
+  const auto& m=it->second;
+  struct {glm::mat4 vp,model,normal; glm::vec4 push;} u{vp,item.model,glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model)))),glm::vec4(push)};
+  SDL_GPUTextureSamplerBinding page{materialTexture_,materialSampler_};
+  SDL_BindGPUFragmentSamplers(pass,0,&page,1);
+  SDL_PushGPUVertexUniformData(cmd,0,&u,sizeof(u));
+  SDL_PushGPUFragmentUniformData(cmd,0,&m,sizeof(m));
 }
 
 void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& shadows,
@@ -586,6 +626,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
     return;
   }
   SDL_BindGPUGraphicsPipeline(pass, shadowPipeline_);
+    bool maskBound=false;
   for (const auto& face : shadows.faces) {
     const auto tile = face.tile;
     if (!tile.z) continue;
@@ -603,7 +644,8 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
         glm::mat4 lightModel;
         glm::vec4 push;
       } uniform{face.projection * item.model, glm::vec4(0)};
-      SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
+      BindDepth(cmd,pass,item,face.projection,0,false,maskBound);
+      if (!maskBound) SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
       SDL_GPUBufferBinding vb{item.mesh->vertexBuffer, 0};
       SDL_GPUBufferBinding ib{item.mesh->indexBuffer, 0};
       SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
@@ -671,8 +713,14 @@ void Renderer::TransmissionPass(SDL_GPUCommandBuffer* cmd,const std::vector<Draw
       glm::vec3 lo,hi;
       TransformAabb(model,item->mesh->boundsMin,item->mesh->boundsMax,lo,hi);
       if (lo.x>1 || lo.y>1 || hi.x<-1 || hi.y<-1) continue;
-      SDL_PushGPUVertexUniformData(cmd,0,&model,sizeof(model));
-      SDL_PushGPUFragmentUniformData(cmd,0,&tint,sizeof(tint));
+      if (!materials_ || !uploadedPages_) continue;
+      auto m=materials_->Resolve(item->materialName,item->albedo,item->projection,item->primitive,item->model,*uploadedPages_);
+      struct {glm::mat4 vp,model,normal; glm::vec4 push;} u{vp,item->model,
+          glm::mat4(glm::transpose(glm::inverse(glm::mat3(item->model)))),glm::vec4(0)};
+      SDL_GPUTextureSamplerBinding page{materialTexture_,materialSampler_};
+      SDL_BindGPUFragmentSamplers(pass,0,&page,1);
+      SDL_PushGPUVertexUniformData(cmd,0,&u,sizeof(u));
+      SDL_PushGPUFragmentUniformData(cmd,0,&m,sizeof(m));
       SDL_GPUBufferBinding vb{item->mesh->vertexBuffer,0},ib{item->mesh->indexBuffer,0};
       SDL_BindGPUVertexBuffers(pass,0,&vb,1);
       SDL_BindGPUIndexBuffer(pass,&ib,SDL_GPU_INDEXELEMENTSIZE_32BIT);
@@ -737,6 +785,12 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
     for (auto& i:items) if (casts(i)) {
       if (!i.mesh->shadowRevision || keys.size()>=16384) {reusable=false;break;}
       keys.push_back({i.mesh->shadowRevision,i.firstIndex,i.IndexCount(),i.model,i.solidBehind ? push : 0});
+      if (auto it=masks_.find(&i);it!=masks_.end()) {
+        const auto& p=it->second.params;
+        auto& key=keys.back().coverage;
+        key=p.layers.x<0 ? 1 : uploadedPages_->hashes[p.layers.x];
+        for (auto b:std::bit_cast<std::array<unsigned char,sizeof(p)>>(p)) key=(key^b)*1099511628211ull;
+      }
     }
     if (reusable && cache.valid && cache.projection==matrix && cache.middle==fu.middleXY && cache.keys==keys) return;
     cache={std::move(keys),matrix,fu.middleXY,reusable};
@@ -754,6 +808,7 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
       return;
     }
     SDL_BindGPUGraphicsPipeline(pass, shadowPipeline_);
+    bool maskBound=false;
     for (int tile=0;tile<(atlas && fu.middleXY.w>0 ? 2 : 1);++tile) {
       glm::mat4 vp=matrix;
       if (atlas) {
@@ -776,7 +831,8 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
           glm::mat4 lightModel;
           glm::vec4 push;
         } u{vp * i.model, glm::vec4(i.solidBehind ? (tile ? fu.middleParams.z : push) : 0.0f, 0, 0, 0)};
-        SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+        BindDepth(cmd,pass,i,vp,u.push.x,false,maskBound);
+        if (!maskBound) SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
         SDL_GPUBufferBinding vb{i.mesh->vertexBuffer, 0};
         SDL_GPUBufferBinding ib{i.mesh->indexBuffer, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
@@ -1123,6 +1179,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_SetGPUViewport(pass,&view3d);
     SDL_SetGPUScissor(pass,&scissor3d);
     SDL_BindGPUGraphicsPipeline(pass,fogDepthPipeline_);
+    bool maskBound=false;
     const auto frustum=Frustum::FromViewProjection(fu.viewProj);
     for (const auto& item:items) {
       if (item.wireframe || !item.IndexCount()) continue;
@@ -1132,7 +1189,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       const float alpha=GlassTint(item).a;
       if (alpha<1) {visibleGlass|=alpha>0;continue;}
       const glm::mat4 object[]={fu.viewProj,item.model,glm::mat4(1)};
-      SDL_PushGPUVertexUniformData(cmd,0,object,sizeof(object));
+      BindDepth(cmd,pass,item,fu.viewProj,0,true,maskBound);
+      if (!maskBound) SDL_PushGPUVertexUniformData(cmd,0,object,sizeof(object));
       SDL_GPUBufferBinding vb{item.mesh->vertexBuffer,0},ib{item.mesh->indexBuffer,0};
       SDL_BindGPUVertexBuffers(pass,0,&vb,1);
       SDL_BindGPUIndexBuffer(pass,&ib,SDL_GPU_INDEXELEMENTSIZE_32BIT);
@@ -1253,7 +1311,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     for (size_t index=0;index<ordered.size();++index) {
       const DrawItem& item=*ordered[index];
       const bool pane=!item.wireframe && index>=glassStart;
-      auto* pipeline=item.wireframe ? wirePipeline_ : pane ? glassPipeline_ : meshPipeline_;
+      auto* pipeline=item.wireframe ? wirePipeline_ : pane ? glassPipeline_ : masks_.contains(&item) ? cutout_ : meshPipeline_;
       if (bound!=pipeline) {
         bound=pipeline;
         SDL_BindGPUGraphicsPipeline(pass,pipeline);
@@ -1270,13 +1328,14 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       material.surface = !item.wireframe && materials_ && uploadedPages_ ?
           materials_->Resolve(item.materialName,item.albedo,item.projection,item.primitive,item.model,*uploadedPages_) :
           MaterialInstance{};
+      const int basePage=material.surface.params.layers.x;
       for (int k=0;k<4;++k) {
         int& layer=material.surface.params.layers[k];
         if (layer<0) continue;
         int slot=detailPool_.Slot(2*layer+int(k==1));
         if (slot>=0) layer=256+slot;
       }
-      material.owner = glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,activeCover && item.cover.get()==activeCover ? 1u : 0u,0);
+      material.owner = glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,activeCover && item.cover.get()==activeCover ? 1u : 0u,unsigned(basePage+1));
       material.flags = glm::vec4(item.grid ? 1.0f : 0.0f, item.unlit ? 1.0f : 0.0f, item.solidBehind ? 1.0f : 0.0f, item.staticSurface ? 1.f : 0.f);
       SDL_PushGPUVertexUniformData(cmd, 0, &object, sizeof(object));
       SDL_PushGPUFragmentUniformData(cmd, 1, &material, sizeof(material));

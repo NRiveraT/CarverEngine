@@ -3,7 +3,7 @@
 [[vk::combinedImageSampler]][[vk::binding(2,0)]] SamplerState depthFilter : register(s2,space0);
 
 // Distance is kept separately from transmittance for history and edge tests.
-// The additional two channels preserve the winning full-resolution pixel.
+// Metadata stores endpoint, packed winning pixel, scattering distance and sky flag.
 [numthreads(8,8,1)]
 void CSMain(uint3 id:SV_DispatchThreadID)
 {
@@ -35,6 +35,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float3 sum=0;
   float through=1;
   float begin=start;
+  float moment=0,energy=0;
   // Concentrate extra work on bright sun and rays crossing a bright lamp.
   bool refine=max(sun.x,max(sun.y,sun.z))*frame.params.x>4 && frame.shadow.x>.5;
   float sky[4];
@@ -54,19 +55,53 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     }
   }
   uint steps=min(64u,(uint)frame.fogTuning.x*(refine && frame.fogTuning.y>0 ? 2u : 1u));
+  // Stratify visibility independently of lamp and density samples.
+  // Extra work samples only sun visibility. Density and lamps stay on
+  // the original march and the transition budget is shared by the ray.
+  bool traceSun=settings.z>0 && frame.shadow.x>.5;
+  bool edges=traceSun && frame.fogTuning.y>0 && end>start;
+  float2 dims=float2(sw,sh);
+  float spatial=frac(52.9829189*frac(dot(float2(id.xy),float2(.06711056,.00583715))));
+  float rotation=frac(spatial+ShaftPhase(int(temporal.x)));
+  int budget=8;
   [loop] for(uint k=0;k<steps && through>.001 && end>start;++k) {
     float next=MarchDistance(start,end,float(k+1)/steps);
     float dt=next-begin;
-    float3 p=eye+dir*MarchDistance(start,end,(k+jitter)/steps);
+    float phaseInCell=frac(jitter+k*.618033989);
+    float3 p=eye+dir*lerp(begin,next,phaseInCell);
     float4 m=SampleMedium(p,saturate((next-frame.fogHeight.z)/max(dt,1e-6)));
     begin=next;
     if(m.a<=1e-6) continue;
-    float3 light=saturate(frame.params.y)*sky[min(3u,(uint)(sqrt((k+jitter)/steps)*4))];
-    if(settings.z>0 && frame.shadow.x>.5) light+=sun*SunTint(p)*SunVis(p,float2(sw,sh));
+    float3 light=saturate(frame.params.y)*sky[min(3u,(uint)((k+jitter)*4/steps))];
+    float opacity=1-exp(-m.a*dt);
+    float3 scatter=through*opacity*(m.rgb/m.a);
+    if(traceSun) {
+      // Choose strata before reading visibility. Refining only successful
+      // hits systematically underweights small openings. Keep the original
+      // two taps per segment plus at most eight extra per ray.
+      int taps=edges ? ShaftSamples(dt,budget) : 1;
+      if(edges) budget-=taps-2;
+      float lit=0,litDistance=0;
+      float offset=frac(rotation+.618033989*k);
+      [loop] for(int j=0;j<taps;++j) {
+        float t=edges ? (j+offset)/taps : phaseInCell;
+        float d=next-dt*(1-t);
+        float v=SunVis(eye+dir*d,dims);
+        lit+=v;
+        litDistance+=v*d;
+      }
+      if(lit>0) {
+        float centre=litDistance/lit;
+        float3 beam=sun*SunTint(eye+dir*centre)*(lit/taps);
+        float w=dot(scatter*beam,float3(.2126,.7152,.0722));
+        energy+=w;
+        moment+=w*centre;
+        light+=beam;
+      }
+    }
     uint4 cell=FogCell(p);
     [loop] for(uint j=0;j<min(12u,cell.x);++j) light+=LampShaft(CellLight(cell,j),p,dir);
-    float opacity=1-exp(-m.a*dt);
-    sum+=through*opacity*(m.rgb/m.a)*light;
+    sum+=scatter*light;
     through*=1-opacity;
   }
   if(distanceM>end) {
@@ -83,5 +118,5 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     through*=tail;
   }
   lighting[id]=float4(clamp(sum,0,60000),through);
-  lighting[uint3(id.xy,1)]=float4(min(distanceM,60000.),float2(pixel-base),depth==0 ? 1 : 0);
+  lighting[uint3(id.xy,1)]=float4(min(distanceM,60000.),(pixel.x-base.x)+2*(pixel.y-base.y),ShaftAnchor(moment,energy,end),depth==0 ? 1 : 0);
 }

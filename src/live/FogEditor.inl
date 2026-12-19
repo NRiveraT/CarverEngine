@@ -152,7 +152,7 @@ void LiveEditor::FogControls(App& app)
     ImGui::SetItemTooltip("Half-resolution rays, temporal filtering and depth-aware edges. Turn off for the lighter 64-slice volume.");
     if (r.screenSpaceFog) {
       if (ImGui::Button("GameEngine High settings")) {
-        r.fogSteps=8; r.fogHistoryWeight=.75f; r.adaptiveFog=false;
+        r.fogSteps=8; r.fogHistoryWeight=.75f; r.adaptiveFog=true;
         r.fogReach=128; r.normalizedFog=true; r.nearSunShadows=true;
         r.sunShafts=r.localShafts=r.flashlightShafts=1.f;
         r.fogSunAnisotropy=.6f; r.fogLampAnisotropy=.3f;
@@ -160,11 +160,11 @@ void LiveEditor::FogControls(App& app)
       ImGui::SetItemTooltip("Use GameEngine's integration defaults. Preserves level density, tint, and light intensities.");
       ImGui::SliderInt("Samples per ray",&r.fogSteps,4,64);
       ImGui::SetItemTooltip("8 for laptops. More samples reduce noise but increase GPU work.");
-      ImGui::Checkbox("Extra samples near bright lights",&r.adaptiveFog);
-      ImGui::SetItemTooltip("Double the ray sample count in bright regions, up to 64.");
-      ImGui::SliderFloat("History weight",&r.fogHistoryWeight,0,.95f);
-      ImGui::SetItemTooltip("Higher values smooth noise but can leave trails. Zero uses this frame only.");
     }
+    ImGui::Checkbox("Refine shaft edges and bright lights",&r.adaptiveFog);
+    ImGui::SetItemTooltip("Resolve sun visibility changes inside volume slices. High also adds up to eight transition probes per ray.");
+    ImGui::SliderFloat("History weight",&r.fogHistoryWeight,0,.95f);
+    ImGui::SetItemTooltip("Higher values smooth noise but can leave trails. Zero uses this frame only.");
     ImGui::Checkbox("Normalize scattered light",&r.normalizedFog);
     ImGui::SetItemTooltip("GameEngine phase normalization. Reduces direct scattering by a factor of 4 pi.");
     ImGui::Checkbox("Cascaded sun shadows",&r.nearSunShadows);

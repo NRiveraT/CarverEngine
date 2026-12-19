@@ -33,6 +33,30 @@ float FogSliceCoordinate(float distanceM,float reach) {
 bool FogSameSurface(float previous,float distanceM) {
   return abs(previous-distanceM)<=.05f*max(distanceM,.001f);
 }
+// Estimate the lit fraction of a short segment from the midpoint of
+// the remaining transition bracket. Distances here are linear in metres.
+float FogEdgeCoverage(float a,float b,float low,float high) {
+  float t=clamp(.5f*(low+high),0.f,1.f);
+  return a*t+b*(1.f-t);
+}
+// Only split long sun intervals. The extra samples never evaluate lamps.
+// Coprime stride covers all 64 bins once, with distant consecutive samples.
+float ShaftPhase(int frameIndex) {
+  return (float((39*frameIndex)&63)+.5f)/64.f;
+}
+int ShaftSamples(float metres,int remaining) {
+  return 2+min(remaining,metres>3.f ? 2 : metres>1.f ? 1 : 0);
+}
+float ShaftAnchor(float moment,float energy,float endpoint) {
+  return energy>1e-6f ? clamp(moment/energy,0.f,endpoint) : 0.f;
+}
+bool ShaftVisible(float priorEnd,float anchor) {
+  return priorEnd+.02f>=anchor;
+}
+float FogSpatialWeight(float centre,float sampleValue,float radius2) {
+  float delta=abs(centre-sampleValue);
+  return 1.f/((1.f+radius2)*(1.f+delta*delta*4.f));
+}
 float MarchDistance(float startM,float endM,float u) {
   return startM+(endM-startM)*u*u;
 }

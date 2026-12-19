@@ -150,6 +150,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Self / Trigger",
             "targetAsset": "",
@@ -247,6 +248,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -344,6 +346,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -441,6 +444,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Trigger",
             "targetAsset": "",
@@ -538,6 +542,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Mesh",
             "targetAsset": "",
@@ -635,6 +640,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 2,
             "target": "",
             "targetAsset": "",
@@ -732,6 +738,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -829,6 +836,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Mesh",
             "targetAsset": "",
@@ -926,6 +934,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Value",
             "targetAsset": "",
@@ -1023,6 +1032,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Variable 1",
             "targetAsset": "",
@@ -1120,6 +1130,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Variable 1",
             "targetAsset": "",
@@ -1217,6 +1228,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Variable 1",
             "targetAsset": "",
@@ -1321,6 +1333,7 @@
       }
     ],
     "rules": [],
+    "slots": [],
     "variables": [
       {
         "id": 17976282263725798,
@@ -1344,11 +1357,17 @@
             ]
           }
         },
+        "initialActor": 0,
+        "initialAsset": "",
+        "initialComponent": 0,
+        "initialPlayer": false,
         "name": "Variable 1",
         "owner": "",
+        "slotId": 0,
         "type": "Vector"
       }
     ]
   },
-  "name": "Door"
+  "name": "Door",
+  "version": 1
 }

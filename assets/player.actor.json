@@ -7,6 +7,7 @@
         "radius": 0.3499999940395355,
         "stepHeight": 0.4000000059604645
       },
+      "componentId": 17976451920796287,
       "crouch": {
         "action": "Crouch",
         "blendSeconds": 0.15000000596046448,
@@ -48,6 +49,7 @@
       }
     },
     {
+      "componentId": 17976451920796289,
       "eyeHeight": 1.649999976158142,
       "fovDeg": 75.0,
       "invertY": false,
@@ -64,15 +66,19 @@
           0.0
         ]
       },
+      "componentId": 17976451920796291,
       "emitterRadius": 0.6000000238418579,
+      "fogScattering": 1.0,
       "intensity": 10.0,
       "lightType": "Point",
+      "lightsFog": true,
       "name": "Light",
       "offset": [
         0.0,
         0.0,
         0.0
       ],
+      "parentId": 0,
       "range": 15.0,
       "rotationDeg": [
         0.0,
@@ -119,12 +125,20 @@
       {
         "action": "ToggleLight",
         "key": "F"
+      },
+      {
+        "action": "Interact",
+        "key": "E"
       }
     ]
   },
   "kind": "Player",
   "logic": {
-    "rules": []
+    "behaviors": [],
+    "rules": [],
+    "slots": [],
+    "variables": []
   },
-  "name": "Player"
+  "name": "Player",
+  "version": 1
 }

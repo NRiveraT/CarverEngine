@@ -8,14 +8,18 @@
           0.20000000298023224
         ]
       },
+      "collisionBox": false,
       "componentId": 17976167036016598,
       "material": "",
+      "model": "",
       "name": "Mesh",
       "offset": [
         0.0,
         0.0,
         0.0
       ],
+      "overlapBox": false,
+      "parentId": 0,
       "rotationDeg": [
         0.0,
         0.0,
@@ -27,6 +31,7 @@
         0.3499999940395355
       ],
       "shape": "Box",
+      "triggerBox": false,
       "type": "MeshPart",
       "visible": true
     },
@@ -41,14 +46,17 @@
       },
       "componentId": 17976167036016600,
       "emitterRadius": 0.05000000074505806,
+      "fogScattering": 1.0,
       "intensity": 5.0,
       "lightType": "Spot",
+      "lightsFog": true,
       "name": "Spot",
       "offset": [
         0.0,
         -0.15000000596046448,
         0.0
       ],
+      "parentId": 0,
       "range": 20.0,
       "rotationDeg": [
         -55.0,
@@ -76,6 +84,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -93,6 +102,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -114,7 +125,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Timeline",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -135,8 +149,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -166,6 +182,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -183,6 +200,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -204,7 +223,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Smooth",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -225,8 +247,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -256,6 +280,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 6.0,
@@ -273,6 +298,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -294,7 +321,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Interpolate",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -315,8 +345,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -346,6 +378,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -363,6 +396,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -384,7 +419,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "ApplyPose",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -405,8 +443,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -436,6 +476,7 @@
             "alternate": 5.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -453,6 +494,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -474,7 +517,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Select",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -495,8 +541,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -526,6 +574,7 @@
             "alternate": 0.0,
             "binding": "PlayerLight.intensity",
             "componentId": 17976167036016600,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -543,6 +592,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -564,7 +615,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "WriteField",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -585,8 +639,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Spot",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -616,6 +672,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -633,6 +690,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -654,7 +713,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Tick",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -675,8 +737,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -706,6 +770,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -723,6 +788,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -744,7 +811,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "SelfPosition",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -765,8 +835,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -796,6 +868,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -813,6 +886,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -834,7 +909,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "PlayerPosition",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -855,8 +933,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -886,6 +966,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -903,6 +984,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -924,7 +1007,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Distance",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -945,8 +1031,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -976,6 +1064,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -993,6 +1082,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -1014,7 +1105,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "AtMost",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -1035,8 +1129,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -1066,6 +1162,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "easing": 0,
             "end": {
               "position": [
                 0.0,
@@ -1083,6 +1180,8 @@
                 1.0
               ]
             },
+            "excludeMatch": false,
+            "findName": "",
             "first": {
               "number": 0.0,
               "pose": {
@@ -1104,7 +1203,10 @@
               }
             },
             "instanceId": 0,
+            "occupancyEdge": false,
             "op": "Input",
+            "pingPong": false,
+            "repeats": 0,
             "second": {
               "number": 0.0,
               "pose": {
@@ -1125,8 +1227,10 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Radius",
+            "targetAsset": "",
             "third": {
               "number": 0.0,
               "pose": {
@@ -1158,84 +1262,100 @@
             "fields": 511,
             "from": 0,
             "pin": 0,
+            "signal": 0,
             "to": 1
           },
           {
             "fields": 511,
             "from": 1,
             "pin": 0,
+            "signal": 0,
             "to": 2
           },
           {
             "fields": 1,
             "from": 2,
             "pin": 0,
+            "signal": 0,
             "to": 3
           },
           {
             "fields": 511,
             "from": 4,
             "pin": 0,
+            "signal": 0,
             "to": 5
           },
           {
             "fields": 511,
             "from": 6,
             "pin": 2,
+            "signal": 0,
             "to": 0
           },
           {
             "fields": 511,
             "from": 0,
             "pin": 2,
+            "signal": 0,
             "to": 3
           },
           {
             "fields": 509,
             "from": 7,
             "pin": 0,
+            "signal": 0,
             "to": 9
           },
           {
             "fields": 509,
             "from": 8,
             "pin": 1,
+            "signal": 0,
             "to": 9
           },
           {
             "fields": 511,
             "from": 9,
             "pin": 0,
+            "signal": 0,
             "to": 10
           },
           {
             "fields": 511,
             "from": 11,
             "pin": 1,
+            "signal": 0,
             "to": 10
           },
           {
             "fields": 511,
             "from": 10,
             "pin": 0,
+            "signal": 0,
             "to": 4
           },
           {
             "fields": 511,
             "from": 10,
             "pin": 0,
+            "signal": 0,
             "to": 0
           },
           {
             "fields": 511,
             "from": 6,
             "pin": 2,
+            "signal": 0,
             "to": 5
           }
         ]
       }
     ],
-    "rules": []
+    "rules": [],
+    "slots": [],
+    "variables": []
   },
-  "name": "Security Light"
+  "name": "Security Light",
+  "version": 1
 }

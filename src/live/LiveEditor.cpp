@@ -787,7 +787,7 @@ void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library
   for (auto& m:library.entries) {
     if (m.name.empty() || !search.PassFilter(m.name.c_str())) continue;
     ImGui::PushID(&m);
-    auto c=m.baseColor.rgb;
+    auto c=library.Effective(m).baseColor.rgb;
     ImGui::ColorButton("##color",{c.x,c.y,c.z,1},ImGuiColorEditFlags_NoTooltip,{15,15});
     ImGui::SameLine();
     if (ImGui::Selectable(m.name.c_str(),matches(m)) || (enter && count==0)) {
@@ -835,12 +835,19 @@ static void MapInput(const char* label,std::string& value) {
     ImGui::EndDragDropTarget();
   }
 }
+#include "MaterialEditor.inl"
 static void MaterialPanel(Scene& scene,MaterialBrowser& browser)
 {
   auto& library=scene.materials;
   ImGui::PushID("surfaceLibrary");
 
   if (ImGui::Button("+ Material")) NewMaterial(library);
+  ImGui::SameLine();
+  auto parent=std::find_if(library.entries.begin(),library.entries.end(),
+    [&](auto& candidate){return candidate.name==browser.selected;});
+  ImGui::BeginDisabled(parent==library.entries.end());
+  if (ImGui::Button("+ Instance") && parent!=library.entries.end()) CreateInstance(library,*parent);
+  ImGui::EndDisabled();
   ImGui::SameLine();
   const bool slate=ImGui::Button("Add Slate");
   if (slate) {
@@ -898,7 +905,7 @@ static void MaterialPanel(Scene& scene,MaterialBrowser& browser)
     for (auto& m:library.entries) {
       if (!browser.filter.PassFilter(m.name.c_str())) continue;
       ImGui::PushID(&m);
-      auto c=m.baseColor.rgb;
+      auto c=library.Effective(m).baseColor.rgb;
       ImGui::ColorButton("Tint",{c.x,c.y,c.z,1},ImGuiColorEditFlags_NoTooltip);
       ImGui::SameLine();
       if (ImGui::Selectable(m.name.c_str(),browser.selected==m.name)) browser.selected=m.name;
@@ -928,39 +935,7 @@ static void MaterialPanel(Scene& scene,MaterialBrowser& browser)
       if (ImGui::Button(imported?"Save independent copy":"Save to project"))
         browser.changed=SaveSurface(m,browser.status);
       if (!browser.status.empty()) ImGui::TextWrapped("%s",browser.status.c_str());
-      ImGui::SeparatorText("Surface");
-      inspect::Inspect("baseColor",m.baseColor);
-      ImGui::SliderFloat("Opacity",&m.opacity,0,1);
-      ImGui::SliderFloat("Roughness",&m.roughness,0,1);
-      ImGui::SliderFloat("Metallic",&m.metallic,0,1);
-      inspect::Inspect("emission",m.emission);
-      if (ImGui::CollapsingHeader("Texture maps",ImGuiTreeNodeFlags_DefaultOpen)) {
-        MapInput("Base color",m.baseMap);
-        MapInput("Normal",m.normalMap);
-        inspect::Inspect("normalStrength",m.normalStrength);
-        MapInput("ORM",m.ormMap);
-        if (!m.ormMap.empty()) {
-          bool automatic=m.occlusionStrength<0;
-          if (ImGui::Checkbox("Detect unused red channel",&automatic)) m.occlusionStrength=automatic?-1.f:1.f;
-          if (!automatic) ImGui::SliderFloat("Red channel occlusion",&m.occlusionStrength,0,1);
-        }
-        MapInput("Emission map",m.emissionMap);
-      }
-      if (ImGui::CollapsingHeader("Projection and tiling")) {
-        inspect::Inspect("projection",m.projection);
-        inspect::Inspect("tilesPerMeter",m.tilesPerMeter);
-        inspect::Inspect("offsetU",m.offsetU);
-        inspect::Inspect("offsetV",m.offsetV);
-        inspect::Inspect("rotationDeg",m.rotationDeg);
-      }
-      if (ImGui::CollapsingHeader("Slope and dampness")) {
-        inspect::Inspect("floorTint",m.floorTint);
-        inspect::Inspect("floorSlope",m.floorSlope);
-        inspect::Inspect("dampTint",m.dampTint);
-        inspect::Inspect("dampHeight",m.dampHeight);
-        inspect::Inspect("dampFalloff",m.dampFalloff);
-        inspect::Inspect("macroVariation",m.macroVariation);
-      }
+      MaterialFields(library,m);
       ImGui::PopID();
     }
   }

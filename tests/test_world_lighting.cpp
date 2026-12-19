@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <glm/gtc/packing.hpp>
 #include <engine/gpu/ProbeDebug.h>
 #include <doctest/doctest.h>
 #include <carver/WorldLighting.h>
@@ -262,6 +263,63 @@ TEST_CASE("Local Sponza GLB and linked glTF respect level residency")
     CHECK_FALSE(pages->overflow);
     CHECK(pages->names.size()>12);
     CHECK(pages->pixels.size()<=6*1024*1024);
+    // Isolate each imported mask on a UV quad. Other atrium geometry
+    // cannot accidentally hide a false hit or a false miss.
+    unsigned tested=0;
+    for (const auto& src:a.materials) if (src.alpha=="MASK") {
+      auto m=scene.materials.Resolve(src.surface.name,glm::vec3(1),Projection::Authored,0,glm::mat4(1),*pages);
+      REQUIRE(m.params.variation.w==doctest::Approx(1+src.cutoff));
+      REQUIRE(m.params.layers.x>=0);
+      Scene fixture;
+      fixture.materials=scene.materials;
+      auto quad=std::make_shared<MeshData>();
+      for (int k=0;k<4;++k) {
+        glm::vec2 uv(float(k%2),float(k/2));
+        quad->vertices.push_back({{uv.x,0,uv.y},{0,1,0},glm::packHalf2x16(uv)});
+      }
+      quad->indices={0,2,1,1,2,3};
+      ModelAsset model;
+      model.name="Mask";
+      model.slots.push_back({"test",src.surface.name,6});
+      model.mesh=quad;
+      fixture.models.push_back(model);
+      Object panel;
+      panel.brushType=BrushType::Standalone;
+      panel.model=model.name;
+      fixture.objects.push_back(panel);
+      WorldLighting world(fixture,{});
+      REQUIRE(world.TriangleCount()==2);
+      auto set=world.GenerateSurfels(.06f);
+      REQUIRE(set);
+      REQUIRE(set->batches.size()==1);
+      REQUIRE(set->count==set->batches.front()->samples.size());
+      REQUIRE(set->count>0);
+      for (const auto& sample:set->batches.front()->samples) {
+        auto p=sample.position;
+        CHECK(pages->SampleRGBA(m.params.layers.x,{p.x,p.z}).a*m.params.tint.a>=src.cutoff-.0001f);
+      }
+      SkyVisibilityStats stats;
+      SkyUpdate update;
+      REQUIRE(world.Bake({0,1,0},{},nullptr,stats,update));
+      int hits=0,holes=0;
+      for(int y=0;y<32;y++) for(int x=0;x<32;x++) {
+        glm::vec2 uv((x+.31f)/32,(y+.47f)/32);
+        float alpha=pages->SampleRGBA(m.params.layers.x,uv).a*m.params.tint.a;
+        if (std::abs(alpha-src.cutoff)<.001f) continue;
+        bool covered=alpha>=src.cutoff;
+        float d=2;
+        REQUIRE(world.Occluded({uv.x,1,uv.y},{0,-1,0},d)==covered);
+        d=2;
+        glm::vec3 n,c;
+        REQUIRE(world.ClosestSurface({uv.x,1,uv.y},{0,-1,0},d,n,c)==covered);
+        covered ? ++hits : ++holes;
+      }
+      std::printf("Mask %s: %d covered, %d open\n",src.surface.name.c_str(),hits,holes);
+      CHECK(hits>0);
+      CHECK(holes>0);
+      ++tested;
+    }
+    REQUIRE(tested>0);
     int normals=0;
     for (auto& source:a.materials) {
       auto& m=source.surface;
@@ -1766,4 +1824,68 @@ TEST_CASE("Curved Carver chamber with a cut wall and prop retains surfel coverag
     CHECK(hits == set->count);
     CHECK(error < energy*0.25);
   }
+}
+TEST_CASE("Material parent IDs survive rename and preserve independent field overrides") {
+  MaterialLibrary library;
+  SurfaceMaterial a;
+  a.name="Stone"; a.assetId="11"; a.baseColor.rgb={.25f,.5f,.75f};
+  auto b=a; b.assetId="22"; b.parentId="11"; b.name="Damp";
+  b.roughness=.15f; b.SetOverride("roughness",true);
+  auto c=b; c.assetId="33"; c.parentId="22"; c.name="Gloss";
+  c.overrides.clear(); c.opacity=.4f; c.SetOverride("opacity",true);
+  library.entries={c,b,a};
+  library=json(library).get<MaterialLibrary>();
+  library.entries[2].name="Limestone";
+  library.entries[2].baseColor.rgb.x=.7f;
+  auto pages=library.Pages();
+  auto response=library.Resolve("asset://33",{},Projection::XY,0,glm::mat4(1),*pages);
+  CHECK(response.params.pbr.x==.15f);
+  CHECK(response.params.tint.w==.4f);
+  CHECK(response.Evaluate(*pages,{},glm::vec3(0,1,0)).diffuse.x==doctest::Approx(.7f));
+  library.entries[1].SetOverride("roughness",false);
+  CHECK(library.Effective(library.entries[0]).roughness==a.roughness);
+  CHECK(library.entries[2].opacity==1);
+  std::string issue;
+  library.entries[2].parentId="33";
+  library.Effective(library.entries[0],&issue);
+  CHECK_FALSE(issue.empty());
+  library.entries[2].parentId="404";
+  library.Effective(library.entries[0],&issue);
+  CHECK_FALSE(issue.empty());
+  library.entries[2].parentId.clear();
+  library.entries[0].normalMap="absent.png";
+  CHECK(library.Pages()->errors.empty());
+  library.entries[0].SetOverride("normalMap",true);
+  CHECK_FALSE(library.Pages()->errors.empty());
+}
+
+TEST_CASE("Project material instances load ancestors and reject cycles atomically") {
+  // Isolated project only. Never write a test fixture into the user's catalog.
+  if (!std::filesystem::exists(ProjectRoot()/"phase20-fixture.txt")) return;
+  std::string message;
+  SurfaceMaterial wet;
+  wet.name="Polished rock";
+  wet.roughness=.08f;
+  REQUIRE(SaveSurface(wet,message));
+  auto id=wet.assetId;
+  SurfaceMaterial instance;
+  instance.name="Glazed";
+  instance.parentId=id;
+  instance.metallic=.6f;
+  instance.SetOverride("metallic",true);
+  REQUIRE(SaveSurface(instance,message));
+  MaterialLibrary fresh;
+  REQUIRE(UseSurface(fresh,instance.assetId,message));
+  REQUIRE(fresh.entries.size()==2);
+  auto surface=fresh.Effective(fresh.entries.back());
+  CHECK(surface.roughness==.08f);
+  CHECK(surface.metallic==.6f);
+  wet.parentId=instance.assetId;
+  CHECK_FALSE(SaveSurface(wet,message));
+  CHECK(ReadSurface(id).parentId.empty());
+
+  REQUIRE(std::filesystem::remove(ProjectRoot()/"assets"/"catalog"/(id+".surface")));
+  MaterialLibrary untouched;
+  CHECK_FALSE(UseSurface(untouched,instance.assetId,message));
+  CHECK(untouched.entries.empty());
 }

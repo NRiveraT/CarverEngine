@@ -472,20 +472,7 @@ float3 PageColor(int layer,float2 uv,float2 dx,float2 dy)
   if (layer>=256) return detailPages.SampleGrad(detailSampler,float3(uv,layer-256),dx,dy).rgb;
   return pages.SampleGrad(pageSampler,float3(uv,layer),dx,dy).rgb;
 }
-int MajorAxis(float3 a) {
-  return a.y>=a.x && a.y>=a.z ? 1 : (a.x>=a.z ? 0 : 2);
-}
-float2 PlaneUV(float3 p,int axis) {
-  return axis==0 ? p.zy : (axis==1 ? p.xz : p.xy);
-}
-float2 LocalUV(float3 p,float3 n)
-{
-  if (matEmit.w==1 || (matEmit.w==2 && abs(n.y)<.7)) {
-    float v=matEmit.w==1 ? asin(clamp(p.y/max(length(p),1e-6),-1,1))/3.14159265 : p.y;
-    return float2(atan2(p.z,p.x)/6.2831853,v)+.5;
-  }
-  return PlaneUV(p,MajorAxis(abs(n)))+.5;
-}
+#include "coverage.hlsli"
 Surface ReadSurface(VSOut i,float3 n,float3 face)
 {
   Surface r;
@@ -557,9 +544,39 @@ float3 DirectBRDF(Surface m,float3 v,float3 l)
   return (1-F)*(1-m.metal)*m.base+F*D*Vis;
 }
 
+// Split-sum GGX approximation. The environment excludes the solar disk,
+// already integrated by DirectBRDF with visibility and colored transmission.
+float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce)
+{
+  float nv=saturate(dot(m.normal,view));
+  float rough=m.roughness;
+  float3 r=reflect(-view,m.normal);
+  // Filter the analytic horizon over a vertical footprint that grows
+  // with the lobe. Fade toward the spherical mean at maximum roughness.
+  float width=rough*rough;
+  float3 y=clamp(r.y+float3(-width,0,width),-1,1);
+  float3 weights=float3(.25,.5,.25);
+  float top=dot(weights,sqrt(saturate(y)));
+  float bottom=dot(weights,saturate(-6*y));
+  float3 env=frame.skyTop.rgb*top+frame.ground.rgb*bottom+frame.skyHorizon.rgb*(1-top-bottom);
+  float3 mean=(8*frame.skyTop.rgb+11*frame.ground.rgb+5*frame.skyHorizon.rgb)/24;
+  float3 radiance=lerp(env,mean,width)*frame.params.y*saturate(skyVisibility)+bounce;
+
+  float3 f0=lerp(float3(.04,.04,.04),m.base,m.metal);
+  float4 fit=rough*float4(-1,-.0275,-.572,.022)+float4(1,.0425,1.04,-.04);
+  float a=min(fit.x*fit.x,exp2(-9.28*nv))*fit.x+fit.y;
+  float2 ab=float2(-1.04,1.04)*a+fit.zw;
+  float3 spec=saturate(f0*ab.x+ab.y);
+  float visibility=saturate(pow(nv+m.ao,exp2(-16*rough-1))-1+m.ao);
+  float3 diffuse=(1-spec)*m.base*(1-m.metal)*m.ao;
+  return diffuse*(lerp(frame.ground.rgb,frame.skyTop.rgb,m.normal.y*.5+.5)*frame.params.y*skyVisibility+bounce)
+         +spec*visibility*radiance;
+}
+
 float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
 {
 
+  float opacity=SurfaceOpacity(i,int(surfaceOwner.w)-1);
   // Compare identical air samples before integration, filtering or tonemapping.
   if (frame.fogVolume.y==6 && frame.fogVolume.x>0) {
     uint w,h,d;
@@ -644,7 +661,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // The probe sky already includes AO. Limit it with near-field surface
   // accessibility instead of multiplying two occlusion factors.
   float cappedSky = max(frame.skyParams.x,min(skySeen,surfaceLight.accessibility));
-  float3 light = sky * frame.params.y * lerp(skySeen,cappedSky,surfaceLight.coverage);
+  float skyVisibility=lerp(skySeen,cappedSky,surfaceLight.coverage);
   surface.base=base;
   n=surface.normal;
   float3 viewDir=normalize(frame.cameraPos.xyz-i.worldPos);
@@ -665,13 +682,13 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 direct = SunTint(i.worldPos) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   // The bake applies ambient occlusion to sky and reflected sunlight only.
   float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
-  light += lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
+  float3 bounce=lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;
   for (uint li = 0; li < count; ++li) {
     GpuLight L = lights[li];
     float dynamicWeight = DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
-    if (dynamicWeight > 0) light += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
+    if (dynamicWeight > 0) bounce += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
     float3 toLight = L.positionRange.xyz - i.worldPos;
     float d = length(toLight);
     float3 l = toLight / max(d, 1e-4);
@@ -685,8 +702,10 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     direct += L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
   }
 
-  float3 color = direct + base * (1-surface.metal) * surface.ao * light + surface.emission;
+  float3 ambient=matPbr.w==0 ? base*(sky*frame.params.y*skyVisibility+bounce)
+                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce);
+  float3 color=direct+ambient+surface.emission;
   float dist = length(frame.cameraPos.xyz - i.worldPos);
   color = Fogged(color,-viewDir,dist,i.pos.xy);
-  return float4(ToDisplay(color, frame.params.x), saturate(matTint.a));
+  return float4(ToDisplay(color, frame.params.x), opacity);
 }

@@ -216,6 +216,9 @@ private:
   bool submissionFailed_ = false;
   SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;
   std::unordered_map<const DrawItem*,glm::vec4> glassItems_;
+  SDL_GPUGraphicsPipeline *cutout_=nullptr,*cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
+  std::unordered_map<const DrawItem*,MaterialInstance> masks_;
+  void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
@@ -234,6 +237,7 @@ private:
     uint32_t first,count;
     glm::mat4 model;
     float push;
+    uint64_t coverage=0;
     bool operator==(const ShadowKey&) const = default;
   };
   struct ShadowCache {

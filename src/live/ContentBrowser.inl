@@ -108,7 +108,7 @@ struct ContentBrowser {
       }
       selection=report.model.assetId;
       status=report.label+(same?" imported. Drag into the viewport to place.":" imported to project. Active level changed.");
-      if (report.masked) status+=" Alpha previews are opaque.";
+      if (report.masked) status+=" Alpha settings imported.";
       report={};filter.Clear();folder=Mesh;package.clear();Refresh(app,status);
     } catch (const std::exception& e) {status=e.what();}
   }
@@ -247,7 +247,7 @@ struct ContentBrowser {
       glm::vec3 tint(1);
       int layer=e.index;
       if (e.kind==Material) {
-        auto& m=scene.materials.entries[e.index];
+        auto m=scene.materials.Effective(scene.materials.entries[e.index]);
         tint=m.baseColor.rgb;
         layer=pages?pages->Find(m.baseMap,true):-1;
       }
@@ -301,6 +301,11 @@ struct ContentBrowser {
         }
       }
       if (e.kind==Material) {
+        if (ImGui::MenuItem("Create material instance")) {
+          auto& library=scene.materials;
+          if (e.index>=0) CreateInstance(library,library.entries[e.index]);
+          else if (UseSurface(library,e.key,status)) CreateInstance(library,library.entries.back());
+        }
         if (ImGui::MenuItem("Duplicate")) {
           auto m=e.index<0?ReadSurface(e.key):scene.materials.entries[e.index];
           m.assetId=NewContentId();
@@ -318,7 +323,10 @@ struct ContentBrowser {
           for (auto& slot:m.slots) details+="\n"+slot.key+"  >  "+slot.material;
         }
         if (e.kind==Material && e.index>=0) {
-          auto& name=scene.materials.entries[e.index].name;
+          auto& selected=scene.materials.entries[e.index];
+          auto& name=selected.name;
+          if (!selected.assetId.empty()) for (auto& child:scene.materials.entries)
+            if (child.parentId==selected.assetId) details+="\nInstance / "+child.name;
           if (name==scene.materials.rock) details+="\nCarver base";
           for(auto& m:scene.models) for(auto& slot:m.slots) if(slot.material==name) details+="\n"+m.name+" / "+slot.key;
           for(auto& o:scene.objects) {
@@ -327,7 +335,8 @@ struct ContentBrowser {
             for(auto& slot:o.overrides) if(slot.material==name) details+="\n"+o.name+" / "+slot.key;
           }
         }
-        if(e.kind==Texture) for(auto& m:scene.materials.entries) {
+        if(e.kind==Texture) for(auto& entry:scene.materials.entries) {
+          auto m=scene.materials.Effective(entry);
           auto path=e.key.substr(2);
           if(m.baseMap==path || m.normalMap==path || m.ormMap==path || m.emissionMap==path) details+="\n"+m.name;
         }
@@ -423,7 +432,7 @@ struct ContentBrowser {
         dependencies.insert(entry.key);
         for(auto& slot:model.slots) for(auto& material:entries) {
           if(material.kind!=Material || material.index<0) continue;
-          auto& m=scene.materials.entries[material.index];
+          auto m=scene.materials.Effective(scene.materials.entries[material.index]);
           if (m.name!=slot.material) continue;
           dependencies.insert(material.key);
           dependencies.insert("s:"+m.baseMap);

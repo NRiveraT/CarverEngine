@@ -46,8 +46,10 @@
       },
       "componentId": 17976205207526255,
       "emitterRadius": 0.05000000074505806,
+      "fogScattering": 1.0,
       "intensity": 53.79999923706055,
       "lightType": "Spot",
+      "lightsFog": true,
       "name": "Light",
       "offset": [
         0.0,
@@ -187,6 +189,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -284,6 +287,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Mesh",
             "targetAsset": "",
@@ -381,6 +385,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -478,6 +483,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "Mesh",
             "targetAsset": "",
@@ -575,6 +581,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -672,6 +679,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -769,6 +777,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -866,6 +875,7 @@
                 ]
               }
             },
+            "slotId": 0,
             "splitInputs": 0,
             "target": "",
             "targetAsset": "",
@@ -976,7 +986,9 @@
         "name": "Rule 1"
       }
     ],
+    "slots": [],
     "variables": []
   },
-  "name": "MovingActor"
+  "name": "MovingActor",
+  "version": 1
 }

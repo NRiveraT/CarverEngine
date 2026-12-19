@@ -111,7 +111,9 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
     // geometry and overrides. Missing catalogs leave legacy levels usable.
     for (size_t i=0;i<s.models.size();i++) {
       auto& old=s.models[i];
-      if (old.completeMaps || old.assetId.empty()) continue;
+      if (old.assetId.empty()) continue;
+      if (old.completeMaps && std::none_of(s.materials.entries.begin(),s.materials.entries.end(),
+          [&](const auto& m){return !m.alphaImported && m.assetId.starts_with(old.assetId+"/");})) continue;
       try {
         auto a=ReadContent(old.assetId);
         if (a.model.revision!=old.revision) continue;

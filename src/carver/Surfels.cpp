@@ -107,6 +107,7 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
     result->limited |= budget < density;
     density = std::min(density,budget);
   }
+  size_t reserved=0;
   index = 0;
   for (const auto& [owner, part] : sources_) {
     if (cancel && cancel->load()) return {};
@@ -117,12 +118,17 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
         std::max<size_t>(1, size_t(std::ceil(part.area*density*weight)));
     ++index;
     const size_t count = quota * (sheet ? 2 : 1);
-    if (count > SurfelSet::limit - result->count) throw std::length_error("Surfel budget exceeded");
-    result->count += count;
+    if (count > SurfelSet::limit - reserved) throw std::length_error("Surfel budget exceeded");
+    reserved+=count;
     const auto prior = old.find(owner);
     if (prior != old.end() && prior->second->signature == part.signature &&
         prior->second->samples.size() == count) {
+      // Reused batches may have spare capacity from rejected cutouts.
+      const auto unused=prior->second->samples.capacity()-count;
+      if (unused>SurfelSet::limit-reserved) throw std::length_error("Surfel budget exceeded");
+      reserved+=unused;
       result->batches.push_back(prior->second);
+      result->count+=count;
       result->reused += count;
       continue;
     }
@@ -147,14 +153,21 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
       const auto start=batch->samples.size();
       if (target > emitted)
         Scatter(batch->samples, t.a, t.b, t.c, t.airNormal, target-emitted, float(part.area/quota), sheet);
-      for (size_t j=start;j<batch->samples.size();++j) {
+      for (size_t j=start;j<batch->samples.size();) {
         auto& sample=batch->samples[j];
         const auto response = SampleMaterial(t,sample.position,sample.normal);
+        if (!response.covered) {
+          sample=batch->samples.back();
+          batch->samples.pop_back();
+          continue;
+        }
         sample.diffuse = response.diffuse;
         sample.emission = response.emission;
+        ++j;
       }
       emitted = target;
     }
+    result->count+=batch->samples.size();
     result->batches.push_back(std::move(batch));
   }
   return result;
