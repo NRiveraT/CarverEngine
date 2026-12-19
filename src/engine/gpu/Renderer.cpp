@@ -2,6 +2,7 @@
 #include <bit>
 #include "FogGrid.h"
 #include "ForwardGrid.h"
+#include "ClusterLod.h"
 #include "DrawBatch.h"
 #include "ShadowChanges.h"
 #include <engine/core/Files.h>
@@ -35,6 +36,7 @@ struct MeshBinding {
     last=mesh;
   }
 };
+#include "DrivenScene.inl"
 #include "FogPass.inl"
 #include "StreamDetail.inl"
 
@@ -109,7 +111,7 @@ bool Renderer::SaveQuality() const
   return WriteFileAtomic(path,std::to_string(quality.divisor)+" "+std::to_string(quality.maxSteps)+" "+
     std::to_string(quality.croppedGlass)+" "+std::to_string(quality.nearSun)+" "+
     std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+" "+std::to_string(quality.detailPages)+" "+
-    std::to_string(quality.occlusion)+"\n");
+    std::to_string(quality.occlusion)+" "+std::to_string(driven.options.fastPCSS)+" "+std::to_string(driven.options.lod)+"\n");
 }
 
 bool Renderer::Init(Gpu& gpu)
@@ -124,6 +126,8 @@ bool Renderer::Init(Gpu& gpu)
       local.detailPages=pages;
       local.occlusion=occlusion;
     }
+    bool fast=false,lod=false;
+    if (prefs>>fast>>lod) {driven.options.fastPCSS=fast; driven.options.lod=lod;}
     local.Sanitize();
     quality=local;
   }
@@ -204,6 +208,22 @@ bool Renderer::Init(Gpu& gpu)
         SDL_ReleaseGPUShader(dev,empty);
         sampleDepth_=fogDepthPipeline_!=nullptr;
       }
+    }
+
+    // Separate optional vertex layout. The reference path never requires
+    // storage buffers or indirect drawing.
+    if(auto* indirect=gpu.LoadShader("scene_mesh",SDL_GPU_SHADERSTAGE_VERTEX,{.storageBuffers=2,.uniformBuffers=1})) {
+      auto variant=info;
+      variant.vertex_shader=indirect;
+      driven.mesh=SDL_CreateGPUGraphicsPipeline(dev,&variant);
+      if(sampleDepth_) if(auto* empty=gpu.LoadShader("shadow",SDL_GPU_SHADERSTAGE_FRAGMENT,{})) {
+        variant.fragment_shader=empty;
+        variant.target_info.num_color_targets=0;
+        variant.target_info.color_target_descriptions=nullptr;
+        driven.prepass=SDL_CreateGPUGraphicsPipeline(dev,&variant);
+        SDL_ReleaseGPUShader(dev,empty);
+      }
+      SDL_ReleaseGPUShader(dev,indirect);
     }
 
     // Debug wireframe: same shaders, lines, no depth writes, pulled towards
@@ -360,7 +380,7 @@ bool Renderer::Init(Gpu& gpu)
     SDL_Log("Pipeline creation failed: %s", SDL_GetError());
     return false;
   }
-  lightBuffer_ = gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, kMaxLights * sizeof(GpuLight)+sizeof(ForwardGrid));
+  lightBuffer_ = gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ|SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, kMaxLights * sizeof(GpuLight)+sizeof(ForwardGrid));
   EnsureIm3dCapacity(64 * 1024);
   return lightBuffer_ && im3dBuffer_;
 }
@@ -371,6 +391,7 @@ void Renderer::Shutdown()
   if (!gpu_) return;
   SDL_GPUDevice* dev = gpu_->Device();
   SDL_WaitForGPUIdle(dev);
+  driven.Release(*gpu_);
   for (auto& fence : inFlight_) {
     if (fence) SDL_ReleaseGPUFence(dev, fence);
     fence = nullptr;
@@ -695,7 +716,7 @@ bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std:
 // geometry. Sort a fixed window at a time, independent of scene size.
 void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
                            const std::vector<DrawItem>& items,const glm::mat4& vp,
-                           float push,bool local,bool cropXY,bool& maskBound)
+                           float push,bool local,bool cropXY,bool& maskBound,int indirectView)
 {
   struct Caster { glm::mat4 lightModel; glm::vec4 offset; };
   Caster uniforms[instanceLimit];
@@ -712,6 +733,7 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
       if (!masks_.contains(&first)) {
         while(end<size && !masks_.contains(pending[end])) {
           const auto& next=*pending[end];
+          if (indirectView>=0 && (first.mesh->clusters || next.mesh->clusters)) break;
           if (!batch.AppendOpaque(next,true) && !batch.Instance(next,true)) break;
           ++end;
         }
@@ -727,7 +749,12 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
         SDL_PushGPUVertexUniformData(cmd,0,uniforms,uint32_t(batch.instances*sizeof(Caster)));
       }
       binding.Bind(pass,first.mesh);
-      SDL_DrawGPUIndexedPrimitives(pass,batch.count,batch.instances,FirstIndex(first),0,0);
+      const auto span=driven.Span(first);
+      if(indirectView>=0 && !maskBound && span.count>1 && batch.instances==1 && batch.count==first.IndexCount()) {
+        unsigned slot=unsigned(indirectView)*DrivenScene::slots+span.first;
+        SDL_DrawGPUIndexedPrimitivesIndirect(pass,driven.commands,slot*20,span.count);
+        driven.stats.shadowCommands+=span.count;
+      } else SDL_DrawGPUIndexedPrimitives(pass,batch.count,batch.instances,FirstIndex(first),0,0);
       ++stats_.shadowDrawCalls;
       stats_.batches.shadowSaved+=unsigned(end-start-1);
       start=end;
@@ -795,6 +822,12 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   const bool partial=tileClear_ && stats_.reusedViews>0;
   if (!partial) stats_.reusedViews=0;
   localCache_.valid=false;
+  std::array<int,LocalShadows::Capacity> views;
+  views.fill(-1);
+  for(int i=0;i<LocalShadows::Capacity;++i)
+    if(shadows.faces[i].tile.z && !(partial && clean[i]))
+      views[i]=driven.ShadowView(cmd,shadows.faces[i].projection);
+  if(driven.failed && driven.active) {submissionFailed_=true;return;}
 
   SDL_GPUDepthStencilTargetInfo depth{};
   depth.texture = localAtlas_;
@@ -826,7 +859,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
       SDL_BindGPUGraphicsPipeline(pass,shadowPipeline_);
       maskBound=false;
     }
-    DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound);
+    DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound,views[i]);
   }
   SDL_EndGPURenderPass(pass);
   localCache_.keys=std::move(keys);
@@ -961,6 +994,13 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
     const bool reusable=CollectCasters(items,push,keys);
     if (reusable && cache.valid && cache.projection==matrix && cache.middle==fu.middleXY && cache.keys==keys) return;
     cache={std::move(keys),matrix,fu.middleXY,reusable};
+    const int tiles=atlas && fu.middleXY.w>0 ? 2 : 1;
+    glm::mat4 matrices[2]={matrix,matrix};
+    int views[2]={-1,-1};
+    if(tiles==2) for(int col=0;col<4;++col) for(int axis=0;axis<2;++axis)
+      matrices[1][col][axis]=matrix[col][axis]*fu.middleXY.z+matrix[col][3]*fu.middleXY[axis];
+    for(int tile=0;tile<tiles;++tile) views[tile]=driven.ShadowView(cmd,matrices[tile]);
+    if(driven.failed && driven.active) {submissionFailed_=true;return;}
     SDL_GPUDepthStencilTargetInfo depth{};
     depth.texture = map;
     depth.clear_depth = 1.0f;
@@ -976,18 +1016,15 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
     }
     SDL_BindGPUGraphicsPipeline(pass, shadowPipeline_);
     bool maskBound=false;
-    for (int tile=0;tile<(atlas && fu.middleXY.w>0 ? 2 : 1);++tile) {
-      glm::mat4 vp=matrix;
+    for (int tile=0;tile<tiles;++tile) {
+      const auto& vp=matrices[tile];
       if (atlas) {
         SDL_GPUViewport region{float(tile*nearSize),0,float(nearSize),float(nearSize),0,1};
         SDL_Rect rect{int(tile*nearSize),0,int(nearSize),int(nearSize)};
         SDL_SetGPUViewport(pass,&region);
         SDL_SetGPUScissor(pass,&rect);
-        if (tile) for (int col=0;col<4;++col)
-          for (int axis=0;axis<2;++axis)
-            vp[col][axis]=matrix[col][axis]*fu.middleXY.z+matrix[col][3]*fu.middleXY[axis];
       }
-      DrawCasters(cmd,pass,items,vp,tile ? fu.middleParams.z : push,false,map==nearMap_,maskBound);
+      DrawCasters(cmd,pass,items,vp,tile ? fu.middleParams.z : push,false,map==nearMap_,maskBound,views[tile]);
     }
     SDL_EndGPURenderPass(pass);
   };
@@ -1031,13 +1068,23 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
 {
   SDL_GPUDevice* dev = gpu_->Device();
   stats_ = {};
+  driven.stats={};
+  driven.active=false;
+  driven.nextView=1;
+  auto& mode=driven.options;
+  auto mark=SDL_GetTicksNS();
+  auto stage=[&](unsigned index) {
+    auto now=SDL_GetTicksNS();
+    stageMs[index]=float(now-mark)*1e-6f;
+    mark=now;
+  };
   quality.Sanitize();
   panesThisFrame_={};
   // SDL 3.4.16 skips submit cleanup for a claimed window without a
   // swapchain request. Waiting also retires completed command buffers.
   // Polling a signaled fence alone leaves their resources referenced.
   auto& oldest = inFlight_[inFlightNext_];
-  if (offscreen_ && oldest) {
+  if (oldest) {
     if (!SDL_WaitForGPUFences(dev, true, &oldest, 1)) {
       submissionFailed_ = true;
       return;
@@ -1126,6 +1173,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   LocalShadows local;
   std::vector<GpuLight> gpuLights,fogLights;
   for (const Light& l : lights) {
+    if (mode.isolateLocal) break;
     if (!l.enabled || gpuLights.size() >= kMaxLights) continue;
     GpuLight g{};
     g.positionRange = glm::vec4(l.position, std::max(l.range, 0.01f));
@@ -1138,20 +1186,28 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     } else {
       g.direction = glm::vec4(0, -1, 0, -2.0f);
     }
-    g.extra.y = float(local.Add(l));
+    const bool activeLamp=l.intensity>0 && l.range>0 && glm::any(glm::greaterThan(glm::vec3(g.colorIntensity),glm::vec3(0)));
+    if (!activeLamp) g.colorIntensity.w=0;
+    else {
+      ++driven.stats.lamps;
+      if(l.type==LightType::Spot) ++driven.stats.spots;
+      else ++driven.stats.points;
+    }
+    g.extra.y = activeLamp && !mode.skipMaps ? float(local.Add(l)) : 0;
     g.extra.z = depthUnit_;
     g.extra.w = std::clamp(l.emitterRadius, 0.f, .5f);
     gpuLights.push_back(g);
     // Keep order so the player priority boundary survives disabled lamps.
-    g.colorIntensity.w*=l.lightsFog ? std::clamp(l.fogScattering,0.f,5.f) : 0.f;
+    g.colorIntensity.w*=l.lightsFog && !mode.isolateFog ? std::clamp(l.fogScattering,0.f,5.f) : 0.f;
     // Negative face denotes a deliberately unshadowed light. Zero means
     // the atlas could not fit a requested shadow and must stay dark in fog.
-    if (!l.castShadows) g.extra.y=-1;
+    if (!l.castShadows || mode.skipMaps) g.extra.y=-1;
     const float gain=fogLights.size()<debug.playerLights ? rs.flashlightShafts : rs.localShafts;
     g.colorIntensity.w*=std::clamp(gain,0.f,5.f);
     fogLights.push_back(g);
   }
   fu.params = glm::vec4(rs.exposure, rs.ambient, static_cast<float>(gpuLights.size()), debug.grid ? 1.0f : 0.0f);
+  fu.localDebug=glm::vec4(mode.skipDirect,mode.skipBounce,mode.skipFilter,mode.fastPCSS);
   frameMaterials_.clear();
   if (!UploadMaterials(cmd)) {
     submissionFailed_ = true;
@@ -1222,7 +1278,15 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     fogLightsBuffer_=gpu_->CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,gridBytes);
     if (!fogLightsBuffer_) return abandonFrame();
   }
-  const bool clustered=gpuLights.size()>ForwardGrid::threshold;
+  const bool experimental=(mode.camera || mode.shadows || (mode.lights && gpuLights.size()>ForwardGrid::threshold)) && !captureTexture && view3d.w<=1920 && view3d.h<=1080;
+  const bool gpuReady=experimental && !driven.failed && driven.Init(*gpu_);
+  if(mode.Enabled()) driven.stats.status=gpuReady ? "GPU path ready" :
+    experimental ? "CPU fallback: optional GPU resources unavailable" :
+    !mode.camera && !mode.shadows && gpuLights.size()<=ForwardGrid::threshold ?
+      "Direct loop: up to eight lights" : "CPU fallback: viewport or capture";
+  if (!gpu_->memory.Failure().empty()) return abandonFrame();
+  const bool gpuGrid=gpuReady && mode.lights && gpuLights.size()>ForwardGrid::threshold;
+  const bool clustered=gpuLights.size()>ForwardGrid::threshold && !gpuGrid;
   const uint32_t forwardBytes=lightBytes+(clustered ? sizeof(ForwardGrid) : 0);
   const uint32_t gridOffset=forwardBytes+im3dBytes;
   const uint32_t uploadBytes=gridOffset+(fogUpload ? gridBytes : 0);
@@ -1245,7 +1309,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       ForwardGrid clusters{};
       for(unsigned i=0;i<gpuLights.size();++i) {
         auto sphere=gpuLights[i].positionRange;
-        clusters.Insert(glm::vec3(sphere)-camera.position,sphere.w,i);
+        if(gpuLights[i].colorIntensity.w>0)
+          clusters.Insert(glm::vec3(sphere)-camera.position,sphere.w,i,gpuLights[i].direction);
       }
       std::memcpy(mapped+lightBytes,&clusters,sizeof(clusters));
     }
@@ -1301,6 +1366,11 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     }
     SDL_EndGPUCopyPass(copy);
   }
+  if(gpuGrid) {
+    driven.Lights(cmd,lightBuffer_,camera.position,unsigned(gpuLights.size()));
+    if(!driven.stats.lights) return abandonFrame();
+  }
+  auto* forwardLights=driven.stats.lights ? driven.grid : lightBuffer_;
   if (imgui) ImGui_ImplSDLGPU3_PrepareDrawData(imgui, cmd);
   auto start = SDL_GetTicksNS();
   auto finishPass = [&](unsigned index) {
@@ -1309,15 +1379,9 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     start = now;
   };
   ClassifyGlass(items);
-  ShadowPass(cmd, rs, debug.sunVisibility, items, fu);
-  if (!submissionFailed_ && quality.coloredSun && rs.coloredSun && fu.shadow.x>0 && transmissionPipeline_)
-    TransmissionPass(cmd,items,fu);
-  if (debug.rawSunShadow) fu.shadow.w = 2.f;
-  if (debug.bakedSun) fu.shadow.w = 3.f;
-  if (debug.shadowDiagnostic) fu.shadow.w = float(debug.shadowDiagnostic);
-  if (submissionFailed_) return abandonFrame();
-  LocalShadowPass(cmd, local, items);
-  if (submissionFailed_) return abandonFrame();
+  stage(0);
+  const bool gpuCamera=gpuReady && mode.camera && driven.mesh && (!sampleDepth_ || driven.prepass);
+  if(mode.camera && gpuReady && !gpuCamera) driven.stats.status="CPU fallback: vertex pipeline unavailable";
   fu.fogViewport={view3d.x,view3d.y,1.f/view3d.w,1.f/view3d.h};
   LocalProjections projections{};
   for (size_t i=0;i<local.faces.size();++i) {
@@ -1327,14 +1391,15 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   static const SunCover emptyCover{};
   const auto& cover=activeCover ? *activeCover : emptyCover;
   screenFogActive=rs.screenSpaceFog && rs.volumetricFog && sampleDepth_ &&
-    view3d.w<=1920 && view3d.h<=1080 && fogView==0 && fu.shadow.w==0 && fu.skyParams.z==0 &&
+    view3d.w<=1920 && view3d.h<=1080 && fogView==0 && !debug.sunVisibility && !debug.rawSunShadow && !debug.bakedSun && !debug.shadowDiagnostic && fu.skyParams.z==0 &&
     (fu.fog.a>0 || !rs.fogZones.empty());
   // Share the exact visible ranges and order between depth and colour.
   const auto frustum=Frustum::FromViewProjection(fu.viewProj);
   using Candidate=DrawCandidate;
   std::vector<Candidate> solid,panes;
   std::vector<const DrawItem*> wires;
-  bool reuseDepth=screenFogActive;
+  const bool wantHierarchy=gpuCamera && mode.hiz && sampleDepth_;
+  bool reuseDepth=screenFogActive || wantHierarchy;
   for (const auto& item:items) {
     if (!item.IndexCount() || (item.wireframe && !wirePipeline_)) continue;
     glm::vec3 lo,hi;
@@ -1375,7 +1440,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
         return true;
       }
       const float area=bounds.Coverage();
-      if (quality.occlusion && opaque && area>.001f && !masks_.contains(&item))
+      if (quality.occlusion && opaque && area>.001f && !masks_.contains(&item) &&
+          !(gpuCamera && mode.lod && item.mesh->clusters))
         visibility.Add(item.mesh->occluders,fu.viewProj*item.model,item.firstIndex,item.IndexCount());
       if (wantsDetail && area>0) {
         const auto eye=glm::vec3(fu.cameraPos);
@@ -1405,7 +1471,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   // Keep this in sync with mesh.hlsl ReadPage. Only virtual lightmap
   // lookup keys contain a surface owner. Other layouts use world position.
   const bool ownerPages=fu.surfaceMin.w>=2.5f && fu.surfaceMin.w<=3.5f;
-  PlanVisible(solid,ordered,stats_.batches,ownerPages);
+  PlanVisible(solid,ordered,stats_.batches,ownerPages,gpuCamera);
   const size_t glassStart=ordered.size();
   for (auto& entry:panes) {
     const auto& pane=*entry.item;
@@ -1435,7 +1501,112 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_PushGPUVertexUniformData(cmd,0,&objects,uint32_t(sizeof(glm::mat4)+batch.instances*sizeof(MeshInstance)));
   };
   const bool visibleGlass=!panes.empty();
-  if (screenFogActive) {
+  if(gpuReady && (gpuCamera || mode.shadows) && items.size()<=SceneTable::limit) {
+    auto& table=driven.table;
+    driven.base=items.data();
+    table.Begin(items.size());
+    for(unsigned i=0;i<items.size();++i) {
+      const auto& item=items[i];
+      if (!item.IndexCount() || item.unlit || item.wireframe || masks_.contains(&item) || GlassTint(item).a<1) continue;
+      const auto* clusters=item.mesh->clusters.get();
+      if(item.firstIndex || item.IndexCount()!=item.mesh->indexCount || !item.solidBehind ||
+         !item.staticSurface || item.model!=glm::mat4(1)) clusters=nullptr;
+      unsigned count=clusters ? unsigned(clusters->size()) : 1;
+      if(!table.Reserve(i,count)) {driven.stats.overflow=true;break;}
+      auto material=FrameMaterial(item).params;
+      auto normal=glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model))));
+      if(clusters) driven.stats.clusters+=count;
+      for(unsigned j=0;j<count;++j) {
+        unsigned slot=table.spans[i].first+j;
+        auto& row=table.records[slot];
+        row.model=item.model;
+        row.normal=normal;
+        row.material=material;
+        row.group={1,0,item.surfaceOwner,0};
+        if(clusters) {
+          const auto& r=(*clusters)[j];
+          row.lo={r.lo,r.error};
+          row.hi={r.hi,0};
+          row.draw={FirstIndex(item)+r.first,r.count,FirstIndex(item)+r.coarseFirst,r.coarseCount};
+          if(r.coarseCount) ++driven.stats.alternates;
+        } else {
+          glm::vec3 lo,hi;
+          TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
+          row.lo={lo,0}; row.hi={hi,0};
+          row.draw={FirstIndex(item),item.IndexCount(),0,0};
+        }
+      }
+    }
+    driven.active=!driven.stats.overflow && table.used>0;
+    if(driven.active && gpuCamera) {
+      // Link only surviving instances. Each group owns a disjoint 16-ID
+      // output region. Shadow dispatches ignore the camera links.
+      for(size_t i=0;i<glassStart;++i) {
+        const auto& batch=ordered[i];
+        auto head=driven.Span(*batch.first);
+        if(!head.count || batch.count!=batch.first->IndexCount()) continue;
+        if(batch.instances>1) {
+          unsigned members[instanceLimit]{};
+          bool valid=true;
+          for(unsigned n=0;n<batch.instances;++n) {
+            auto next=driven.Span(*solid[batch.start+n].item);
+            if(next.count!=1) {valid=false;break;}
+            members[n]=next.first;
+          }
+          if(!valid || !table.Link(members,batch.instances)) {
+            driven.active=false;
+            driven.stats.status="CPU fallback: incompatible instance range";
+            break;
+          }
+          ++driven.stats.groups;
+        }
+        for(unsigned j=0;j<head.count;++j) table.records[head.first+j].group.w=1;
+      }
+    }
+    if(driven.active && !driven.Upload(*gpu_,cmd,inFlightNext_)) return abandonFrame();
+  } else if (gpuReady && (gpuCamera || mode.shadows)) driven.stats.overflow=true;
+  if(driven.stats.overflow) driven.stats.status="CPU fallback: 4096 scene slots exceeded";
+  stage(1);
+  const bool gpuCasters=driven.active && mode.shadows && driven.stats.clusters;
+  if(gpuCasters!=driven.shadowPath) {
+    localCache_.valid=farCache_.valid=detailCache_.valid=false;
+    driven.shadowPath=gpuCasters;
+  }
+  if(!mode.isolateSun) ShadowPass(cmd,rs,debug.sunVisibility,items,fu);
+  else fu.shadow=glm::vec4(0);
+  if (!submissionFailed_ && quality.coloredSun && rs.coloredSun && fu.shadow.x>0 && transmissionPipeline_)
+    TransmissionPass(cmd,items,fu);
+  if (debug.rawSunShadow) fu.shadow.w=2.f;
+  if (debug.bakedSun) fu.shadow.w=3.f;
+  if (debug.shadowDiagnostic) fu.shadow.w=float(debug.shadowDiagnostic);
+  if (submissionFailed_) return abandonFrame();
+  stage(2);
+  LocalShadowPass(cmd,local,items);
+  if (submissionFailed_) return abandonFrame();
+  stage(3);
+  const bool indirect=gpuCamera && driven.active;
+  const float projectionScale=std::abs(proj[1][1])*view3d.h*.5f;
+  if(indirect) driven.Cull(cmd,fu.viewProj,0,view3d,projectionScale,false);
+  if(driven.failed && driven.active) return abandonFrame();
+  auto commandsFor=[&](const DrawBatch& b) {
+    if(!indirect || b.count!=b.first->IndexCount()) return SceneSpan{};
+    return driven.Span(*b.first);
+  };
+  auto bindInstances=[&](SDL_GPURenderPass* pass,SceneSpan span) {
+    SDL_GPUBuffer* data[]={driven.scene,driven.ids};
+    SDL_BindGPUVertexStorageBuffers(pass,0,data,2);
+    struct {glm::mat4 vp;glm::uvec4 slot;} u{fu.viewProj,{span.first,0,0,0}};
+    SDL_PushGPUVertexUniformData(cmd,0,&u,sizeof(u));
+  };
+  auto submitBatch=[&](SDL_GPURenderPass* pass,const DrawBatch& b,SceneSpan span) {
+    if(span.count) {
+      SDL_DrawGPUIndexedPrimitivesIndirect(pass,driven.commands,span.first*20,span.count);
+      driven.stats.commands+=span.count;
+    } else SDL_DrawGPUIndexedPrimitives(pass,b.count,b.instances,FirstIndex(*b.first),0,0);
+    ++stats_.drawCalls;
+    stats_.triangles+=b.count/3*b.instances; // upper bound for indirect commands
+  };
+  if (screenFogActive || (indirect && wantHierarchy && reuseDepth)) {
     SDL_GPUDepthStencilTargetInfo z{};
     z.texture=depth_;
     z.load_op=SDL_GPU_LOADOP_CLEAR;
@@ -1451,17 +1622,34 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     MeshBinding binding;
     for (size_t index=0;index<glassStart;++index) {
       const auto& item=*ordered[index].first;
+      auto span=commandsFor(ordered[index]);
+      if(span.count==1) {
+        SDL_BindGPUGraphicsPipeline(pass,driven.prepass);
+        bindInstances(pass,span);
+        binding.last=nullptr;
+        binding.Bind(pass,item.mesh);
+        submitBatch(pass,ordered[index],span);
+        SDL_BindGPUGraphicsPipeline(pass,fogDepthPipeline_);
+        binding.last=nullptr;
+        maskBound=false;
+        continue;
+      }
       const bool previousMask=maskBound;
       BindDepth(cmd,pass,item,fu.viewProj,0,true,maskBound);
       if (previousMask!=maskBound) binding.last=nullptr;
       if (!maskBound) pushObjects(ordered[index],true);
       binding.Bind(pass,item.mesh);
-      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,ordered[index].instances,FirstIndex(item),0,0);
-      ++stats_.drawCalls;
-      stats_.triangles+=ordered[index].count/3*ordered[index].instances;
+      submitBatch(pass,ordered[index],span);
     }
     SDL_EndGPURenderPass(pass);
   }
+  else reuseDepth=false;
+  if(indirect && wantHierarchy && reuseDepth) {
+    driven.Pyramid(cmd,depth_,depthSampler_,view3d);
+    driven.Cull(cmd,fu.viewProj,0,view3d,projectionScale,true);
+    if(driven.failed) return abandonFrame();
+  }
+  stage(4);
   // High ends its ray at opaque depth. Only visible translucent draws
   // need the integrated froxel grid in addition to that image. Reuse
   // Medium storage, preserving separate temporal indices and signatures.
@@ -1496,6 +1684,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_Log("Fog setup or dispatch failed: %s",SDL_GetError());
     return abandonFrame();
   }
+  stage(5);
   finishPass(0);
 
   // Pass 1: sky, opaque meshes, sorted translucent surfaces, then wires.
@@ -1534,7 +1723,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_PushGPUFragmentUniformData(cmd, 3, cover.ground, sizeof(cover.ground));
     SDL_BindGPUGraphicsPipeline(pass, meshPipeline_);
     SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-    SDL_BindGPUFragmentStorageBuffers(pass, 0, &lightBuffer_, 1);
+    SDL_BindGPUFragmentStorageBuffers(pass, 0, &forwardLights, 1);
     struct {
       glm::vec4 albedo, flags;
       glm::uvec4 owner;
@@ -1546,7 +1735,9 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     for (size_t index=0;index<ordered.size();++index) {
       const DrawItem& item=*ordered[index].first;
       const bool pane=!item.wireframe && index>=glassStart;
-      auto* pipeline=item.wireframe ? wirePipeline_ : pane ? glassPipeline_ : masks_.contains(&item) ? cutout_ : meshPipeline_;
+      auto span=index<glassStart ? commandsFor(ordered[index]) : SceneSpan{};
+      bool compact=span.count==1;
+      auto* pipeline=compact ? driven.mesh : item.wireframe ? wirePipeline_ : pane ? glassPipeline_ : masks_.contains(&item) ? cutout_ : meshPipeline_;
       if (bound!=pipeline) {
         binding.last=nullptr;
         bound=pipeline;
@@ -1556,7 +1747,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
           SDL_PushGPUFragmentUniformData(cmd,0,pane ? &paneFrame : &fu,sizeof(fu));
         }
         SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-        SDL_BindGPUFragmentStorageBuffers(pass, 0, &lightBuffer_, 1);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, &forwardLights, 1);
       }
       material.albedo = glm::vec4(item.albedo, 1);
       if (auto mask=masks_.find(&item);mask!=masks_.end()) material.surface=mask->second;
@@ -1570,12 +1761,11 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       }
       material.owner = glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,activeCover && item.cover.get()==activeCover ? 1u : 0u,unsigned(basePage+1));
       material.flags = glm::vec4(item.grid ? 1.0f : 0.0f, item.unlit ? 1.0f : 0.0f, item.solidBehind ? 1.0f : 0.0f, item.staticSurface ? 1.f : 0.f);
-      pushObjects(ordered[index],false);
+      if(compact) bindInstances(pass,span);
+      else pushObjects(ordered[index],false);
       SDL_PushGPUFragmentUniformData(cmd, 1, &material, sizeof(material));
       binding.Bind(pass,item.mesh);
-      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,ordered[index].instances,FirstIndex(item),0,0);
-      ++stats_.drawCalls;
-      stats_.triangles+=ordered[index].count/3*ordered[index].instances;
+      submitBatch(pass,ordered[index],span);
     }
     SDL_EndGPURenderPass(pass);
     finishPass(1);
@@ -1623,7 +1813,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   }
 
   finishPass(2);
-  if (offscreen_ && capturePath_.empty()) {
+  if ((offscreen_ || driven.active) && capturePath_.empty()) {
     oldest = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     if (!oldest) submissionFailed_ = true;
     inFlightNext_ = (inFlightNext_ + 1) % kFramesInFlight;

@@ -1,6 +1,7 @@
 #pragma once
 #include "SunLayout.h"
 #include "RenderQuality.h"
+#include "DrivenScene.h"
 #include <unordered_map>
 // Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
 // overlay pass for im3d (gizmos, debug lines) and ImGui. One function records
@@ -59,14 +60,14 @@ struct FrameUniforms {
   glm::vec4 localTiles[LocalShadows::Capacity]{};
   FogFloor upperFloors[2]{};
   glm::mat4 nearVP{1};
-  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{};
+  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{},localDebug{};
 };
 // SDL Vulkan binds a fixed 4 KiB descriptor range for each uniform slot.
 // Ground occupies a full slot. Face matrices and tile rectangles travel separately.
 inline constexpr size_t uniformSlotBytes=4096;
 using LocalProjections=std::array<glm::mat4,LocalShadows::Capacity>;
 static_assert(offsetof(FrameUniforms,fogVolume)==464 && offsetof(FrameUniforms,localTiles)==1024);
-static_assert(offsetof(FrameUniforms,upperFloors)==1856 && sizeof(FrameUniforms)==4064);
+static_assert(offsetof(FrameUniforms,upperFloors)==1856 && sizeof(FrameUniforms)==4080);
 static_assert(sizeof(FrameUniforms)<=uniformSlotBytes && sizeof(LocalProjections)<=uniformSlotBytes);
 static_assert(sizeof(SunCover::ground)==uniformSlotBytes);
 
@@ -151,6 +152,8 @@ glm::vec3 SunDirection(const SunSky& sun);
 class Renderer {
 public:
   RenderQuality quality;
+  DrivenScene driven;
+  float stageMs[6]{};
   bool SaveQuality() const;
   FogFloorCache fogFloors;
   bool screenFogActive=false;
@@ -242,7 +245,7 @@ private:
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
   void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
   void DrawCasters(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<DrawItem>&,
-                   const glm::mat4&,float,bool,bool,bool&);
+                   const glm::mat4&,float,bool,bool,bool&,int);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);

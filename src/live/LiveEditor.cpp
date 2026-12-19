@@ -492,13 +492,50 @@ void LiveEditor::PerformancePanel(App& app)
     if (ImGui::Checkbox("VSync", &sync) && app.gpu.SetVSync(sync)) app.options.noVsync = !sync;
     ImGui::SliderInt("FPS limit", &app.fpsLimit, 0, 240, app.fpsLimit ? "%d" : "Unlimited", ImGuiSliderFlags_AlwaysClamp);
     auto& q=app.renderer.quality;
+    auto& path=app.renderer.driven;
+    auto& options=path.options;
+    auto& metrics=path.stats;
+    if (ImGui::CollapsingHeader("Local lights and isolation",ImGuiTreeNodeFlags_DefaultOpen)) {
+      ImGui::Text("%u active   %u point   %u spot",metrics.lamps,metrics.points,metrics.spots);
+      ImGui::Checkbox("Compact local PCSS (13 search, 8 or 16 filter)",&options.fastPCSS);
+      ImGui::SetItemTooltip("Keeps receiver-plane correction. May lose fine contact detail. Save in Device quality.");
+      ImGui::TextDisabled("Temporary exclusions. Baked lighting remains visible.");
+      ImGui::Checkbox("Mute all runtime local lights",&options.isolateLocal);
+      ImGui::Checkbox("Skip direct local shading",&options.skipDirect);
+      ImGui::Checkbox("Skip local bounce",&options.skipBounce);
+      ImGui::Checkbox("Skip local fog scattering",&options.isolateFog);
+      ImGui::Checkbox("Bypass direct shadow filtering only",&options.skipFilter);
+      ImGui::Checkbox("Disable local shadow maps and sampling",&options.skipMaps);
+      ImGui::Checkbox("Disable sun shadows",&options.isolateSun);
+      if (ImGui::Button("Clear exclusions")) {
+        options.isolateFog=options.isolateLocal=options.isolateSun=false;
+        options.skipDirect=options.skipBounce=options.skipMaps=options.skipFilter=false;
+      }
+    }
+    if (ImGui::CollapsingHeader("Experimental GPU submission")) {
+      ImGui::Checkbox("Indirect opaque geometry and GPU frustum",&options.camera);
+      ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
+      ImGui::SetItemTooltip("Requires indirect geometry and a sampleable depth buffer at up to 1080p.");
+      ImGui::Checkbox("Carver cluster LOD",&options.lod);
+      ImGui::SetItemTooltip("Save on this device and reopen the level to build alternate indices. Requires indirect geometry.");
+      ImGui::SliderFloat("LOD error (pixels)",&options.error,.25f,3.f,"%.2f");
+      ImGui::Checkbox("GPU shadow caster selection",&options.shadows);
+      ImGui::Checkbox("GPU forward light grid",&options.lights);
+      if(ImGui::Button("CPU reference")) options.camera=options.hiz=options.shadows=options.lights=false;
+      ImGui::TextWrapped("%s",metrics.status);
+      ImGui::Text("Records %u   Updated %u   Clusters %u   LODs %u",metrics.records,metrics.changed,metrics.clusters,metrics.alternates);
+      ImGui::Text("Indirect slots %u   Groups %u   Shadow slots %u",metrics.commands,metrics.groups,metrics.shadowCommands);
+      ImGui::TextDisabled("Light grid activates above eight submitted lights.");
+      ImGui::Text("Depth hierarchy %s   GPU grid %s",metrics.hiz?"on":"off",metrics.lights?"on":"off");
+      ImGui::TextWrapped("Counts describe submitted work. Visibility results remain on the GPU.");
+    }
     if (ImGui::CollapsingHeader("Device quality",ImGuiTreeNodeFlags_DefaultOpen)) {
       ImGui::TextDisabled("Local overrides only. Scene assets stay unchanged.");
-      if (ImGui::Button("Scene")) q=RenderQuality{};
+      if (ImGui::Button("Scene")) { q=RenderQuality{}; options.fastPCSS=false; }
       ImGui::SameLine();
-      if (ImGui::Button("Balanced")) q=RenderQuality::Balanced();
+      if (ImGui::Button("Balanced")) { q=RenderQuality::Balanced(); options.fastPCSS=false; }
       ImGui::SameLine();
-      if (ImGui::Button("Laptop")) q=RenderQuality::Laptop();
+      if (ImGui::Button("Laptop")) { q=RenderQuality::Laptop(); options.fastPCSS=true; }
       ImGui::SameLine();
       ImGui::TextDisabled("%s",q==RenderQuality{} ? "Scene" :
           q==RenderQuality::Balanced() ? "Balanced" : q==RenderQuality::Laptop() ? "Laptop" : "Custom");
@@ -569,7 +606,9 @@ void LiveEditor::PerformancePanel(App& app)
     ImGui::Text("Fog path   %s",!r.fogDispatched ? "No volume" :
                 r.screenFogActive ? "High / screen space" : "Froxel grid");
     ImGui::TextDisabled("CPU command recording time (excludes GPU execution)");
-    const char* names[] = {"Shadows, depth and fog", "Scene", "Overlay"};
+    const char* stages[]={"Setup and uploads","Visibility and scene","Sun maps","Local maps","Depth and culling","Fog"};
+    for(int i=0;i<6;++i) ImGui::Text("%s  %.3f ms",stages[i],r.stageMs[i]);
+    const char* names[] = {"Pre-color total", "Scene", "Overlay"};
     for (int i = 0; i < 3; ++i) {
       ImGui::Text("%-9s CPU %.3f ms", names[i], r.cpuPassMs[i]);
     }

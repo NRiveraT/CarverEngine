@@ -128,17 +128,20 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   float emitter = light.extra.w;
   float radius = 1.5 * texelAngle;
   const float reach = 1.2247;
+  bool compact=frame.localDebug.w>0;
+  int search=compact?8:16;
+  float spread=compact?.25582:.37513;
   if (emitter > 0) {
     float sum = 0, count = 0;
     bool usable = false;
     // Stratified disc with a centre and four close taps to retain contact edges.
-    [loop] for (int i = 0; i < 21; ++i) {
+    [loop] for (int i = 0; i < search+5; ++i) {
       float2 delta = 0;
-      if (i < 16) {
+      if (i < search) {
         float3 tap = disc[i];
-        delta = tap.xy * (sqrt(tap.z) / 0.37513 * cap * reach);
-      } else if (i < 20) {
-        delta = disc[i - 16].xy * texelAngle;
+        delta = tap.xy * (sqrt(tap.z) / spread * cap * reach);
+      } else if (i < search+4) {
+        delta = disc[i - search].xy * texelAngle;
       }
       float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
       float blocker = BlockerAt(r, ray);
@@ -155,7 +158,8 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
 
   // Expand the progressive Poisson prefix to the measured penumbra.
   int taps = radius <= 3.0 * texelAngle ? 16 : 32;
-  float prefix = taps == 16 ? 0.37513 : 0.53420;
+  if(compact) taps/=2;
+  float prefix = taps==8 ? .25582 : taps==16 ? .37513 : .53420;
   float weight = 0, visible = 0;
   [loop] for (int j = 0; j < taps; ++j) {
     float3 tap = disc[j];

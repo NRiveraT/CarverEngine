@@ -1,3 +1,4 @@
+#include <engine/gpu/ClusterLod.h>
 #include "CarverEditor.h"
 
 #include <live/Icons.h>
@@ -330,8 +331,53 @@ void CarverEditor::ApplyBuild(App& app)
     }
     rebuiltAt_[k] = t0;
   }
-  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true);
-  for (size_t i = 0; i < present.size(); ++i) gpuChunks_[present[i]] = meshes[i];
+  // Retain full-detail geometry for editing. A separate index suffix
+  // supplies the optional render-only LOD. Page packing remains available
+  // for ordinary chunks. Keep the extra indices out of shared pages so a
+  // surviving neighbour cannot retain an edited chunk's LOD allocation.
+  size_t used=0, ranges=0;
+  for (const auto& [key,m]:gpuChunks_) if (m.clusters) {
+    ranges+=m.clusters->size();
+    for (auto& r:*m.clusters) used+=size_t(r.coarseCount)*4;
+  }
+  std::vector<std::unique_ptr<MeshData>> expanded(finals.size());
+  std::vector<uint8_t> privateIndices(finals.size());
+  std::vector<std::shared_ptr<std::vector<ClusterRange>>> clusters(finals.size());
+  size_t scratch=0;
+  for(size_t i=0;i<finals.size() && ranges<ClusterLod::limit;++i) {
+    const auto& src=*finals[i];
+    ClusterLod lod;
+    const size_t copyBytes=src.vertices.size()*sizeof(Vertex)+src.indices.size()*4;
+    const bool room=app.renderer.driven.options.lod && scratch+copyBytes<=8*1024*1024;
+    lod.Build(src,room && used<ClusterLod::indexBudget ? ClusterLod::indexBudget-used : 0);
+    if(lod.ranges.empty() || ranges+lod.ranges.size()>ClusterLod::limit) continue;
+    ranges+=lod.ranges.size();
+    clusters[i]=std::make_shared<std::vector<ClusterRange>>(std::move(lod.ranges));
+    if(lod.extra.empty()) continue;
+    auto copy=std::make_unique<MeshData>();
+    copy->vertices=src.vertices;
+    copy->indices.reserve(src.indices.size()+lod.extra.size());
+    copy->indices=src.indices;
+    copy->indices.insert(copy->indices.end(),lod.extra.begin(),lod.extra.end());
+    scratch+=copyBytes;
+    used+=lod.extra.size()*4;
+    finals[i]=copy.get();
+    expanded[i]=std::move(copy);
+    privateIndices[i]=1;
+  }
+  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true,privateIndices);
+  for (size_t i=0;i<present.size();++i) {
+    auto& m=meshes[i];
+    if(m.indexCount && clusters[i]) {
+      if(expanded[i]) {
+        const auto& original=mesher_.Chunks().at(present[i]).mesh;
+        m.indexCount=uint32_t(original.indices.size());
+        m.occluders.Build(original);
+      }
+      m.clusters=std::move(clusters[i]);
+    }
+    gpuChunks_[present[i]]=std::move(m);
+  }
   std::vector<GpuMesh> rawMeshes = app.gpu.CreateMeshes(raws);
   for (size_t i = 0; i < rawKeys.size(); ++i) gpuRaw_[rawKeys[i]] = rawMeshes[i];
   uploadMs_ = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();

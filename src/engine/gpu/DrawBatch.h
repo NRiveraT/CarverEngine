@@ -63,7 +63,7 @@ inline bool GeometryOrder(const DrawItem& a,const DrawItem& b) {
   }
   return FirstIndex(a)<FirstIndex(b);
 }
-inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true) {
+inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true,bool preserveClusters=false) {
   std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b) {
     if (a.Bucket()!=b.Bucket()) return a.Bucket()<b.Bucket();
     if (a.masked!=b.masked) return a.masked<b.masked;
@@ -79,6 +79,7 @@ inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>
     else if (i && !solid[i-1].masked) {
       auto& batch=out.back();
       if (entry.Bucket()!=solid[i-1].Bucket()) ++stats.bucket;
+      else if (preserveClusters && (item.mesh->clusters || batch.first->mesh->clusters)) ++stats.geometry;
       else if (batch.AppendOpaque(item,false,requireOwner)) {++stats.merged; continue;}
       else if (batch.Instance(item)) {
         ++stats.instances;

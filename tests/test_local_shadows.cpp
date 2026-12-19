@@ -130,6 +130,109 @@ TEST_CASE("A removed or camera-hidden range cannot be recovered by static batchi
   CHECK_FALSE(draws[0].AppendOpaque(c,true));
 }
 #include <engine/gpu/ForwardGrid.h>
+#include <engine/gpu/ClusterLod.h>
+#include <set>
+
+TEST_CASE("Indirect remaps are disjoint and invalid input never changes the group") {
+  cave::SceneTable table;
+  table.records.resize(4);
+  table.Begin(1);
+  REQUIRE(table.Reserve(0,4));
+  for (auto& row:table.records) row.group={1,0,123,0};
+  unsigned duplicate[]={2,2};
+  unsigned outside[]={1,4};
+  unsigned visible[]={2,0,3};
+  CHECK_FALSE(table.Link(duplicate,2));
+  CHECK_FALSE(table.Link(outside,2));
+  CHECK_FALSE(table.Link(visible,17));
+  REQUIRE(table.Link(visible,3));
+  CHECK(table.records[2].group==glm::uvec4(3,0,123,0));
+  CHECK(table.records[0].group==glm::uvec4(0,3,123,0));
+  CHECK(table.records[3].group.x==0);
+  CHECK(table.records[1].group.x==1);
+  CHECK_FALSE(table.Link(visible,3));
+}
+
+TEST_CASE("Scene records are bounded and do not partially allocate an overflowing cluster") {
+  using namespace cave;
+  SceneTable table;
+  table.Begin(3);
+  REQUIRE(table.Reserve(0,SceneTable::limit-1));
+  CHECK_FALSE(table.Reserve(1,2));
+  CHECK(table.spans[1].count==0);
+  CHECK(table.Reserve(2,1));
+  CHECK(table.spans[2].first==SceneTable::limit-1);
+  table.Begin(3);
+  CHECK(table.spans[2].count==0);
+  CHECK_FALSE(table.Reserve(3,1));
+  CHECK(DrivenScene::total+ClusterLod::indexBudget<=16*1024*1024);
+  CHECK_FALSE(SceneTable::Coarse(5,.01f,800,1));
+  CHECK(SceneTable::Coarse(10,.01f,800,1));
+  CHECK_FALSE(SceneTable::Coarse(0,.01f,800,1));
+  CHECK_FALSE(SceneTable::Coarse(50,0,800,1));
+}
+
+TEST_CASE("Adjacent Carver levels retain every shared cut edge at mixed detail") {
+  using namespace cave;
+  MeshData mesh;
+  for(int y=0;y<=16;++y) for(int x=0;x<=16;++x)
+    mesh.vertices.push_back({{float(x),float(y),0},{0,0,1}});
+  for(unsigned y=0;y<16;++y) for(unsigned x=0;x<16;++x) {
+    unsigned a=y*17+x;
+    mesh.indices.insert(mesh.indices.end(),{a,a+1,a+17,a+1,a+18,a+17});
+  }
+  auto original=mesh.indices;
+  ClusterLod lod;
+  lod.Build(mesh,ClusterLod::indexBudget);
+  REQUIRE(lod.ranges.size()==2);
+  CHECK(mesh.indices==original);
+  for(const auto& r:lod.ranges) {
+    REQUIRE(r.coarseCount>0);
+    CHECK(r.coarseCount<r.count);
+    REQUIRE(r.coarseFirst>=original.size());
+    const auto start=r.coarseFirst-original.size();
+    REQUIRE(start+r.coarseCount<=lod.extra.size());
+    std::set<unsigned> shared;
+    for(size_t i=start;i<start+r.coarseCount;i+=3) for(unsigned j=0;j<3;++j) {
+      unsigned a=lod.extra[i+j],b=lod.extra[i+(j+1)%3];
+      REQUIRE(a<mesh.vertices.size());
+      if(a/17==8 && b/17==8 && std::max(a,b)-std::min(a,b)==1) shared.insert(std::min(a,b));
+    }
+    CHECK(shared.size()==16);
+  }
+  lod.Build(mesh,0);
+  CHECK(lod.extra.empty());
+  CHECK(lod.ranges.size()==2);
+  CHECK(lod.ranges[0].coarseCount==0);
+  mesh.indices.back()=99999;
+  lod.Build(mesh,1024);
+  CHECK(lod.ranges.empty());
+}
+
+TEST_CASE("Spot grid excludes cells behind the lamp and retains every sampled receiver") {
+  using namespace cave;
+  ForwardGrid grid;
+  grid.Insert({0,0,0},30,255,{0,0,1,.9f});
+  CHECK(grid.cells[4+4*8+64][7]==0);
+  for(int z=1;z<29;++z) for(int x=-12;x<=12;++x) {
+    glm::vec3 p(x,.01f,z);
+    if(glm::length(p)>=30 || glm::normalize(p).z<.9f) continue;
+    auto c=glm::ivec3(glm::floor(p*.125f+4.f));
+    CHECK((grid.cells[c.x+8*c.y+64*c.z][7]&0x80000000u)!=0);
+  }
+}
+
+TEST_CASE("Screen pyramid buffers cover odd edges and every fixed indirect view") {
+  using namespace cave;
+  for(auto size:{glm::ivec2(1,1),glm::ivec2(1919,1079),glm::ivec2(1920,1080)}) {
+    auto groups=(size+31)/32;
+    CHECK(groups.x*4<=240);
+    CHECK(groups.y*4<=136);
+    CHECK(4*(240*136+groups.y*60)<=int(DrivenScene::pyramidBytes));
+  }
+  CHECK(DrivenScene::views*SceneTable::limit*sizeof(SDL_GPUIndexedIndirectDrawCommand)==DrivenScene::commandBytes);
+  CHECK(DrivenScene::idBytes==SceneTable::limit*instanceLimit*sizeof(uint32_t));
+}
 #include <engine/gpu/ShadowChanges.h>
 
 TEST_CASE("Local shadows track vacated and occupied space independently of camera visibility") {

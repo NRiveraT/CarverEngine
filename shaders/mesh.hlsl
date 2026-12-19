@@ -709,7 +709,8 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // Bounce may originate in another cell. Union both masks in original
   // light order, preserving player priority and avoiding double counting.
   int cell=Cluster(i.worldPos);
-  int donor=any(vol.tint>0) ? Cluster(vol.position) : cell;
+  bool bounceEnabled=!frame.localDebug.y && any(vol.tint>0);
+  int donor=bounceEnabled ? Cluster(vol.position) : cell;
   bool clustered=count>8 && cell>=0 && donor>=0;
   uint cursor=0,word=0,bits=0;
   [loop] while(cursor<count) {
@@ -727,8 +728,10 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
       if(li>=count) break;
     }
     GpuLight L=ReadLamp(li);
+    if (L.colorIntensity.w<=0 || !any(L.colorIntensity.rgb>0)) continue;
     float dynamicWeight = DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
-    if (dynamicWeight > 0) bounce += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
+    if (bounceEnabled && dynamicWeight > 0) bounce += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
+    if (frame.localDebug.x) continue;
     float3 toLight = L.positionRange.xyz - i.worldPos;
     // Bounce has a different receiver. Cull only the direct term here.
     float d2=dot(toLight,toLight);
@@ -742,7 +745,10 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     if (L.direction.w > -1.0) spot = smoothstep(L.direction.w, L.extra.x, dot(-l, L.direction.xyz));
     float cosine = saturate(dot(n, l));
     if (cosine <= 0 || atten <= 0 || spot <= 0) continue;
-    float visibility = LocalVisibility(L, i.worldPos, receiverNormal, saturate(dot(receiverNormal, l)));
+    float visibility = 1;
+    [branch] if (!frame.localDebug.z && L.extra.y>=1)
+      visibility=LocalVisibility(L,i.worldPos,receiverNormal,saturate(dot(receiverNormal,l)));
+    if (visibility<=0) continue;
     direct += L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
   }
 

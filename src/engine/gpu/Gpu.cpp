@@ -135,7 +135,7 @@ struct MeshPage {
   }
 };
 
-std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic)
+std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic,const std::vector<uint8_t>& privateIndices)
 {
   std::vector<GpuMesh> out(meshes.size());
   if (uploadFailed_) return out;
@@ -151,7 +151,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
   }
   if (total == 0) return out;
 
-  StaticLayout layout(meshes,packStatic,packedBytes_);
+  StaticLayout layout(meshes,packStatic,packedBytes_,privateIndices);
   SDL_GPUTransferBufferCreateInfo tinfo{};
   tinfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
   tinfo.size = total;

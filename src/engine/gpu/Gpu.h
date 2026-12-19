@@ -18,10 +18,12 @@ struct SDL_Window;
 namespace cave {
 
 struct MeshPage;
+struct ClusterRange;
 struct GpuMesh {
   // Offsets are in indices. Bounds and face samples stay mesh-local.
   std::shared_ptr<MeshPage> page;
   uint32_t pageFirst=0;
+  std::shared_ptr<const std::vector<ClusterRange>> clusters;
   SDL_GPUBuffer* vertexBuffer = nullptr;
   SDL_GPUBuffer* indexBuffer = nullptr;
   uint32_t indexCount = 0;
@@ -59,7 +61,7 @@ public:
 
   GpuMesh CreateMesh(const MeshData& mesh);
   // Many meshes in one transfer buffer, one copy pass and one submit.
-  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false);
+  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false,const std::vector<uint8_t>& privateIndices={});
   void DestroyMesh(GpuMesh& mesh);
 
 private:
