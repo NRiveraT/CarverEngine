@@ -4,7 +4,7 @@ bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const FrameUniforms& frame
 {
   if (!uploadedPages_ || !materials_) return true;
   stats_.texturePreviews=unsigned(uploadedPages_->names.size());
-  if (detailUnsupported_) return true;
+  if (!quality.detail || detailUnsupported_) return true;
   auto* dev=gpu_->Device();
   TextureDemand demand;
   auto frustum=Frustum::FromViewProjection(frame.viewProj);

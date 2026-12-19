@@ -16,9 +16,9 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     Zone zones[FogZone::limit]{};
     FogFloor lowerFloors[2]{};
     glm::mat4 previousVP;
-    glm::vec4 previousEye,temporal,enclosure;
+    glm::vec4 previousEye,temporal,enclosure,region;
   } medium{};
-  static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2624);
+  static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2640);
   static_assert(sizeof(Medium)<=uniformSlotBytes);
   int count=0;
   for (size_t i=0;i<std::min(rs.fogZones.size(),FogZone::limit);++i) {
@@ -101,7 +101,9 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   if (!scratch || !integrate || !history[0] || !history[1]) return false;
   const float reach=std::clamp(rs.fogReach,2.f,150.f);
   fu.fogVolume.x=reach;
-  fu.fogVolume.w=high ? 1.f : 0.f;
+  fu.fogVolume.w=high ? float(quality.divisor) : 0.f;
+  medium.region=glm::vec4(panesThisFrame_.Rect());
+  medium.enclosure.y=float(quality.maxSteps);
   fu.fogVolume.y=float(std::clamp(fogView,0,6));
   fu.fogVolume.z=fogCheckDistance;
   int used=0;
@@ -116,6 +118,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     const auto* data=reinterpret_cast<const unsigned char*>(&value);
     for (size_t i=0;i<sizeof(value);++i) signature=(signature^data[i])*1099511628211ull;
   };
+  include(fu.fogVolume.w); include(medium.region);
   include(medium.enclosure); include(cover.ground);
   include(fu.fog); include(fu.fogHeight); include(fu.fogViewport);
   include(fu.sunDir); include(fu.sunColor); include(fu.shadow.x); include(fu.params.y);
@@ -139,8 +142,11 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     std::clamp(rs.fogSunAnisotropy,0.f,.85f),std::clamp(rs.fogLampAnisotropy,0.f,.85f)};
   auto* current=history[fogFrame_%2];
   fogResult_=high ? current : scratch;
-  const int nx=high ? (int(std::round(1.f/fu.fogViewport.z))+1)/2 : width;
-  const int ny=high ? (int(std::round(1.f/fu.fogViewport.w))+1)/2 : height;
+  const auto rays=quality.ScreenSize(int(std::round(1.f/fu.fogViewport.z)),int(std::round(1.f/fu.fogViewport.w)));
+  if (high) stats_.screenRays=rays;
+  const int nx=high ? rays.x : int(medium.region.z-medium.region.x);
+  const int ny=high ? rays.y : int(medium.region.w-medium.region.y);
+  if (nx<1 || ny<1 || nx>(high ? 960 : width) || ny>(high ? 540 : height)) return false;
   auto* previous=reuse ? history[1-fogFrame_%2] : skyTexture_;
   SDL_GPUStorageTextureReadWriteBinding output{};
   output.texture=high || fogView==6 ? scratch : current;
@@ -175,7 +181,8 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     } else {
       const SDL_GPUTextureSamplerBinding cells{current,depthSampler_};
       SDL_BindGPUComputeSamplers(pass,0,&cells,1);
-      SDL_PushGPUComputeUniformData(cmd,0,&fu.fogVolume,sizeof(fu.fogVolume));
+      const glm::vec4 integration[]={fu.fogVolume,medium.region};
+      SDL_PushGPUComputeUniformData(cmd,0,integration,sizeof(integration));
     }
     SDL_DispatchGPUCompute(pass,(nx+7)/8,(ny+7)/8,1);
     SDL_EndGPUComputePass(pass);

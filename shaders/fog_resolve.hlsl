@@ -17,8 +17,9 @@ float4 ResolveCell(int2 at,int2 size,float4 current,float4 meta)
   float3 sum=0;
   float weight=0;
   uint winner=uint(meta.y);
-  float2 offset=float2(winner&1,winner>>1);
-  float2 uv=(float2(at)*2+offset+.5)*frame.fogViewport.zw;
+  uint stride=uint(frame.fogVolume.w);
+  float2 offset=float2(winner%stride,winner/stride);
+  float2 uv=(float2(at)*stride+offset+.5)*frame.fogViewport.zw;
   float4 world=mul(frame.invViewProj,float4(uv*float2(2,-2)+float2(-1,1),.5,1));
   float3 dir=normalize(world.xyz/world.w-frame.cameraPos.xyz);
   bool shaft=meta.z>0;
@@ -27,7 +28,7 @@ float4 ResolveCell(int2 at,int2 size,float4 current,float4 meta)
   float4 clip=mul(previousVP,float4(p,1));
   bool valid=params.x>0 && clip.w>0 && all(abs(clip.xy)<=clip.w);
   float2 oldUV=clip.xy/max(.00001,clip.w)*float2(.5,-.5)+.5;
-  float2 oldPixel=clamp(float2(at)+.5+(oldUV-uv)*.5/frame.fogViewport.zw,.5,float2(size)-.5);
+  float2 oldPixel=clamp(float2(at)+.5+(oldUV-uv)/stride/frame.fogViewport.zw,.5,float2(size)-.5);
 
   float4 lo=current,hi=current;
   float mean=0,squares=0,count=0;
@@ -79,7 +80,8 @@ float4 ResolveCell(int2 at,int2 size,float4 current,float4 meta)
 [numthreads(8,8,1)]
 void CSMain(uint3 id:SV_DispatchThreadID)
 {
-  int2 size=(int2(round(1/frame.fogViewport.zw))+1)/2;
+  int stride=int(frame.fogVolume.w);
+  int2 size=(int2(round(1/frame.fogViewport.zw))+stride-1)/stride;
   if(any(int2(id.xy)>=size)) return;
   float4 meta=raw.Load(int4(id.xy,1,0));
   result[id]=ResolveCell(id.xy,size,raw.Load(int4(id.xy,0,0)),meta);

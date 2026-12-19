@@ -8,12 +8,13 @@
 void CSMain(uint3 id:SV_DispatchThreadID)
 {
   uint2 size=uint2(round(1/frame.fogViewport.zw));
-  uint2 base=id.xy*2;
+  uint stride=uint(frame.fogVolume.w);
+  uint2 base=id.xy*stride;
   if(any(base>=size)) return;
   uint2 pixel=base;
   float depth=0;
-  [unroll] for(uint n=0;n<4;n++) {
-    uint2 at=min(base+uint2(n&1,n>>1),size-1);
+  [loop] for(uint n=0;n<stride*stride;n++) {
+    uint2 at=min(base+uint2(n%stride,n/stride),size-1);
     float z=sceneDepth.Load(int3(uint2(frame.fogViewport.xy)+at,0));
     if(z>depth) { pixel=at; depth=z; }
   }
@@ -54,7 +55,8 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       }
     }
   }
-  uint steps=min(64u,(uint)frame.fogTuning.x*(refine && frame.fogTuning.y>0 ? 2u : 1u));
+  uint steps=FogRaySteps(int(frame.fogTuning.x),int(enclosure.y),end-start,
+                         frame.fogTuning.y>0,refine,settings.x>0);
   // Stratify visibility independently of lamp and density samples.
   // Extra work samples only sun visibility. Density and lamps stay on
   // the original march and the transition budget is shared by the ray.
@@ -118,5 +120,5 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     through*=tail;
   }
   lighting[id]=float4(clamp(sum,0,60000),through);
-  lighting[uint3(id.xy,1)]=float4(min(distanceM,60000.),(pixel.x-base.x)+2*(pixel.y-base.y),ShaftAnchor(moment,energy,end),depth==0 ? 1 : 0);
+  lighting[uint3(id.xy,1)]=float4(min(distanceM,60000.),(pixel.x-base.x)+stride*(pixel.y-base.y),ShaftAnchor(moment,energy,end),depth==0 ? 1 : 0);
 }

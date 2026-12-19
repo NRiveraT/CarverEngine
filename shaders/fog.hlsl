@@ -8,6 +8,10 @@ float4 Reproject(float3 centre,float4 current,float localPeak)
   if(temporal.y==0 || clip.w<=0 || any(abs(clip.xy)>=clip.w) ||
      distanceM>=frame.fogVolume.x) return current;
   float3 uv=float3(SunUV(clip.xy/clip.w),FogIndex(distanceM,frame.fogVolume.x)/64.);
+  // Cropped history is valid only inside the previous filtered footprint.
+  // Region changes also invalidate the history signature on the CPU.
+  float2 prior=uv.xy*float2(120,68);
+  if(any(prior<region.xy+.5) || any(prior>region.zw-.5)) return current;
   float4 old=history.SampleLevel(historySampler,uv,0);
   if(abs(old.a-current.a)>.2*max(current.a,.00001)) return current;
   // Fast response at moving light edges, including when a beam leaves.
@@ -33,7 +37,8 @@ void CSMain(uint3 id:SV_DispatchThreadID)
 {
   uint w,h,d;
   lighting.GetDimensions(w,h,d);
-  if(id.x>=w || id.y>=h || id.z>=d) return;
+  id.xy+=uint2(region.xy);
+  if(any(id.xy>=uint2(region.zw)) || id.x>=w || id.y>=h || id.z>=d) return;
   float2 uv=(float2(id.xy)+.5)/float2(w,h);
   float3 dir=FogRay(uv);
   uint sw,sh;

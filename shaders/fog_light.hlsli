@@ -18,7 +18,8 @@ struct Zone {
   float4x4 previousVP;
   float4 previousEye;
   float4 temporal; // frame, valid history, sun g, lamp g
-  float4 enclosure; // x: eye inside sealed Carver air
+  float4 enclosure; // x: eye inside sealed Carver air, y: device step ceiling
+  float4 region; // half-open froxel bounds
 };
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] Texture2D<float> shadowMap : register(t0,space0);
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] SamplerState shadowSampler : register(s0,space0);

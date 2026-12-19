@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through phases 22A, 22B and 22C on December 18, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through phase 22E on December 18, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -24,9 +24,21 @@ Rebuild the editor and all shaders together after pulling. The light buffer and 
 - 22C caches up to 8192 resolved draw materials per frame. Streaming still selects detail pages after resolution. Only consecutive compatible opaque ranges merge. Transparent ordering stays independent.
 - With sun containment enabled, a camera inside proven sealed Carver air suppresses exterior shafts and limits ambient haze to the configured floor. Local lights remain active. Check a sealed chamber, a separate exterior opening and a moving flashlight. Mixed or possibly connected areas still depend on existing shadow visibility.
 
+## Device quality on the laptop
+
+22D reduces adaptive ray steps on short uniform paths and crops the extra translucent fog dispatch to the combined projected glass bounds with two cells of padding. Camera-plane crossings fall back to full coverage. The existing allocation limits remain in place.
+
+22E adds Device quality in the Performance panel. Choose Laptop and Save on this device. Overrides are local and leave scenes unchanged. Scene restores authored settings. At 1080p the High fog grids and maximum ray steps including refinement are
+
+- Scene uses 960 x 540 and up to 64 steps.
+- Balanced uses 640 x 360 and up to 12 steps.
+- Laptop uses 480 x 270 and up to 8 steps. It keeps near cascades, PCSS and receiver-plane correction available. It disables colored sunlight through glass and detail streaming, using resident 128 px pages. Previously allocated detail storage remains reusable.
+
+Check the displayed High fog grid and glass dispatch size. Compare thin shafts and glass edges with Scene if detail is lost. The smaller grids reduce work within the existing memory budget. Hardware performance and visual quality remain unverified.
+
 ## Current fog investigation
 
-The current main level removes Skylight 22 and Light 9. An earlier version with the skylight showed visible mottling. Fable identified sparse samples, an intensity gate and reprojection at the background wall. High screen-space fog is half resolution and can fall back to the froxel path above 1920 by 1080. Check the active path first. Main level previously used eight steps, adaptive on and 0.88 history.
+The current main level removes Skylight 22 and Light 9. An earlier version with the skylight showed visible mottling. Fable identified sparse samples, an intensity gate and reprojection at the background wall. High screen-space fog defaults to half resolution and can fall back to the froxel path above 1920 by 1080. Check the active path first. Main level previously used eight steps, adaptive on and 0.88 history.
 
 Review shaders/fog_march.hlsl, fog_resolve.hlsl, atmosphere.hlsli, fog_read.hlsli and src/engine/gpu/FogPass.inl. The new High path stratifies sun visibility with a 64-frame permutation, up to eight extra taps per ray, and a brightness-weighted sun distance packed into existing metadata. It rejects foreground mismatches. It still integrates multiple depths into one history color. Check lateral motion, static shafts, thin foreground edges and moving flashlight overlap. No performance or visual claims have been verified on hardware.
 

@@ -491,6 +491,38 @@ void LiveEditor::PerformancePanel(App& app)
     bool sync = !app.options.noVsync;
     if (ImGui::Checkbox("VSync", &sync) && app.gpu.SetVSync(sync)) app.options.noVsync = !sync;
     ImGui::SliderInt("FPS limit", &app.fpsLimit, 0, 240, app.fpsLimit ? "%d" : "Unlimited", ImGuiSliderFlags_AlwaysClamp);
+    auto& q=app.renderer.quality;
+    if (ImGui::CollapsingHeader("Device quality",ImGuiTreeNodeFlags_DefaultOpen)) {
+      ImGui::TextDisabled("Local overrides only. Scene assets stay unchanged.");
+      if (ImGui::Button("Scene")) q=RenderQuality{};
+      ImGui::SameLine();
+      if (ImGui::Button("Balanced")) q=RenderQuality::Balanced();
+      ImGui::SameLine();
+      if (ImGui::Button("Laptop")) q=RenderQuality::Laptop();
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s",q==RenderQuality{} ? "Scene" :
+          q==RenderQuality::Balanced() ? "Balanced" : q==RenderQuality::Laptop() ? "Laptop" : "Custom");
+      int scale=q.divisor-2;
+      const char* scales[]={"1/2  (960 x 540 at 1080p)","1/3  (640 x 360 at 1080p)","1/4  (480 x 270 at 1080p)"};
+      if (ImGui::Combo("High fog scale",&scale,scales,3)) q.divisor=scale+2;
+      ImGui::SliderInt("High fog step limit",&q.maxSteps,4,64,"%d",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Caps ray steps including bright-light refinement. Sun visibility taps are separate.");
+      ImGui::Checkbox("Limit extra fog pass to glass bounds",&q.croppedGlass);
+      ImGui::SetItemTooltip("Includes filter padding. A pane crossing the camera plane uses the full grid.");
+      ImGui::Checkbox("Allow near sun cascades",&q.nearSun);
+      ImGui::Checkbox("Allow colored sunlight through glass",&q.coloredSun);
+      ImGui::Checkbox("Stream detailed textures",&q.detail);
+      ImGui::SetItemTooltip("Off uses resident 128 px pages. Previously allocated detail storage stays reusable.");
+      static const char* saveStatus="";
+      if (ImGui::Button("Save on this device"))
+        saveStatus=app.renderer.SaveQuality() ? "Saved" : "Could not save device settings";
+      else if (ImGui::IsAnyItemActive()) saveStatus="";
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s",saveStatus);
+      const auto& stats=app.renderer.Stats();
+      ImGui::Text("High fog rays %d x %d   Glass grid %d x %d",
+                  stats.screenRays.x,stats.screenRays.y,stats.paneCells.x,stats.paneCells.y);
+    }
     auto graph = [&](const char* name, const auto& samples) {
       ImGui::PlotLines(name, samples.data(), int(samples.size()), app.historyIndex, nullptr, 0, FLT_MAX, {-1, 60});
     };

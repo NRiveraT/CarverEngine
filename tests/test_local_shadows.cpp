@@ -4,6 +4,44 @@
 #include <engine/gpu/DrawBatch.h>
 #include <engine/gpu/ForwardGrid.h>
 
+TEST_CASE("Laptop fog controls stay inside the fixed history and cover odd viewport edges") {
+  cave::RenderQuality q;
+  CHECK(q.ScreenSize(1920,1080)==glm::ivec2(960,540));
+  q=cave::RenderQuality::Balanced();
+  CHECK(q.ScreenSize(1920,1080)==glm::ivec2(640,360));
+  q=cave::RenderQuality::Laptop();
+  CHECK(q.ScreenSize(1919,1079)==glm::ivec2(480,270));
+  CHECK(q.ScreenSize(1,1)==glm::ivec2(1,1));
+  q.divisor=0;
+  q.maxSteps=400;
+  q.Sanitize();
+  CHECK(q.divisor==2);
+  CHECK(q.maxSteps==64);
+  for(int stride:{2,3,4}) {
+    q.divisor=stride;
+    for(int n=0;n<stride*stride;n++) {
+      int x=n%stride,y=n/stride;
+      CHECK(x+stride*y==n);
+    }
+    const auto rays=q.ScreenSize(1001,673);
+    CHECK(rays.x*stride>=1001);
+    CHECK(rays.y*stride>=673);
+    CHECK((rays.x-1)*stride<1001);
+  }
+}
+
+TEST_CASE("Pane bounds include filter neighbours and conservatively handle eye crossings") {
+  cave::PaneRegion region;
+  glm::mat4 vp(1);
+  region.Include(vp,{0,0,0},{0,0,1});
+  CHECK(region.Rect()==glm::ivec4(58,32,62,36));
+  region.Include(vp,{-1,.5f,0},{-.5f,1,1});
+  CHECK(region.Rect()==glm::ivec4(0,0,62,36));
+  vp[3][3]=0;
+  region.Include(vp,{0,0,0},{1,1,1});
+  CHECK(region.Rect()==glm::ivec4(0,0,120,68));
+}
+
 TEST_CASE("Forward clusters preserve all light bits, including boundary and donor cells") {
   cave::ForwardGrid grid{};
   for(unsigned i=0;i<256;++i) grid.Insert({0,0,0},.5f,i);

@@ -1,5 +1,6 @@
 #pragma once
 #include "SunLayout.h"
+#include "RenderQuality.h"
 #include <unordered_map>
 // Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
 // overlay pass for im3d (gizmos, debug lines) and ImGui. One function records
@@ -133,6 +134,7 @@ struct RenderStats {
   uint32_t culled = 0;  // draw items outside the view frustum
   uint32_t shadowDrawCalls = 0;
   unsigned texturePreviews=0,textureDetails=0;
+  glm::ivec2 screenRays{},paneCells{};
   int reusedViews=0;
   int localViews = 0, skippedShadows = 0;
 };
@@ -141,6 +143,8 @@ glm::vec3 SunDirection(const SunSky& sun);
 
 class Renderer {
 public:
+  RenderQuality quality;
+  bool SaveQuality() const;
   FogFloorCache fogFloors;
   bool screenFogActive=false;
   bool fogDispatched=false, fogSunActive=false;
@@ -240,6 +244,7 @@ private:
   SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* tileClear_=nullptr;
+  PaneRegion panesThisFrame_;
   bool sealedView_=false;
   std::unordered_map<const DrawItem*,MaterialInstance> frameMaterials_;
   MaterialInstance FrameMaterial(const DrawItem&);

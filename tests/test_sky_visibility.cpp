@@ -239,6 +239,16 @@ TEST_CASE("Local sky visibility matches a fresh bake after moving a distant wall
   CHECK(incremental->texels == reference->texels);
 }
 
+TEST_CASE("Adaptive fog keeps authored steps for complex media and respects the local ceiling") {
+  using atmosphere_test::FogRaySteps;
+  CHECK(FogRaySteps(8,64,1,true,false,false)==4);
+  CHECK(FogRaySteps(8,64,2,true,false,true)==8);
+  CHECK(FogRaySteps(8,64,2,true,true,false)==16);
+  CHECK(FogRaySteps(8,12,2,true,true,false)==12);
+  CHECK(FogRaySteps(8,64,1,false,false,false)==8);
+  CHECK(FogRaySteps(64,64,100,true,true,true)==64);
+}
+
 TEST_CASE("Narrow shafts use bounded stratification and reproject at the scattering centroid") {
   using namespace atmosphere_test;
   bool seen[64]{};

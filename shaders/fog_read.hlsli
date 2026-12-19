@@ -1,7 +1,8 @@
 float4 ScreenFog(float2 pixel,float3 dir,float distanceM)
 {
-  int2 size=(int2(round(1/frame.fogViewport.zw))+1)/2;
-  float2 at=(pixel-frame.fogViewport.xy)*.5-.5;
+  int stride=int(frame.fogVolume.w);
+  int2 size=(int2(round(1/frame.fogViewport.zw))+stride-1)/stride;
+  float2 at=(pixel-frame.fogViewport.xy)/stride-.5;
   float2 f=frac(at);
   float total=0,closest=1e30,to=0;
   float4 sum=0,best=float4(0,0,0,1);

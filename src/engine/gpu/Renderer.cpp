@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 
 namespace cave {
 
@@ -90,9 +91,34 @@ SDL_GPUColorTargetDescription ColorTarget(SDL_GPUTextureFormat format, bool alph
 
 }  // namespace
 
+// A small, versioned preference record under the current OS user.
+static std::string QualityPath()
+{
+  char* folder=SDL_GetPrefPath("CarverEngine","CarverEngine");
+  if (!folder) return {};
+  std::string path(folder);
+  SDL_free(folder);
+  return path+"render-quality-v1.txt";
+}
+
+bool Renderer::SaveQuality() const
+{
+  auto path=QualityPath();
+  if (path.empty()) return false;
+  return WriteFileAtomic(path,std::to_string(quality.divisor)+" "+std::to_string(quality.maxSteps)+" "+
+    std::to_string(quality.croppedGlass)+" "+std::to_string(quality.nearSun)+" "+
+    std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+"\n");
+}
+
 bool Renderer::Init(Gpu& gpu)
 {
   gpu_ = &gpu;
+  std::ifstream prefs(QualityPath());
+  RenderQuality local;
+  if (prefs>>local.divisor>>local.maxSteps>>local.croppedGlass>>local.nearSun>>local.coloredSun>>local.detail) {
+    local.Sanitize();
+    quality=local;
+  }
   SDL_GPUDevice* dev = gpu.Device();
 
   // Sky: full-screen triangle, writes colour only.
@@ -915,7 +941,7 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
   // The near projection shares the far map's depth range and axes, so
   // off-camera roofs still cast shadows. Snap XY to whole shadow texels.
   constexpr float half=sun::inner, step=2*half/nearSize;
-  if (submissionFailed_ || !rs.nearSunShadows || texel<=step) return;
+  if (submissionFailed_ || !quality.nearSun || !rs.nearSunShadows || texel<=step) return;
   if (!nearMap_) {
     SDL_GPUTextureCreateInfo info{};
     info.type=SDL_GPU_TEXTURETYPE_2D;
@@ -951,6 +977,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
 {
   SDL_GPUDevice* dev = gpu_->Device();
   stats_ = {};
+  quality.Sanitize();
+  panesThisFrame_={};
   // SDL 3.4.16 skips submit cleanup for a claimed window without a
   // swapchain request. Waiting also retires completed command buffers.
   // Polling a signaled fence alone leaves their resources referenced.
@@ -1228,7 +1256,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   };
   ClassifyGlass(items);
   ShadowPass(cmd, rs, debug.sunVisibility, items, fu);
-  if (!submissionFailed_ && rs.coloredSun && fu.shadow.x>0 && transmissionPipeline_)
+  if (!submissionFailed_ && quality.coloredSun && rs.coloredSun && fu.shadow.x>0 && transmissionPipeline_)
     TransmissionPass(cmd,items,fu);
   if (debug.rawSunShadow) fu.shadow.w = 2.f;
   if (debug.bakedSun) fu.shadow.w = 3.f;
@@ -1262,6 +1290,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     float alpha=GlassTint(item).a;
     if (alpha<=0) continue;
     if (alpha<1) {
+      if (screenFogActive && quality.croppedGlass) panesThisFrame_.Include(fu.viewProj,lo,hi);
       float z=(fu.viewProj*glm::vec4((lo+hi)*.5f,1)).w;
       panes.emplace_back(std::isfinite(z) ? z : 0.f,&item);
     } else {
@@ -1331,6 +1360,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     };
     swapHistory();
     screenFogActive=false;
+    const auto region=panesThisFrame_.Rect();
+    stats_.paneCells=glm::ivec2(region.z-region.x,region.w-region.y);
     const bool ok=FogPass(cmd,paneFrame,rs,projections,cover,fogLights);
     if (ok && paneFrame.fogVolume.x>0) paneFog=fogResult_;
     screenFogActive=true;
@@ -1340,6 +1371,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     fogPreviousForward_=forward;
     if (!ok) return abandonFrame();
   } else glassValid_=false;
+  panesThisFrame_=PaneRegion::Full();
   if (!FogPass(cmd,fu,rs,projections,cover,fogLights)) {
     submissionFailed_=true;
     SDL_Log("Fog setup or dispatch failed: %s",SDL_GetError());
@@ -1419,7 +1451,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       const int basePage=material.surface.params.layers.x;
       for (int k=0;k<4;++k) {
         int& layer=material.surface.params.layers[k];
-        if (layer<0) continue;
+        if (!quality.detail || layer<0) continue;
         int slot=detailPool_.Slot(2*layer+int(k==1));
         if (slot>=0) layer=256+slot;
       }
