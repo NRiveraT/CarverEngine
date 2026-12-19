@@ -1,4 +1,5 @@
 #include "Gpu.h"
+#include "StaticLayout.h"
 
 #include <engine/core/Files.h>
 
@@ -118,7 +119,23 @@ GpuMesh Gpu::CreateMesh(const MeshData& mesh)
 {
   return CreateMeshes({&mesh}).front();
 }
-std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes)
+// Only meshes uploaded together can share storage. A surviving chunk may
+// retain its neighbours' bytes, so cap all shared pages together at 8 MiB.
+struct MeshPage {
+  Gpu* gpu;
+  size_t* live;
+  uint32_t bytes;
+  SDL_GPUBuffer *vertices=nullptr,*indices=nullptr;
+  MeshPage(Gpu& owner,size_t& counter,uint32_t size)
+    :gpu(&owner),live(&counter),bytes(size) {counter+=size;}
+  ~MeshPage() {
+    if (vertices) gpu->ReleaseBuffer(vertices);
+    if (indices) gpu->ReleaseBuffer(indices);
+    *live-=bytes;
+  }
+};
+
+std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic)
 {
   std::vector<GpuMesh> out(meshes.size());
   if (uploadFailed_) return out;
@@ -134,6 +151,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
   }
   if (total == 0) return out;
 
+  StaticLayout layout(meshes,packStatic,packedBytes_);
   SDL_GPUTransferBufferCreateInfo tinfo{};
   tinfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
   tinfo.size = total;
@@ -160,7 +178,13 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
     const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
     std::memcpy(mapped + offset, mesh.vertices.data(), vbytes);
-    std::memcpy(mapped + offset + vbytes, mesh.indices.data(), ibytes);
+    auto* dst=reinterpret_cast<uint32_t*>(mapped+offset+vbytes);
+    if (!layout.parts[i].vSize) std::memcpy(dst,mesh.indices.data(),ibytes);
+    else if (!layout.Rebase(i,mesh,dst)) {
+      SDL_UnmapGPUTransferBuffer(device_,transfer);
+      SDL_SetError("Static index exceeds source mesh bounds");
+      return fail();
+    }
     offsets[i] = offset;
     offset += vbytes + ibytes;
   }
@@ -173,14 +197,27 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     SDL_CancelGPUCommandBuffer(cmd);
     return fail();
   }
-  for (size_t i = 0; i < meshes.size(); ++i) {
+  for (size_t position=0;position<layout.order.size();++position) {
+    const size_t i=layout.order[position];
     const MeshData& mesh = *meshes[i];
     if (mesh.indices.empty()) continue;
     GpuMesh& m = out[i];
     const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
     const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
-    m.vertexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, vbytes);
-    m.indexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_INDEX, ibytes);
+    const auto& part=layout.parts[i];
+    if (part.vSize) {
+      if (!part.vStart) {
+        m.page=std::make_shared<MeshPage>(*this,packedBytes_,part.vSize+part.iSize);
+        m.page->vertices=CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX,part.vSize);
+        m.page->indices=CreateBuffer(SDL_GPU_BUFFERUSAGE_INDEX,part.iSize);
+      } else m.page=out[layout.order[position-1]].page;
+      m.vertexBuffer=m.page->vertices;
+      m.indexBuffer=m.page->indices;
+      m.pageFirst=part.iStart/sizeof(uint32_t);
+    } else {
+      m.vertexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, vbytes);
+      m.indexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_INDEX, ibytes);
+    }
     if (!m.vertexBuffer || !m.indexBuffer) {
       SDL_EndGPUCopyPass(copy);
       SDL_CancelGPUCommandBuffer(cmd);
@@ -191,7 +228,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     m.occluders.Build(mesh);
     m.indexCount = static_cast<uint32_t>(mesh.indices.size());
     SDL_GPUTransferBufferLocation vsrc{transfer, offsets[i]}, isrc{transfer, offsets[i] + vbytes};
-    SDL_GPUBufferRegion vdst{m.vertexBuffer, 0, vbytes}, idst{m.indexBuffer, 0, ibytes};
+    SDL_GPUBufferRegion vdst{m.vertexBuffer, part.vStart, vbytes}, idst{m.indexBuffer, part.iStart, ibytes};
     SDL_UploadToGPUBuffer(copy, &vsrc, &vdst, false);
     SDL_UploadToGPUBuffer(copy, &isrc, &idst, false);
     m.boundsMin = glm::vec3(1e30f);
@@ -209,6 +246,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
 
 void Gpu::DestroyMesh(GpuMesh& mesh)
 {
+  if (mesh.page) {mesh={}; return;}
   if (mesh.vertexBuffer) ReleaseBuffer(mesh.vertexBuffer);
   if (mesh.indexBuffer) ReleaseBuffer(mesh.indexBuffer);
   mesh = {};

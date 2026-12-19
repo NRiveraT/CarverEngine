@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through the visibility and residency changes after 22E on December 18, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through phase 23E on December 18, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -43,6 +43,14 @@ Check the displayed High fog grid and glass dispatch size. Compare thin shafts a
 23D ranks texture requests using visible projected bounds and distance. The Scene, Balanced and Laptop presets request 22, 12 and 6 BC3 pages respectively, alongside the resident 128 px fallback. One read and one bounded upload remain the limits. Reducing the page limit immediately limits active slots. Save and restart to change an already allocated array size. Unused slots can keep cached content until needed. Performance reports requested and resident pages separately.
 
 The review still needs hardware observations. CPU command recording does not establish GPU pass timings. Wide light-grid fallbacks, separated panes, dense imported draw ranges and high fog sampling remain potential costs.
+
+## 23E draw submission
+
+Rebuild the editor and shaders together. The mesh and shadow vertex uniforms changed. Visibility and submission remain CPU-driven. The GPU executes indexed instances in groups of up to 16. Camera depth and color use the same filtered list. Opaque sorting groups pipeline, material and geometry within 8 metre depth bands. Masks, glass and wire overlays keep separate draws. Each shadow view uses its own culling, irrespective of camera visibility. The colored transmission pass remains separate.
+
+Nearby Carver and CSG meshes uploaded together can share up to eight meshes per 256 KiB page. The total live shared page budget is 8 MiB, including holes left by edits. Ineligible meshes keep individual buffers. A static draw requires contiguous surviving indices, matching transforms and compatible shading. Virtual lightmap draws also require a matching surface owner. Repeated meshes can instance with distinct lighting IDs. The Performance panel counts opaque draws per pass, avoided draws and reasons for splits. These counts do not measure GPU time.
+
+Check repeated props behind a moving door, painted chunks, masked foliage, glass and off-camera casters. Look for stale geometry after cutting or undoing a chunk. Earlier hardware observations do not validate this version.
 
 ## Current fog investigation
 

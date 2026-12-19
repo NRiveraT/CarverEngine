@@ -290,7 +290,7 @@ void App::SyncBrushMeshes()
     ids.push_back(id);
   }
   if (!data.empty()) {
-    const auto meshes = gpu.CreateMeshes(data);
+    const auto meshes = gpu.CreateMeshes(data,true);
     for (size_t i = 0; i < ids.size(); ++i) brushMeshes_[ids[i]] = meshes[i];
   }
   uploadedGeometry_ = geometry;

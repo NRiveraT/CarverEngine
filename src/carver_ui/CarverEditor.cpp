@@ -330,7 +330,7 @@ void CarverEditor::ApplyBuild(App& app)
     }
     rebuiltAt_[k] = t0;
   }
-  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals);
+  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true);
   for (size_t i = 0; i < present.size(); ++i) gpuChunks_[present[i]] = meshes[i];
   std::vector<GpuMesh> rawMeshes = app.gpu.CreateMeshes(raws);
   for (size_t i = 0; i < rawKeys.size(); ++i) gpuRaw_[rawKeys[i]] = rawMeshes[i];

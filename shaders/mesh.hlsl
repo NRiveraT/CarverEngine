@@ -3,10 +3,14 @@
 // hemisphere ambient, exponential fog.
 #include "common.hlsli"
 
-[[vk::binding(0, 1)]] cbuffer Object : register(b0, space1) {
-  float4x4 viewProj;
+struct MeshInstance {
   float4x4 model;
   float4x4 normalMatrix;
+  uint4 identity;
+};
+[[vk::binding(0, 1)]] cbuffer Object : register(b0, space1) {
+  float4x4 viewProj;
+  MeshInstance objects[16];
 };
 
 [[vk::binding(0, 3)]] cbuffer Frame : register(b0, space3) { FrameUniforms frame; };
@@ -235,7 +239,7 @@ uint PageWord(uint address)
   return b.x | (b.y<<8) | (b.z<<16) | (b.w<<24);
 }
 
-bool ReadPage(float3 p, float3 n, uint direction, out float4 first, out float4 second)
+bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 first, out float4 second)
 {
   first = second = 0;
   bool continuous = frame.surfaceMin.w > 3.5;
@@ -245,7 +249,7 @@ bool ReadPage(float3 p, float3 n, uint direction, out float4 first, out float4 s
   if (a.z > a[axis]) axis = 2;
   if (continuous) axis = direction;
   uint face = axis + (n[axis] < 0 ? 3u : 0u);
-  uint owner = brick ? 0u : surfaceOwner.x;
+  uint owner = brick ? 0u : objectId;
   float3 coord = (p-frame.surfaceMin.xyz)*frame.surfaceScale.x;
   if (!brick) coord = axis == 0 ? coord.yzx : axis == 1 ? coord.zxy : coord;
   float3 span = brick ? float3(4,4,4) : float3(8,8,2);
@@ -308,7 +312,7 @@ bool ReadPage(float3 p, float3 n, uint direction, out float4 first, out float4 s
   return false;
 }
 
-SurfaceBounce SampleSurface(float3 p, float3 n)
+SurfaceBounce SampleSurface(float3 p, float3 n, uint objectId)
 {
   SurfaceBounce result = (SurfaceBounce)0;
   if (frame.surfaceMin.w < 0.5 || materialFlags.w < 0.5) return result;
@@ -319,12 +323,12 @@ SurfaceBounce SampleSurface(float3 p, float3 n)
       [unroll] for (uint axis = 0; axis < 3; ++axis) {
         float weight = n[axis]*n[axis];
         float4 a, b;
-        if (weight > 0 && ReadPage(p,n,axis,a,b)) {
+        if (weight > 0 && ReadPage(p,n,axis,objectId,a,b)) {
           first += a*weight;
           second += b*weight;
         }
       }
-    } else if (!ReadPage(p,n,0,first,second)) return result;
+    } else if (!ReadPage(p,n,0,objectId,first,second)) return result;
   } else {
     float3 uvw = (p - frame.surfaceMin.xyz) * frame.surfaceScale.xyz;
     if (any(uvw < 0) || any(uvw > 1)) return result;
@@ -445,16 +449,20 @@ struct VSOut {
   float3 normal : TEXCOORD1;
   float3 localNormal : TEXCOORD2;
   float2 uv : TEXCOORD3;
+  float3 localPos : TEXCOORD4;
+  nointerpolation uint objectId : TEXCOORD5;
 };
 
-VSOut VSMain(VSIn v)
+VSOut VSMain(VSIn v, uint id : SV_InstanceID)
 {
   VSOut o;
-  float4 wp = mul(model, float4(v.position, 1.0));
+  o.localPos=v.position;
+  o.objectId=objects[id].identity.x;
+  float4 wp = mul(objects[id].model, float4(v.position, 1.0));
   o.worldPos = wp.xyz;
   o.localNormal = v.normal;
   o.uv = v.uv;
-  o.normal = mul((float3x3)normalMatrix, v.normal);
+  o.normal = mul((float3x3)objects[id].normalMatrix, v.normal);
   o.pos = mul(viewProj, wp);
   return o;
 }
@@ -503,7 +511,7 @@ Surface ReadSurface(VSOut i,float3 n,float3 face)
   float3 dpdx=ddx(p),dpdy=ddy(p);
   [loop] for(int j=0;j<(mode==1 ? 3 : 1);++j) {
     float w=mode==1 ? weights[j] : 1;
-    float2 uv=mode==6 ? LocalUV(mul(matInverse,float4(p,1)).xyz,normalize(i.localNormal))
+    float2 uv=mode==6 ? LocalUV(i.localPos,normalize(i.localNormal))
                       : PlaneUV(p,mode==1 ? j : axis);
     if (mode==7) uv=i.uv;
     float2 dx=ddx(uv),dy=ddy(uv);
@@ -624,7 +632,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float mode = frame.skyParams.z;
   SurfaceBounce surfaceLight = (SurfaceBounce)0;
   if (mode < 0.5 || mode > 4.5 || (mode > 1.5 && mode < 2.5))
-    surfaceLight = SampleSurface(i.worldPos,frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5 ? pageNormal : receiverNormal);
+    surfaceLight = SampleSurface(i.worldPos,frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5 ? pageNormal : receiverNormal,i.objectId);
   if (mode > 4.5) {
     if (frame.surfaceMin.w < 0.5) return float4(1,0,1,1);
     float coverage = saturate(surfaceLight.coverage);

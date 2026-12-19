@@ -691,6 +691,66 @@ bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std:
   return true;
 }
 
+// Each light sees its own casters, including off-camera and camera-hidden
+// geometry. Sort a fixed window at a time, independent of scene size.
+void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
+                           const std::vector<DrawItem>& items,const glm::mat4& vp,
+                           float push,bool local,bool cropXY,bool& maskBound)
+{
+  struct Caster { glm::mat4 lightModel; glm::vec4 offset; };
+  Caster uniforms[instanceLimit];
+  static_assert(sizeof(Caster)==80 && sizeof(uniforms)<=uniformSlotBytes);
+  std::array<const DrawItem*,256> pending;
+  size_t size=0;
+  MeshBinding binding;
+  auto flush=[&]() {
+    std::sort(pending.begin(),pending.begin()+size,[](auto a,auto b){return GeometryOrder(*a,*b);});
+    for(size_t start=0;start<size;) {
+      const auto& first=*pending[start];
+      DrawBatch batch{&first,first.IndexCount()};
+      size_t end=start+1;
+      if (!masks_.contains(&first)) {
+        while(end<size && !masks_.contains(pending[end])) {
+          const auto& next=*pending[end];
+          if (!batch.AppendOpaque(next,true) && !batch.Instance(next,true)) break;
+          ++end;
+        }
+      }
+      const bool previous=maskBound;
+      BindDepth(cmd,pass,first,vp,first.solidBehind ? push : 0,false,maskBound);
+      if (previous!=maskBound) binding.last=nullptr;
+      if (!maskBound) {
+        for(unsigned n=0;n<batch.instances;++n) {
+          const auto& item=*pending[start+n];
+          uniforms[n]={vp*item.model,glm::vec4(item.solidBehind ? push : 0,0,0,0)};
+        }
+        SDL_PushGPUVertexUniformData(cmd,0,uniforms,uint32_t(batch.instances*sizeof(Caster)));
+      }
+      binding.Bind(pass,first.mesh);
+      SDL_DrawGPUIndexedPrimitives(pass,batch.count,batch.instances,FirstIndex(first),0,0);
+      ++stats_.shadowDrawCalls;
+      stats_.batches.shadowSaved+=unsigned(end-start-1);
+      start=end;
+    }
+    size=0;
+  };
+  const auto frustum=Frustum::FromViewProjection(vp);
+  for (const auto& item:items) {
+    if (!item.IndexCount() || item.wireframe || item.unlit || GlassTint(item).a<1) continue;
+    glm::vec3 lo,hi;
+    if (local) {
+      TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
+      if (!frustum.Intersects(lo,hi)) continue;
+    } else if (cropXY) {
+      TransformAabb(vp*item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
+      if (lo.x>1 || lo.y>1 || hi.x<-1 || hi.y<-1) continue;
+    }
+    pending[size++]=&item;
+    if (size==pending.size()) flush();
+  }
+  if (size) flush();
+}
+
 void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& shadows,
                                const std::vector<DrawItem>& items)
 {
@@ -766,25 +826,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
       SDL_BindGPUGraphicsPipeline(pass,shadowPipeline_);
       maskBound=false;
     }
-    const auto frustum = Frustum::FromViewProjection(face.projection);
-    for (const auto& item : items) {
-      if (!item.mesh || !item.mesh->indexCount || item.wireframe || item.unlit || GlassTint(item).a<1) continue;
-      glm::vec3 lo, hi;
-      TransformAabb(item.model, item.BoundsMin(), item.BoundsMax(), lo, hi);
-      if (!frustum.Intersects(lo, hi)) continue;
-      struct {
-        glm::mat4 lightModel;
-        glm::vec4 push;
-      } uniform{face.projection * item.model, glm::vec4(0)};
-      BindDepth(cmd,pass,item,face.projection,0,false,maskBound);
-      if (!maskBound) SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
-      SDL_GPUBufferBinding vb{item.mesh->vertexBuffer, 0};
-      SDL_GPUBufferBinding ib{item.mesh->indexBuffer, 0};
-      SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-      SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-      if (item.IndexCount()) SDL_DrawGPUIndexedPrimitives(pass, item.IndexCount(), 1, item.firstIndex, 0, 0);
-      ++stats_.shadowDrawCalls;
-    }
+    DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound);
   }
   SDL_EndGPURenderPass(pass);
   localCache_.keys=std::move(keys);
@@ -859,7 +901,7 @@ void Renderer::TransmissionPass(SDL_GPUCommandBuffer* cmd,const std::vector<Draw
       SDL_GPUBufferBinding vb{item->mesh->vertexBuffer,0},ib{item->mesh->indexBuffer,0};
       SDL_BindGPUVertexBuffers(pass,0,&vb,1);
       SDL_BindGPUIndexBuffer(pass,&ib,SDL_GPU_INDEXELEMENTSIZE_32BIT);
-      SDL_DrawGPUIndexedPrimitives(pass,item->IndexCount(),1,item->firstIndex,0,0);
+      SDL_DrawGPUIndexedPrimitives(pass,item->IndexCount(),1,FirstIndex(*item),0,0);
       ++stats_.shadowDrawCalls;
     }
   }
@@ -945,26 +987,7 @@ void Renderer::ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& rs, b
           for (int axis=0;axis<2;++axis)
             vp[col][axis]=matrix[col][axis]*fu.middleXY.z+matrix[col][3]*fu.middleXY[axis];
       }
-      for (const DrawItem& i : items) {
-        if (!casts(i)) continue;
-        if (map==nearMap_) {
-          glm::vec3 a,b;
-          TransformAabb(vp*i.model,i.BoundsMin(),i.BoundsMax(),a,b);
-          if (a.x>1 || a.y>1 || b.x<-1 || b.y<-1) continue;
-        }
-        struct {
-          glm::mat4 lightModel;
-          glm::vec4 push;
-        } u{vp * i.model, glm::vec4(i.solidBehind ? (tile ? fu.middleParams.z : push) : 0.0f, 0, 0, 0)};
-        BindDepth(cmd,pass,i,vp,u.push.x,false,maskBound);
-        if (!maskBound) SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
-        SDL_GPUBufferBinding vb{i.mesh->vertexBuffer, 0};
-        SDL_GPUBufferBinding ib{i.mesh->indexBuffer, 0};
-        SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-        SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        if (i.IndexCount()) SDL_DrawGPUIndexedPrimitives(pass, i.IndexCount(), 1, i.firstIndex, 0, 0);
-        ++stats_.shadowDrawCalls;
-      }
+      DrawCasters(cmd,pass,items,vp,tile ? fu.middleParams.z : push,false,map==nearMap_,maskBound);
     }
     SDL_EndGPURenderPass(pass);
   };
@@ -1308,7 +1331,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     (fu.fog.a>0 || !rs.fogZones.empty());
   // Share the exact visible ranges and order between depth and colour.
   const auto frustum=Frustum::FromViewProjection(fu.viewProj);
-  using Candidate=std::pair<float,const DrawItem*>;
+  using Candidate=DrawCandidate;
   std::vector<Candidate> solid,panes;
   std::vector<const DrawItem*> wires;
   bool reuseDepth=screenFogActive;
@@ -1322,25 +1345,25 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     if (alpha<=0) continue;
     if (alpha<1) {
       float z=(fu.viewProj*glm::vec4((lo+hi)*.5f,1)).w;
-      panes.emplace_back(std::isfinite(z) ? z : 0.f,&item);
+      panes.push_back({std::isfinite(z) ? z : 0.f,&item});
     } else {
       auto eye=glm::vec3(fu.cameraPos);
       auto delta=glm::clamp(eye,lo,hi)-eye;
       float d=glm::dot(delta,delta);
-      solid.emplace_back(std::isfinite(d) ? d : 0.f,&item);
+      solid.push_back({std::isfinite(d) ? d : 0.f,&item,masks_.contains(&item)});
       // Debug draws can bypass normal material classification.
       if (item.unlit && !item.materialName.empty()) reuseDepth=false;
     }
   }
-  std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b){return a.first<b.first;});
-  std::stable_sort(panes.begin(),panes.end(),[](auto& a,auto& b){return a.first>b.first;});
+  std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b){return a.distance<b.distance;});
+  std::stable_sort(panes.begin(),panes.end(),[](auto& a,auto& b){return a.distance>b.distance;});
   // Camera visibility never removes a caster from any light pass.
   // Process blockers near-to-far before considering the transparent list.
   Visibility visibility(view3d.w,view3d.h);
   TextureDemand demand;
   auto filter=[&](std::vector<Candidate>& list,bool opaque) {
     std::erase_if(list,[&](const Candidate& candidate) {
-      const auto& item=*candidate.second;
+      const auto& item=*candidate.item;
       if (item.unlit) return false;
       const bool wantsDetail=quality.detail && !item.materialName.empty();
       if (!quality.occlusion && !wantsDetail) return false;
@@ -1379,14 +1402,13 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   }
   std::vector<DrawBatch> ordered;
   ordered.reserve(solid.size()+panes.size()+wires.size());
-  for (auto& entry:solid) {
-    auto* item=entry.second;
-    if (!ordered.empty() && ordered.back().AppendOpaque(*item)) continue;
-    ordered.push_back({item,item->IndexCount()});
-  }
+  // Keep this in sync with mesh.hlsl ReadPage. Only virtual lightmap
+  // lookup keys contain a surface owner. Other layouts use world position.
+  const bool ownerPages=fu.surfaceMin.w>=2.5f && fu.surfaceMin.w<=3.5f;
+  PlanVisible(solid,ordered,stats_.batches,ownerPages);
   const size_t glassStart=ordered.size();
   for (auto& entry:panes) {
-    const auto& pane=*entry.second;
+    const auto& pane=*entry.item;
     if (screenFogActive && quality.croppedGlass) {
       glm::vec3 lo,hi;
       TransformAabb(pane.model,pane.BoundsMin(),pane.BoundsMax(),lo,hi);
@@ -1395,6 +1417,23 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     ordered.push_back({&pane,pane.IndexCount()});
   }
   for (auto* item:wires) ordered.push_back({item,item->IndexCount()});
+  // The same visible list drives depth and colour. A singleton (including
+  // glass and wire overlays) only uploads one record at array index zero.
+  struct MeshInstance { glm::mat4 model,normal; glm::uvec4 identity; };
+  struct ObjectBlock { glm::mat4 vp; MeshInstance entries[instanceLimit]; };
+  static_assert(sizeof(MeshInstance)==144 && sizeof(ObjectBlock)<=uniformSlotBytes);
+  ObjectBlock objects;
+  objects.vp=fu.viewProj;
+  auto pushObjects=[&](const DrawBatch& batch,bool depthOnly) {
+    for (unsigned n=0;n<batch.instances;++n) {
+      const auto& item=n ? *solid[batch.start+n].item : *batch.first;
+      auto& dst=objects.entries[n];
+      dst.model=item.model;
+      dst.normal=depthOnly ? glm::mat4(1) : glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model))));
+      dst.identity=glm::uvec4(item.surfaceOwner,0,0,0);
+    }
+    SDL_PushGPUVertexUniformData(cmd,0,&objects,uint32_t(sizeof(glm::mat4)+batch.instances*sizeof(MeshInstance)));
+  };
   const bool visibleGlass=!panes.empty();
   if (screenFogActive) {
     SDL_GPUDepthStencilTargetInfo z{};
@@ -1412,15 +1451,14 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     MeshBinding binding;
     for (size_t index=0;index<glassStart;++index) {
       const auto& item=*ordered[index].first;
-      const glm::mat4 object[]={fu.viewProj,item.model,glm::mat4(1)};
       const bool previousMask=maskBound;
       BindDepth(cmd,pass,item,fu.viewProj,0,true,maskBound);
       if (previousMask!=maskBound) binding.last=nullptr;
-      if (!maskBound) SDL_PushGPUVertexUniformData(cmd,0,object,sizeof(object));
+      if (!maskBound) pushObjects(ordered[index],true);
       binding.Bind(pass,item.mesh);
-      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,1,item.firstIndex,0,0);
+      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,ordered[index].instances,FirstIndex(item),0,0);
       ++stats_.drawCalls;
-      stats_.triangles+=ordered[index].count/3;
+      stats_.triangles+=ordered[index].count/3*ordered[index].instances;
     }
     SDL_EndGPURenderPass(pass);
   }
@@ -1498,15 +1536,11 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
     SDL_BindGPUFragmentStorageBuffers(pass, 0, &lightBuffer_, 1);
     struct {
-      glm::mat4 viewProj, model, normalMatrix;
-    } object{};
-    struct {
       glm::vec4 albedo, flags;
       glm::uvec4 owner;
       MaterialInstance surface;
     } material{};
-    static_assert(sizeof(material)<=uniformSlotBytes && sizeof(object)<=uniformSlotBytes);
-    object.viewProj = fu.viewProj;
+    static_assert(sizeof(material)<=uniformSlotBytes);
     MeshBinding binding;
     auto* bound=meshPipeline_;
     for (size_t index=0;index<ordered.size();++index) {
@@ -1524,8 +1558,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
         SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, &lightBuffer_, 1);
       }
-      object.model = item.model;
-      object.normalMatrix = glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model))));
       material.albedo = glm::vec4(item.albedo, 1);
       if (auto mask=masks_.find(&item);mask!=masks_.end()) material.surface=mask->second;
       else material.surface=FrameMaterial(item);
@@ -1538,12 +1570,12 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       }
       material.owner = glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,activeCover && item.cover.get()==activeCover ? 1u : 0u,unsigned(basePage+1));
       material.flags = glm::vec4(item.grid ? 1.0f : 0.0f, item.unlit ? 1.0f : 0.0f, item.solidBehind ? 1.0f : 0.0f, item.staticSurface ? 1.f : 0.f);
-      SDL_PushGPUVertexUniformData(cmd, 0, &object, sizeof(object));
+      pushObjects(ordered[index],false);
       SDL_PushGPUFragmentUniformData(cmd, 1, &material, sizeof(material));
       binding.Bind(pass,item.mesh);
-      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,1,item.firstIndex,0,0);
+      SDL_DrawGPUIndexedPrimitives(pass,ordered[index].count,ordered[index].instances,FirstIndex(item),0,0);
       ++stats_.drawCalls;
-      stats_.triangles += ordered[index].count / 3;
+      stats_.triangles+=ordered[index].count/3*ordered[index].instances;
     }
     SDL_EndGPURenderPass(pass);
     finishPass(1);

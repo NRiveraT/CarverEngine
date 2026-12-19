@@ -9,6 +9,7 @@
 #include <SDL3/SDL_gpu.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,11 @@ struct SDL_Window;
 
 namespace cave {
 
+struct MeshPage;
 struct GpuMesh {
+  // Offsets are in indices. Bounds and face samples stay mesh-local.
+  std::shared_ptr<MeshPage> page;
+  uint32_t pageFirst=0;
   SDL_GPUBuffer* vertexBuffer = nullptr;
   SDL_GPUBuffer* indexBuffer = nullptr;
   uint32_t indexCount = 0;
@@ -54,10 +59,11 @@ public:
 
   GpuMesh CreateMesh(const MeshData& mesh);
   // Many meshes in one transfer buffer, one copy pass and one submit.
-  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes);
+  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false);
   void DestroyMesh(GpuMesh& mesh);
 
 private:
+  size_t packedBytes_=0;
   bool uploadFailed_ = false;
   SDL_GPUDevice* device_ = nullptr;
   SDL_Window* window_ = nullptr;

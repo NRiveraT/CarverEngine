@@ -557,7 +557,15 @@ void LiveEditor::PerformancePanel(App& app)
     ImGui::Text("Texture residency   %u previews   %u / %u details   %u requested",
                 r.Stats().texturePreviews,r.Stats().textureDetails,r.Stats().detailCapacity,r.Stats().detailWanted);
     ImGui::Text("Local shadow views %d   Reused %d   Lights over budget %d", r.Stats().localViews,r.Stats().reusedViews, r.Stats().skippedShadows);
-    ImGui::Text("Shadow draws %u   Culled ranges %u",r.Stats().shadowDrawCalls,r.Stats().culled);
+    const auto& batches=r.Stats().batches;
+    ImGui::Text("Opaque ranges %u  ->  %u draws per pass",batches.visible,
+                batches.visible-batches.merged-batches.instances);
+    ImGui::Text("Instance groups %u   Saved %u draws   Merged ranges %u",
+                batches.groups,batches.instances,batches.merged);
+    ImGui::Text("Shadow draws %u   Saved by batching %u",r.Stats().shadowDrawCalls,batches.shadowSaved);
+    ImGui::TextDisabled("Batch breaks by primary cause");
+    ImGui::Text("Geometry / gap %u   State %u   Depth band %u",batches.geometry,batches.state,batches.bucket);
+    ImGui::Text("Full groups %u   Masked singles %u",batches.full,batches.masks);
     ImGui::Text("Fog path   %s",!r.fogDispatched ? "No volume" :
                 r.screenFogActive ? "High / screen space" : "Froxel grid");
     ImGui::TextDisabled("CPU command recording time (excludes GPU execution)");

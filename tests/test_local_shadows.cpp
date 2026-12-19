@@ -2,6 +2,133 @@
 #include <engine/gpu/LocalShadows.h>
 #include <engine/gpu/Renderer.h>
 #include <engine/gpu/DrawBatch.h>
+#include <engine/gpu/StaticLayout.h>
+
+TEST_CASE("Instance batches preserve visible identities and split at the shader limit") {
+  using namespace cave;
+  GpuMesh mesh;
+  mesh.indexCount=36;
+  std::array<DrawItem,101> crates{};
+  std::vector<DrawCandidate> visible;
+  for (unsigned i=0;i<crates.size();++i) {
+    auto& item=crates[i];
+    item.mesh=&mesh;
+    item.surfaceOwner=i+1;
+    item.model[3].x=float(i)*.01f;
+    if (i!=9) visible.push_back({1,&item});
+  }
+  std::vector<DrawBatch> draws;
+  BatchStats stats;
+  PlanVisible(visible,draws,stats);
+  REQUIRE(draws.size()==7);
+  CHECK(stats.instances==93);
+  CHECK(stats.full==6);
+  unsigned seen=0;
+  for (const auto& draw:draws) {
+    REQUIRE(draw.instances<=16);
+    for(unsigned i=0;i<draw.instances;++i) {
+      if (seen==9) ++seen;
+      CHECK(visible[draw.start+i].item->surfaceOwner==++seen);
+    }
+  }
+  CHECK(seen==101);
+}
+
+TEST_CASE("Opaque sorting respects mask pipeline, depth bands and material breaks") {
+  using namespace cave;
+  GpuMesh mesh;
+  mesh.indexCount=12;
+  DrawItem a;
+  a.mesh=&mesh;
+  auto b=a;
+  b.materialName="paint";
+  std::vector<DrawCandidate> visible={{81,&a},{3,&a},{5,&b},{1,&a},{2,&a,true},{1,&a,true}};
+  std::vector<DrawBatch> draws;
+  BatchStats stats;
+  PlanVisible(visible,draws,stats);
+  REQUIRE(draws.size()==5);
+  CHECK(draws.front().instances==2);
+  CHECK(draws.back().start==5);
+  CHECK(stats.masks==2);
+  CHECK(stats.state==1);
+  DrawBatch caster{&a,12};
+  b.model[3].x=7;
+  CHECK_FALSE(caster.Instance(b));
+  CHECK(caster.Instance(b,true));
+}
+
+TEST_CASE("Virtual surface pages prevent adjacent CSG owners sharing one draw") {
+  using namespace cave;
+  GpuMesh mesh;
+  mesh.indexCount=6;
+  DrawItem a;
+  a.mesh=&mesh;
+  a.staticSurface=true;
+  a.surfaceOwner=1;
+  a.rangeCount=3;
+  auto b=a;
+  b.firstIndex=3;
+  b.surfaceOwner=2;
+  for(bool virtualPages:{false,true}) {
+    std::vector<DrawCandidate> visible={{1,&a},{1,&b}};
+    std::vector<DrawBatch> draws;
+    BatchStats stats;
+    PlanVisible(visible,draws,stats,virtualPages);
+    CHECK(draws.size()==(virtualPages ? 2 : 1));
+    CHECK(stats.state==unsigned(virtualPages));
+  }
+}
+
+TEST_CASE("Spatial upload pages preserve source offsets and respect hard limits") {
+  using namespace cave;
+  MeshData a;
+  a.vertices.resize(3);
+  for (auto& v:a.vertices) v.position={0,0,0};
+  a.indices={2,0,1};
+  auto b=a;
+  b.vertices.front().position.x=50;
+  std::vector<const MeshData*> meshes={&a,&b,&a};
+  StaticLayout layout(meshes,true,0);
+  CHECK(layout.parts[1].vSize==0);
+  CHECK(layout.parts[0].vSize==6*sizeof(Vertex));
+  CHECK(layout.parts[2].iStart==12);
+  uint32_t indices[3]{};
+  CHECK(layout.Rebase(2,a,indices));
+  CHECK(indices[0]==5);
+  CHECK(indices[1]==3);
+  CHECK(indices[2]==4);
+  CHECK(StaticLayout(meshes,true,StaticLayout::poolLimit-1).parts[0].vSize==0);
+  CHECK(StaticLayout(meshes,false,0).parts[0].vSize==0);
+  meshes.assign(9,&a);
+  CHECK(StaticLayout(meshes,true,0).parts[8].vSize==0);
+  a.indices[1]=3;
+  CHECK_FALSE(layout.Rebase(2,a,indices));
+}
+
+TEST_CASE("A removed or camera-hidden range cannot be recovered by static batching") {
+  using namespace cave;
+  GpuMesh mesh;
+  mesh.indexCount=12;
+  mesh.pageFirst=15;
+  DrawItem a;
+  a.mesh=&mesh;
+  a.rangeCount=3;
+  auto b=a,c=a;
+  b.firstIndex=3;
+  c.firstIndex=9;
+  std::vector<DrawCandidate> visible={{1,&c},{1,&a},{1,&b}};
+  std::vector<DrawBatch> draws;
+  BatchStats stats;
+  PlanVisible(visible,draws,stats);
+  REQUIRE(draws.size()==2);
+  CHECK(FirstIndex(*draws[0].first)==15);
+  CHECK(draws[0].count==6);
+  CHECK(FirstIndex(*draws[1].first)==24);
+  CHECK(draws[1].count==3);
+  CHECK(stats.merged==1);
+  CHECK(stats.geometry==1);
+  CHECK_FALSE(draws[0].AppendOpaque(c,true));
+}
 #include <engine/gpu/ForwardGrid.h>
 #include <engine/gpu/ShadowChanges.h>
 

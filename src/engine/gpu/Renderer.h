@@ -128,7 +128,13 @@ struct DrawItem {
   bool solidBehind = false;  // a shell with solid on its back side (the cave): see shaders/shadow.hlsl
 };
 
+struct BatchStats {
+  unsigned visible=0,merged=0,instances=0,groups=0,shadowSaved=0;
+  unsigned masks=0,geometry=0,state=0,full=0,bucket=0;
+};
+
 struct RenderStats {
+  BatchStats batches;
   uint32_t drawCalls = 0;
   uint32_t triangles = 0;
   uint32_t culled = 0;  // draw items outside the view frustum
@@ -235,6 +241,8 @@ private:
   SDL_GPUGraphicsPipeline *cutout_=nullptr,*cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
   void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
+  void DrawCasters(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<DrawItem>&,
+                   const glm::mat4&,float,bool,bool,bool&);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
