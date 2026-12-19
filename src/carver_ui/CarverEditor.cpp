@@ -355,6 +355,7 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
   const bool raw = edit && app.view.show.rawWire && !gpuRaw_.empty();
   const bool tint = edit && app.view.mode == ViewMode::ChunkColors;
   const auto sdf = mesher_.LastSdf();
+  const bool sealedView=sdf && sdf->SealedAir(app.camera.position);
   for (const auto& [k, m] : raw ? gpuRaw_ : gpuChunks_) {
     DrawItem item;
     item.mesh = &m;
@@ -362,6 +363,7 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
     if (!tint && !raw) item.materialName = app.scene.materials.rock;
     item.projection = Projection::Triplanar;
     item.staticSurface = !raw;
+    item.sealedView=sealedView;
     item.sealedRock = sdf && sdf->SealedRock({m.boundsMin,m.boundsMax});
     if (sdf && sdf->Cover().grid.w>0)
       item.cover=std::shared_ptr<const SunCover>(sdf,&sdf->Cover());

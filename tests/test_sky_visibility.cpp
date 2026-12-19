@@ -158,9 +158,14 @@ TEST_CASE("Buried Carver receivers are sealed unless connected to an exterior")
   const CaveSdf sealed(SkylightAndSealed(false));
   CHECK(sealed.SealedRock(first));
   CHECK(sealed.SealedRock(second));
+  CHECK(sealed.SealedAir({0,1,0}));
+  CHECK_FALSE(sealed.SealedAir({0,-20,0}));
+  CHECK_FALSE(sealed.SealedAir({200,20,0}));
   const CaveSdf open(SkylightAndSealed(true));
   CHECK_FALSE(open.SealedRock(first));
   CHECK(open.SealedRock(second));
+  CHECK_FALSE(open.SealedAir({0,1,0}));
+  CHECK(open.SealedAir({60,1,0}));
   auto mixed = SkylightAndSealed(false);
   mixed.chambers.front().shell.mode = RockMode::Exposed;
   const CaveSdf shells(mixed);

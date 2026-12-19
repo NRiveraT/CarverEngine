@@ -16,9 +16,9 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     Zone zones[FogZone::limit]{};
     FogFloor lowerFloors[2]{};
     glm::mat4 previousVP;
-    glm::vec4 previousEye,temporal;
+    glm::vec4 previousEye,temporal,enclosure;
   } medium{};
-  static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2608);
+  static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2624);
   static_assert(sizeof(Medium)<=uniformSlotBytes);
   int count=0;
   for (size_t i=0;i<std::min(rs.fogZones.size(),FogZone::limit);++i) {
@@ -108,13 +108,15 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   for (const auto& l:lights) if (l.extra.y!=0 && l.colorIntensity.w>0) ++used;
   fu.fogTuning={float(std::clamp(rs.fogSteps,4,64)),rs.adaptiveFog ? 1.f : 0.f,
                 rs.normalizedFog ? .0795774715f : 1.f,std::clamp(rs.fogHistoryWeight,0.f,.95f)};
-  medium.settings={float(count),float(used),std::clamp(rs.sunShafts,0.f,5.f),1.f};
+  medium.enclosure.x=sealedView_ ? 1.f : 0.f;
+  medium.settings={float(count),float(used),sealedView_ ? 0.f : std::clamp(rs.sunShafts,0.f,5.f),1.f};
   // Invalidate on edits. Moving lights instead get a reactive blend in the shader.
   uint64_t signature=14695981039346656037ull;
   auto include=[&](const auto& value) {
     const auto* data=reinterpret_cast<const unsigned char*>(&value);
     for (size_t i=0;i<sizeof(value);++i) signature=(signature^data[i])*1099511628211ull;
   };
+  include(medium.enclosure); include(cover.ground);
   include(fu.fog); include(fu.fogHeight); include(fu.fogViewport);
   include(fu.sunDir); include(fu.sunColor); include(fu.shadow.x); include(fu.params.y);
   include(fu.skyVolumeMin); include(fu.skyParams.x);

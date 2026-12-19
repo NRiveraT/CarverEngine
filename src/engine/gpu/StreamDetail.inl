@@ -11,22 +11,17 @@ bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const FrameUniforms& frame
   for (auto& item:items) {
     if (!item.mesh || item.materialName.empty() || item.wireframe) continue;
     glm::vec3 lo,hi;
-    TransformAabb(item.model,item.hasSlotBounds?item.slotMin:item.mesh->boundsMin,
-                  item.hasSlotBounds?item.slotMax:item.mesh->boundsMax,lo,hi);
+    TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
     if (!frustum.Intersects(lo,hi)) continue;
     auto eye=glm::vec3(frame.cameraPos);
     float distance=glm::distance(eye,glm::clamp(eye,lo,hi));
     float score=std::min(8.f,glm::length(hi-lo)/(.5f+distance))/(1+.08f*distance);
     if (score<.08f) continue;
-    for (auto& entry:materials_->entries) if (item.materialName.starts_with("asset://") ? std::string_view(item.materialName).substr(8)==entry.assetId : entry.name==item.materialName) {
-      SurfaceMaterial inherited;
-      const auto& m=entry.parentId.empty() ? entry : (inherited=materials_->Effective(entry));
-      demand.Add(uploadedPages_->Find(m.baseMap,true),false,score);
-      demand.Add(uploadedPages_->Find(m.normalMap,false),true,score);
-      demand.Add(uploadedPages_->Find(m.ormMap,false),false,score*.55f);
-      demand.Add(uploadedPages_->Find(m.emissionMap,true),false,score*.7f);
-      break;
-    }
+    const auto layers=FrameMaterial(item).params.layers;
+    demand.Add(layers.x,false,score);
+    demand.Add(layers.y,true,score);
+    demand.Add(layers.z,false,score*.55f);
+    demand.Add(layers.w,false,score*.7f);
   }
   for (auto page:detailPool_.pages) if (page>=0) ++stats_.textureDetails;
   auto [id,slot]=detailPool_.Next(demand);

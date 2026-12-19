@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through the narrow-shaft fog pass on December 18, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through phases 22A, 22B and 22C on December 18, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -15,9 +15,18 @@ SDL3 GPU, reverse-Z scene depth, conventional shadow maps. Keep PCSS, receiver-p
 
 Phase 16B uses resident 128-square base alpha for masked mesh, fog depth, sun and local shadows, CPU BVH and surfels. Sponza GLB has three masks. Phase 16A approximates indirect specular with an analytic sky and existing bounce data. Dedicated local reflection captures and SSR are outstanding. Custom shader permutations are deferred.
 
+## Laptop rendering changes
+
+Rebuild the editor and all shaders together after pulling. The light buffer and fog uniform layouts changed. The Performance panel shows the active fog path, local shadow views reused and draw counts. CPU command recording times cannot establish GPU cost. Check the startup adapter and presentation mode on hybrid laptops.
+
+- 22A shares the sorted visible list between High depth and color, reuses compatible depth, and uses imported material slot bounds.
+- 22B uses an 8 by 8 by 8 grid around the camera with 8 metre cells and a 256-bit mask per cell. This adds 16 KiB to the forward light buffer and at most 16 KiB of cluster data per upload. Small light lists and out-of-grid queries use the full loop. The shader includes both receiver and bounce donor cells. Local shadows reuse unchanged atlas tiles while lights move. Geometry or mask edits conservatively invalidate the whole atlas.
+- 22C caches up to 8192 resolved draw materials per frame. Streaming still selects detail pages after resolution. Only consecutive compatible opaque ranges merge. Transparent ordering stays independent.
+- With sun containment enabled, a camera inside proven sealed Carver air suppresses exterior shafts and limits ambient haze to the configured floor. Local lights remain active. Check a sealed chamber, a separate exterior opening and a moving flashlight. Mixed or possibly connected areas still depend on existing shadow visibility.
+
 ## Current fog investigation
 
-The main cave has a small vertical skylight with visible mottling. Fable identified sparse samples, an intensity gate and reprojection at the background wall. High screen-space fog is half resolution and can fall back to the froxel path above 1920 by 1080. Check the active path first. Main level previously used eight steps, adaptive on and 0.88 history.
+The current main level removes Skylight 22 and Light 9. An earlier version with the skylight showed visible mottling. Fable identified sparse samples, an intensity gate and reprojection at the background wall. High screen-space fog is half resolution and can fall back to the froxel path above 1920 by 1080. Check the active path first. Main level previously used eight steps, adaptive on and 0.88 history.
 
 Review shaders/fog_march.hlsl, fog_resolve.hlsl, atmosphere.hlsli, fog_read.hlsli and src/engine/gpu/FogPass.inl. The new High path stratifies sun visibility with a 64-frame permutation, up to eight extra taps per ray, and a brightness-weighted sun distance packed into existing metadata. It rejects foreground mismatches. It still integrates multiple depths into one history color. Check lateral motion, static shafts, thin foreground edges and moving flashlight overlap. No performance or visual claims have been verified on hardware.
 

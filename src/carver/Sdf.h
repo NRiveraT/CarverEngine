@@ -142,6 +142,7 @@ public:
 
   // Conservative enclosure test. A possible connection still needs PCSS.
   bool SealedRock(const Aabb& bounds) const;
+  bool SealedAir(glm::vec3 p) const;
   const SunCover& Cover() const { return cover_; }
   bool HasShells() const { return hybrid_; }
   bool ExteriorAir(const glm::vec3& p) const;

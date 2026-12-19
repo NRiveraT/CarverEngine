@@ -44,7 +44,20 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
-[[vk::binding(9, 2)]] StructuredBuffer<GpuLight> lights : register(t9, space2);
+[[vk::binding(9, 2)]] StructuredBuffer<uint4> lightData : register(t9, space2);
+GpuLight ReadLamp(uint i) {
+  GpuLight l;
+  l.positionRange=asfloat(lightData[4*i]);
+  l.colorIntensity=asfloat(lightData[4*i+1]);
+  l.direction=asfloat(lightData[4*i+2]);
+  l.extra=asfloat(lightData[4*i+3]);
+  return l;
+}
+// Return a sentinel for the unclustered fallback beyond the 64 m cube.
+int Cluster(float3 p) {
+  int3 c=int3(floor((p-frame.cameraPos.xyz)*.125+4));
+  return any(c<0)||any(c>=8) ? -1 : c.x+8*c.y+64*c.z;
+}
 
 // Mirrors LocalShadows::Face. Pixel coordinates keep PCF inside one tile.
 struct LocalFace {
@@ -651,7 +664,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     if (mode > 3.5)
       indirect += lerp(frame.ground.rgb,frame.skyTop.rgb,n.y*0.5+0.5) * frame.params.y * skySeen;
     [loop] for (uint j = 0; j < (uint)frame.params.z; ++j)
-      indirect += LocalBounce(lights[j],vol,i.worldPos,receiverNormal);
+      indirect += LocalBounce(ReadLamp(j),vol,i.worldPos,receiverNormal);
     return float4(ToDisplay(indirect,frame.params.x),1);
   }
   // Debug view: square root, so the few percent of sky under a skylight shows.
@@ -685,15 +698,38 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 bounce=lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;
-  for (uint li = 0; li < count; ++li) {
-    GpuLight L = lights[li];
+  // Bounce may originate in another cell. Union both masks in original
+  // light order, preserving player priority and avoiding double counting.
+  int cell=Cluster(i.worldPos);
+  int donor=any(vol.tint>0) ? Cluster(vol.position) : cell;
+  bool clustered=count>8 && cell>=0 && donor>=0;
+  uint cursor=0,word=0,bits=0;
+  [loop] while(cursor<count) {
+    uint li=cursor++;
+    if(clustered) {
+      [loop] while(bits==0 && word*32<count) {
+        uint at=4*count+word/4;
+        bits=lightData[at+2*cell][word%4];
+        if(donor!=cell) bits|=lightData[at+2*donor][word%4];
+        ++word;
+      }
+      if(bits==0) break;
+      li=(word-1)*32+firstbitlow(bits);
+      bits&=bits-1;
+      if(li>=count) break;
+    }
+    GpuLight L=ReadLamp(li);
     float dynamicWeight = DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
     if (dynamicWeight > 0) bounce += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
     float3 toLight = L.positionRange.xyz - i.worldPos;
-    float d = length(toLight);
-    float3 l = toLight / max(d, 1e-4);
-    float window = saturate(1.0 - pow(d / L.positionRange.w, 4.0));
-    float atten = window * window / (d * d + 1.0);
+    // Bounce has a different receiver. Cull only the direct term here.
+    float d2=dot(toLight,toLight);
+    float range2=L.positionRange.w*L.positionRange.w;
+    if (d2>=range2 || dot(n,toLight)<=0) continue;
+    float3 l=toLight*rsqrt(max(d2,1e-8));
+    float ratio=d2/range2;
+    float window=saturate(1-ratio*ratio);
+    float atten=window*window/(d2+1);
     float spot = 1.0;
     if (L.direction.w > -1.0) spot = smoothstep(L.direction.w, L.extra.x, dot(-l, L.direction.xyz));
     float cosine = saturate(dot(n, l));

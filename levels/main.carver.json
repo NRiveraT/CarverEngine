@@ -529,57 +529,6 @@
         0.0,
         0.0
       ]
-    },
-    {
-      "alignToNormal": true,
-      "aroundDeg": 90.0,
-      "attach": {
-        "height": 8.0,
-        "id": 2,
-        "kind": "Chamber",
-        "s": 0.1931527853012085
-      },
-      "blend": 3.0999999046325684,
-      "closedPath": false,
-      "floorCut": false,
-      "id": 22,
-      "mode": "Carve",
-      "name": "Skylight 22",
-      "pathPoints": [],
-      "pathRadius": 1.600000023841858,
-      "pos": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "primitives": [
-        {
-          "kind": "Cylinder",
-          "op": "Union",
-          "pos": [
-            0.0,
-            7.0,
-            0.0
-          ],
-          "rotationDeg": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rounding": 0.0,
-          "size": [
-            2.5999999046325684,
-            8.0,
-            0.0
-          ],
-          "smooth": 0.30000001192092896
-        }
-      ],
-      "rotationDeg": [
-        5.122641596244648e-06,
-        2.347877398278797e-06,
-        1.2806607401216752e-06
-      ]
     }
   ],
   "version": 2

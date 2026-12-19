@@ -1,5 +1,103 @@
 #include <doctest/doctest.h>
 #include <engine/gpu/LocalShadows.h>
+#include <engine/gpu/Renderer.h>
+#include <engine/gpu/DrawBatch.h>
+#include <engine/gpu/ForwardGrid.h>
+
+TEST_CASE("Forward clusters preserve all light bits, including boundary and donor cells") {
+  cave::ForwardGrid grid{};
+  for(unsigned i=0;i<256;++i) grid.Insert({0,0,0},.5f,i);
+  for(int z:{3,4}) for(int y:{3,4}) for(int x:{3,4})
+    for(auto word:grid.cells[x+8*y+64*z]) CHECK(word==0xffffffffu);
+  CHECK(grid.cells[0][0]==0);
+  cave::ForwardGrid edges{};
+  edges.Insert({-33,-28,-28},1.1f,255);
+  edges.Insert({28,28,28},1,32);
+  CHECK(edges.cells[0][7]==0x80000000u);
+  CHECK(edges.cells[511][1]==1u);
+  CHECK(edges.cells[0][1]==0u);
+  CHECK(edges.cells[511][7]==0u);
+  for(unsigned i=0;i<256;++i) {
+    glm::vec3 p(float(i%17)-8,float(i%11)-5,float(i%31)-15);
+    float r=1.f+i%19;
+    cave::ForwardGrid test{};
+    test.Insert(p,r,i);
+    for(int z=0;z<8;++z) for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+      glm::vec3 q=glm::vec3(x,y,z)*8.f-28.f;
+      if (glm::distance(q,p)<=r)
+        REQUIRE((test.cells[x+8*y+64*z][i/32]&(1u<<(i%32)))!=0);
+    }
+  }
+}
+
+TEST_CASE("Opaque ranges only coalesce with matching geometry, ownership and material state") {
+  cave::GpuMesh mesh;
+  mesh.indexCount=12;
+  cave::DrawItem first;
+  first.mesh=&mesh;
+  first.rangeCount=3;
+  cave::DrawBatch batch{&first,3};
+  auto next=first;
+  next.firstIndex=3;
+  CHECK(batch.AppendOpaque(next));
+  CHECK(batch.count==6);
+  CHECK_FALSE(batch.AppendOpaque(next));
+  next.firstIndex=6;
+  next.materialName="paint";
+  CHECK_FALSE(batch.AppendOpaque(next));
+  next.materialName.clear();
+  next.surfaceOwner=7;
+  CHECK_FALSE(batch.AppendOpaque(next));
+  next.surfaceOwner=0;
+  next.model[3].z=1;
+  CHECK_FALSE(batch.AppendOpaque(next));
+  next.model=first.model;
+  next.rangeCount=9;
+  CHECK_FALSE(batch.AppendOpaque(next));
+  CHECK(batch.count==6);
+}
+
+TEST_CASE("Moving one spotlight preserves the other six point views") {
+  cave::Light spot,point;
+  spot.type=cave::LightType::Spot;
+  cave::LocalShadows a,b;
+  REQUIRE(a.Add(spot)==1);
+  REQUIRE(a.Add(point)==5);
+  spot.position.x+=1;
+  REQUIRE(b.Add(spot)==1);
+  REQUIRE(b.Add(point)==5);
+  CHECK_FALSE(a.faces[0]==b.faces[0]);
+  for(int i=4;i<10;++i) CHECK(a.faces[i]==b.faces[i]);
+}
+#include <engine/gpu/Frustum.h>
+
+TEST_CASE("Visibility uses valid slot bounds and conservatively falls back for legacy ranges") {
+  cave::GpuMesh mesh;
+  mesh.boundsMin={-5,-1,0};
+  mesh.boundsMax={5,1,1};
+  cave::DrawItem item;
+  item.mesh=&mesh;
+  auto f=cave::Frustum::FromViewProjection(glm::mat4(1));
+  CHECK(f.Intersects(item.BoundsMin(),item.BoundsMax()));
+  item.hasSlotBounds=true;
+  item.slotMin={2,0,.5f};
+  item.slotMax={3,1,.5f};
+  CHECK_FALSE(f.Intersects(item.BoundsMin(),item.BoundsMax()));
+  item.slotMax.x=6;
+  CHECK(f.Intersects(item.BoundsMin(),item.BoundsMax()));
+  item.slotMax.x=1;
+  CHECK_FALSE(item.HasRangeBounds());
+}
+
+TEST_CASE("Local shadow view reuse includes the projection and tile placement") {
+  cave::LocalShadows a,b;
+  CHECK(a.faces==b.faces);
+  b.faces[3].projection[3].x=.01f;
+  CHECK_FALSE(a.faces==b.faces);
+  b=a;
+  b.faces[3].tile.x=256;
+  CHECK_FALSE(a.faces==b.faces);
+}
 #include <engine/gpu/FogGrid.h>
 #include <engine/gpu/SunLayout.h>
 #include <engine/scene/RenderSettings.h>

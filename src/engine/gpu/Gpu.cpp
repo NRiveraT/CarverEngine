@@ -17,7 +17,10 @@ bool Gpu::SetVSync(bool vsync)
     else if (SDL_WindowSupportsGPUPresentMode(device_, window_, SDL_GPU_PRESENTMODE_MAILBOX)) present = SDL_GPU_PRESENTMODE_MAILBOX;
   }
   if (!vsync && present == SDL_GPU_PRESENTMODE_VSYNC) return false;
-  return SDL_SetGPUSwapchainParameters(device_, window_, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, present);
+  if (!SDL_SetGPUSwapchainParameters(device_, window_, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, present)) return false;
+  SDL_Log("Presentation mode: %s",present==SDL_GPU_PRESENTMODE_VSYNC ? "vsync" :
+          present==SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "immediate");
+  return true;
 }
 
 bool Gpu::Init(SDL_Window* window, bool debug, bool vsync)
@@ -29,6 +32,10 @@ bool Gpu::Init(SDL_Window* window, bool debug, bool vsync)
     return false;
   }
   SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(device_));
+#ifdef SDL_PROP_GPU_DEVICE_NAME_STRING
+  SDL_Log("GPU adapter: %s", SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device_),
+                                                  SDL_PROP_GPU_DEVICE_NAME_STRING,"unknown"));
+#endif
   if (!SDL_ClaimWindowForGPUDevice(device_, window_)) {
     SDL_Log("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
     SDL_DestroyGPUDevice(device_);

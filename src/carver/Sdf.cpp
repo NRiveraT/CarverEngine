@@ -588,6 +588,13 @@ void CaveSdf::BuildSunCover(float thickness)
   }
 }
 
+bool CaveSdf::SealedAir(glm::vec3 p) const
+{
+  // Only suppress exterior fog lighting when the camera is in carved air
+  // outside every possible exterior-connected region. AABB alone includes rock.
+  return SealedRock({p,p}) && !ExteriorAir(p) && Eval(p)<0 && ElementAt(p,false)!=0;
+}
+
 bool CaveSdf::SealedRock(const Aabb& bounds) const
 {
   return std::none_of(sunRegions_.begin(),sunRegions_.end(),

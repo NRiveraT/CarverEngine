@@ -18,6 +18,7 @@ struct Zone {
   float4x4 previousVP;
   float4 previousEye;
   float4 temporal; // frame, valid history, sun g, lamp g
+  float4 enclosure; // x: eye inside sealed Carver air
 };
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] Texture2D<float> shadowMap : register(t0,space0);
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] SamplerState shadowSampler : register(s0,space0);
@@ -37,9 +38,13 @@ uint4 FogCell(float3 p)
   if(settings.y==0 || any(c<0) || any(c>=16)) return 0;
   return gridData[1024+c.x+16*(c.y+16*c.z)];
 }
+uint LampBase(uint4 cell,uint slot)
+{
+  return ((cell[1+slot/4]>>(8*(slot%4)))&255)*4;
+}
 Lamp CellLight(uint4 cell,uint slot)
 {
-  uint base=((cell[1+slot/4]>>(8*(slot%4)))&255)*4;
+  uint base=LampBase(cell,slot);
   Lamp l;
   l.positionRange=asfloat(gridData[base]);
   l.colorIntensity=asfloat(gridData[base+1]);
@@ -108,12 +113,21 @@ float SunVis(float3 p,float2 size)
   if (Contained(p,frame.sunDir.xyz,frame.sunFilter.w)) return 0;
   return AirShadow(p,size).z;
 }
-float3 LampShaft(Lamp light,float3 p,float3 dir)
+float3 LampShaft(uint4 cell,uint slot,float3 p,float3 dir)
 {
-  float3 delta=p-light.positionRange.xyz;
+  // Grid cells conservatively overlap light spheres. Test the sphere
+  // before fetching direction, atlas metadata or radiance.
+  uint base=LampBase(cell,slot);
+  float4 sphere=asfloat(gridData[base]);
+  float3 delta=p-sphere.xyz;
   float d2=dot(delta,delta);
-  float ratio=d2/(light.positionRange.w*light.positionRange.w);
+  float ratio=d2/(sphere.w*sphere.w);
   if (ratio>=1 || d2<.000001) return 0;
+  Lamp light;
+  light.positionRange=sphere;
+  light.colorIntensity=asfloat(gridData[base+1]);
+  light.direction=asfloat(gridData[base+2]);
+  light.extra=asfloat(gridData[base+3]);
   float cone=1;
   uint index=uint(max(1.,light.extra.y))-1;
   if (light.direction.w<-1) {
@@ -139,6 +153,7 @@ float3 LampShaft(Lamp light,float3 p,float3 dir)
 // This influences ambient haze only. Direct shafts use shadow maps.
 float AmbientSky(float3 p)
 {
+  if(enclosure.x>0) return frame.skyParams.x;
   float layers=frame.skyVolumeMin.w;
   float3 uv=(p-frame.skyVolumeMin.xyz)*frame.skyVolumeScale.xyz;
   if(layers<.5 || any(uv<0) || any(uv>1)) return 1;

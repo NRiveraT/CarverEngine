@@ -512,8 +512,12 @@ void LiveEditor::PerformancePanel(App& app)
     } else ImGui::TextDisabled("DXGI budget unavailable for this device");
     const auto& r = app.renderer;
     ImGui::Text("Texture residency   %u / 96 previews   %u / 22 BC3 details",r.Stats().texturePreviews,r.Stats().textureDetails);
-    ImGui::Text("Local shadow views %d   Lights over budget %d", r.Stats().localViews, r.Stats().skippedShadows);
-    const char* names[] = {"Shadow", "Scene", "Overlay"};
+    ImGui::Text("Local shadow views %d   Reused %d   Lights over budget %d", r.Stats().localViews,r.Stats().reusedViews, r.Stats().skippedShadows);
+    ImGui::Text("Shadow draws %u   Culled ranges %u",r.Stats().shadowDrawCalls,r.Stats().culled);
+    ImGui::Text("Fog path   %s",!r.fogDispatched ? "No volume" :
+                r.screenFogActive ? "High / screen space" : "Froxel grid");
+    ImGui::TextDisabled("CPU command recording time (excludes GPU execution)");
+    const char* names[] = {"Shadows, depth and fog", "Scene", "Overlay"};
     for (int i = 0; i < 3; ++i) {
       ImGui::Text("%-9s CPU %.3f ms", names[i], r.cpuPassMs[i]);
     }

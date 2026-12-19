@@ -13,6 +13,7 @@ struct LocalShadows {
   static constexpr int Capacity = Large + 48;
 
   struct Face {
+    bool operator==(const Face&) const = default;
     glm::mat4 projection{1};
     glm::vec4 tile{0};  // pixel x, y, width, and world texel size at unit distance
   };

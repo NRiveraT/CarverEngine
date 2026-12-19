@@ -66,7 +66,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float3 sun=SunTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);
   float3 local=0;
   uint4 cellLights=FogCell(p);
-  [loop] for(uint j=0;j<min(12u,cellLights.x);++j) local+=LampShaft(CellLight(cellLights,j),p,dir);
+  [loop] for(uint j=0;j<min(12u,cellLights.x);++j) local+=LampShaft(cellLights,j,p,dir);
   float3 source=tint*(saturate(frame.params.y)*AmbientSky(p)+sun+local);
   if(mode==2) source=sun;
   if(mode==3) source=local;

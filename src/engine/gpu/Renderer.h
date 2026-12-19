@@ -112,8 +112,17 @@ struct DrawItem {
   }
   bool hasSlotBounds=false;
   glm::vec3 slotMin{},slotMax{};
+  // Older model revisions may only have whole-mesh bounds.
+  bool HasRangeBounds() const {
+    return hasSlotBounds && slotMin!=slotMax && glm::all(glm::lessThanEqual(slotMin,slotMax)) &&
+           glm::all(glm::greaterThanEqual(slotMin,mesh->boundsMin)) &&
+           glm::all(glm::lessThanEqual(slotMax,mesh->boundsMax));
+  }
+  glm::vec3 BoundsMin() const { return HasRangeBounds() ? slotMin : mesh->boundsMin; }
+  glm::vec3 BoundsMax() const { return HasRangeBounds() ? slotMax : mesh->boundsMax; }
   bool staticSurface = false;
   bool sealedRock = false;
+  bool sealedView = false;
   std::shared_ptr<const SunCover> cover;
   bool solidBehind = false;  // a shell with solid on its back side (the cave): see shaders/shadow.hlsl
 };
@@ -124,6 +133,7 @@ struct RenderStats {
   uint32_t culled = 0;  // draw items outside the view frustum
   uint32_t shadowDrawCalls = 0;
   unsigned texturePreviews=0,textureDetails=0;
+  int reusedViews=0;
   int localViews = 0, skippedShadows = 0;
 };
 
@@ -229,6 +239,10 @@ private:
   SDL_GPUGraphicsPipeline* wirePipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* tileClear_=nullptr;
+  bool sealedView_=false;
+  std::unordered_map<const DrawItem*,MaterialInstance> frameMaterials_;
+  MaterialInstance FrameMaterial(const DrawItem&);
   SDL_GPUGraphicsPipeline* shadowPipeline_ = nullptr;
   static constexpr uint32_t kShadowSize = sun::farSize;
   static constexpr uint32_t nearSize=sun::tile;
@@ -245,7 +259,9 @@ private:
     glm::mat4 projection{0};
     glm::vec4 middle{};
     bool valid=false;
-  } farCache_,detailCache_;
+  } farCache_,detailCache_,localCache_;
+  LocalShadows cachedLocalViews_{};
+  bool CollectCasters(const std::vector<DrawItem>&,float,std::vector<ShadowKey>&) const;
   SDL_GPUTextureFormat sunFormat_{};
   SDL_GPUTexture* nearMap_=nullptr;
   SDL_GPUBuffer* fogLightsBuffer_=nullptr;

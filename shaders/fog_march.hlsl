@@ -100,7 +100,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       }
     }
     uint4 cell=FogCell(p);
-    [loop] for(uint j=0;j<min(12u,cell.x);++j) light+=LampShaft(CellLight(cell,j),p,dir);
+    [loop] for(uint j=0;j<min(12u,cell.x);++j) light+=LampShaft(cell,j,p,dir);
     sum+=scatter*light;
     through*=1-opacity;
   }
