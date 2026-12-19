@@ -12,11 +12,14 @@ struct RenderQuality {
   bool nearSun=true;
   bool coloredSun=true;
   bool detail=true;
+  int detailPages=22;
+  bool occlusion=true;
   bool operator==(const RenderQuality&) const = default;
 
-  static RenderQuality Balanced() { return {3,12,true,true,true,true}; }
-  static RenderQuality Laptop() { return {4,8,true,true,false,false}; }
+  static RenderQuality Balanced() { return {3,12,true,true,true,true,12}; }
+  static RenderQuality Laptop() { return {4,8,true,true,false,true,6}; }
   void Sanitize() {
+    detailPages=std::clamp(detailPages,1,22);
     divisor=std::clamp(divisor,2,4);
     maxSteps=std::clamp(maxSteps,4,64);
   }

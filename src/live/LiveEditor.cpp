@@ -511,8 +511,17 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::SetItemTooltip("Includes filter padding. A pane crossing the camera plane uses the full grid.");
       ImGui::Checkbox("Allow near sun cascades",&q.nearSun);
       ImGui::Checkbox("Allow colored sunlight through glass",&q.coloredSun);
+      ImGui::Checkbox("Cull fully hidden geometry",&q.occlusion);
+      ImGui::SetItemTooltip("Uses solid front faces only. Shadow casters remain active.");
       ImGui::Checkbox("Stream detailed textures",&q.detail);
       ImGui::SetItemTooltip("Off uses resident 128 px pages. Previously allocated detail storage stays reusable.");
+      if (q.detail) {
+        ImGui::SliderInt("Detail page budget",&q.detailPages,1,22,"%d",ImGuiSliderFlags_AlwaysClamp);
+        ImGui::TextDisabled("Requested BC3 payload %.2f MiB",q.detailPages*TextureDetail::bytes/1048576.0);
+        const auto allocated=app.renderer.Stats().detailAllocated;
+        if (allocated && allocated!=unsigned(q.detailPages))
+          ImGui::TextWrapped("Save and restart to resize the allocated array. Lower limits apply immediately.");
+      }
       static const char* saveStatus="";
       if (ImGui::Button("Save on this device"))
         saveStatus=app.renderer.SaveQuality() ? "Saved" : "Could not save device settings";
@@ -543,7 +552,10 @@ void LiveEditor::PerformancePanel(App& app)
       if (memory.shared.budget) segment("Shared GPU memory", memory.shared, memory.sharedHistory);
     } else ImGui::TextDisabled("DXGI budget unavailable for this device");
     const auto& r = app.renderer;
-    ImGui::Text("Texture residency   %u / 96 previews   %u / 22 BC3 details",r.Stats().texturePreviews,r.Stats().textureDetails);
+    ImGui::Text("Visibility   %u outside view   %u hidden   %u blockers",
+                r.Stats().culled,r.Stats().occluded,r.Stats().blockers);
+    ImGui::Text("Texture residency   %u previews   %u / %u details   %u requested",
+                r.Stats().texturePreviews,r.Stats().textureDetails,r.Stats().detailCapacity,r.Stats().detailWanted);
     ImGui::Text("Local shadow views %d   Reused %d   Lights over budget %d", r.Stats().localViews,r.Stats().reusedViews, r.Stats().skippedShadows);
     ImGui::Text("Shadow draws %u   Culled ranges %u",r.Stats().shadowDrawCalls,r.Stats().culled);
     ImGui::Text("Fog path   %s",!r.fogDispatched ? "No volume" :

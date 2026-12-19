@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through phase 22E on December 18, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through the visibility and residency changes after 22E on December 18, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -20,7 +20,7 @@ Phase 16B uses resident 128-square base alpha for masked mesh, fog depth, sun an
 Rebuild the editor and all shaders together after pulling. The light buffer and fog uniform layouts changed. The Performance panel shows the active fog path, local shadow views reused and draw counts. CPU command recording times cannot establish GPU cost. Check the startup adapter and presentation mode on hybrid laptops.
 
 - 22A shares the sorted visible list between High depth and color, reuses compatible depth, and uses imported material slot bounds.
-- 22B uses an 8 by 8 by 8 grid around the camera with 8 metre cells and a 256-bit mask per cell. This adds 16 KiB to the forward light buffer and at most 16 KiB of cluster data per upload. Small light lists and out-of-grid queries use the full loop. The shader includes both receiver and bounce donor cells. Local shadows reuse unchanged atlas tiles while lights move. Geometry or mask edits conservatively invalidate the whole atlas.
+- 22B uses an 8 by 8 by 8 grid around the camera with 8 metre cells and a 256-bit mask per cell. This adds 16 KiB to the forward light buffer and at most 16 KiB of cluster data per upload. Small light lists and out-of-grid queries use the full loop. The shader includes both receiver and bounce donor cells. Local shadows reuse unchanged atlas tiles while lights move. Topology changes still invalidate the whole local atlas. With stable mesh ranges, transform and mask changes dirty views intersecting the union of prior and current caster bounds.
 - 22C caches up to 8192 resolved draw materials per frame. Streaming still selects detail pages after resolution. Only consecutive compatible opaque ranges merge. Transparent ordering stays independent.
 - With sun containment enabled, a camera inside proven sealed Carver air suppresses exterior shafts and limits ambient haze to the configured floor. Local lights remain active. Check a sealed chamber, a separate exterior opening and a moving flashlight. Mixed or possibly connected areas still depend on existing shadow visibility.
 
@@ -32,9 +32,17 @@ Rebuild the editor and all shaders together after pulling. The light buffer and 
 
 - Scene uses 960 x 540 and up to 64 steps.
 - Balanced uses 640 x 360 and up to 12 steps.
-- Laptop uses 480 x 270 and up to 8 steps. It keeps near cascades, PCSS and receiver-plane correction available. It disables colored sunlight through glass and detail streaming, using resident 128 px pages. Previously allocated detail storage remains reusable.
+- Laptop uses 480 x 270 and up to 8 steps. It keeps near cascades, PCSS and receiver-plane correction available. It disables colored sunlight through glass. Select Laptop again to enable six detail pages if a previous saved preset disabled streaming.
 
 Check the displayed High fog grid and glass dispatch size. Compare thin shafts and glass edges with Scene if detail is lost. The smaller grids reduce work within the existing memory budget. Hardware performance and visual quality remain unverified.
+
+## Visibility and residency
+
+23C uses a 16 by 9 screen grid indexing at most 64 projected opaque blockers. Each mesh retains at most six candidate faces. Full silhouette containment and reverse depth separation are required. Glass, masks, debug overlays and bounding boxes never act as blockers. The optimization is per draw range and cannot remove individual hidden triangles inside one large draw. Shadow and bake inputs remain independent. Toggle Cull fully hidden geometry in Performance and check Hidden and Blockers at doorways, foliage and glass. Any disappearing visible geometry is a bug.
+
+23D ranks texture requests using visible projected bounds and distance. The Scene, Balanced and Laptop presets request 22, 12 and 6 BC3 pages respectively, alongside the resident 128 px fallback. One read and one bounded upload remain the limits. Reducing the page limit immediately limits active slots. Save and restart to change an already allocated array size. Unused slots can keep cached content until needed. Performance reports requested and resident pages separately.
+
+The review still needs hardware observations. CPU command recording does not establish GPU pass timings. Wide light-grid fallbacks, separated panes, dense imported draw ranges and high fog sampling remain potential costs.
 
 ## Current fog investigation
 

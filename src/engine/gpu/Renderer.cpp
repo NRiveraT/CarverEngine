@@ -3,6 +3,7 @@
 #include "FogGrid.h"
 #include "ForwardGrid.h"
 #include "DrawBatch.h"
+#include "ShadowChanges.h"
 #include <engine/core/Files.h>
 
 #include <engine/gpu/Frustum.h>
@@ -107,7 +108,8 @@ bool Renderer::SaveQuality() const
   if (path.empty()) return false;
   return WriteFileAtomic(path,std::to_string(quality.divisor)+" "+std::to_string(quality.maxSteps)+" "+
     std::to_string(quality.croppedGlass)+" "+std::to_string(quality.nearSun)+" "+
-    std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+"\n");
+    std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+" "+std::to_string(quality.detailPages)+" "+
+    std::to_string(quality.occlusion)+"\n");
 }
 
 bool Renderer::Init(Gpu& gpu)
@@ -116,6 +118,12 @@ bool Renderer::Init(Gpu& gpu)
   std::ifstream prefs(QualityPath());
   RenderQuality local;
   if (prefs>>local.divisor>>local.maxSteps>>local.croppedGlass>>local.nearSun>>local.coloredSun>>local.detail) {
+    int pages;
+    bool occlusion;
+    if (prefs>>pages>>occlusion) {
+      local.detailPages=pages;
+      local.occlusion=occlusion;
+    }
     local.Sanitize();
     quality=local;
   }
@@ -690,17 +698,40 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   stats_.skippedShadows = shadows.skipped;
   if (!shadows.Count()) return;
 
-  // Exact shared caster key. Geometry edits invalidate the atlas. When
-  // only lights move, preserve every unchanged projection in its own tile.
   std::vector<ShadowKey> keys;
   const bool reusable=CollectCasters(items,0,keys);
-  const bool sameScene=reusable && localCache_.valid && keys==localCache_.keys;
-  auto reuse=[&](int i) {
-    return sameScene && shadows.faces[i]==cachedLocalViews_.faces[i];
-  };
-  for(int i=0;i<LocalShadows::Capacity;++i)
-    if (shadows.faces[i].tile.z && reuse(i)) ++stats_.reusedViews;
-  if (stats_.reusedViews==shadows.Count()) return;
+  const auto& previous=localCache_.keys;
+  ShadowChanges changes;
+  changes.unknown=!reusable || !localCache_.valid || keys.size()!=previous.size();
+  if (!changes.unknown && keys!=previous) {
+    // Match CollectCasters in submission order. Only identical mesh revisions
+    // and ranges can use current mesh bounds for the previous transform.
+    size_t index=0;
+    for (const auto& item:items) {
+      if (!item.IndexCount() || item.wireframe || item.unlit || GlassTint(item).a<1) continue;
+      if (index>=keys.size()) { changes.unknown=true; break; }
+      const auto& old=previous[index];
+      const auto& now=keys[index++];
+      if (old==now) continue;
+      if (old.revision!=now.revision || old.first!=now.first || old.count!=now.count) {
+        changes.unknown=true;
+        break;
+      }
+      changes.Include(item.mesh->boundsMin,item.mesh->boundsMax,old.model,now.model);
+    }
+    if (index!=keys.size()) changes.unknown=true;
+  }
+  std::array<bool,LocalShadows::Capacity> clean{};
+  for(int i=0;i<LocalShadows::Capacity;++i) {
+    const auto& face=shadows.faces[i];
+    clean[i]=face.tile.z && face==cachedLocalViews_.faces[i] && !changes.Touches(face.projection);
+    if (clean[i]) ++stats_.reusedViews;
+  }
+  if (stats_.reusedViews==shadows.Count()) {
+    localCache_.keys=std::move(keys);
+    cachedLocalViews_=shadows;
+    return;
+  }
   const bool partial=tileClear_ && stats_.reusedViews>0;
   if (!partial) stats_.reusedViews=0;
   localCache_.valid=false;
@@ -721,7 +752,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   SDL_BindGPUGraphicsPipeline(pass, shadowPipeline_);
   bool maskBound=false;
   for (int i=0;i<LocalShadows::Capacity;++i) {
-    if (partial && reuse(i)) continue;
+    if (partial && clean[i]) continue;
     const auto& face=shadows.faces[i];
     const auto tile = face.tile;
     if (!tile.z) continue;
@@ -1099,7 +1130,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   }
   fu.params = glm::vec4(rs.exposure, rs.ambient, static_cast<float>(gpuLights.size()), debug.grid ? 1.0f : 0.0f);
   frameMaterials_.clear();
-  if (!UploadMaterials(cmd) || !StreamDetail(cmd,fu,items)) {
+  if (!UploadMaterials(cmd)) {
     submissionFailed_ = true;
     SDL_Log("Material upload stopped by allocation or device guard");
     return abandonFrame();
@@ -1290,7 +1321,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     float alpha=GlassTint(item).a;
     if (alpha<=0) continue;
     if (alpha<1) {
-      if (screenFogActive && quality.croppedGlass) panesThisFrame_.Include(fu.viewProj,lo,hi);
       float z=(fu.viewProj*glm::vec4((lo+hi)*.5f,1)).w;
       panes.emplace_back(std::isfinite(z) ? z : 0.f,&item);
     } else {
@@ -1304,6 +1334,49 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   }
   std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b){return a.first<b.first;});
   std::stable_sort(panes.begin(),panes.end(),[](auto& a,auto& b){return a.first>b.first;});
+  // Camera visibility never removes a caster from any light pass.
+  // Process blockers near-to-far before considering the transparent list.
+  Visibility visibility(view3d.w,view3d.h);
+  TextureDemand demand;
+  auto filter=[&](std::vector<Candidate>& list,bool opaque) {
+    std::erase_if(list,[&](const Candidate& candidate) {
+      const auto& item=*candidate.second;
+      if (item.unlit) return false;
+      const bool wantsDetail=quality.detail && !item.materialName.empty();
+      if (!quality.occlusion && !wantsDetail) return false;
+      glm::vec3 lo,hi;
+      TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
+      auto bounds=ScreenBounds::Project(fu.viewProj,lo,hi);
+      if (quality.occlusion && visibility.Hidden(bounds)) {
+        ++stats_.occluded;
+        return true;
+      }
+      const float area=bounds.Coverage();
+      if (quality.occlusion && opaque && area>.001f && !masks_.contains(&item))
+        visibility.Add(item.mesh->occluders,fu.viewProj*item.model,item.firstIndex,item.IndexCount());
+      if (wantsDetail && area>0) {
+        const auto eye=glm::vec3(fu.cameraPos);
+        const float distance=glm::distance(eye,glm::clamp(eye,lo,hi));
+        const float score=std::sqrt(area)/(1+.08f*distance);
+        if (score>.003f) {
+          const auto layers=FrameMaterial(item).params.layers;
+          demand.Add(layers.x,false,score);
+          demand.Add(layers.y,true,score);
+          demand.Add(layers.z,false,score*.55f);
+          demand.Add(layers.w,false,score*.7f);
+        }
+      }
+      return false;
+    });
+  };
+  filter(solid,true);
+  filter(panes,false);
+  stats_.blockers=visibility.Count();
+  if (!StreamDetail(cmd,demand)) {
+    submissionFailed_=true;
+    SDL_Log("Detail upload stopped by allocation or device guard");
+    return abandonFrame();
+  }
   std::vector<DrawBatch> ordered;
   ordered.reserve(solid.size()+panes.size()+wires.size());
   for (auto& entry:solid) {
@@ -1312,7 +1385,15 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     ordered.push_back({item,item->IndexCount()});
   }
   const size_t glassStart=ordered.size();
-  for (auto& entry:panes) ordered.push_back({entry.second,entry.second->IndexCount()});
+  for (auto& entry:panes) {
+    const auto& pane=*entry.second;
+    if (screenFogActive && quality.croppedGlass) {
+      glm::vec3 lo,hi;
+      TransformAabb(pane.model,pane.BoundsMin(),pane.BoundsMax(),lo,hi);
+      panesThisFrame_.Include(fu.viewProj,lo,hi);
+    }
+    ordered.push_back({&pane,pane.IndexCount()});
+  }
   for (auto* item:wires) ordered.push_back({item,item->IndexCount()});
   const bool visibleGlass=!panes.empty();
   if (screenFogActive) {

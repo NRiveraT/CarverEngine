@@ -1,32 +1,20 @@
 // One outstanding CPU read, one bounded transfer, no texture cycling.
 // A miss always draws from the complete low-resolution array.
-bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const FrameUniforms& frame,const std::vector<DrawItem>& items)
+bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const TextureDemand& demand)
 {
   if (!uploadedPages_ || !materials_) return true;
   stats_.texturePreviews=unsigned(uploadedPages_->names.size());
+  stats_.detailAllocated=allocatedPages_;
   if (!quality.detail || detailUnsupported_) return true;
   auto* dev=gpu_->Device();
-  TextureDemand demand;
-  auto frustum=Frustum::FromViewProjection(frame.viewProj);
-  for (auto& item:items) {
-    if (!item.mesh || item.materialName.empty() || item.wireframe) continue;
-    glm::vec3 lo,hi;
-    TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
-    if (!frustum.Intersects(lo,hi)) continue;
-    auto eye=glm::vec3(frame.cameraPos);
-    float distance=glm::distance(eye,glm::clamp(eye,lo,hi));
-    float score=std::min(8.f,glm::length(hi-lo)/(.5f+distance))/(1+.08f*distance);
-    if (score<.08f) continue;
-    const auto layers=FrameMaterial(item).params.layers;
-    demand.Add(layers.x,false,score);
-    demand.Add(layers.y,true,score);
-    demand.Add(layers.z,false,score*.55f);
-    demand.Add(layers.w,false,score*.7f);
-  }
+  // Never cycle or grow a live array. Higher limits take effect on restart.
+  detailPool_.Limit(detailTexture_ ? std::min(quality.detailPages,allocatedPages_) : quality.detailPages);
+  stats_.detailCapacity=detailPool_.capacity;
+  for (auto score:demand.score) if (score>0) ++stats_.detailWanted;
   for (auto page:detailPool_.pages) if (page>=0) ++stats_.textureDetails;
   auto [id,slot]=detailPool_.Next(demand);
   if (!detailRead_.valid()) {
-    if (id<0) return true;
+    if (id<0 || size_t(id/2)>=uploadedPages_->names.size()) return true;
     if (!detailTexture_) {
       SDL_GPUTextureCreateInfo t{};
       t.type=SDL_GPU_TEXTURETYPE_2D_ARRAY;
@@ -34,14 +22,15 @@ bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const FrameUniforms& frame
       t.usage=SDL_GPU_TEXTUREUSAGE_SAMPLER;
       t.width=t.height=TextureDetail::side;
       t.num_levels=TextureDetail::levels;
-      t.layer_count_or_depth=TextureDetail::slots;
+      t.layer_count_or_depth=detailPool_.capacity;
       if (!SDL_GPUTextureSupportsFormat(dev,t.format,t.type,t.usage)) {
         detailUnsupported_=true;
         return true;
       }
-      if (!gpu_->memory.Allow(TextureDetail::bytes*TextureDetail::slots+65536)) return false;
+      if (!gpu_->memory.Allow(TextureDetail::bytes*detailPool_.capacity+65536)) return false;
       detailTexture_=SDL_CreateGPUTexture(dev,&t);
       if (!detailTexture_) return false;
+      stats_.detailAllocated=allocatedPages_=detailPool_.capacity;
     }
     try {
       pendingDetail_=id;

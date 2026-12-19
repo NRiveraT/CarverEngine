@@ -3,6 +3,82 @@
 #include <engine/gpu/Renderer.h>
 #include <engine/gpu/DrawBatch.h>
 #include <engine/gpu/ForwardGrid.h>
+#include <engine/gpu/ShadowChanges.h>
+
+TEST_CASE("Local shadows track vacated and occupied space independently of camera visibility") {
+  cave::ShadowChanges changes;
+  glm::mat4 origin(1),moved(1),remote(1),destination(1);
+  moved[3].x=10;
+  destination[3].x=-10;
+  remote[3].y=20;
+  CHECK_FALSE(changes.Touches(origin));
+  changes.Include({-.1f,-.1f,.3f},{.1f,.1f,.7f},origin,moved);
+  CHECK(changes.Touches(origin));
+  CHECK(changes.Touches(destination));
+  CHECK_FALSE(changes.Touches(remote));
+  changes.unknown=true;
+  CHECK(changes.Touches(remote));
+}
+
+TEST_CASE("Conservative opaque visibility respects silhouettes, winding, slots and reverse depth") {
+  using namespace cave;
+  MeshData wall;
+  for (auto p:{glm::vec3(-.8f,-.8f,.75f),glm::vec3(.8f,-.8f,.75f),
+               glm::vec3(.8f,.8f,.75f),glm::vec3(-.8f,.8f,.75f)})
+    wall.vertices.push_back({p,{}});
+  wall.indices={0,1,2,0,2,3};
+  FaceSamples samples;
+  samples.Build(wall);
+  auto box=[](float x,float z) {
+    return ScreenBounds::Project(glm::mat4(1),{x-.1f,-.1f,z},{x+.1f,.1f,z+.05f});
+  };
+  Visibility view(1920,1080);
+  CHECK_FALSE(view.Hidden(box(0,.25f)));
+  view.Add(samples,glm::mat4(1),0,6);
+  CHECK(view.Hidden(box(0,.25f)));
+  CHECK_FALSE(view.Hidden(box(.7f,.25f)));
+  CHECK_FALSE(view.Hidden(box(0,.7f)));
+  CHECK_FALSE(view.Hidden(box(0,.9f)));
+  CHECK_FALSE(view.Hidden(box(0,.98f)));
+  CHECK_FALSE(view.Hidden(box(0,-.01f)));
+  Visibility split(1920,1080);
+  split.Add(samples,glm::mat4(1),0,3);
+  CHECK_FALSE(split.Hidden(box(0,.25f)));
+  glm::mat4 flip(1);
+  flip[0][0]=-1;
+  split.Add(samples,flip,0,6);
+  CHECK_FALSE(split.Hidden(box(0,.25f)));
+  for(int i=0;i<100;i++) view.Add(samples,glm::mat4(1),0,6);
+  CHECK(view.Count()==64);
+  CHECK(box(.99f,.25f).Coverage()<box(0,.25f).Coverage());
+}
+
+TEST_CASE("Detail residency honors device limit and forgets inactive slots") {
+  using namespace cave;
+  DetailPool pool;
+  TextureDemand demand;
+  pool.Limit(2);
+  demand.Add(0,false,.9f);
+  demand.Add(0,true,.8f);
+  demand.Add(1,false,.7f);
+  for(int i=0;i<2;++i) {
+    auto [page,slot]=pool.Next(demand);
+    REQUIRE(slot==i);
+    REQUIRE(page==i);
+    pool.pages[slot]=page;
+  }
+  CHECK(pool.Next(demand).first==-1);
+  pool.Limit(1);
+  CHECK(pool.Slot(1)==-1);
+  demand={};
+  demand.Add(1,false,.1f);
+  CHECK(pool.Next(demand).first==2);
+  CHECK(pool.Next(demand).second==0);
+  pool.Limit(999);
+  CHECK(pool.capacity==22);
+  CHECK(pool.Slot(1)==-1);
+  CHECK(RenderQuality::Laptop().detailPages==6);
+}
 
 TEST_CASE("Laptop fog controls stay inside the fixed history and cover odd viewport edges") {
   cave::RenderQuality q;

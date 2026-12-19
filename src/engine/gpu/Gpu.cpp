@@ -188,6 +188,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     }
     static uint64_t revision=0; // uploads run on the render thread
     m.shadowRevision=++revision;
+    m.occluders.Build(mesh);
     m.indexCount = static_cast<uint32_t>(mesh.indices.size());
     SDL_GPUTransferBufferLocation vsrc{transfer, offsets[i]}, isrc{transfer, offsets[i] + vbytes};
     SDL_GPUBufferRegion vdst{m.vertexBuffer, 0, vbytes}, idst{m.indexBuffer, 0, ibytes};

@@ -4,6 +4,7 @@
 
 #include <engine/scene/MeshData.h>
 #include "MemoryBudget.h"
+#include "Visibility.h"
 
 #include <SDL3/SDL_gpu.h>
 
@@ -20,6 +21,7 @@ struct GpuMesh {
   SDL_GPUBuffer* indexBuffer = nullptr;
   uint32_t indexCount = 0;
   uint64_t shadowRevision=0;
+  FaceSamples occluders;
   glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 };
 

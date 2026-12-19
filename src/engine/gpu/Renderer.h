@@ -133,7 +133,8 @@ struct RenderStats {
   uint32_t triangles = 0;
   uint32_t culled = 0;  // draw items outside the view frustum
   uint32_t shadowDrawCalls = 0;
-  unsigned texturePreviews=0,textureDetails=0;
+  unsigned texturePreviews=0,textureDetails=0,detailCapacity=0,detailAllocated=0;
+  unsigned occluded=0,blockers=0,detailWanted=0;
   glm::ivec2 screenRays{},paneCells{};
   int reusedViews=0;
   int localViews = 0, skippedShadows = 0;
@@ -187,11 +188,12 @@ private:
   const MaterialLibrary* materials_ = nullptr;
   std::shared_ptr<const TexturePages> uploadedPages_;
   DetailPool detailPool_;
+  int allocatedPages_=0;
   std::future<TextureDetail> detailRead_;
   int pendingDetail_=-1;
   bool detailUnsupported_=false;
   SDL_GPUTexture* detailTexture_=nullptr;
-  bool StreamDetail(SDL_GPUCommandBuffer*,const FrameUniforms&,const std::vector<DrawItem>&);
+  bool StreamDetail(SDL_GPUCommandBuffer*,const TextureDemand&);
   SDL_GPUTexture* materialTexture_ = nullptr;
   SDL_GPUSampler* materialSampler_ = nullptr;
   bool UploadMaterials(SDL_GPUCommandBuffer* cmd);

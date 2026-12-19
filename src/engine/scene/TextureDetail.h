@@ -29,7 +29,12 @@ struct TextureDemand {
 struct DetailPool {
   std::array<int,TextureDetail::slots> pages;
   std::array<bool,TextureDemand::count> failed{};
+  int capacity=TextureDetail::slots;
   DetailPool() {pages.fill(-1);}
+  void Limit(int requested) {
+    capacity=std::clamp(requested,1,int(pages.size()));
+    std::fill(pages.begin()+capacity,pages.end(),-1);
+  }
   int Slot(int id) const {
     auto it=std::find(pages.begin(),pages.end(),id);
     return it==pages.end() ? -1 : int(it-pages.begin());
@@ -40,7 +45,7 @@ struct DetailPool {
     float best=0;
     for (int i=0;i<TextureDemand::count;i++)
       if (!failed[i] && demand.score[i]>best && Slot(i)<0) {incoming=i;best=demand.score[i];}
-    for (int i=0;i<int(pages.size());i++) {
+    for (int i=0;i<capacity;i++) {
       if (pages[i]<0) return {incoming,i};
       if (demand.score[pages[i]]<demand.score[pages[victim]]) victim=i;
     }
