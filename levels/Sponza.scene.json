@@ -31,6 +31,37 @@
       "spotAngleDeg": 35.0,
       "spotSoftness": 0.30000001192092896,
       "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "emitterRadius": 2.9700000286102295,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 6,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        -39.02980422973633,
+        3.794804573059082,
+        11.278061866760254
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
     }
   ],
   "materials": {
@@ -1989,7 +2020,7 @@
       "source": "C:\\Dev\\GameEngine\\assets\\models\\Sponza\\Sponza\\sponza.glb"
     }
   ],
-  "nextId": 6,
+  "nextId": 7,
   "objects": [
     {
       "albedo": {

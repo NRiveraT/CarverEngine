@@ -4,6 +4,10 @@
   "materials": {
     "entries": [
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
+        "assetId": "",
         "baseColor": {
           "rgb": [
             1.0,
@@ -42,13 +46,18 @@
         "name": "DamagedHelmet / Material_MR",
         "normalMap": "imported/5908027799072083025.jpg",
         "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
         "offsetU": 0.0,
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/7304030164020287861.jpg",
+        "overrides": [],
+        "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       }
     ],
@@ -56,13 +65,25 @@
   },
   "models": [
     {
+      "assetId": "",
+      "completeMaps": false,
       "name": "DamagedHelmet",
       "revision": "14139676370089012834",
       "scale": 1.0,
       "slots": [
         {
           "count": 46356,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "key": "Material_MR",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "material": "DamagedHelmet / Material_MR"
         }
       ],
@@ -93,6 +114,7 @@
       "material": "DamagedHelmet / Material_MR",
       "model": "DamagedHelmet",
       "name": "DamagedHelmet",
+      "overrides": [],
       "shape": "Box",
       "transform": {
         "position": [
@@ -113,17 +135,22 @@
       }
     }
   ],
+  "playerBindings": [],
   "playerStart": [
     0.0,
     0.10000000149011612,
     4.0
   ],
   "render": {
+    "adaptiveFog": true,
     "adaptiveLighting": false,
     "ambient": 0.30000001192092896,
     "bounceSmoothing": 1.0,
+    "coloredSun": false,
     "exposure": 0.800000011920929,
     "firstBounce": 1.0,
+    "flashlightShafts": 0.3499999940395355,
+    "fogBaseHeight": 0.0,
     "fogColor": {
       "rgb": [
         0.05000000074505806,
@@ -132,10 +159,23 @@
       ]
     },
     "fogDensity": 0.0,
+    "fogFalloff": 0.0,
+    "fogHistoryWeight": 0.8799999952316284,
+    "fogLampAnisotropy": 0.30000001192092896,
+    "fogReach": 45.0,
+    "fogSkyDistance": 0.0,
+    "fogStart": 0.0,
+    "fogSteps": 8,
+    "fogSunAnisotropy": 0.6000000238418579,
+    "fogZones": [],
     "fovDeg": 75.0,
     "hybridLighting": true,
     "indirectIntensity": 1.0,
+    "localShafts": 0.3499999940395355,
+    "nearSunShadows": true,
+    "normalizedFog": false,
     "refinementLevel": 1,
+    "screenSpaceFog": false,
     "secondBounce": 1.0,
     "shadowBias": 0.009999999776482582,
     "shadowNormalBias": 0.5,
@@ -177,8 +217,12 @@
       "sunIntensity": 1.600000023841858
     },
     "sunAngularDiameter": 0.5299999713897705,
+    "sunContainment": true,
     "sunShadows": true,
-    "surfaceLayout": 0,
-    "surfelSpacing": 0.20000000298023224
-  }
+    "sunShafts": 0.4000000059604645,
+    "surfaceLayout": 3,
+    "surfelSpacing": 0.20000000298023224,
+    "volumetricFog": false
+  },
+  "rockPaint": []
 }
