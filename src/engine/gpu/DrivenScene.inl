@@ -32,6 +32,11 @@ bool DrivenScene::Init(Gpu& gpu) {
   if(failed) return false;
   auto* dev=gpu.Device();
   auto pipeline=[&](auto... args){return SceneKernel(dev,args...);};
+  // Leave room for the foreground frame. The default GPU path should
+  // decline optional storage before the hard allocation guard is hit.
+  unsigned pending=options.lights && !grid ? gridBytes : 0;
+  if(!ready && (options.camera || options.shadows)) pending+=total-gridBytes;
+  if(pending && !gpu.memory.FitsOptional(pending+16ull*MemoryBudget::MiB)) return false;
   // Light-only mode needs just a 272 KiB output, no scene staging.
   if(options.lights && !grid) {
     cluster=pipeline("scene_grid",0,1,1,64,1);

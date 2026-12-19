@@ -21,6 +21,7 @@ namespace {
 const char* ModeName(ViewMode m)
 {
   switch (m) {
+  default: break;
   case ViewMode::Lit: return "Lit";
   case ViewMode::Unlit: return "Unlit";
   case ViewMode::Wireframe: return "Wireframe";
@@ -38,12 +39,14 @@ const char* ModeName(ViewMode m)
   case ViewMode::LightingProbes: return "Lighting Probes";
   case ViewMode::SkyVisibility: return "Sky Visibility";
   }
+  if(auto* d=DiagnosticFor(m)) return d->label;
   return "?";
 }
 
 const char* ModeIcon(ViewMode m)
 {
   switch (m) {
+  default: break;
   case ViewMode::Lit: return ICON_LC_SUN;
   case ViewMode::Unlit: return ICON_LC_CIRCLE_DOT;
   case ViewMode::Wireframe: return ICON_LC_GRID_3X3;
@@ -61,7 +64,7 @@ const char* ModeIcon(ViewMode m)
   case ViewMode::LightingProbes: return ICON_LC_CIRCLE_DOT;
   case ViewMode::SkyVisibility: return ICON_LC_CLOUD_SUN;
   }
-  return ICON_LC_SUN;
+  return ICON_LC_SCAN_EYE;
 }
 
 // A checkbox menu row that keeps its popup open (several flags in a row).
@@ -170,9 +173,7 @@ void LiveEditor::ViewportToolbar(App& app)
     if (ui::IconButton(label, ModeName(v.mode))) ImGui::OpenPopup("##viewmode");
     debugOpen("viewmode");
     if (BeginToolbarPopup("##viewmode")) {
-      for (ViewMode m : {ViewMode::Lit, ViewMode::Unlit, ViewMode::Wireframe, ViewMode::LitWireframe, ViewMode::ChunkColors,
-                         ViewMode::SunVisibility, ViewMode::RawSunShadow, ViewMode::SunContact, ViewMode::SunDepthGap, ViewMode::FaceSides, ViewMode::BakedSun, ViewMode::SkyVisibility, ViewMode::LightingProbes, ViewMode::Surfels,
-                         ViewMode::SurfelLighting, ViewMode::ProbeLighting}) {
+      auto item=[&](ViewMode m) {
         std::snprintf(label, sizeof(label), "%s  %s", ModeIcon(m), ModeName(m));
         if (ImGui::MenuItem(label, nullptr, v.mode == m)) v.mode = m;
         if (m == ViewMode::ChunkColors) ImGui::SetItemTooltip("Each cave mesh chunk in its own colour");
@@ -183,7 +184,24 @@ void LiveEditor::ViewportToolbar(App& app)
         if (m == ViewMode::BakedSun) ImGui::SetItemTooltip("Sun visibility from the baked probes.");
         if (m == ViewMode::SunVisibility) ImGui::SetItemTooltip("How much sun reaches each surface: shadow map debug");
         if (m == ViewMode::SkyVisibility) ImGui::SetItemTooltip("How much sky each surface sees (the sky visibility volume)");
-      }
+      };
+      for(auto m:{ViewMode::Lit,ViewMode::Unlit,ViewMode::Wireframe,ViewMode::LitWireframe}) item(m);
+      ImGui::SeparatorText("Diagnostics");
+      auto category=[&](const char* name,std::initializer_list<ViewMode> modes) {
+        if(!ImGui::BeginMenu(name)) return;
+        for(auto m:modes) item(m);
+        for(const auto& d:diagnosticViews) if(std::strcmp(d.category,name)==0) {
+          item(d.mode);
+          ImGui::SetItemTooltip("%s",d.hint);
+        }
+        ImGui::EndMenu();
+      };
+      category("Geometry",{ViewMode::ChunkColors,ViewMode::FaceSides});
+      category("Shadows",{ViewMode::SunVisibility,ViewMode::RawSunShadow,ViewMode::SunContact,ViewMode::SunDepthGap,ViewMode::BakedSun});
+      category("Indirect Lighting",{ViewMode::SkyVisibility,ViewMode::LightingProbes,ViewMode::ProbeLighting,ViewMode::Surfels,ViewMode::SurfelLighting});
+      category("Reflections",{});
+      category("Local Lights",{});
+      category("Fog",{});
       ImGui::EndPopup();
     }
     ImGui::SameLine();

@@ -1,4 +1,5 @@
 #include "WorldLighting.h"
+#include "ProbeFilter.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -306,9 +307,21 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
   if (stopped()) return {};
   const bool adaptive = env.adaptive && layout == SurfaceLayout::Continuous;
   const bool pilotReady = adaptive && refineSameLighting && previous && previous->adaptive && previous->completedPasses;
-  const auto geometry = GenerateSurfels(spacing, previous, cancel, pilotReady);
-  if (!geometry || !geometry->count || stopped()) return stopped() ? nullptr : geometry;
-  auto result = std::make_shared<SurfelSet>(*geometry);
+  bool refresh=env.capturesOnly && previous && previous->completedPasses>0 &&
+      previous->targetSpacing==spacing && previous->batches.size()==sources_.size();
+  if(refresh) for(const auto& batch:previous->batches) {
+    const auto it=sources_.find(batch->owner);
+    if(it==sources_.end() || it->second.signature!=batch->signature) {refresh=false;break;}
+  }
+  std::shared_ptr<SurfelSet> result;
+  if(refresh) {
+    result=std::make_shared<SurfelSet>(*previous);
+    result->reflections.reset();
+  } else {
+    const auto geometry = GenerateSurfels(spacing, previous, cancel, pilotReady);
+    if (!geometry || !geometry->count || stopped()) return stopped() ? nullptr : geometry;
+    result=std::make_shared<SurfelSet>(*geometry);
+  }
   result->adaptive = adaptive;
   result->lighting.resize(result->batches.size());
   std::vector<Sample> samples;
@@ -327,6 +340,14 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
   const Lookup index(samples,*result);
   const auto lights = Emitters(env);
   const float farDistance = glm::length(bounds_.max-bounds_.min)+1.f;
+  auto capture=[&]() -> std::shared_ptr<const ReflectionField> {
+    if(!env.automatic && env.captures.empty()) return {};
+    #include "ReflectionBake.inl"
+  };
+  if(refresh) {
+    result->reflections=capture();
+    return stopped() ? nullptr : result;
+  }
   // The caller only requests accumulation while the scene and light revision
   // are unchanged. Verify immutable geometry identity before indexing history.
   const bool refine = refineSameLighting && previous && previous->adaptive == adaptive && previous->completedPasses &&
@@ -498,6 +519,15 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
       }
     }
   }
+  // The transport BVH and owner lookup are still live. Never construct
+  // a second world snapshot or render six extra views on the GPU.
+  // Publish the first useful result, then reuse it until final refinement.
+  // A density replan still represents the same scene and lighting.
+  if(result->completedPasses>=env.capturePass || !refineSameLighting ||
+     !previous || !previous->reflections)
+    result->reflections=capture();
+  else
+    result->reflections=previous->reflections;
   result->preview = PackSurfacePages(*result,layout,cancel);
   if (!result->preview && !stopped()) throw std::runtime_error("Surface page budget exhausted");
   if (stopped()) return {};

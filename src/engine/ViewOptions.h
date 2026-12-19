@@ -22,8 +22,45 @@ enum class ViewMode {
   RawSunShadow,
   BakedSun,
   SunContact, SunDepthGap, FaceSides,
+  ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth,
 };
-BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides)
+BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth)
+
+// Viewport selection is the only source of diagnostic shader switches.
+struct DiagnosticView {
+  ViewMode mode;
+  const char* category;
+  const char* label;
+  const char* hint;
+  int reflection, light, fog;
+};
+inline constexpr DiagnosticView diagnosticViews[] = {
+  {ViewMode::ReflectionEnvironment, "Reflections", "Reflection Environment", "Zero roughness with sky and bounce fallback. SSR paused.", 4, 0, 0},
+  {ViewMode::ReflectionOnly, "Reflections", "Probes Only", "Zero roughness. Black outside probe coverage.", 5, 0, 0},
+  {ViewMode::MaterialEnvironment, "Reflections", "Material Environment", "Environment at material roughness before Fresnel and AO.", 6, 0, 0},
+  {ViewMode::ReflectionCoverage, "Reflections", "Probe Coverage", "Green = probe weight. Red = fallback.", 1, 0, 0},
+  {ViewMode::ReflectionHits, "Reflections", "SSR Hits", "Cyan = hit. Red = miss. Gray = ineligible material.", 2, 0, 0},
+  {ViewMode::MaterialResponse, "Reflections", "Material Response", "Red = roughness. Green = metallic. Blue = legacy.", 3, 0, 0},
+  {ViewMode::CapturedFaces, "Reflections", "Captured Faces", "Inspect six faces and HDR texels alongside the probes-only view.", 5, 0, 0},
+  {ViewMode::LightOverlap, "Local Lights", "Range Overlap", "Black = 0, green = 4, red = 8+.", 0, 1, 0},
+  {ViewMode::LightContributors, "Local Lights", "Direct Contributors", "Black = 0, green = 4, red = 8+.", 0, 2, 0},
+  {ViewMode::LightShadows, "Local Lights", "Shadow Evaluations", "Black = 0, green = 4, red = 8+.", 0, 3, 0},
+  {ViewMode::LightSamples, "Local Lights", "Atlas Depth Samples", "Black = 0, green = 64, red = 128+.", 0, 4, 0},
+  {ViewMode::LightCandidates, "Local Lights", "Cluster Candidates", "Black = 0, green = 4, red = 8+.", 0, 5, 0},
+  {ViewMode::LightBounds, "Local Lights", "Uniform PCSS Exits", "Black = 0, green = 4, red = 8+.", 0, 6, 0},
+  {ViewMode::FogOpacity, "Fog", "Fog Opacity", "Requires volumetric fog.", 0, 0, 1},
+  {ViewMode::FogSun, "Fog", "Sun Scattering", "Requires volumetric fog.", 0, 0, 2},
+  {ViewMode::FogLocal, "Fog", "Local Scattering", "Requires volumetric fog.", 0, 0, 3},
+  {ViewMode::FogVisibility, "Fog", "Sun Visibility in Fog", "Green = sunlit. Red = shadow. Black = clear air.", 0, 0, 4},
+  {ViewMode::FogCompare, "Fog", "Compare Sun Shadows", "Left ignores fog shadows. Right uses the sun shadow map.", 0, 0, 5},
+  {ViewMode::FogDepth, "Fog", "Compare Compute and Mesh Depth", "Inspect depth at a chosen distance. Magenta indicates disagreement.", 0, 0, 6},
+};
+
+constexpr const DiagnosticView* DiagnosticFor(ViewMode mode) {
+  for(const auto& view:diagnosticViews)
+    if(view.mode==mode) return &view;
+  return nullptr;
+}
 
 struct ViewportShow {
   // General.

@@ -90,6 +90,13 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
     const json j = json::parse(*text);
     j.get_to(s);
     ExpandLegacyBrushes(s, j);
+    modelio::Require(s.render.reflectionProbes.size()<=ReflectionProbe::limit,"Reflection volume limit exceeded");
+    for(const auto& probe:s.render.reflectionProbes) {
+      const auto& tr=probe.transform;
+      for(auto v:{tr.position,tr.rotationDeg,tr.scale})
+        modelio::Require(glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e7f))),"Invalid probe transform");
+      modelio::Require(glm::all(glm::greaterThan(tr.scale,glm::vec3(0))),"Invalid probe dimensions");
+    }
     modelio::Require(s.render.fogZones.size()<=FogZone::limit,"Local fog volume limit exceeded");
     modelio::Require(s.models.size()<=64,"Level model limit exceeded");
     size_t total=0;

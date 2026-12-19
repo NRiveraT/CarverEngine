@@ -126,21 +126,11 @@ void LiveEditor::FogControls(App& app)
     r.fogStart=0;
   }
   if (r.volumetricFog) {
-    ImGui::TextUnformatted("Volumetric lighting preview");
-    ImGui::SetNextItemWidth(-1);
-    ImGui::Combo("##fogView",&app.renderer.fogView,"Final lighting\0Fog opacity\0Sun scattering only\0Local scattering only\0Sun visibility through fog\0Compare sun shadows (left off / right on)\0Compare compute and mesh depth\0");
-    ImGui::SetItemTooltip("Lit view. Visibility shows sunlit fog in green and shadowed fog in red. Clear air is black.");
     if (ImGui::Button("Uniform volume preset")) {
       r.fogDensity=halfLog/15; r.fogFalloff=0; r.fogStart=0;
       r.fogColor.rgb={.24f,.30f,.37f};
       r.fogReach=60; r.sunShafts=.6f; r.localShafts=.5f; r.flashlightShafts=.5f;
     }
-    if (app.renderer.fogView==6) {
-      FogDistance("Air sample distance",app.renderer.fogCheckDistance,.1f,150.f);
-      ImGui::TextWrapped("Raw depth on mesh pixels. Magenta = disagreement, green = lit, red = blocked, amber = clear depth, blue = outside map or sun disabled. Sky is black.");
-    }
-    if (app.renderer.fogView==5)
-      ImGui::TextWrapped("Left half ignores sun blockers in fog. Right half samples the shadow map. Surface shadows stay on both sides.");
     if (app.renderer.fogDispatched)
       ImGui::TextWrapped("Volume pass active. Sun shadows %s. %d local volumes, %d shadowed lamps.",app.renderer.fogSunActive?"active":"off",app.renderer.fogZoneCount,app.renderer.fogLampCount);
     else ImGui::TextWrapped("Volume pass inactive. Check Lit view and fog density.");

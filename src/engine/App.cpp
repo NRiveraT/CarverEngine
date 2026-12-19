@@ -723,7 +723,10 @@ void App::Run()
     debug.playerLights=playerLights;
     debug.sceneLightBegin = sceneBegin;
     debug.sceneLightEnd = sceneEnd;
-    if (mode_!=Mode::Edit || gameView) renderer.fogView=0;
+    const auto* inspection=mode_==Mode::Edit && tools_ && !gameView ? DiagnosticFor(view.mode) : nullptr;
+    renderer.fogView=inspection ? inspection->fog : 0;
+    renderer.reflectionView=inspection ? inspection->reflection : 0;
+    renderer.driven.options.lightView=inspection ? inspection->light : 0;
     renderer.SetSkyVolume(skyVolume);
     renderer.SetMaterials(scene.materials);
     renderer.SetSurfaceVolume(scene.render.hybridLighting || debug.surfelLighting ? surfelPreview : nullptr);

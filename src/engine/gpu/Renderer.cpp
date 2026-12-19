@@ -94,6 +94,8 @@ SDL_GPUColorTargetDescription ColorTarget(SDL_GPUTextureFormat format, bool alph
 
 }  // namespace
 
+#include "PostProcess.inl"
+
 // A small, versioned preference record under the current OS user.
 static std::string QualityPath()
 {
@@ -111,7 +113,7 @@ bool Renderer::SaveQuality() const
   return WriteFileAtomic(path,std::to_string(quality.divisor)+" "+std::to_string(quality.maxSteps)+" "+
     std::to_string(quality.croppedGlass)+" "+std::to_string(quality.nearSun)+" "+
     std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+" "+std::to_string(quality.detailPages)+" "+
-    std::to_string(quality.occlusion)+" "+std::to_string(driven.options.fastPCSS)+" "+std::to_string(driven.options.lod)+" 25\n");
+    std::to_string(quality.occlusion)+" "+std::to_string(driven.options.fastPCSS)+" "+std::to_string(driven.options.lod)+" 26 "+std::to_string(driven.options.camera)+" "+std::to_string(driven.options.hiz)+" "+std::to_string(driven.options.shadows)+" "+std::to_string(driven.options.lights)+"\n");
 }
 
 bool Renderer::Init(Gpu& gpu)
@@ -131,19 +133,23 @@ bool Renderer::Init(Gpu& gpu)
       int version=0;
       // Before 25, Laptop silently selected compact shadows.
       driven.options.fastPCSS=(prefs>>version) && version>=25 && fast;
-      driven.options.lod=lod;
+      if(version>=26) {
+        driven.options.lod=lod;
+        prefs>>driven.options.camera>>driven.options.hiz>>driven.options.shadows>>driven.options.lights;
+      }
     }
     local.Sanitize();
     quality=local;
   }
   SDL_GPUDevice* dev = gpu.Device();
 
+  if(!InitPost(gpu)) return false;
   // Sky: full-screen triangle, writes colour only.
   {
     SDL_GPUShader* vs = gpu.LoadShader("sky", SDL_GPU_SHADERSTAGE_VERTEX, {});
     SDL_GPUShader* fs = gpu.LoadShader("sky", SDL_GPU_SHADERSTAGE_FRAGMENT, {.samplers=1,.uniformBuffers = 1});
     if (!vs || !fs) return false;
-    SDL_GPUColorTargetDescription color = ColorTarget(gpu.SwapchainFormat(), false);
+    SDL_GPUColorTargetDescription color = ColorTarget(hdrFormat_, false);
     SDL_GPUGraphicsPipelineCreateInfo info{};
     info.vertex_shader = vs;
     info.fragment_shader = fs;
@@ -164,7 +170,7 @@ bool Renderer::Init(Gpu& gpu)
   // Opaque meshes: position + normal, reverse-Z depth.
   {
     SDL_GPUShader* vs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_VERTEX, {.uniformBuffers = 1});
-    SDL_GPUShader* fs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_FRAGMENT, {.samplers = 9, .storageBuffers = 2, .uniformBuffers = 4});
+    SDL_GPUShader* fs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_FRAGMENT, {.samplers = 10, .storageBuffers = 3, .uniformBuffers = 4});
     if (!vs || !fs) return false;
     SDL_GPUVertexBufferDescription vb{};
     vb.slot = 0;
@@ -174,7 +180,7 @@ bool Renderer::Init(Gpu& gpu)
     attrs[0] = {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, position)};
     attrs[1] = {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, normal)};
     attrs[2] = {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_HALF2, offsetof(Vertex, texcoord)};
-    SDL_GPUColorTargetDescription color = ColorTarget(gpu.SwapchainFormat(), false);
+    SDL_GPUColorTargetDescription color = ColorTarget(hdrFormat_, false);
     SDL_GPUGraphicsPipelineCreateInfo info{};
     info.vertex_shader = vs;
     info.fragment_shader = fs;
@@ -197,7 +203,7 @@ bool Renderer::Init(Gpu& gpu)
     cutout.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;
     cutout_=SDL_CreateGPUGraphicsPipeline(dev,&cutout);
     auto glass=info;
-    auto blend=ColorTarget(gpu.SwapchainFormat(),true);
+    auto blend=ColorTarget(hdrFormat_,true);
     glass.target_info.color_target_descriptions=&blend;
     glass.depth_stencil_state.enable_depth_write=false;
     glassPipeline_=SDL_CreateGPUGraphicsPipeline(dev,&glass);
@@ -406,6 +412,14 @@ void Renderer::Shutdown()
   if (!gpu_) return;
   SDL_GPUDevice* dev = gpu_->Device();
   SDL_WaitForGPUIdle(dev);
+  ReleasePostTargets();
+  if(ssrCopy_) SDL_ReleaseGPUGraphicsPipeline(dev,ssrCopy_);
+  if(ssrHistory_) SDL_ReleaseGPUTexture(dev,ssrHistory_);
+  ssrHistory_=nullptr;
+  ssrCopy_=nullptr;
+  if(post_) SDL_ReleaseGPUGraphicsPipeline(dev,post_);
+  if(blur_) SDL_ReleaseGPUGraphicsPipeline(dev,blur_);
+  post_=blur_=nullptr;
   driven.Release(*gpu_);
   if(staticDepth_) SDL_ReleaseGPUTexture(dev,staticDepth_);
   if(restoreDepth_) SDL_ReleaseGPUGraphicsPipeline(dev,restoreDepth_);
@@ -413,6 +427,9 @@ void Renderer::Shutdown()
   restoreDepth_=nullptr;
   staticTiles_=StaticTiles{};
   staticFailed_=false;
+  if(probeBuffer_) gpu_->ReleaseBuffer(probeBuffer_);
+  probeBuffer_=nullptr;
+  uploadedReflections_.reset();
   if(localBounds_) gpu_->ReleaseBuffer(localBounds_);
   if(reduceLocal_) SDL_ReleaseGPUComputePipeline(dev,reduceLocal_);
   localBounds_=nullptr;
@@ -474,6 +491,35 @@ SDL_GPUTexture* Renderer::EnsureTarget(uint32_t w, uint32_t h)
   return target_;
 }
 
+bool Renderer::UploadReflections(SDL_GPUCommandBuffer* cmd)
+{
+  if(!reflections_ || !reflections_->Valid() || uploadedReflections_==reflections_) return true;
+  const uint32_t bytes=uint32_t(reflections_->data.size()*sizeof(glm::vec4));
+  auto* dev=gpu_->Device();
+  if(!gpu_->memory.FitsOptional(bytes+(probeBuffer_?0:ReflectionField::maxBytes)+8ull*MemoryBudget::MiB)) return true;
+  if(!probeBuffer_)
+    probeBuffer_=gpu_->CreateBuffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,ReflectionField::maxBytes);
+  if(!probeBuffer_ || !gpu_->memory.Allow(bytes)) return false;
+  SDL_GPUTransferBufferCreateInfo info{};
+  info.usage=SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+  info.size=bytes;
+  auto* staging=SDL_CreateGPUTransferBuffer(dev,&info);
+  if(!staging) return false;
+  auto* data=SDL_MapGPUTransferBuffer(dev,staging,false);
+  if(!data) {SDL_ReleaseGPUTransferBuffer(dev,staging);return false;}
+  std::memcpy(data,reflections_->data.data(),bytes);
+  SDL_UnmapGPUTransferBuffer(dev,staging);
+  auto* pass=SDL_BeginGPUCopyPass(cmd);
+  if(!pass) {SDL_ReleaseGPUTransferBuffer(dev,staging);return false;}
+  SDL_GPUTransferBufferLocation src{staging,0};
+  SDL_GPUBufferRegion dst{probeBuffer_,0,bytes};
+  SDL_UploadToGPUBuffer(pass,&src,&dst,false);
+  SDL_EndGPUCopyPass(pass);
+  SDL_ReleaseGPUTransferBuffer(dev,staging);
+  uploadedReflections_=reflections_;
+  return true;
+}
+
 void Renderer::EnsureDepth(uint32_t w, uint32_t h)
 {
   if (depth_ && w == depthW_ && h == depthH_) return;
@@ -481,6 +527,7 @@ void Renderer::EnsureDepth(uint32_t w, uint32_t h)
     submissionFailed_ = true;
     return;
   }
+  if(!ResizePost(w,h)) {submissionFailed_=true;return;}
   if (depth_) SDL_ReleaseGPUTexture(gpu_->Device(), depth_);
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
@@ -1508,7 +1555,9 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     if(!driven.stats.lights) return abandonFrame();
   }
   auto* forwardLights=driven.stats.lights ? driven.grid : lightBuffer_;
-  SDL_GPUBuffer* shadingBuffers[]={forwardLights,localBounds_ ? localBounds_ : forwardLights};
+  if(!UploadReflections(cmd)) return abandonFrame();
+  SDL_GPUBuffer* shadingBuffers[]={forwardLights,localBounds_ ? localBounds_ : forwardLights,
+                                   probeBuffer_ ? probeBuffer_ : forwardLights};
   if (imgui) ImGui_ImplSDLGPU3_PrepareDrawData(imgui, cmd);
   auto start = SDL_GetTicksNS();
   auto finishPass = [&](unsigned index) {
@@ -1775,7 +1824,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     stats_.unusedFaces=receivers.Prune(local);
   }
   LocalShadowPass(cmd,local,items);
-  fu.lightAudit=glm::vec4(mode.lightView,stats_.boundsActive,0,0);
+  fu.lightAudit=glm::vec4(mode.lightView,stats_.boundsActive,
+      reflections_ && reflections_==uploadedReflections_ ? reflections_->count : 0,0);
   if (submissionFailed_) return abandonFrame();
   stage(3);
   const bool indirect=gpuCamera && driven.active;
@@ -1881,10 +1931,28 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   stage(5);
   finishPass(0);
 
+  const bool diagnostic=fu.shadow.w>0 || fu.skyParams.z>0 || mode.lightView || (fogView && fu.fogVolume.x>0);
+  // Never feed a false-color or mirror frame back into lit reflections.
+  const int inspection=diagnostic || captureTexture ? 0 : reflectionView;
+  const bool record=rs.screenReflections && !diagnostic && !captureTexture &&
+                    (inspection==0 || inspection==2) && PrepareHistory();
+  const float historyWidth=std::min(960.f,std::ceil(view3d.w*.5f));
+  const float historyHeight=std::min(540.f,std::ceil(view3d.h*.5f));
+  auto historyViewport=fu.fogViewport;
+  if(inspection==2) historyViewport.x=-1.f-historyViewport.x;
+  const bool reproject=record && ssrValid_ && lastViewport_==historyViewport &&
+    glm::distance(camera.position,lastEye_)<1.5f && glm::dot(camera.Forward(),lastForward_)>.96f;
+  ssrStatus=!rs.screenReflections ? "Off" : diagnostic || (inspection && inspection!=2) ? "Paused in diagnostic view" :
+    captureTexture ? "Paused during capture" : !sampleDepth_ ? "Depth sampling unavailable" :
+    !ssrCopy_ ? "History format unavailable" : !record ? "History allocation unavailable or memory budget reached" :
+    !reproject ? "Waiting for stable camera history" : "Tracing smooth surfaces (roughness below 0.38)";
+  if(inspection) fu.lightAudit.x=paneFrame.lightAudit.x=-float(inspection);
+  ssrValid_=false;
+  fu.lightAudit.w=paneFrame.lightAudit.w=reproject?1.f:0.f;
   // Pass 1: sky, opaque meshes, sorted translucent surfaces, then wires.
   {
     SDL_GPUColorTargetInfo color{};
-    color.texture = target;
+    color.texture = sceneColor_;
     color.load_op = SDL_GPU_LOADOP_CLEAR;
     color.store_op = SDL_GPU_STOREOP_STORE;
     color.clear_color = {0, 0, 0, 1};
@@ -1892,7 +1960,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     depth.texture = depth_;
     depth.clear_depth = 0.0f;  // reverse-Z: far = 0
     depth.load_op = reuseDepth ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
-    depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    depth.store_op = record ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
     depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     depth.cycle = false;
@@ -1908,16 +1976,19 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     ++stats_.drawCalls;
 
-    SDL_GPUTextureSamplerBinding shadowBinding[9] = {
+    SDL_GPUTextureSamplerBinding shadowBinding[10] = {
         {shadowMap_, depthSampler_}, {skyTexture_, skySampler_}, {localAtlas_, depthSampler_},
         {surfaceTexture_ ? surfaceTexture_ : skyTexture_, skySampler_}, {materialTexture_,materialSampler_},fogBinding,
         {detailTexture_ ? detailTexture_ : materialTexture_,materialSampler_},{fu.nearParams.x>0 ? nearMap_ : shadowMap_,depthSampler_},
-        {fu.transmit.x>0 ? transmission_ : shadowMap_,depthSampler_}};
-    SDL_PushGPUFragmentUniformData(cmd, 2, projections.data(), sizeof(projections));
+        {fu.transmit.x>0 ? transmission_ : shadowMap_,depthSampler_},
+        {reproject ? ssrHistory_ : shadowMap_,depthSampler_}};
+    struct LocalMaps {LocalProjections faces;glm::mat4 previous;} maps{projections,lastVP_};
+    static_assert(sizeof(maps)<=uniformSlotBytes);
+    SDL_PushGPUFragmentUniformData(cmd,2,&maps,sizeof(maps));
     SDL_PushGPUFragmentUniformData(cmd, 3, cover.ground, sizeof(cover.ground));
     SDL_BindGPUGraphicsPipeline(pass, meshPipeline_);
-    SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-    SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 2);
+    SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 10);
+    SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 3);
     struct {
       glm::vec4 albedo, flags;
       glm::uvec4 owner;
@@ -1940,8 +2011,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
           shadowBinding[5].texture=pane ? paneFog : fogBinding.texture;
           SDL_PushGPUFragmentUniformData(cmd,0,pane ? &paneFrame : &fu,sizeof(fu));
         }
-        SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-        SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 2);
+        SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 10);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 3);
       }
       material.albedo = glm::vec4(item.albedo, 1);
       if (auto mask=masks_.find(&item);mask!=masks_.end()) material.surface=mask->second;
@@ -1965,16 +2036,55 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     finishPass(1);
   }
 
-  // Pass 2: overlays (im3d, ImGui) on top, no depth.
+  // Resolve HDR into the presentation target before drawing either UI layer.
+  PostParams params(rs,w,h,view3d,diagnostic || (inspection && inspection<4));
+  if(inspection>=4) params.grade={1,1,0,0}; // Exposure and display mapping only.
+  if(record) {
+    SDL_GPUColorTargetInfo dst{};
+    dst.texture=ssrHistory_;
+    dst.load_op=SDL_GPU_LOADOP_DONT_CARE;
+    dst.store_op=SDL_GPU_STOREOP_STORE;
+    auto* save=SDL_BeginGPURenderPass(cmd,&dst,1,nullptr);
+    if(!save) return abandonFrame();
+    SDL_GPUViewport halfView{0,0,historyWidth,historyHeight,0,1};
+    SDL_SetGPUViewport(save,&halfView);
+    auto history=params;
+    history.extent={view3d.w/historyWidth,view3d.h/historyHeight,0,0};
+    history.settings={camera.nearZ,camera.farZ,4,0};
+    DrawPost(cmd,save,ssrCopy_,sceneColor_,depth_,depthSampler_,history);
+    SDL_EndGPURenderPass(save);
+    lastVP_=fu.viewProj;
+    lastEye_=camera.position;
+    lastForward_=camera.Forward();
+    lastViewport_=historyViewport;
+    ssrValid_=true;
+  }
+  if(params.grade.w>0) {
+    for(int step=1;step<=3;++step) {
+      SDL_GPUColorTargetInfo dst{};
+      dst.texture=bloom_[(step-1)%2];
+      dst.load_op=SDL_GPU_LOADOP_DONT_CARE;
+      dst.store_op=SDL_GPU_STOREOP_STORE;
+      auto* blurPass=SDL_BeginGPURenderPass(cmd,&dst,1,nullptr);
+      if(!blurPass) return abandonFrame();
+      auto* input=step==1 ? sceneColor_ : bloom_[step%2];
+      params.settings.z=float(step);
+      DrawPost(cmd,blurPass,blur_,input,input,skySampler_,params);
+      SDL_EndGPURenderPass(blurPass);
+    }
+  }
   {
     SDL_GPUColorTargetInfo color{};
     color.texture = target;
-    color.load_op = SDL_GPU_LOADOP_LOAD;
+    color.load_op = SDL_GPU_LOADOP_CLEAR;
+    color.clear_color={0,0,0,1};
     color.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &color, 1, nullptr);
     if (!pass) return abandonFrame();
     SDL_SetGPUViewport(pass, &view3d);
     SDL_SetGPUScissor(pass, &scissor3d);
+    params.settings.z=0;
+    DrawPost(cmd,pass,post_,sceneColor_,params.grade.w>0 ? bloom_[0] : sceneColor_,skySampler_,params);
     if (!im3dDraws.empty()) {
       struct {
         glm::mat4 viewProj;

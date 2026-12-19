@@ -1,6 +1,9 @@
 #include <cstdio>
 #include <glm/gtc/packing.hpp>
 #include <engine/gpu/ProbeDebug.h>
+#include <engine/ViewOptions.h>
+#include <carver/ProbeFilter.h>
+#include <carver/ProbeUpdates.h>
 #include <doctest/doctest.h>
 #include <carver/WorldLighting.h>
 #include <engine/Paths.h>
@@ -1888,4 +1891,378 @@ TEST_CASE("Project material instances load ancestors and reject cycles atomicall
   MaterialLibrary untouched;
   CHECK_FALSE(UseSurface(untouched,instance.assetId,message));
   CHECK(untouched.entries.empty());
+}
+
+TEST_CASE("Color grade and independent reflection probes survive scene serialization") {
+  Scene s;
+  s.render.grade.strength=.22f;
+  s.render.grade.contrast=1.2f;
+  s.render.screenReflections=true;
+  s.render.autoReflections=false;
+  ReflectionProbe probe;
+  probe.id=s.NewId();
+  probe.transform.position={1,2,3};
+  probe.transform.rotationDeg={0,40,0};
+  s.render.reflectionProbes.push_back(probe);
+  auto copy=json(s).get<Scene>();
+  CHECK(copy.render.grade.strength==.22f);
+  CHECK(copy.render.grade.contrast==1.2f);
+  CHECK(copy.render.screenReflections);
+  CHECK_FALSE(copy.render.autoReflections);
+  REQUIRE(copy.render.reflectionProbes.size()==1);
+  CHECK(copy.render.reflectionProbes[0].transform.rotationDeg.y==40);
+  CHECK(copy.render.reflectionProbes[0].id==probe.id);
+  auto legacy=json(s);
+  for(auto key:{"reflectionProbes","grade","autoReflections","screenReflections"}) legacy["render"].erase(key);
+  auto old=legacy.get<Scene>();
+  CHECK(old.render.autoReflections);
+  CHECK_FALSE(old.render.screenReflections);
+  CHECK(old.render.grade.contrast==1.f);
+}
+
+TEST_CASE("Baked reflection fields retain manual priority, geometry distances and HDR sky") {
+  Scene scene;
+  ChunkMap chunks;
+  AddPanel(scene,chunks,SurfelSource::Carver,1,0,0,4,true);
+  AddPanel(scene,chunks,SurfelSource::CSG,2,-1,2,2,false);
+  AddPanel(scene,chunks,SurfelSource::Standalone,3,1,2,2,false);
+  SurfelLighting env;
+  env.skyTop=env.skyHorizon=glm::vec3(3);
+  ReflectionProbe probe;
+  probe.transform.position={0,1,0};
+  env.captures.push_back(probe);
+  auto data=WorldLighting(scene,chunks).SolveSurfels(.35f,env);
+  REQUIRE(data);
+  REQUIRE(data->reflections);
+  const auto& field=*data->reflections;
+  REQUIRE(field.Valid());
+  REQUIRE(field.count==1);
+  CHECK(field.carverHits[0]>0);
+  CHECK(field.data[0]==glm::vec4(0,1,0,1));
+  auto texel=[&](unsigned face,unsigned x,unsigned y) {
+    return field.data[ReflectionField::header+face*ReflectionField::faceSize+y*32+x];
+  };
+  CHECK(texel(0,16,16).x==doctest::Approx(3.f));
+  CHECK(texel(3,16,16).w==doctest::Approx(1.f).epsilon(.01));
+  CHECK(texel(2,16,8).w<1.3f);
+  CHECK(texel(2,16,24).w<1.3f);
+  CHECK(field.data.back().w>0);
+  env.capturesOnly=true;
+  env.captures[0].transform.rotationDeg.y=45;
+  probe.transform.position.x=1;
+  env.captures.push_back(probe);
+  auto moved=WorldLighting(scene,chunks).SolveSurfels(.35f,env,data.get());
+  REQUIRE(moved);
+  REQUIRE(moved->reflections);
+  CHECK(moved->reflections->count==2);
+  CHECK(moved->preview==data->preview);
+  CHECK(moved->transport==data->transport);
+  CHECK(moved->reflections->data[1]!=field.data[1]);
+  CHECK(std::equal(field.data.begin()+ReflectionField::header,field.data.end(),
+                   moved->reflections->data.begin()+ReflectionField::header));
+  env.captures.resize(1);
+  env.capturesOnly=false;
+  env.automatic=true;
+  env.captures[0].enabled=false;
+  auto automatic=WorldLighting(scene,chunks).SolveSurfels(.35f,env);
+  REQUIRE(automatic->reflections);
+  CHECK(automatic->reflections->Valid());
+  CHECK(automatic->reflections->data[0].w==0);
+  CHECK(automatic->reflections->count<=ReflectionField::limit);
+  std::atomic<bool> cancel=true;
+  CHECK_FALSE(WorldLighting(scene,chunks).SolveSurfels(.35f,env,nullptr,&cancel));
+}
+
+TEST_CASE("Baked reflection moves an enclosed origin without moving its influence box") {
+  Scene scene;
+  ChunkMap chunks;
+  auto sphere=Box(1,BrushType::Standalone,{0,0,0},{1,1,1});
+  sphere.shape=PrimitiveShape::Sphere;
+  scene.objects.push_back(sphere);
+  SurfelLighting env;
+  ReflectionProbe probe;
+  probe.transform.position={.16f,-.14f,-.31f};
+  env.captures.push_back(probe);
+  auto data=WorldLighting(scene,chunks).SolveSurfels(.2f,env);
+  REQUIRE(data);
+  REQUIRE(data->reflections);
+  auto& field=*data->reflections;
+  CHECK(field.relocated==1);
+  REQUIRE(field.excludedOwner[0]==1);
+  for(unsigned face=0;face<6;++face)
+    CHECK(field.data[ReflectionField::header+face*ReflectionField::faceSize].w==60000.f);
+  CHECK(glm::length(glm::vec3(field.data[0]))>.5f);
+  for(int k=0;k<3;++k) CHECK(field.data[1+k].w==probe.transform.position[k]);
+}
+
+TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
+  CHECK(DiagnosticFor(ViewMode::Lit)==nullptr);
+  CHECK(DiagnosticFor(ViewMode::ReflectionEnvironment)->reflection==4);
+  CHECK(DiagnosticFor(ViewMode::CapturedFaces)->reflection==5);
+  CHECK(DiagnosticFor(ViewMode::FogDepth)->fog==6);
+  CHECK(DiagnosticFor(ViewMode::LightSamples)->light==4);
+  for(const auto& d:diagnosticViews) {
+    ViewportSettings settings;
+    settings.mode=d.mode;
+    auto saved=json(settings).dump();
+    auto loaded=json::parse(saved).get<ViewportSettings>();
+    REQUIRE(loaded.mode==d.mode);
+    CHECK(DiagnosticFor(loaded.mode)==&d);
+    CHECK((int(d.reflection!=0)+int(d.light!=0)+int(d.fog!=0))==1);
+  }
+}
+
+// Approach each of the twelve edges from both faces. The endpoints
+// also approach each of the eight corners from all three directions.
+static float CheckCubeEdges(const glm::vec4* cube,float roughness)
+{
+  float worst=0;
+  for(int axis=0;axis<3;++axis) for(int a:{-1,1}) for(int b:{-1,1})
+    for(int i=-32;i<=32;++i) {
+      glm::vec3 d(0);
+      d[axis]=float(a);
+      d[(axis+1)%3]=float(b);
+      d[(axis+2)%3]=i/32.f;
+      auto x=d,y=d;
+      x[axis]*=1.000001f;
+      y[(axis+1)%3]*=1.000001f;
+      auto left=probe::Sample(cube,x,roughness*5);
+      auto right=probe::Sample(cube,y,roughness*5);
+      float error=glm::length(left-right)/std::max(1.f,std::max(glm::length(left),glm::length(right)));
+      REQUIRE(std::isfinite(error));
+      worst=std::max(error,worst);
+    }
+  CHECK(worst<.00025f);
+  return worst;
+}
+
+TEST_CASE("GGX preserves uniform HDR and depth and filters across cube faces") {
+  std::vector<glm::vec4> cube(ReflectionField::stride,glm::vec4(4,2,1,17));
+  auto original=cube;
+  CHECK_FALSE(probe::Prefilter(cube.data(),[]{return true;}));
+  CHECK(cube==original);
+  REQUIRE(probe::Prefilter(cube.data(),[]{return false;}));
+  for(const auto& c:cube) {
+    CHECK(glm::length(glm::vec3(c)-glm::vec3(4,2,1))<.0001f);
+    CHECK(c.w==17);
+  }
+  for(unsigned i=0;i<cube.size();++i)
+    cube[i]=glm::vec4(i<ReflectionField::faceSize?1.f:0.f);
+  REQUIRE(probe::Prefilter(cube.data(),[]{return false;}));
+  CHECK(probe::Sample(cube.data(),{1,1,0},0).x==doctest::Approx(.5f));
+  CHECK(probe::Sample(cube.data(),{1,1,1},0).x==doctest::Approx(1.f/3));
+  CHECK(probe::Sample(cube.data(),{1,0,0},0).x==1.f);
+  CHECK(probe::Sample(cube.data(),{0,1,0},5).x>0);
+  for(int i=0;i<=10;++i) CheckCubeEdges(cube.data(),.1f*i);
+}
+
+TEST_CASE("Local reflection receiver scene") {
+  const auto path=std::getenv("CARVER_REFLECTION_SCENE");
+  if(!path) return;
+  Scene scene;
+  std::string error;
+  REQUIRE_MESSAGE(LoadScene(path,scene,&error),error);
+  WorldLighting world(scene,{});
+  REQUIRE(world.TriangleCount()>0);
+  SurfelLighting env;
+  env.automatic=scene.render.autoReflections;
+  env.captures=scene.render.reflectionProbes;
+  const auto& render=scene.render;
+  const auto& sun=render.sun;
+  float el=glm::radians(sun.elevationDeg), az=glm::radians(sun.azimuthDeg);
+  env.sunDirection={std::cos(el)*std::sin(az),std::sin(el),std::cos(el)*std::cos(az)};
+  env.sunlight=sun.sunColor.rgb*sun.sunIntensity;
+  env.skyTop=sun.skyTop.rgb*render.ambient;
+  env.skyHorizon=sun.skyHorizon.rgb*render.ambient;
+  env.ground=sun.ground.rgb*render.ambient;
+  env.lights=scene.lights;
+  env.capturePass=2;
+  auto data=world.SolveSurfels(world.PreviewSpacing(render.surfelSpacing),env,nullptr,nullptr,SurfaceLayout::Continuous);
+  REQUIRE(data);
+  REQUIRE(data->reflections);
+  const auto& field=*data->reflections;
+  REQUIRE(field.Valid());
+  for(unsigned i=0;i<field.count;++i) {
+    auto p=field.data[4*i];
+    const auto* cube=field.data.data()+ReflectionField::header+ReflectionField::stride*i;
+    std::printf("Seam errors, roughness 0.0 to 1.0:");
+    for(int r=0;r<=10;++r) std::printf(" %.2g",CheckCubeEdges(cube,r*.1f));
+    std::printf("\n");
+    int blocked=0,black=0,back=0;
+    for(int face=0;face<6;++face) for(int y=0;y<32;++y) for(int x=0;x<32;++x) {
+      auto c=field.data[ReflectionField::header+ReflectionField::stride*i+face*ReflectionField::faceSize+y*32+x];
+      REQUIRE(std::isfinite(c.x+c.y+c.z+c.w));
+      if(c.w>=60000) continue;
+      ++blocked;
+      if(c.x+c.y+c.z<.00001f) ++black;
+      glm::vec3 d(0),n,color;
+      d[face/2]=face%2?-1.f:1.f;
+      d[(face/2+1)%3]=(2.f*x+1)/32-1;
+      d[(face/2+2)%3]=(2.f*y+1)/32-1;
+      float t=60000;
+      bool inside=false;
+      if(world.ClosestSurface(glm::vec3(p),glm::normalize(d),t,n,color,&inside) && inside) ++back;
+    }
+    std::printf("Capture %u at %.3f %.3f %.3f: %d/6144 hits, %d inside, %d black\n",i,p.x,p.y,p.z,blocked,back,black);
+  }
+}
+
+TEST_CASE("Reflection preview survives intermediate GI passes and refreshes on completion") {
+  Scene scene;
+  ChunkMap chunks;
+  AddPanel(scene,chunks,SurfelSource::Carver,1,0,0,4,true);
+  SurfelLighting env;
+  env.capturePass=4;
+  env.automatic=true;
+  std::shared_ptr<const SurfelSet> previous;
+  for(unsigned pass=1;pass<=4;++pass) {
+    auto next=WorldLighting(scene,chunks).SolveSurfels(.3f,env,previous.get(),nullptr,
+                                                        SurfaceLayout::Continuous,pass>1);
+    REQUIRE(next);
+    REQUIRE(next->reflections);
+    REQUIRE(next->completedPasses==pass);
+    if(previous) CHECK((next->reflections==previous->reflections)==(pass<4));
+    previous=next;
+  }
+}
+
+TEST_CASE("Probe edits coalesce and stale completion cannot consume a new request") {
+  ProbeUpdates updates;
+  RenderSettings settings;
+  REQUIRE(updates.Observe(settings,1));
+  updates.Begin();
+  settings.reflectionProbes.emplace_back().id=91;
+  REQUIRE(updates.Observe(settings,10));
+  CHECK_FALSE(updates.Publish());
+  updates.Begin();
+  settings.reflectionProbes.front().transform.position.z+=2;
+  REQUIRE(updates.Observe(settings,20));
+  CHECK_FALSE(updates.Publish());
+  CHECK_FALSE(updates.Ready(139));
+  CHECK(updates.Ready(140));
+  updates.Begin();
+  CHECK(updates.Publish());
+  settings.reflectionProbes.front().name="Atrium";
+  CHECK_FALSE(updates.Observe(settings,150));
+  settings.reflectionProbes.front().enabled=false;
+  CHECK(updates.Observe(settings,160));
+  settings.reflectionProbes.clear();
+  CHECK(updates.Observe(settings,170));
+  settings.autoReflections=false;
+  CHECK(updates.Observe(settings,180));
+}
+
+TEST_CASE("Local Sponza probe add and move reuse the preview without a world rebake") {
+  const auto path=std::getenv("CARVER_PROBE_EDIT_SCENE");
+  if(!path) return;
+  Scene scene;
+  std::string error;
+  REQUIRE_MESSAGE(LoadScene(path,scene,&error),error);
+  auto& r=scene.render;
+  REQUIRE(r.reflectionProbes.size()>=2);
+  ProbeUpdates queue;
+  SurfelLighting env;
+  env.skyTop=r.sun.skyTop.rgb*r.ambient;
+  env.skyHorizon=r.sun.skyHorizon.rgb*r.ambient;
+  env.ground=r.sun.ground.rgb*r.ambient;
+  env.sunlight=r.sun.sunColor.rgb*r.sun.sunIntensity;
+  env.capturePass=2;
+  env.adaptive=true;
+  std::shared_ptr<const SurfelSet> prior;
+  auto update=[&](uint64_t now) {
+    REQUIRE(queue.Observe(r,now));
+    REQUIRE(queue.Ready(now+120));
+    queue.Begin();
+    env.automatic=queue.automatic;
+    env.captures=queue.probes;
+    env.capturesOnly=bool(prior);
+    WorldLighting snapshot(scene,{});
+    REQUIRE(snapshot.TriangleCount()>200000);
+    auto next=snapshot.SolveSurfels(snapshot.PreviewSpacing(r.surfelSpacing),env,prior.get(),nullptr,SurfaceLayout::Continuous);
+    REQUIRE(next);
+    REQUIRE(next->reflections);
+    REQUIRE(next->reflections->Valid());
+    CHECK(next->completedPasses==1);
+    REQUIRE(queue.Publish());
+    CHECK_FALSE(queue.Pending());
+    const auto& field=*next->reflections;
+    std::printf("Sponza probes %u, reused %u\n",field.count,field.reused);
+    if(prior) {
+      CHECK(next->transport==prior->transport);
+      CHECK(next->preview==prior->preview);
+      CHECK(next->batches==prior->batches);
+      CHECK(field.reused>=2);
+      const auto& changed=r.reflectionProbes.back();
+      REQUIRE(field.probeId[2]==changed.id);
+      CHECK(glm::vec3(field.data[8])==changed.transform.position);
+      if(prior->reflections->probeId[2]==changed.id) {
+        auto first=field.data.begin()+ReflectionField::header+2*ReflectionField::stride;
+        CHECK_FALSE(std::equal(first,first+ReflectionField::stride,prior->reflections->data.begin()+ReflectionField::header+2*ReflectionField::stride));
+      }
+    }
+    prior=next;
+  };
+  r.reflectionProbes.resize(2);
+  update(0);
+  ReflectionProbe added;
+  added.id=scene.NewId();
+  added.transform.position={-7,2,-3};
+  r.reflectionProbes.push_back(added);
+  update(200);
+  r.reflectionProbes.back().transform.position.x+=1;
+  update(400);
+}
+
+TEST_CASE("Carver chamber captures contain rock and nonzero reflected light") {
+  Layout layout;
+  Scene scene;
+  if(auto path=std::getenv("CARVER_REFLECTION_LAYOUT")) {
+    REQUIRE(LoadLayout(path,layout));
+    if(auto level=std::getenv("CARVER_REFLECTION_LEVEL")) REQUIRE(LoadScene(level,scene));
+  } else {
+    Chamber chamber;
+    chamber.id=layout.NewId();
+    layout.chambers.push_back(chamber);
+    Light lamp;
+    lamp.position=chamber.pos+glm::vec3(0,1,0);
+    lamp.intensity=30;
+    lamp.range=15;
+    scene.lights.push_back(lamp);
+  }
+  CaveMesher mesher;
+  mesher.Update(layout);
+  REQUIRE(!mesher.Chunks().empty());
+  WorldLighting world(scene,mesher.Chunks());
+  const auto& r=scene.render;
+  auto& sun=r.sun;
+  const float el=glm::radians(sun.elevationDeg),az=glm::radians(sun.azimuthDeg);
+  SurfelLighting env;
+  env.sunDirection={std::cos(el)*std::sin(az),std::sin(el),std::cos(el)*std::cos(az)};
+  env.sunlight=sun.sunColor.rgb*sun.sunIntensity;
+  env.skyTop=sun.skyTop.rgb*r.ambient;
+  env.skyHorizon=sun.skyHorizon.rgb*r.ambient;
+  env.ground=sun.ground.rgb*r.ambient;
+  env.lights=scene.lights;
+  env.automatic=true;
+  env.captures=r.reflectionProbes;
+  auto data=world.SolveSurfels(world.PreviewSpacing(r.surfelSpacing),env,nullptr,nullptr,SurfaceLayout::Continuous);
+  REQUIRE(data);
+  REQUIRE(data->reflections);
+  auto& field=*data->reflections;
+  unsigned rock=0,lit=0;
+  for(unsigned k=0;k<field.count;++k) {
+    const auto* cube=field.data.data()+ReflectionField::header+ReflectionField::stride*k;
+    unsigned bright=0;
+    for(unsigned face=0;face<6;++face) for(unsigned i=0;i<1024;++i) {
+      auto texel=cube[ReflectionField::faceSize*face+i];
+      if(texel.w<60000 && texel.x+texel.y+texel.z>.00001f) ++bright;
+    }
+    std::printf("Probe %u: Carver hits %u, lit geometry %u\n",k,field.carverHits[k],bright);
+    if(field.data[k*4].w==0) {
+      rock+=field.carverHits[k];
+      lit+=bright;
+    }
+  }
+  CHECK(rock>0);
+  CHECK(lit>0);
 }

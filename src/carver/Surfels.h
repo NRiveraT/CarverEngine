@@ -2,6 +2,8 @@
 #include <glm/glm.hpp>
 #include "Aabb.h"
 #include <engine/scene/Light.h>
+#include <engine/scene/RenderSettings.h>
+#include <engine/gpu/Reflections.h>
 #include <engine/gpu/SkyVolume.h>
 #include <atomic>
 #include <cstdint>
@@ -45,9 +47,16 @@ struct SurfelLighting {
   std::vector<Light> lights;
   float smoothing = 1.f;
   bool adaptive = false;
+  bool automatic=false;
+  std::vector<ReflectionProbe> captures;
+  unsigned capturePass=1;
+  // The editor sets this only on a settled, unchanged lighting revision.
+  bool capturesOnly=false;
+  glm::vec3 ground{0};
 };
 struct TransportCache;
 struct SurfelSet {
+  std::shared_ptr<const ReflectionField> reflections;
   std::shared_ptr<const TransportCache> transport;
   size_t reusedPaths = 0;
   size_t transportBytes = 0;

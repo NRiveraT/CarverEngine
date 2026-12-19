@@ -9,7 +9,7 @@
     "slopeDeg": 40.0,
     "useBaseHeight": false
   },
-  "nextId": 1,
+  "nextId": 2,
   "params": {
     "blend": 0.5,
     "domeClearance": 0.5,
@@ -26,6 +26,36 @@
     "voxelSize": 0.25
   },
   "passages": [],
-  "shapes": [],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 1,
+      "mode": "Carve",
+      "name": "Sphere 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        28.60089111328125,
+        -2.2248430252075195,
+        -19.720664978027344
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
   "version": 2
 }

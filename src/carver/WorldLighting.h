@@ -54,7 +54,7 @@ private:
            const std::array<MaterialInstance,6>* faces=nullptr,size_t offset=0,size_t count=0);
   void NearestRock(size_t node, glm::vec3 p, float& best, bool& inside) const;
   size_t Build(size_t first, size_t end);
-  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr) const;
+  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr, const uint8_t* exclude = nullptr) const;
   bool Near(size_t node, const Aabb& box) const;
   struct Part {
     uint64_t signature;

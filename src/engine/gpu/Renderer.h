@@ -1,5 +1,6 @@
 #pragma once
 #include "SunLayout.h"
+#include "Reflections.h"
 #include "ShadowChanges.h"
 #include "RenderQuality.h"
 #include "DrivenScene.h"
@@ -167,6 +168,10 @@ public:
   bool SurfaceReady() const { return surfaceUploaded_ && surfaceUploaded_==surfaceVolume_; }
   int fogLampCount=0, fogZoneCount=0;
   bool FogUnsupported() const { return fogUnsupported_; }
+  int reflectionView=0;
+  const char* ssrStatus="Waiting for first frame";
+  bool ProbesResident() const {return reflections_ && uploadedReflections_==reflections_;}
+  const char* SceneFormat() const {return hdrFormat_==SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT?"R11G11B10F":"RGBA16F";}
   bool Init(Gpu& gpu);
   void Shutdown();
   float cpuPassMs[3]{};
@@ -188,11 +193,31 @@ public:
   void SetViewRect(const glm::vec4& rect) { viewRect_ = rect; }
   // The sky visibility volume to light with (null: none); uploaded when it changes.
   void SetMaterials(const MaterialLibrary& materials) { materials_ = &materials; }
+  void SetReflections(std::shared_ptr<const ReflectionField> field) {reflections_=std::move(field);}
+  const ReflectionField* Captures() const {return reflections_.get();}
   void SetSurfaceVolume(std::shared_ptr<const SkyVolume> v) { surfaceVolume_ = std::move(v); }
   void SetSkyVolume(std::shared_ptr<const SkyVolume> volume) { skyVolume_ = std::move(volume); }
 
 private:
   void SaveCapture(SDL_GPUTransferBuffer* download, uint32_t w, uint32_t h);
+  std::shared_ptr<const ReflectionField> reflections_,uploadedReflections_;
+  SDL_GPUBuffer* probeBuffer_=nullptr;
+  bool UploadReflections(SDL_GPUCommandBuffer*);
+  SDL_GPUTexture* ssrHistory_=nullptr;
+  SDL_GPUGraphicsPipeline* ssrCopy_=nullptr;
+  glm::mat4 lastVP_{1};
+  glm::vec3 lastEye_{},lastForward_{};
+  glm::vec4 lastViewport_{};
+  bool ssrValid_=false;
+  bool PrepareHistory();
+  SDL_GPUTextureFormat hdrFormat_{};
+  SDL_GPUTexture* sceneColor_=nullptr;
+  SDL_GPUTexture* bloom_[2]{};
+  SDL_GPUGraphicsPipeline* post_=nullptr;
+  SDL_GPUGraphicsPipeline* blur_=nullptr;
+  bool InitPost(Gpu& gpu);
+  bool ResizePost(uint32_t w,uint32_t h);
+  void ReleasePostTargets();
   void EnsureDepth(uint32_t w, uint32_t h);
   SDL_GPUTexture* EnsureTarget(uint32_t w, uint32_t h);
 

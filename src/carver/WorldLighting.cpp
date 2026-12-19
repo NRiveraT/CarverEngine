@@ -293,7 +293,7 @@ bool WorldLighting::NearSurface(const Aabb& box) const
   return !nodes_.empty() && Near(0, box);
 }
 
-bool WorldLighting::Trace(size_t index, glm::vec3 p, glm::vec3 d, glm::vec3 inv, float& distance, glm::vec3* normal, glm::vec3* color, bool* insideSolid, uint32_t* batch) const
+bool WorldLighting::Trace(size_t index, glm::vec3 p, glm::vec3 d, glm::vec3 inv, float& distance, glm::vec3* normal, glm::vec3* color, bool* insideSolid, uint32_t* batch, const uint8_t* exclude) const
 {
   const auto& node = nodes_[index];
   float enter = 0, exit = distance;
@@ -310,13 +310,14 @@ bool WorldLighting::Trace(size_t index, glm::vec3 p, glm::vec3 d, glm::vec3 inv,
     if (exit < enter - 1e-6f*std::max(1.f,enter)) return false;
   }
   if (!node.count) {
-    const bool left = Trace(index + 1, p, d, inv, distance, normal, color, insideSolid, batch);
+    const bool left = Trace(index + 1, p, d, inv, distance, normal, color, insideSolid, batch, exclude);
     if (left && !normal) return true;  // Visibility only needs any hit.
-    return Trace(node.right, p, d, inv, distance, normal, color, insideSolid, batch) || left;
+    return Trace(node.right, p, d, inv, distance, normal, color, insideSolid, batch, exclude) || left;
   }
   bool found = false;
   for (size_t i = node.first; i < node.first + node.count; ++i) {
     const auto& t = triangles_[i];
+    if (exclude && exclude[t.batch]) continue;
     double hit;
     if (HitBothSides(p,d,t.a,t.b,t.c,hit) && hit > 0.0001f && hit < distance) {
       if (materials_[t.material].params.variation.w>=1 &&

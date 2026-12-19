@@ -1,4 +1,5 @@
 #pragma once
+#include <carver/ProbeUpdates.h>
 #include <carver/PaintField.h>
 // Carver's editor mode: edit chambers, footprints and passages; the cave
 // regenerates in the background while you edit. Draws the chunks, gives their
@@ -68,6 +69,9 @@ public:
     surfelKey_ = 0;
     app.skyVolume.reset();
     app.surfelPreview.reset();
+    app.renderer.SetReflections(nullptr);
+    probeUpdates_={};
+    publishedPreview_=false;
     skyCache_.reset();
     skyScene_.clear();
     skyKey_ = 0;
@@ -285,6 +289,8 @@ private:
   size_t surfelKey_ = 0, surfelPending_ = 0, publishedGeometry_ = 0;
   std::string surfelError_;
   carver::SurfelLighting surfelInput_;
+  carver::ProbeUpdates probeUpdates_;
+  bool refreshingProbes_=false, publishedPreview_=false, repacking_=false;
   SurfaceLayout surfelLayout_ = SurfaceLayout::Dense;
   float surfelSpacing_ = 0.20f;
   bool surfelRepack_ = false;

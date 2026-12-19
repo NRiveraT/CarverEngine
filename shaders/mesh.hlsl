@@ -48,8 +48,8 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
-[[vk::binding(10, 2)]] StructuredBuffer<float2> localRanges : register(t10, space2);
-[[vk::binding(9, 2)]] StructuredBuffer<uint4> lightData : register(t9, space2);
+[[vk::binding(11, 2)]] StructuredBuffer<float2> localRanges : register(t11, space2);
+[[vk::binding(10, 2)]] StructuredBuffer<uint4> lightData : register(t10, space2);
 GpuLight ReadLamp(uint i) {
   GpuLight l;
   l.positionRange=asfloat(lightData[4*i]);
@@ -76,7 +76,7 @@ struct LocalFace {
   float4x4 projection;
   float4 tile;
 };
-[[vk::binding(2, 3)]] cbuffer LocalMaps : register(b2, space3) { float4x4 projections[52]; };
+[[vk::binding(2, 3)]] cbuffer LocalMaps : register(b2, space3) { float4x4 projections[52]; float4x4 reflectionVP; };
 [[vk::binding(3,3)]] cbuffer Ground : register(b3,space3) { float4 coverGround[256]; };
 LocalFace ReadFace(uint i)
 {
@@ -582,10 +582,13 @@ float3 DirectBRDF(Surface m,float3 v,float3 l)
 
 // Split-sum GGX approximation. The environment excludes the solar disk,
 // already integrated by DirectBRDF with visibility and colored transmission.
-float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce)
+#include "reflections.hlsli"
+float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,float3 world)
 {
   float nv=saturate(dot(m.normal,view));
-  float rough=m.roughness;
+  // Inspect the incoming environment before Fresnel, AO and diffuse.
+  // The material sample view retains the actual roughness and mip blend.
+  float rough=(frame.lightAudit.x==-4 || frame.lightAudit.x==-5) ? 0 : m.roughness;
   float3 r=reflect(-view,m.normal);
   // Filter the analytic horizon over a vertical footprint that grows
   // with the lobe. Fade toward the spherical mean at maximum roughness.
@@ -597,7 +600,17 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce)
   float3 env=frame.skyTop.rgb*top+frame.ground.rgb*bottom+frame.skyHorizon.rgb*(1-top-bottom);
   float3 mean=(8*frame.skyTop.rgb+11*frame.ground.rgb+5*frame.skyHorizon.rgb)/24;
   float3 radiance=lerp(env,mean,width)*frame.params.y*saturate(skyVisibility)+bounce;
+  if(frame.lightAudit.x==-5) radiance=0;
+  // Probe mip levels follow perceptual roughness, including fractional LODs.
+  float probeWeight=0,screenWeight=0;
+  [branch] if(frame.lightAudit.z>0 && rough<1)
+    radiance=LocalReflection(world,r,rough,radiance,env*frame.params.y,probeWeight);
+  [branch] if(frame.lightAudit.w>0 && rough<.38)
+    radiance=ScreenReflection(world+m.normal*.03,r,rough,radiance,screenWeight);
 
+  if(frame.lightAudit.x<=-4) return radiance;
+  if(frame.lightAudit.x==-1) return float3(1-probeWeight,probeWeight,0);
+  if(frame.lightAudit.x==-2) return rough>=.38 ? float3(.15,.15,.15) : float3(1-screenWeight,screenWeight,screenWeight);
   float3 f0=lerp(float3(.04,.04,.04),m.base,m.metal);
   float4 fit=rough*float4(-1,-.0275,-.572,.022)+float4(1,.0425,1.04,-.04);
   float a=min(fit.x*fit.x,exp2(-9.28*nv))*fit.x+fit.y;
@@ -641,7 +654,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   }
   if (frame.shadow.w > 3.5) return float4(InspectSun(i.worldPos,pageNormal,frame.shadow.w > 4.5),1);
   Surface surface=ReadSurface(i,n,pageNormal);
-  if (materialFlags.y > 0.5) return float4(surface.base, 1.0);
+  if (materialFlags.y > 0.5 && frame.lightAudit.x>-4) return float4(surface.base, 1.0);
   // skyParams.z = 1 sky visibility, 2 surfel bounce, 3 probe bounce,
   // 4 probe bounce plus ambient sky. Never decode a surfel atlas as probes.
   float mode = frame.skyParams.z;
@@ -778,10 +791,17 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     return float4(saturate(float3(2*u-1,1-abs(2*u-1),min(8*u,2-4*u))),1);
   }
 
-  float3 ambient=matPbr.w==0 ? base*(sky*frame.params.y*skyVisibility+bounce)
-                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce);
+  if(frame.lightAudit.x<=-4)
+    return float4(clamp(IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos),0,60000),1);
+  // Unassigned Carver surfaces still have the default rough dielectric
+  // response from ReadSurface. Respect the same debug views as painted rock.
+  bool legacy=matPbr.w==0 && materialFlags.z==0;
+  float3 ambient=legacy ? base*(sky*frame.params.y*skyVisibility+bounce)
+                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos);
+  if(frame.lightAudit.x==-3) return float4(surface.roughness,surface.metal,legacy?1:0,1);
+  if(frame.lightAudit.x<0) return float4(legacy?float3(.15,.15,.15):ambient,1);
   float3 color=direct+ambient+surface.emission;
   float dist = length(frame.cameraPos.xyz - i.worldPos);
   color = Fogged(color,-viewDir,dist,i.pos.xy);
-  return float4(DisplayPixel(color,frame.params.x,i.pos.xy), opacity);
+  return float4(clamp(color,0,60000), opacity);
 }

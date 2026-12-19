@@ -35,7 +35,26 @@ struct FogZone {
 };
 BOOST_DESCRIBE_STRUCT(FogZone, (), (id,name,transform,tint,enabled,followFloor,density,height,feather,noise,frequency,wind))
 
+struct ReflectionProbe {
+  static constexpr unsigned limit=12;
+  uint32_t id=0;
+  std::string name="Reflection";
+  Transform transform{{0,0,0},{0,0,0},{10,6,10}};
+  bool enabled=true;
+};
+BOOST_DESCRIBE_STRUCT(ReflectionProbe, (), (id,name,transform,enabled))
+
+struct ColorGrade {
+  float contrast=1, saturation=1, warmth=0;
+  bool bloom=true;
+  float threshold=1.f, strength=.07f, radius=1.f;
+};
+BOOST_DESCRIBE_STRUCT(ColorGrade, (), (contrast,saturation,warmth,bloom,threshold,strength,radius))
+
 struct RenderSettings {
+  ColorGrade grade;
+  bool autoReflections=true, screenReflections=false;
+  std::vector<ReflectionProbe> reflectionProbes;
   SunSky sun;
   float ambient = 0.3f;      // hemisphere ambient strength
   float exposure = 0.8f;
@@ -75,7 +94,7 @@ struct RenderSettings {
   float secondBounce = 1.f;
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
-BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
                                            shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and

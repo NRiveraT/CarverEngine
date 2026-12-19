@@ -90,7 +90,7 @@
       "source": "C:\\Dev\\GameEngine\\assets\\models\\DamagedHelmet.glb"
     }
   ],
-  "nextId": 2,
+  "nextId": 3,
   "objects": [
     {
       "albedo": {
@@ -145,6 +145,7 @@
     "adaptiveFog": true,
     "adaptiveLighting": false,
     "ambient": 0.30000001192092896,
+    "autoReflections": true,
     "bounceSmoothing": 1.0,
     "coloredSun": false,
     "exposure": 0.800000011920929,
@@ -169,12 +170,46 @@
     "fogSunAnisotropy": 0.6000000238418579,
     "fogZones": [],
     "fovDeg": 75.0,
+    "grade": {
+      "bloom": true,
+      "contrast": 1.0,
+      "radius": 1.0,
+      "saturation": 1.0,
+      "strength": 0.07000000029802322,
+      "threshold": 1.0,
+      "warmth": 0.0
+    },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
     "localShafts": 0.3499999940395355,
     "nearSunShadows": true,
     "normalizedFog": false,
     "refinementLevel": 1,
+    "reflectionProbes": [
+      {
+        "enabled": true,
+        "id": 2,
+        "name": "Reflection 2",
+        "transform": {
+          "position": [
+            0.31244218349456787,
+            1.569185733795166,
+            1.4977970123291016
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            6.0,
+            10.0
+          ]
+        }
+      }
+    ],
+    "screenReflections": true,
     "screenSpaceFog": false,
     "secondBounce": 1.0,
     "shadowBias": 0.009999999776482582,

@@ -31,6 +31,84 @@
 namespace cave {
 namespace {
 
+// Read the immutable bake directly. No readback or preview texture allocation.
+void InspectCapture(const ReflectionField& field,const RenderSettings& settings)
+{
+  if(!field.Valid()) return;
+  static int selected=0, mip=0;
+  selected=std::clamp(selected,0,int(field.count)-1);
+  auto label=[&](int i) {
+    const auto p=field.data[4*i];
+    std::string name=p.w>0 ? "Standalone" : "Automatic";
+    if(p.w>0) {
+      for(const auto& probe:settings.reflectionProbes)
+        if(probe.id==field.probeId[i]) {name=probe.name;break;}
+    }
+    return std::to_string(i+1)+"  "+name;
+  };
+  if(ImGui::BeginCombo("Probe",label(selected).c_str())) {
+    for(int i=0;i<int(field.count);++i)
+      if(ImGui::Selectable(label(i).c_str(),selected==i)) selected=i;
+    ImGui::EndCombo();
+  }
+  if(field.excludedOwner[selected])
+    ImGui::TextWrapped("Enclosing prop #%u omitted from this capture.",field.excludedOwner[selected]);
+  const auto origin=field.data[4*selected];
+  ImGui::Text("Origin  %.2f  %.2f  %.2f",origin.x,origin.y,origin.z);
+  ImGui::SliderInt("Mip",&mip,0,5);
+  ImGui::Text("Roughness %.2f",mip/5.f);
+  unsigned hits=0,litHits=0;
+  const auto* cube=field.data.data()+ReflectionField::header+selected*ReflectionField::stride;
+  for(unsigned face=0;face<6;++face) for(unsigned i=0;i<ReflectionField::side*ReflectionField::side;++i) {
+    const auto& tap=cube[face*ReflectionField::faceSize+i];
+    if(tap.w>=60000.f) continue;
+    ++hits;
+    if(tap.x+tap.y+tap.z>1e-5f) ++litHits;
+  }
+  ImGui::Text("Geometry %.1f%%   Sky %.1f%%",100.f*hits/6144,100.f*(6144-hits)/6144);
+  ImGui::Text("Carver hits  %u / 6144",field.carverHits[selected]);
+  ImGui::Text("Lit geometry  %u / %u hits",litHits,hits);
+  if(!hits) ImGui::TextDisabled("Sky only");
+  else if(!litHits) ImGui::TextDisabled("Geometry captured without measurable light");
+  const int side=ReflectionField::side>>mip;
+  const unsigned offset=ReflectionField::header+selected*ReflectionField::stride+
+                        (ReflectionField::side*ReflectionField::side-side*side)*4/3;
+  auto display=[&](float value) {
+    float x=value*std::clamp(settings.exposure,0.f,64.f);
+    float y=(x*(2.51f*x+.03f))/(x*(2.43f*x+.59f)+.14f);
+    return int(255*std::pow(std::clamp(y,0.f,1.f),1.f/2.2f)+.5f);
+  };
+  ImGui::TextDisabled("%d x %d per face. Hover for linear RGB.",side,side);
+  const char* labels[]={"+X","-X","+Y","-Y","+Z","-Z"};
+  if(ImGui::BeginTable("Faces",2)) {
+    for(int face=0;face<6;++face) {
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(labels[face]);
+      const float size=std::clamp(ImGui::GetContentRegionAvail().x,1.f,256.f);
+      const auto start=ImGui::GetCursorScreenPos();
+      ImGui::Dummy({size,size});
+      if(!ImGui::IsItemVisible()) continue;
+      auto* draw=ImGui::GetWindowDrawList();
+      const auto* pixels=field.data.data()+offset+face*ReflectionField::faceSize;
+      const float step=size/side;
+      for(int y=0;y<side;++y) for(int x=0;x<side;++x) {
+        const auto c=pixels[y*side+x];
+        draw->AddRectFilled({start.x+x*step,start.y+y*step},
+                            {start.x+(x+1)*step,start.y+(y+1)*step},
+                            IM_COL32(display(c.x),display(c.y),display(c.z),255));
+      }
+      if(ImGui::IsItemHovered()) {
+        const auto mouse=ImGui::GetMousePos();
+        int x=std::clamp(int((mouse.x-start.x)/step),0,side-1);
+        int y=std::clamp(int((mouse.y-start.y)/step),0,side-1);
+        const auto c=pixels[y*side+x];
+        ImGui::SetTooltip("%s [%d, %d]\nHDR  %.4f  %.4f  %.4f",labels[face],x,y,c.x,c.y,c.z);
+      }
+    }
+    ImGui::EndTable();
+  }
+}
+
 Im3d::Vec3 I3(const glm::vec3& v) { return Im3d::Vec3(v.x, v.y, v.z); }
 
 
@@ -211,6 +289,39 @@ void LiveEditor::Update(App& app, float dt)
     return;
   }
   ToolPalette(app);
+  if(const auto* d=DiagnosticFor(app.view.mode)) {
+    const bool faces=d->mode==ViewMode::CapturedFaces;
+    bool open=true;
+    ImGui::SetNextWindowPos({viewRectPoints_.x+paletteWidth_+12,viewRectPoints_.y+toolbarHeight_+70},ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({340,faces?670.f:0.f},ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints({220,60},{400,std::max(100.f,viewRectPoints_.w-120.f)});
+    if(ImGui::Begin(faces?"Captured Faces###CaptureInspector":"View guide###ViewGuide",&open,
+                    ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoResize)) {
+      ImGui::TextWrapped("%s",d->hint);
+      auto& renderer=app.renderer;
+      if(d->fog && !renderer.fogDispatched) ImGui::TextWrapped("Volume pass inactive. Check volumetric fog and density.");
+      if(d->mode==ViewMode::FogDepth) {
+        ImGui::SliderFloat("Distance",&renderer.fogCheckDistance,.1f,150.f,"%.2f m",ImGuiSliderFlags_Logarithmic);
+        ImGui::TextWrapped("Green = lit, red = blocked, amber = clear depth, blue = outside map or sun disabled.");
+      }
+      if(d->mode==ViewMode::ReflectionHits) ImGui::TextWrapped("%s",renderer.ssrStatus);
+      else if(d->reflection && d->mode!=ViewMode::MaterialResponse) {
+        if(app.scene.render.hybridLighting) ImGui::TextWrapped("%s",carver_.BakeStatus().c_str());
+        if(auto* f=renderer.Captures()) {
+          ImGui::Text("%u / 12 captures %s",f->count,renderer.ProbesResident()?"resident":"awaiting GPU upload");
+          ImGui::Text("%u updated, %u reused",f->count-f->reused,f->reused);
+          if(d->mode==ViewMode::ReflectionCoverage || faces)
+            ImGui::TextWrapped("Cyan markers show automatic captures. Gold boxes show placed probes.");
+          if(f->relocated) ImGui::TextWrapped("%u capture origins moved out of solid geometry.",f->relocated);
+          if(!renderer.ProbesResident())
+            ImGui::TextWrapped("Sky fallback while waiting for upload and memory headroom.");
+          if(faces) InspectCapture(*f,app.scene.render);
+        } else ImGui::TextWrapped("%s",app.scene.render.hybridLighting?"No captures available. Check placement and bake progress.":"Hybrid lighting is disabled.");
+      }
+    }
+    ImGui::End();
+    if(!open) app.view.mode=ViewMode::Lit;
+  }
   if (app.view.mode == ViewMode::SurfelLighting || app.view.mode == ViewMode::ProbeLighting) DrawIndirectView(app);
   if (app.view.mode == ViewMode::Surfels) DrawSurfels(app);
   if (app.view.mode == ViewMode::LightingProbes) LightingProbes(app);
@@ -291,6 +402,7 @@ void LiveEditor::MenuBar(App& app)
   }
   if (ImGui::BeginMenu("Add")) {
     if (ImGui::MenuItem("Point light")) AddLight(app, LightType::Point);
+    if (ImGui::MenuItem("Reflection probe",nullptr,false,app.scene.render.reflectionProbes.size()<ReflectionProbe::limit)) AddReflection(app);
     if (ImGui::MenuItem("Fog volume",nullptr,false,app.scene.render.fogZones.size()<FogZone::limit)) AddFog(app);
     if (ImGui::MenuItem("Spot light")) AddLight(app, LightType::Spot);
     ImGui::Separator();
@@ -501,11 +613,6 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::Checkbox("Conservative PCSS depth bounds",&options.useBounds);
       ImGui::SetItemTooltip("Skip only uniform footprints. Toggle off for the reference filter.");
       if(options.useBounds && !lights.boundsActive) ImGui::TextDisabled("Depth bounds inactive");
-      ImGui::Combo("Light view",&options.lightView,
-        "Lit\0Range overlap\0Direct contributors before shadows\0Direct shadow evaluations\0Atlas depth samples\0Surface cluster candidates\0Uniform PCSS exits\0");
-      if(options.lightView)
-        ImGui::TextDisabled("Lit surfaces | black 0, green %d, red %d+",
-          options.lightView==4?64:4,options.lightView==4?128:8);
       options.showTiles=ImGui::TreeNode("Shadow atlas and fog cells");
       if(options.showTiles) {
         auto* draw=ImGui::GetWindowDrawList();
@@ -549,7 +656,7 @@ void LiveEditor::PerformancePanel(App& app)
         options.skipDirect=options.skipBounce=options.skipMaps=options.skipFilter=false;
       }
     }
-    if (ImGui::CollapsingHeader("Experimental GPU submission")) {
+    if (ImGui::CollapsingHeader("GPU submission")) {
       ImGui::Checkbox("Indirect opaque geometry and GPU frustum",&options.camera);
       ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
       ImGui::SetItemTooltip("Requires indirect geometry and a sampleable depth buffer at up to 1080p.");
@@ -558,7 +665,9 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::SliderFloat("LOD error (pixels)",&options.error,.25f,3.f,"%.2f");
       ImGui::Checkbox("GPU shadow caster selection",&options.shadows);
       ImGui::Checkbox("GPU forward light grid",&options.lights);
-      if(ImGui::Button("CPU reference")) options.camera=options.hiz=options.shadows=options.lights=false;
+      if(ImGui::Button("CPU reference")) options.camera=options.hiz=options.shadows=options.lights=options.lod=false;
+      ImGui::SameLine();
+      if(ImGui::Button("GPU defaults")) options.camera=options.hiz=options.shadows=options.lights=options.lod=true;
       ImGui::TextWrapped("%s",metrics.status);
       ImGui::Text("Records %u   Updated %u   Clusters %u   LODs %u",metrics.records,metrics.changed,metrics.clusters,metrics.alternates);
       ImGui::Text("Indirect slots %u   Groups %u   Shadow slots %u",metrics.commands,metrics.groups,metrics.shadowCommands);
@@ -808,6 +917,15 @@ void LiveEditor::OutlinerItems(App& app, OutlinerBuilder& out)
         app.focusOwner = this;
       }
     }
+    out.EndFolder();
+  }
+  auto& probes=app.scene.render.reflectionProbes;
+  if(!probes.empty() && out.BeginFolder(ICON_LC_BOX,"Reflection probes",int(probes.size()))) {
+    for(auto& z:probes)
+      if(out.Row(ICON_LC_APERTURE,z.name,"Reflection",focused && SelectedReflection(app)==&z,!z.enabled,z.id)) {
+        selection_={Kind::Reflection,z.id};
+        app.focusOwner=this;
+      }
     out.EndFolder();
   }
   auto& zones=app.scene.render.fogZones;
@@ -1091,6 +1209,26 @@ void SDLCALL PickedModel(void*,const char* const* files,int) {
 }
 }
 #include "FogEditor.inl"
+ReflectionProbe* LiveEditor::SelectedReflection(App& app) {
+  if(selection_.kind==Kind::Reflection)
+    for(auto& z:app.scene.render.reflectionProbes) if(z.id==selection_.id) return &z;
+  return nullptr;
+}
+
+void LiveEditor::AddReflection(App& app,bool duplicate) {
+  auto& r=app.scene.render;
+  if(r.reflectionProbes.size()>=ReflectionProbe::limit) return;
+  ReflectionProbe probe;
+  if(auto* old=SelectedReflection(app);duplicate && old) {
+    probe=*old;
+    probe.transform.position.x+=1;
+  } else probe.transform.position=SpawnPoint(app)+glm::vec3(0,1,0);
+  probe.id=app.scene.NewId();
+  probe.name="Reflection "+std::to_string(probe.id);
+  r.reflectionProbes.push_back(probe);
+  selection_={Kind::Reflection,probe.id};
+  app.focusOwner=this;
+}
 #include "ContentBrowser.inl"
 static void StopContent() {
   auto& c=Content();
@@ -1258,6 +1396,15 @@ static void BindingDetails(App& app,const ActorAsset& asset,ActorBindings& links
 bool LiveEditor::DetailsPanel(App& app)
 {
   if (app.focusOwner != this && app.focusOwner != nullptr) return false;
+  if(auto* z=SelectedReflection(app)) {
+    inspect::Inspect("name",z->name);
+    ImGui::Checkbox("Enabled",&z->enabled);
+    inspect::Inspect("transform",z->transform);
+    z->transform.scale=glm::clamp(z->transform.scale,glm::vec3(.1f),glm::vec3(20000));
+    ImGui::TextWrapped("Place the center in open air. Scale is the full influence box in metres. Captured after the hybrid bake.");
+    if(!app.scene.render.hybridLighting) ImGui::Checkbox("Enable hybrid lighting",&app.scene.render.hybridLighting);
+    return true;
+  }
   if (auto* z=SelectedFog(app)) {
     if (!app.scene.render.volumetricFog) ImGui::Checkbox("Enable volumetric fog",&app.scene.render.volumetricFog);
     MistDetails(*z);
@@ -1428,10 +1575,32 @@ void LiveEditor::SettingsPanel(App& app)
     }
     ImGui::PopID();
   }
+  if(ImGui::CollapsingHeader(ICON_LC_APERTURE "  Reflections")) {
+    ImGui::Checkbox("Automatic placement",&r.autoReflections);
+    ImGui::Checkbox("Screen-space reflections",&r.screenReflections);
+    ImGui::SetItemTooltip("Smooth surfaces only. Previous-frame history capped at 960 x 540. Misses fall back to local captures.");
+    if(!r.hybridLighting) ImGui::Checkbox("Enable hybrid lighting",&r.hybridLighting);
+    ImGui::BeginDisabled(r.reflectionProbes.size()>=ReflectionProbe::limit);
+    if(ImGui::Button("+ Add reflection probe")) AddReflection(app);
+    ImGui::EndDisabled();
+  }
   FogControls(app);
   if (ImGui::CollapsingHeader(ICON_LC_APERTURE "  Exposure & Camera")) {
     ImGui::PushID("exposure");
-    inspect::Inspect("exposure", r.exposure, d.exposure);
+    ImGui::TextDisabled("%s scene color / SDR display",app.renderer.SceneFormat());
+    ImGui::SliderFloat("Exposure multiplier",&r.exposure,0.f,8.f,"%.3f");
+    auto& grade=r.grade;
+    ImGui::SliderFloat("Contrast",&grade.contrast,.5f,2.f);
+    ImGui::SliderFloat("Saturation",&grade.saturation,0.f,2.f);
+    ImGui::SliderFloat("Warmth",&grade.warmth,-1.f,1.f);
+    ImGui::Checkbox("Bloom",&grade.bloom);
+    if(grade.bloom) {
+      ImGui::SliderFloat("Highlight threshold",&grade.threshold,0.f,8.f);
+      ImGui::SetItemTooltip("Brightness after exposure, before tone mapping.");
+      ImGui::SliderFloat("Bloom strength",&grade.strength,0.f,1.f);
+      ImGui::SliderFloat("Bloom radius",&grade.radius,.25f,3.f);
+    }
+    if(ImGui::Button("Reset color and bloom")) {grade={};r.exposure=d.exposure;}
     inspect::Inspect("fovDeg", r.fovDeg, d.fovDeg);
     ImGui::PopID();
   }
@@ -1499,13 +1668,12 @@ void LiveEditor::SunGizmo(App& app)
 // In the 3D view: light icons, selection outline, gizmo, click-to-select.
 void LiveEditor::Viewport(App& app)
 {
-  for (auto& z:app.scene.render.fogZones) {
-    bool selected=SelectedFog(app)==&z;
-    Im3d::Color color(.32f,.85f,.96f,selected?1.f:.35f);
+  auto drawVolume=[&](const Transform& transform,bool selected,bool reflection) {
+    Im3d::Color color(reflection?.98f:.32f,reflection?.65f:.85f,reflection?.26f:.96f,selected?1.f:.35f);
     Im3d::BeginPoints();
-    Im3d::Vertex(I3(z.transform.position),Px(12.f),color);
+    Im3d::Vertex(I3(transform.position),Px(12.f),color);
     Im3d::End();
-    auto matrix=ToMatrix(FogTransform(z.transform));
+    auto matrix=ToMatrix(transform);
     auto corner=[&](int k){return I3(glm::vec3(matrix*glm::vec4(k&1?.5f:-.5f,k&2?.5f:-.5f,k&4?.5f:-.5f,1)));};
     Im3d::BeginLines();
     for (int k=0;k<8;k++)
@@ -1514,6 +1682,18 @@ void LiveEditor::Viewport(App& app)
         Im3d::Vertex(corner(k|bit),Px(1.f),color);
       }
     Im3d::End();
+  };
+  for(auto& z:app.scene.render.fogZones) drawVolume(FogTransform(z.transform),SelectedFog(app)==&z,false);
+  for(auto& z:app.scene.render.reflectionProbes) drawVolume(z.transform,SelectedReflection(app)==&z,true);
+  if(app.view.mode==ViewMode::ReflectionCoverage || app.view.mode==ViewMode::CapturedFaces) {
+    if(auto* f=app.renderer.Captures()) {
+      Im3d::BeginPoints();
+      for(unsigned i=0;i<f->count;++i) {
+        auto p=f->data[4*i];
+        if(p.w==0) Im3d::Vertex(I3(glm::vec3(p)),Px(12.f),Im3d::Color(.15f,.92f,1.f,1.f));
+      }
+      Im3d::End();
+    }
   }
   ImDrawList* fg = ImGui::GetBackgroundDrawList();
 
@@ -1591,6 +1771,13 @@ void LiveEditor::Viewport(App& app)
   auto* actor=SelectedActor(app);
   // Gizmo on the selection, while this editor has the focus.
   if (app.pointerMode || app.focusOwner != this || !app.placing.empty()) {
+  } else if (auto* probe=SelectedReflection(app)) {
+    auto& tr=probe->transform;
+    auto axes=RotationMatrix(tr.rotationDeg);
+    if(Im3d::Gizmo("selection",&tr.position.x,&axes[0][0],&tr.scale.x)) {
+      tr.rotationDeg=RotationDegFromMatrix(axes);
+      tr.scale=glm::clamp(tr.scale,glm::vec3(.1f),glm::vec3(20000));
+    }
   } else if (auto* z=SelectedFog(app)) {
     auto& tr=z->transform;
     auto axes=RotationMatrix(tr.rotationDeg);
@@ -1621,6 +1808,11 @@ void LiveEditor::Viewport(App& app)
     app.CursorRay(ro, rd);
     float best = 1e30f, t = 0.0f;
     Selection picked;
+    for(auto& z:app.scene.render.reflectionProbes)
+      if(RayHitsSphere(z.transform.position,kLightPickRadius,ro,rd,t) && t<best) {
+        best=t;
+        picked={Kind::Reflection,z.id};
+      }
     for (auto& z:app.scene.render.fogZones)
       if (RayHitsSphere(z.transform.position,kLightPickRadius,ro,rd,t) && t<best) {
         best=t;
@@ -1708,7 +1900,7 @@ void LiveEditor::ApplyState(App& app, const json& state)
   app.scene = std::move(s);
   Record(app, state);  // reverts and resets are steps; undo/redo states are already the current one
   app.MarkCollisionDirty();
-  if (!SelectedObject(app) && !SelectedLight(app) && !SelectedActor(app) && !SelectedFog(app)) selection_ = {};
+  if (!SelectedObject(app) && !SelectedLight(app) && !SelectedActor(app) && !SelectedFog(app) && !SelectedReflection(app)) selection_ = {};
 }
 
 bool LiveEditor::Undo(App& app)
@@ -1773,6 +1965,8 @@ void LiveEditor::DeleteSelection(App& app)
 {
   auto& objs = app.scene.objects;
   auto& lights = app.scene.lights;
+  if(selection_.kind==Kind::Reflection)
+    std::erase_if(app.scene.render.reflectionProbes,[&](const auto& z){return z.id==selection_.id;});
   if (selection_.kind==Kind::Fog)
     std::erase_if(app.scene.render.fogZones,[&](const FogZone& z){return z.id==selection_.id;});
   if (selection_.kind==Kind::Actor)
@@ -1786,6 +1980,7 @@ void LiveEditor::DeleteSelection(App& app)
 
 void LiveEditor::DuplicateSelection(App& app)
 {
+  if(SelectedReflection(app)) return AddReflection(app,true);
   if (SelectedFog(app)) return AddFog(app,true);
   if (auto* a=SelectedActor(app)) {
     if (app.scene.actors.size()>=ActorWorld::kMaxActors) return;
@@ -1821,7 +2016,10 @@ void LiveEditor::FocusSelection(App& app)
 {
   glm::vec3 target;
   float radius = 1.0f;
-  if (auto* z=SelectedFog(app)) {
+  if(auto* p=SelectedReflection(app)) {
+    target=p->transform.position;
+    radius=glm::length(p->transform.scale)*.5f;
+  } else if (auto* z=SelectedFog(app)) {
     target=z->transform.position;
     radius=glm::length(z->transform.scale)*.5f;
   } else if (auto* a=SelectedActor(app)) {

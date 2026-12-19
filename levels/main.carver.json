@@ -360,7 +360,7 @@
     "slopeDeg": 40.0,
     "useBaseHeight": false
   },
-  "nextId": 25,
+  "nextId": 26,
   "params": {
     "blend": 0.5,
     "domeClearance": 0.5,
@@ -526,6 +526,57 @@
       ],
       "rotationDeg": [
         -0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 7.457990646362305,
+        "id": 2,
+        "kind": "Chamber",
+        "s": 0.30549460649490356
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 25,
+      "mode": "Carve",
+      "name": "Cylinder 25",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            3.9226808547973633,
+            1.1902685165405273,
+            -4.401310920715332
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            1.600000023841858,
+            3.0,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
         0.0,
         0.0
       ]

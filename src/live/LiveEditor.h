@@ -38,9 +38,11 @@ public:
   void PlaceItems(App& app, std::vector<PlaceItem>& items) override;
 
 private:
-  enum class Kind { None, Object, Light, Actor, Fog };
+  enum class Kind { None, Object, Light, Actor, Fog, Reflection };
   float savedDensity_=.016f;
   void FogControls(App&);
+  ReflectionProbe* SelectedReflection(App&);
+  void AddReflection(App&,bool duplicate=false);
   FogZone* SelectedFog(App&);
   void AddFog(App&,bool duplicate=false);
   ActorInstance* SelectedActor(App& app);

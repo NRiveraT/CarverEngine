@@ -369,12 +369,95 @@
         "shaderId": "builtin/standard",
         "textureOpacity": false,
         "tilesPerMeter": 1.0
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
+        "assetId": "8134701158329385308/Material",
+        "baseColor": {
+          "rgb": [
+            0.800070583820343,
+            0.014319990761578083,
+            0.010483628138899803
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "sphere / Material",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": 0.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.0,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
       }
     ],
     "rock": ""
   },
-  "models": [],
-  "nextId": 28,
+  "models": [
+    {
+      "assetId": "8134701158329385308",
+      "completeMaps": true,
+      "name": "sphere",
+      "revision": "2720115648435168597",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 2880,
+          "hi": [
+            0.9999997019767761,
+            1.0,
+            0.9999993443489075
+          ],
+          "key": "Material",
+          "lo": [
+            -0.9999990463256836,
+            -1.0,
+            -1.0
+          ],
+          "material": "sphere / Material"
+        }
+      ],
+      "source": "C:\\Dev\\GameEngine\\assets\\models\\sphere.gltf"
+    }
+  ],
+  "nextId": 31,
   "objects": [
     {
       "albedo": {
@@ -879,6 +962,48 @@
           5.0
         ]
       }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Standalone",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 28,
+      "material": "M_Chrome",
+      "model": "sphere",
+      "name": "sphere",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -30.765819549560547,
+          1.1850706338882446,
+          -28.201732635498047
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
     }
   ],
   "playerBindings": [],
@@ -891,6 +1016,7 @@
     "adaptiveFog": false,
     "adaptiveLighting": true,
     "ambient": 0.30000001192092896,
+    "autoReflections": true,
     "bounceSmoothing": 1.0,
     "coloredSun": false,
     "exposure": 0.800000011920929,
@@ -956,12 +1082,68 @@
       }
     ],
     "fovDeg": 75.0,
+    "grade": {
+      "bloom": true,
+      "contrast": 1.0,
+      "radius": 1.0,
+      "saturation": 1.0,
+      "strength": 0.07000000029802322,
+      "threshold": 1.0,
+      "warmth": 0.0
+    },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
     "localShafts": 1.0,
     "nearSunShadows": true,
     "normalizedFog": true,
     "refinementLevel": 2,
+    "reflectionProbes": [
+      {
+        "enabled": true,
+        "id": 29,
+        "name": "Reflection 29",
+        "transform": {
+          "position": [
+            -29.22527503967285,
+            1.8744544982910156,
+            -28.976835250854492
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            6.0,
+            10.0
+          ]
+        }
+      },
+      {
+        "enabled": true,
+        "id": 30,
+        "name": "Reflection 30",
+        "transform": {
+          "position": [
+            -28.22527503967285,
+            1.8744544982910156,
+            -28.976835250854492
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            6.0,
+            10.0
+          ]
+        }
+      }
+    ],
+    "screenReflections": true,
     "screenSpaceFog": true,
     "secondBounce": 1.0,
     "shadowBias": 0.009999999776482582,

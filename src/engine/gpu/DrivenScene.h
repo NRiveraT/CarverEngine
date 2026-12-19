@@ -8,7 +8,7 @@
 namespace cave {
 struct DrawItem;
 struct DrivenSettings {
-  bool camera=false, hiz=false, lod=false, shadows=false, lights=false;
+  bool camera=true, hiz=true, lod=true, shadows=true, lights=true;
   float error=1.f;
   bool isolateFog=false,isolateLocal=false,isolateSun=false;
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
