@@ -60,6 +60,7 @@ struct Receiver {
 // Return a radial blocker distance, zero for clear, negative for unusable.
 // Search and filtering use the same test, including the slope rejection.
 // The face is chosen per tap so a point-light filter can cross a cube seam.
+static uint shadowSamples=0, boundsHits=0;
 float BlockerAt(Receiver r, float3 direction)
 {
   uint index = r.first;
@@ -70,6 +71,7 @@ float BlockerAt(Receiver r, float3 direction)
   if (projected.w <= 0 || any(abs(projected.xy) > projected.w)) return -1;
   float2 uv = projected.xy / projected.w * float2(0.5, -0.5) + 0.5;
   float2 center = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0) + 0.5;
+  ++shadowSamples;
   float stored = localAtlas.SampleLevel(localSampler, (tile.xy + center) * r.inverseAtlas, 0);
   // Reconstruct the actual texel ray, not the continuous disc direction.
   // Projection rows 0/1 are right/up divided by tan(halfFov), row 3 is forward.
@@ -93,6 +95,43 @@ float CenterVisibility(Receiver r)
   // disc. Fall back to a single comparison at the receiver distance.
   r.facing = 0;
   return BlockerAt(r, r.direction) > 0 ? 0 : 1;
+}
+
+// Return -1 for uncertainty. No sparse tap voting. Bound every possible
+// search/filter ray and its snapped texel, including receiver-plane bias.
+float UniformVisibility(Receiver r, float radius)
+{
+  LocalFace f=ReadFace(r.first+(r.cube?PointFace(r.direction):0));
+  float4 p=mul(f.projection,float4(r.direction,0));
+  float e=radius*1.23+.00002;
+  float slope=f.tile.w*f.tile.z*.5;
+  if(p.w<=e+f.tile.w || slope<=0) return -1;
+  if(r.cube && p.w-max(abs(p.x),abs(p.y))*slope<=2*e+.0001) return -1;
+  float2 ndc=p.xy/p.w;
+  float2 extent=e*(1.001/slope+abs(ndc))/(p.w-e)+.0001;
+  if(any(abs(ndc)+extent>=1)) return -1;
+  float2 center=(.5+ndc*float2(.5,-.5))*f.tile.z;
+  float2 delta=extent*(.5*f.tile.z);
+  uint2 lo=uint2(f.tile.xy)+uint2(floor(center-delta));
+  uint2 hi=uint2(f.tile.xy)+uint2(floor(center+delta));
+  uint size=max(hi.x-lo.x,hi.y-lo.y);
+  uint level=size<=4?0:size<=8?1:size<=16?2:3;
+  uint width=512>>level;
+  uint base=level==0?0:level==1?262144:level==2?327680:344064;
+  lo>>=(level+2);
+  hi>>=(level+2);
+  if(any(hi>=width)||any(hi-lo>2)) return -1;
+  float2 span=float2(1,0);
+  [loop] for(uint y=lo.y;y<=hi.y;++y) [loop] for(uint x=lo.x;x<=hi.x;++x) {
+    float2 depths=localRanges[base+y*width+x];
+    span=float2(min(span.x,depths.x),max(span.y,depths.y));
+  }
+  float error=e+f.tile.w+.00002;
+  float upper=ReferenceBound(r.distanceToLight,p.w,error,1,f.tile.w,r.nearZ,r.farZ);
+  float lower=ReferenceBound(r.distanceToLight,p.w,error,-1,f.tile.w,r.nearZ,r.farZ);
+  if(span.x+r.precisionUnit>upper+.000002) return 1;
+  if(span.y+r.precisionUnit<lower-.000002) return 0;
+  return -1;
 }
 
 float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
@@ -127,6 +166,10 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   float cap = max(1.5 * texelAngle, min(28.0 * 2.0 / 1024.0, 10.0 * texelAngle));
   float emitter = light.extra.w;
   float radius = 1.5 * texelAngle;
+  [branch] if(frame.lightAudit.y>0) {
+    float result=UniformVisibility(r,emitter>0?cap:radius);
+    if(result>=0) {++boundsHits; return result;}
+  }
   const float reach = 1.2247;
   bool compact=frame.localDebug.w>0;
   int search=compact?8:16;

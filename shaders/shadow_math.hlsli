@@ -28,6 +28,14 @@ float ReceiverDistance(float facing, float denom, float distanceToLight, float a
   return clamp(t, low, high);
 }
 
+// ReceiverDistance clamps every usable ray to these limits, including
+// the silhouette fallback at the uncorrected receiver distance.
+float ReferenceBound(float d,float axis,float error,float signValue,float texel,float nearZ,float farZ)
+{
+  float radial=d*max(0.5f,1.0f+signValue*4.0f*error);
+  return ShadowDepth(radial*(axis+signValue*error)*(1.0f-0.5f*texel),nearZ,farZ);
+}
+
 float PenumbraAngle(float radius, float blocker, float receiver, float texelAngle, float cap)
 {
   float spread = radius * (1.0f / max(blocker, 0.0001f) - 1.0f / receiver);

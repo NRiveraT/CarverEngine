@@ -35,6 +35,7 @@ struct FrameUniforms {
   float4x4 nearVP;
   float4 nearParams,fogGrid,fogTuning,middleXY,middleParams,transmit;
   float4 localDebug; // skip direct, skip bounce, bypass PCSS, compact PCSS
+  float4 lightAudit; // heatmap, bounds enabled, reserved, reserved
 };
 
 float3 ApplyFog(float3 color,float distanceM,float eyeY,float endY,float4 fog,float4 height)

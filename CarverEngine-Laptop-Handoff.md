@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through the experimental 23F and 24A–24E paths on December 18, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through 25A, 25B, 25C and 25G on December 19, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -11,11 +11,18 @@ Use this as context in a new local Codex thread. It summarizes the desktop work 
 
 ## Local light investigation
 
-Reconfigure the build to pick up the four new shaders. Rebuild the editor and all shaders together. The frame uniform is now 4,080 bytes, within SDL's 4,096-byte slot. Do not mix older binaries or shader files.
+Reconfigure the build to pick up local_bounds.comp.spv and the scene shaders. Rebuild the editor and all shaders together. The frame uniform is now exactly 4,096 bytes, the full SDL slot. Do not mix older binaries or shader files.
 
 The user reports a possible slowdown from local lights. The cause is unconfirmed. Performance > Local lights and isolation has temporary switches for direct shading, direct shadow filtering, all local maps, dynamic bounce and local scattering. Muting runtime lights still leaves baked indirect contributions. The direct filter bypass leaves map generation and other consumers active. Disabling maps also changes bounce and fog visibility, so those modes are visually different. Clear exclusions restores the original scene. Timings are CPU elapsed time, including waits in setup. These are not GPU timestamps.
 
-Selecting Laptop again enables compact local PCSS. The normal path uses 21 blocker probes and 16 or 32 filter taps for soft lights. Compact uses 13 and 8 or 16 with the same receiver-plane correction. A receiver can require a fallback center tap. The shorter pattern may lose detail. Save on this device retains compact filtering and the LOD preference. Isolation switches and experimental GPU submission always start off. With eight or fewer submitted lights, forward shading still uses the direct loop.
+All presets including Laptop select full PCSS. Older compact preferences reset once. Compact remains an explicit option. The normal path uses 21 blocker probes and 16 or 32 filter taps for soft lights. Compact uses 13 and 8 or 16 with the same receiver-plane correction. A receiver can require a fallback center tap. The shorter pattern may lose detail. Save on this device retains compact filtering and the LOD preference. Isolation switches and experimental GPU submission always start off. With two or fewer submitted lights the shader skips grid reads.
+
+### Phase 25 checks at 1080p
+
+- Direct and bounce share one ordered traversal with independent membership. Two camera-centered 16³ grids cover 32 m and 128 m per side. Outside coverage each receiver independently falls back to all lamps. Fog rejects cells outside spot cones before filling its existing 12 slots.
+- Performance > Local lights and isolation > Conservative PCSS depth bounds is on by default. Compare with it off and Compact unchecked at the same camera. Re-enabling invalidates cached local views once. Only redrawn tiles update the 4, 8, 16 and 32 texel min/max levels. Ambiguous footprints and cube seams retain the full filter. Watch moving silhouettes, thin occluders and cross-face penumbrae.
+- Light view displays per-fragment counts on lit meshes. Range overlap counts in-range grid candidates before facing and precise cone tests. Direct contributors pass those tests. Shadow evaluations count direct visibility calls. Atlas depth samples include bounce and exclude min/max reads. Surface cluster candidates counts the surface mask, including the all-lights fallback. Uniform exits counts successful bounds tests. Select Lit to return. Shadow atlas and fog cells shows CPU tile reuse and a slice through the packed fog lists without GPU readback.
+- Fixed depth bounds use 2,785,280 bytes. Forward masks use 256 KiB in the existing light buffer plus the optional compute output when enabled. The CPU path uploads those masks above two lights. Transfer cycling and driver allocations are additional. Bounds construction may cost more than it saves if many shadow maps change every frame. Check both static and moving lights. No laptop speedup is assumed.
 
 ## GPU submission prototype
 
@@ -24,9 +31,9 @@ Performance > Experimental GPU submission exposes four opt-in paths. CPU referen
 - Indirect opaque geometry adds a persistent slot table for transforms, material parameters, bounds and ranges. CPU visibility, state grouping, texture selection and fragment material binding remain. The GPU selects subranges, compacts surviving instance IDs within each group and writes fixed-count indexed commands. Zero instances suppress a draw. Slot order follows the scene list. Reordering can dirty a large contiguous span. Masked, blended, debug and coalesced ranges use direct draws.
 - Current-frame depth hierarchy requires indirect geometry and sampleable depth. It reuses High fog depth or adds a depth pass. It conservatively tests reverse-Z minima at 8 and 32 pixel scales. The first pass already draws geometry, so benefits depend on avoided fragment work.
 - Carver uses runs of up to 256 triangles from the existing locality-ordered mesh. These are not a recursive meshlet hierarchy. Enable Carver cluster LOD, save device settings and reopen the project for alternate indices to be generated on chunk upload. Then enable indirect geometry. The coarse level is retained only if at least 20 percent smaller. Selection uses projected simplification error and locked borders. Painted subranges, collision, bake and shadow silhouettes stay at original resolution. No temporal transition blending. Clusters without alternates keep full detail.
-- GPU shadow caster selection applies cluster frustum tests to up to eight uncached views. CPU shadow culling, caches and the original direct path handle the rest. GPU forward light grid moves the 512-cell direct-light mask construction to compute above eight lamps. The CPU still builds fog lamp lists. Both forward grid implementations reject cells outside spotlight cones.
+- GPU shadow caster selection applies cluster frustum tests to up to eight uncached views. CPU shadow culling, caches and the original direct path handle the rest. GPU forward light grid moves the 8,192-cell forward mask construction to compute above two lamps. The CPU still builds fog lamp lists. Both forward grid implementations reject cells outside spotlight cones.
 
-At most 4,096 scene records, two fence-protected uploads and nine command regions including the camera. The fixed buffer payload is about 4.9 MiB plus up to 4 MiB of live alternate indices. Driver overhead, CPU staging and pre-existing renderer allocations are separate. Grid-only mode needs a 32 KiB output. No per-frame readback. Larger viewports and captures use the CPU submission path. Slot overflow returns geometry to CPU submission. Existing allocation and submission failure guards remain active.
+At most 4,096 scene records, two fence-protected uploads and nine command regions including the camera. The fixed buffer payload is about 5.1 MiB plus up to 4 MiB of live alternate indices. Driver overhead, CPU staging and pre-existing renderer allocations are separate. Grid-only mode needs a 272 KiB output. No per-frame readback. Larger viewports and captures use the CPU submission path. Slot overflow returns geometry to CPU submission. Existing allocation and submission failure guards remain active.
 
 The prototype has CPU and offline shader checks only. Visual integrity and performance on laptop hardware remain unverified. No automatic GPU work or benchmarking is authorized.
 

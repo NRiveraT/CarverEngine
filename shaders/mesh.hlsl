@@ -48,6 +48,7 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
+[[vk::binding(10, 2)]] StructuredBuffer<float2> localRanges : register(t10, space2);
 [[vk::binding(9, 2)]] StructuredBuffer<uint4> lightData : register(t9, space2);
 GpuLight ReadLamp(uint i) {
   GpuLight l;
@@ -59,8 +60,15 @@ GpuLight ReadLamp(uint i) {
 }
 // Return a sentinel for the unclustered fallback beyond the 64 m cube.
 int Cluster(float3 p) {
-  int3 c=int3(floor((p-frame.cameraPos.xyz)*.125+4));
-  return any(c<0)||any(c>=8) ? -1 : c.x+8*c.y+64*c.z;
+  float3 d=p-frame.cameraPos.xyz;
+  bool fine=all(abs(d)<16);
+  int3 c=int3(floor(d*(fine?.5:.125)+8));
+  return any(c<0)||any(c>=16) ? -1 : (fine?0:4096)+c.x+16*c.y+256*c.z;
+}
+
+uint LightMask(int cell,uint word,uint count) {
+  [branch] if(cell<0 || count<=2) return 0xffffffffu >> (32-min(32u,count-word*32));
+  return lightData[4*count+2*cell+word/4][word%4];
 }
 
 // Mirrors LocalShadows::Face. Pixel coordinates keep PCF inside one tile.
@@ -406,17 +414,24 @@ Indirect SkyLight(float3 p)
 
 // Relight the local diffuse plane with the current light pose. A single
 // atlas comparison guards the incoming path without another PCSS search.
-float3 LocalBounce(GpuLight light, Indirect probe, float3 p, float3 n)
+float2 BounceGeometry(Indirect probe, float3 p, float3 n)
 {
   if (!any(probe.tint > 0)) return 0;
   float3 outgoing = p - probe.position;
   float separation = max(length(outgoing), 0.001);
   float facing = saturate(dot(probe.normal, outgoing) / separation)
                * saturate(-dot(n, outgoing) / separation);
-  if (facing <= 0) return 0;
+  return float2(separation,facing);
+}
+
+float3 LocalBounce(GpuLight light, Indirect probe, float2 geometry)
+{
+  float separation=geometry.x, facing=geometry.y;
+  if(facing<=0) return 0;
   float3 ray = probe.position - light.positionRange.xyz;
-  float d = length(ray);
-  if (d < 0.001 || d >= light.positionRange.w) return 0;
+  float d2=dot(ray,ray);
+  if (d2<1e-6 || d2>=light.positionRange.w*light.positionRange.w) return 0;
+  float d=sqrt(d2);
   float3 dir = ray / d;
   float cosine = saturate(-dot(probe.normal, dir));
   cosine *= BounceCone(dot(dir, light.direction.xyz), light.direction.w, light.extra.x);
@@ -672,7 +687,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     if (mode > 3.5)
       indirect += lerp(frame.ground.rgb,frame.skyTop.rgb,n.y*0.5+0.5) * frame.params.y * skySeen;
     [loop] for (uint j = 0; j < (uint)frame.params.z; ++j)
-      indirect += LocalBounce(ReadLamp(j),vol,i.worldPos,receiverNormal);
+      indirect += LocalBounce(ReadLamp(j),vol,BounceGeometry(vol,i.worldPos,receiverNormal));
     return float4(ToDisplay(indirect,frame.params.x),1);
   }
   // Debug view: square root, so the few percent of sky under a skylight shows.
@@ -706,50 +721,61 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 bounce=lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;
-  // Bounce may originate in another cell. Union both masks in original
-  // light order, preserving player priority and avoiding double counting.
+  float2 geometry=BounceGeometry(vol,i.worldPos,receiverNormal);
+  bool bounceEnabled=!frame.localDebug.y && geometry.y>0;
   int cell=Cluster(i.worldPos);
-  bool bounceEnabled=!frame.localDebug.y && any(vol.tint>0);
   int donor=bounceEnabled ? Cluster(vol.position) : cell;
-  bool clustered=count>8 && cell>=0 && donor>=0;
-  uint cursor=0,word=0,bits=0;
-  [loop] while(cursor<count) {
-    uint li=cursor++;
-    if(clustered) {
-      [loop] while(bits==0 && word*32<count) {
-        uint at=4*count+word/4;
-        bits=lightData[at+2*cell][word%4];
-        if(donor!=cell) bits|=lightData[at+2*donor][word%4];
-        ++word;
-      }
-      if(bits==0) break;
-      li=(word-1)*32+firstbitlow(bits);
+  uint overlap=0,litCount=0,shadowCount=0,occupancy=0;
+  // Visit each index once. A donor-only bit cannot trigger direct PCSS.
+  [loop] for(uint word=0;word*32<count;++word) {
+    uint surfaceBits=LightMask(cell,word,count);
+    uint donorBits=0;
+    if(bounceEnabled) donorBits=donor==cell ? surfaceBits : LightMask(donor,word,count);
+    occupancy+=countbits(surfaceBits);
+    uint bits=surfaceBits|donorBits;
+    [loop] while(bits) {
+      uint offset=firstbitlow(bits);
+      uint li=word*32+offset;
       bits&=bits-1;
       if(li>=count) break;
+      GpuLight L=ReadLamp(li);
+      if (L.colorIntensity.w<=0 || !any(L.colorIntensity.rgb>0)) continue;
+      if ((donorBits>>offset)&1u) {
+        float w=DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
+        if(w>0) bounce+=w*LocalBounce(L,vol,geometry);
+      }
+      if (frame.localDebug.x || !((surfaceBits>>offset)&1u)) continue;
+      float3 toLight = L.positionRange.xyz - i.worldPos;
+      // Bounce has a different receiver. Cull only the direct term here.
+      float d2=dot(toLight,toLight);
+      float range2=L.positionRange.w*L.positionRange.w;
+      if (d2>=range2) continue;
+      ++overlap;
+      if(dot(n,toLight)<=0) continue;
+      float3 l=toLight*rsqrt(max(d2,1e-8));
+      float ratio=d2/range2;
+      float window=saturate(1-ratio*ratio);
+      float atten=window*window/(d2+1);
+      float spot = 1.0;
+      if (L.direction.w > -1.0) spot = smoothstep(L.direction.w, L.extra.x, dot(-l, L.direction.xyz));
+      float cosine = saturate(dot(n, l));
+      if (cosine <= 0 || atten <= 0 || spot <= 0) continue;
+      ++litCount;
+      float visibility = 1;
+      [branch] if (!frame.localDebug.z && L.extra.y>=1) {
+        ++shadowCount;
+        visibility=LocalVisibility(L,i.worldPos,receiverNormal,saturate(dot(receiverNormal,l)));
+      }
+      if (visibility<=0) continue;
+      direct += L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
     }
-    GpuLight L=ReadLamp(li);
-    if (L.colorIntensity.w<=0 || !any(L.colorIntensity.rgb>0)) continue;
-    float dynamicWeight = DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
-    if (bounceEnabled && dynamicWeight > 0) bounce += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
-    if (frame.localDebug.x) continue;
-    float3 toLight = L.positionRange.xyz - i.worldPos;
-    // Bounce has a different receiver. Cull only the direct term here.
-    float d2=dot(toLight,toLight);
-    float range2=L.positionRange.w*L.positionRange.w;
-    if (d2>=range2 || dot(n,toLight)<=0) continue;
-    float3 l=toLight*rsqrt(max(d2,1e-8));
-    float ratio=d2/range2;
-    float window=saturate(1-ratio*ratio);
-    float atten=window*window/(d2+1);
-    float spot = 1.0;
-    if (L.direction.w > -1.0) spot = smoothstep(L.direction.w, L.extra.x, dot(-l, L.direction.xyz));
-    float cosine = saturate(dot(n, l));
-    if (cosine <= 0 || atten <= 0 || spot <= 0) continue;
-    float visibility = 1;
-    [branch] if (!frame.localDebug.z && L.extra.y>=1)
-      visibility=LocalVisibility(L,i.worldPos,receiverNormal,saturate(dot(receiverNormal,l)));
-    if (visibility<=0) continue;
-    direct += L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
+  }
+  if(frame.lightAudit.x>0) {
+    uint modeId=uint(frame.lightAudit.x);
+    float value=modeId==1?overlap:modeId==2?litCount:modeId==3?shadowCount:
+                modeId==4?shadowSamples/16.0:modeId==5?occupancy:boundsHits;
+    float u=saturate(value/8);
+    return float4(saturate(float3(2*u-1,1-abs(2*u-1),min(8*u,2-4*u))),1);
   }
 
   float3 ambient=matPbr.w==0 ? base*(sky*frame.params.y*skyVisibility+bounce)

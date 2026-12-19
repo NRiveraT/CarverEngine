@@ -1,5 +1,6 @@
 #pragma once
 #include "Gpu.h"
+#include "ForwardGrid.h"
 #include <engine/scene/Material.h>
 #include <array>
 #include <cstring>
@@ -11,7 +12,9 @@ struct DrivenSettings {
   float error=1.f;
   bool isolateFog=false,isolateLocal=false,isolateSun=false;
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
-  bool fastPCSS=false;
+  bool fastPCSS=false, useBounds=true;
+  bool showTiles=false;
+  int lightView=0;
   bool Enabled() const {return camera || shadows || lights;}
 };
 struct DrivenStats {
@@ -69,7 +72,8 @@ struct DrivenScene {
   static constexpr unsigned recordBytes=slots*sizeof(SceneRecord);
   static constexpr unsigned commandBytes=slots*views*20, idBytes=slots*16*4;
   static constexpr unsigned pyramidBytes=(240*136+60*34)*4;
-  static constexpr unsigned total=3*recordBytes+commandBytes+idBytes+pyramidBytes+32768;
+  static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid);
+  static constexpr unsigned total=3*recordBytes+commandBytes+idBytes+pyramidBytes+gridBytes;
   static_assert(total+4*1024*1024<16*1024*1024);
   DrivenSettings options;
   DrivenStats stats;

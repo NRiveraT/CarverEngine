@@ -111,7 +111,7 @@ bool Renderer::SaveQuality() const
   return WriteFileAtomic(path,std::to_string(quality.divisor)+" "+std::to_string(quality.maxSteps)+" "+
     std::to_string(quality.croppedGlass)+" "+std::to_string(quality.nearSun)+" "+
     std::to_string(quality.coloredSun)+" "+std::to_string(quality.detail)+" "+std::to_string(quality.detailPages)+" "+
-    std::to_string(quality.occlusion)+" "+std::to_string(driven.options.fastPCSS)+" "+std::to_string(driven.options.lod)+"\n");
+    std::to_string(quality.occlusion)+" "+std::to_string(driven.options.fastPCSS)+" "+std::to_string(driven.options.lod)+" 25\n");
 }
 
 bool Renderer::Init(Gpu& gpu)
@@ -127,7 +127,12 @@ bool Renderer::Init(Gpu& gpu)
       local.occlusion=occlusion;
     }
     bool fast=false,lod=false;
-    if (prefs>>fast>>lod) {driven.options.fastPCSS=fast; driven.options.lod=lod;}
+    if (prefs>>fast>>lod) {
+      int version=0;
+      // Before 25, Laptop silently selected compact shadows.
+      driven.options.fastPCSS=(prefs>>version) && version>=25 && fast;
+      driven.options.lod=lod;
+    }
     local.Sanitize();
     quality=local;
   }
@@ -159,7 +164,7 @@ bool Renderer::Init(Gpu& gpu)
   // Opaque meshes: position + normal, reverse-Z depth.
   {
     SDL_GPUShader* vs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_VERTEX, {.uniformBuffers = 1});
-    SDL_GPUShader* fs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_FRAGMENT, {.samplers = 9, .storageBuffers = 1, .uniformBuffers = 4});
+    SDL_GPUShader* fs = gpu.LoadShader("mesh", SDL_GPU_SHADERSTAGE_FRAGMENT, {.samplers = 9, .storageBuffers = 2, .uniformBuffers = 4});
     if (!vs || !fs) return false;
     SDL_GPUVertexBufferDescription vb{};
     vb.slot = 0;
@@ -381,6 +386,11 @@ bool Renderer::Init(Gpu& gpu)
     return false;
   }
   lightBuffer_ = gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ|SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, kMaxLights * sizeof(GpuLight)+sizeof(ForwardGrid));
+  static_assert(LocalShadows::Size==2048);
+  constexpr unsigned bytes=(512*512+256*256+128*128+64*64)*8;
+  reduceLocal_=SceneKernel(dev,"local_bounds",1,0,1,8,8);
+  if(reduceLocal_) // CreateBuffer checks and charges the budget once.
+    localBounds_=gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ|SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE,bytes);
   EnsureIm3dCapacity(64 * 1024);
   return lightBuffer_ && im3dBuffer_;
 }
@@ -392,6 +402,11 @@ void Renderer::Shutdown()
   SDL_GPUDevice* dev = gpu_->Device();
   SDL_WaitForGPUIdle(dev);
   driven.Release(*gpu_);
+  if(localBounds_) gpu_->ReleaseBuffer(localBounds_);
+  if(reduceLocal_) SDL_ReleaseGPUComputePipeline(dev,reduceLocal_);
+  localBounds_=nullptr;
+  reduceLocal_=nullptr;
+  buildingBounds_=false;
   for (auto& fence : inFlight_) {
     if (fence) SDL_ReleaseGPUFence(dev, fence);
     fence = nullptr;
@@ -781,6 +796,10 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
 void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& shadows,
                                const std::vector<DrawItem>& items)
 {
+  const bool enabled=localBounds_ && driven.options.useBounds && !driven.options.skipFilter;
+  if(enabled && !buildingBounds_) localCache_.valid=false;
+  buildingBounds_=enabled;
+  stats_.boundsActive=enabled;
   stats_.localViews = shadows.Count();
   stats_.skippedShadows = shadows.skipped;
   if (!shadows.Count()) return;
@@ -812,7 +831,10 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   for(int i=0;i<LocalShadows::Capacity;++i) {
     const auto& face=shadows.faces[i];
     clean[i]=face.tile.z && face==cachedLocalViews_.faces[i] && !changes.Touches(face.projection);
-    if (clean[i]) ++stats_.reusedViews;
+    if (clean[i]) {
+      ++stats_.reusedViews;
+      stats_.tileState[i]=1;
+    }
   }
   if (stats_.reusedViews==shadows.Count()) {
     localCache_.keys=std::move(keys);
@@ -849,6 +871,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
     const auto& face=shadows.faces[i];
     const auto tile = face.tile;
     if (!tile.z) continue;
+    stats_.tileState[i]=2;
     const SDL_GPUViewport viewport{tile.x, tile.y, tile.z, tile.z, 0, 1};
     const SDL_Rect scissor{int(tile.x), int(tile.y), int(tile.z), int(tile.z)};
     SDL_SetGPUViewport(pass, &viewport);
@@ -862,6 +885,22 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
     DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound,views[i]);
   }
   SDL_EndGPURenderPass(pass);
+  if(enabled) {
+    SDL_GPUStorageBufferReadWriteBinding output{};
+    output.buffer=localBounds_;
+    auto* reduce=SDL_BeginGPUComputePass(cmd,nullptr,0,&output,1);
+    if(!reduce) {submissionFailed_=true;return;}
+    SDL_BindGPUComputePipeline(reduce,reduceLocal_);
+    SDL_GPUTextureSamplerBinding input{localAtlas_,depthSampler_};
+    SDL_BindGPUComputeSamplers(reduce,0,&input,1);
+    for(int i=0;i<LocalShadows::Capacity;++i) {
+      if(stats_.tileState[i]!=2) continue;
+      glm::uvec4 rect(shadows.faces[i].tile);
+      SDL_PushGPUComputeUniformData(cmd,0,&rect,sizeof(rect));
+      SDL_DispatchGPUCompute(reduce,rect.z/32,rect.z/32,1);
+    }
+    SDL_EndGPUComputePass(reduce);
+  }
   localCache_.keys=std::move(keys);
   cachedLocalViews_=shadows;
   localCache_.valid=reusable;
@@ -1283,7 +1322,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   if(mode.Enabled()) driven.stats.status=gpuReady ? "GPU path ready" :
     experimental ? "CPU fallback: optional GPU resources unavailable" :
     !mode.camera && !mode.shadows && gpuLights.size()<=ForwardGrid::threshold ?
-      "Direct loop: up to eight lights" : "CPU fallback: viewport or capture";
+      "Direct loop: up to two lights" : "CPU fallback: viewport or capture";
   if (!gpu_->memory.Failure().empty()) return abandonFrame();
   const bool gpuGrid=gpuReady && mode.lights && gpuLights.size()>ForwardGrid::threshold;
   const bool clustered=gpuLights.size()>ForwardGrid::threshold && !gpuGrid;
@@ -1306,7 +1345,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     if (!mapped) return abandonFrame();
     if (lightBytes) std::memcpy(mapped, gpuLights.data(), lightBytes);
     if (clustered) {
-      ForwardGrid clusters{};
+      static thread_local ForwardGrid clusters;
+      std::memset(&clusters,0,sizeof(clusters));
       for(unsigned i=0;i<gpuLights.size();++i) {
         auto sphere=gpuLights[i].positionRange;
         if(gpuLights[i].colorIntensity.w>0)
@@ -1340,10 +1380,12 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       for (uint32_t i=0;i<fogLights.size();++i) {
         const auto& lamp=fogLights[i];
         if (lamp.extra.y==0 || lamp.colorIntensity.w<=0) continue;
-        grid.Insert((glm::vec3(lamp.positionRange)-glm::vec3(fu.fogGrid))*scale,lamp.positionRange.w*scale,i);
+        grid.Insert((glm::vec3(lamp.positionRange)-glm::vec3(fu.fogGrid))*scale,lamp.positionRange.w*scale,i,lamp.direction);
       }
       if (lightBytes) std::memcpy(mapped+gridOffset,fogLights.data(),lightBytes);
       std::memset(mapped+gridOffset+lightBytes,0,lampBytes-lightBytes);
+      if(mode.lightView || mode.showTiles)
+        for(size_t i=0;i<grid.cells.size();++i) stats_.fogCounts[i]=static_cast<unsigned char>(grid.cells[i].x);
       std::memcpy(mapped+gridOffset+lampBytes,&grid,sizeof(grid));
     }
     SDL_UnmapGPUTransferBuffer(dev, upload_);
@@ -1371,6 +1413,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     if(!driven.stats.lights) return abandonFrame();
   }
   auto* forwardLights=driven.stats.lights ? driven.grid : lightBuffer_;
+  SDL_GPUBuffer* shadingBuffers[]={forwardLights,localBounds_ ? localBounds_ : forwardLights};
   if (imgui) ImGui_ImplSDLGPU3_PrepareDrawData(imgui, cmd);
   auto start = SDL_GetTicksNS();
   auto finishPass = [&](unsigned index) {
@@ -1582,6 +1625,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   if (submissionFailed_) return abandonFrame();
   stage(2);
   LocalShadowPass(cmd,local,items);
+  fu.lightAudit=glm::vec4(mode.lightView,stats_.boundsActive,0,0);
   if (submissionFailed_) return abandonFrame();
   stage(3);
   const bool indirect=gpuCamera && driven.active;
@@ -1723,7 +1767,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_PushGPUFragmentUniformData(cmd, 3, cover.ground, sizeof(cover.ground));
     SDL_BindGPUGraphicsPipeline(pass, meshPipeline_);
     SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-    SDL_BindGPUFragmentStorageBuffers(pass, 0, &forwardLights, 1);
+    SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 2);
     struct {
       glm::vec4 albedo, flags;
       glm::uvec4 owner;
@@ -1747,7 +1791,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
           SDL_PushGPUFragmentUniformData(cmd,0,pane ? &paneFrame : &fu,sizeof(fu));
         }
         SDL_BindGPUFragmentSamplers(pass, 0, shadowBinding, 9);
-        SDL_BindGPUFragmentStorageBuffers(pass, 0, &forwardLights, 1);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 2);
       }
       material.albedo = glm::vec4(item.albedo, 1);
       if (auto mask=masks_.find(&item);mask!=masks_.end()) material.surface=mask->second;

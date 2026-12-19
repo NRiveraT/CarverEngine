@@ -51,7 +51,17 @@ void CSMain(uint3 id:SV_DispatchThreadID)
         float3 closest=delta-dir*clamp(dot(dir,delta),start,end);
         float d2=dot(closest,closest);
         if(d2<lamp.positionRange.w*lamp.positionRange.w &&
-           lamp.colorIntensity.w*frame.params.x*frame.fogTuning.z>4*(1+d2)) {refine=true;break;}
+           lamp.colorIntensity.w*frame.params.x*frame.fogTuning.z>4*(1+d2)) {
+          // Enclose the segment inside the range sphere in a smaller ball.
+          float t=dot(dir,delta);
+          float h=sqrt(max(0,lamp.positionRange.w*lamp.positionRange.w-dot(delta-dir*t,delta-dir*t)))+.001;
+          float a=max(start,t-h), b=min(end,t+h);
+          float3 v=dir*((a+b)*.5)-delta;
+          float axis=dot(v,lamp.direction.xyz), c=lamp.direction.w;
+          if(c>0 && length(v-axis*lamp.direction.xyz)*c-axis*sqrt(saturate(1-c*c))>(b-a)*.5+.002) continue;
+          refine=true;
+          break;
+        }
       }
     }
   }

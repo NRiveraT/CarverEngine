@@ -497,6 +497,43 @@ void LiveEditor::PerformancePanel(App& app)
     auto& metrics=path.stats;
     if (ImGui::CollapsingHeader("Local lights and isolation",ImGuiTreeNodeFlags_DefaultOpen)) {
       ImGui::Text("%u active   %u point   %u spot",metrics.lamps,metrics.points,metrics.spots);
+      const auto& lights=app.renderer.Stats();
+      ImGui::Checkbox("Conservative PCSS depth bounds",&options.useBounds);
+      ImGui::SetItemTooltip("Skip only uniform footprints. Toggle off for the reference filter.");
+      if(options.useBounds && !lights.boundsActive) ImGui::TextDisabled("Depth bounds inactive");
+      ImGui::Combo("Light view",&options.lightView,
+        "Lit\0Range overlap\0Direct contributors before shadows\0Direct shadow evaluations\0Atlas depth samples\0Surface cluster candidates\0Uniform PCSS exits\0");
+      if(options.lightView)
+        ImGui::TextDisabled("Lit surfaces | black 0, green %d, red %d+",
+          options.lightView==4?64:4,options.lightView==4?128:8);
+      options.showTiles=ImGui::TreeNode("Shadow atlas and fog cells");
+      if(options.showTiles) {
+        auto* draw=ImGui::GetWindowDrawList();
+        auto origin=ImGui::GetCursorScreenPos();
+        for(int i=0;i<LocalShadows::Capacity;++i) {
+          const int n=i<4?i:i-4;
+          float size=i<4?40.f:20.f;
+          float x=origin.x+size*(i<4?n:n%8);
+          float y=origin.y+(i<4?0:40+n/8*20);
+          auto state=lights.tileState[i];
+          draw->AddRectFilled({x,y},{x+size-1,y+size-1},
+            state==2?IM_COL32(255,158,60,255):state==1?IM_COL32(48,185,158,255):IM_COL32(55,59,71,255));
+        }
+        ImGui::Dummy({160,160});
+        ImGui::TextDisabled("Grey free / teal reused / orange redrawn");
+        static int slice=8;
+        ImGui::SliderInt("Fog Z cell",&slice,0,15,"%d",ImGuiSliderFlags_AlwaysClamp);
+        origin=ImGui::GetCursorScreenPos();
+        for(int i=0;i<256;++i) {
+          float x=origin.x+10*(i%16), y=origin.y+10*(15-i/16);
+          int n=lights.fogCounts[slice*256+i];
+          draw->AddRectFilled({x,y},{x+9,y+9},IM_COL32(30+18*n,45+8*n,65,255));
+          if(ImGui::IsMouseHoveringRect({x,y},{x+9,y+9})) ImGui::SetTooltip("%d / 12 lights",n);
+        }
+        ImGui::Dummy({160,160});
+        ImGui::TextDisabled("Fog XY / orange at 12 lights / hover for count");
+        ImGui::TreePop();
+      }
       ImGui::Checkbox("Compact local PCSS (13 search, 8 or 16 filter)",&options.fastPCSS);
       ImGui::SetItemTooltip("Keeps receiver-plane correction. May lose fine contact detail. Save in Device quality.");
       ImGui::TextDisabled("Temporary exclusions. Baked lighting remains visible.");
@@ -525,7 +562,7 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::TextWrapped("%s",metrics.status);
       ImGui::Text("Records %u   Updated %u   Clusters %u   LODs %u",metrics.records,metrics.changed,metrics.clusters,metrics.alternates);
       ImGui::Text("Indirect slots %u   Groups %u   Shadow slots %u",metrics.commands,metrics.groups,metrics.shadowCommands);
-      ImGui::TextDisabled("Light grid activates above eight submitted lights.");
+      ImGui::TextDisabled("Light grid activates above two submitted lights.");
       ImGui::Text("Depth hierarchy %s   GPU grid %s",metrics.hiz?"on":"off",metrics.lights?"on":"off");
       ImGui::TextWrapped("Counts describe submitted work. Visibility results remain on the GPU.");
     }
@@ -535,7 +572,7 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::SameLine();
       if (ImGui::Button("Balanced")) { q=RenderQuality::Balanced(); options.fastPCSS=false; }
       ImGui::SameLine();
-      if (ImGui::Button("Laptop")) { q=RenderQuality::Laptop(); options.fastPCSS=true; }
+      if (ImGui::Button("Laptop")) { q=RenderQuality::Laptop(); options.fastPCSS=false; }
       ImGui::SameLine();
       ImGui::TextDisabled("%s",q==RenderQuality{} ? "Scene" :
           q==RenderQuality::Balanced() ? "Balanced" : q==RenderQuality::Laptop() ? "Laptop" : "Custom");

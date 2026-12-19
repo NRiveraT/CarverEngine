@@ -1,4 +1,4 @@
-// Same packed lamps and 8 m sphere/cell intersection as ForwardGrid.
+// Same packed lamps and 2 m / 8 m sphere/cell intersection as ForwardGrid.
 [[vk::binding(0,0)]] StructuredBuffer<uint4> lamps : register(t0,space0);
 [[vk::binding(0,1)]] RWStructuredBuffer<uint4> outputGrid : register(u0,space1);
 [[vk::binding(0,2)]] cbuffer Grid : register(b0,space2) { float4 eyeCount; };
@@ -6,14 +6,15 @@
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint i=tid.x,count=uint(eyeCount.w);
   if(i<count*4) outputGrid[i]=lamps[i];
-  if(i>=512) return;
-  float3 lo=float3(i%8,(i/8)%8,i/64);
+  if(i>=8192) return;
+  float scale=i<4096 ? .5 : .125;
+  float3 lo=float3(i%16,(i/16)%16,(i/256)%16);
   uint bits[8]={0,0,0,0,0,0,0,0};
   for(uint light=0;light<count;++light) {
     float4 s=asfloat(lamps[light*4]);
-    float3 c=(s.xyz-eyeCount.xyz)*.125+4;
+    float3 c=(s.xyz-eyeCount.xyz)*scale+8;
     float3 d=c-clamp(c,lo,lo+1);
-    float radius=s.w*.125+.001;
+    float radius=s.w*scale+.001;
     if(s.w<=0 || dot(d,d)>radius*radius || asfloat(lamps[light*4+1].w)<=0) continue;
     float4 cone=asfloat(lamps[light*4+2]);
     if(cone.w>0) {

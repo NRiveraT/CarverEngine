@@ -211,7 +211,7 @@ TEST_CASE("Adjacent Carver levels retain every shared cut edge at mixed detail")
 
 TEST_CASE("Spot grid excludes cells behind the lamp and retains every sampled receiver") {
   using namespace cave;
-  ForwardGrid grid;
+  LightCells<8,8> grid;
   grid.Insert({0,0,0},30,255,{0,0,1,.9f});
   CHECK(grid.cells[4+4*8+64][7]==0);
   for(int z=1;z<29;++z) for(int x=-12;x<=12;++x) {
@@ -349,12 +349,12 @@ TEST_CASE("Pane bounds include filter neighbours and conservatively handle eye c
 }
 
 TEST_CASE("Forward clusters preserve all light bits, including boundary and donor cells") {
-  cave::ForwardGrid grid{};
+  cave::LightCells<8,8> grid{};
   for(unsigned i=0;i<256;++i) grid.Insert({0,0,0},.5f,i);
   for(int z:{3,4}) for(int y:{3,4}) for(int x:{3,4})
     for(auto word:grid.cells[x+8*y+64*z]) CHECK(word==0xffffffffu);
   CHECK(grid.cells[0][0]==0);
-  cave::ForwardGrid edges{};
+  cave::LightCells<8,8> edges{};
   edges.Insert({-33,-28,-28},1.1f,255);
   edges.Insert({28,28,28},1,32);
   CHECK(edges.cells[0][7]==0x80000000u);
@@ -364,7 +364,7 @@ TEST_CASE("Forward clusters preserve all light bits, including boundary and dono
   for(unsigned i=0;i<256;++i) {
     glm::vec3 p(float(i%17)-8,float(i%11)-5,float(i%31)-15);
     float r=1.f+i%19;
-    cave::ForwardGrid test{};
+    cave::LightCells<8,8> test{};
     test.Insert(p,r,i);
     for(int z=0;z<8;++z) for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
       glm::vec3 q=glm::vec3(x,y,z)*8.f-28.f;
@@ -807,4 +807,43 @@ TEST_CASE("Hybrid lighting crossfades placed emitters while preserving flashligh
     CHECK(DynamicBounceWeight(coverage,2,1,3) + coverage == doctest::Approx(1));
     CHECK(DynamicBounceWeight(coverage,3,1,3) == 1);
   }
+}
+TEST_CASE("Fine and coarse masks retain independent donor and receiver membership") {
+  auto grid=std::make_unique<cave::ForwardGrid>();
+  grid->Insert({1,1,1},.8f,255,{0,0,0,-2});
+  grid->Insert({5,1,1},.8f,31,{0,0,0,-2});
+  constexpr int center=8+16*8+256*8;
+  CHECK(grid->fine.cells[center][7]==0x80000000u);
+  CHECK(grid->fine.cells[center][0]==0);
+  CHECK(grid->fine.cells[center+2][0]==0x80000000u);
+  CHECK(grid->fine.cells[center+2][7]==0);
+  CHECK(grid->coarse.cells[center][0]==0x80000000u);
+  CHECK(grid->coarse.cells[center][7]==0x80000000u);
+  grid->Insert({-64,-64,-64},.1f,32,{0,0,0,-2});
+  CHECK(grid->coarse.cells[0][1]==1);
+}
+
+TEST_CASE("Fog rejects backward cones before spending a packed slot") {
+  cave::FogGrid grid{};
+  for(unsigned i=0;i<12;++i) grid.Insert({8,8,8},10,i,{0,0,1,.95f});
+  grid.Insert({8,8,8},10,255,{0,0,-1,.95f});
+  auto cell=grid.cells[8+16*8+256*4];
+  CHECK(cell.x==1);
+  CHECK(cell.y==255);
+  CHECK(grid.cells[8+16*8+256*12].x==12);
+}
+
+TEST_CASE("PCSS interval encloses usable plane taps and center fallbacks") {
+  using namespace shadow_math;
+  for(float e:{.001f,.01f,.08f,.22f}) for(float axis:{.4f,.58f,.99f})
+    for(float facing:{-4.f,-.1f,0.f}) for(int j=-20;j<=20;++j) {
+      float angle=e*std::abs(j)/20.f;
+      float t=ReceiverDistance(facing,facing/5+e*j/20,5,angle);
+      if(t<0) continue;
+      for(float a:{axis-angle,axis+angle}) {
+        float depth=ShadowDepth(t*a*.996f,.025f,20);
+        CHECK(depth>=ReferenceBound(5,axis,e,-1,.008f,.025f,20)-1e-6f);
+        CHECK(depth<=ReferenceBound(5,axis,e,1,.008f,.025f,20)+1e-6f);
+      }
+    }
 }

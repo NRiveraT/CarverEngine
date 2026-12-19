@@ -60,14 +60,14 @@ struct FrameUniforms {
   glm::vec4 localTiles[LocalShadows::Capacity]{};
   FogFloor upperFloors[2]{};
   glm::mat4 nearVP{1};
-  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{},localDebug{};
+  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{},localDebug{},lightAudit{};
 };
 // SDL Vulkan binds a fixed 4 KiB descriptor range for each uniform slot.
 // Ground occupies a full slot. Face matrices and tile rectangles travel separately.
 inline constexpr size_t uniformSlotBytes=4096;
 using LocalProjections=std::array<glm::mat4,LocalShadows::Capacity>;
 static_assert(offsetof(FrameUniforms,fogVolume)==464 && offsetof(FrameUniforms,localTiles)==1024);
-static_assert(offsetof(FrameUniforms,upperFloors)==1856 && sizeof(FrameUniforms)==4080);
+static_assert(offsetof(FrameUniforms,upperFloors)==1856 && sizeof(FrameUniforms)==4096);
 static_assert(sizeof(FrameUniforms)<=uniformSlotBytes && sizeof(LocalProjections)<=uniformSlotBytes);
 static_assert(sizeof(SunCover::ground)==uniformSlotBytes);
 
@@ -135,6 +135,9 @@ struct BatchStats {
 };
 
 struct RenderStats {
+  std::array<unsigned char,LocalShadows::Capacity> tileState{};
+  std::array<unsigned char,4096> fogCounts{};
+  bool boundsActive=false;
   BatchStats batches;
   uint32_t drawCalls = 0;
   uint32_t triangles = 0;
@@ -284,6 +287,9 @@ private:
   SDL_GPUTexture* nearMap_=nullptr;
   SDL_GPUBuffer* fogLightsBuffer_=nullptr;
   SDL_GPUTexture* shadowMap_ = nullptr;
+  SDL_GPUComputePipeline* reduceLocal_=nullptr;
+  SDL_GPUBuffer* localBounds_=nullptr;
+  bool buildingBounds_=false;
   SDL_GPUTexture* localAtlas_ = nullptr;
   float depthUnit_ = 0;
   SDL_GPUSampler* depthSampler_ = nullptr;

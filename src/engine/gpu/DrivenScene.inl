@@ -12,10 +12,7 @@ void DrivenScene::Release(Gpu& gpu) {
   ready=active=false;
 }
 
-bool DrivenScene::Init(Gpu& gpu) {
-  if(failed) return false;
-  auto* dev=gpu.Device();
-  auto pipeline=[&](const char* name,unsigned samplers,unsigned reads,unsigned writes,unsigned x,unsigned y) {
+static SDL_GPUComputePipeline* SceneKernel(SDL_GPUDevice* dev,const char* name,unsigned samplers,unsigned reads,unsigned writes,unsigned x,unsigned y) {
     auto bytes=ReadBinaryFile(std::string(SDL_GetBasePath())+"shaders/"+name+".comp.spv");
     if(!bytes || bytes->empty()) return static_cast<SDL_GPUComputePipeline*>(nullptr);
     SDL_GPUComputePipelineCreateInfo p{};
@@ -29,12 +26,17 @@ bool DrivenScene::Init(Gpu& gpu) {
     p.num_uniform_buffers=1;
     p.threadcount_x=x; p.threadcount_y=y; p.threadcount_z=1;
     return SDL_CreateGPUComputePipeline(dev,&p);
-  };
-  // Light-only mode needs just a 32 KiB output, no scene staging.
+}
+
+bool DrivenScene::Init(Gpu& gpu) {
+  if(failed) return false;
+  auto* dev=gpu.Device();
+  auto pipeline=[&](auto... args){return SceneKernel(dev,args...);};
+  // Light-only mode needs just a 272 KiB output, no scene staging.
   if(options.lights && !grid) {
     cluster=pipeline("scene_grid",0,1,1,64,1);
     if(cluster) grid=gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|
-                                      SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,32768);
+                                      SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,gridBytes);
     if(!grid) {failed=true;return false;}
   }
   if(ready || (!options.camera && !options.shadows)) return true;
@@ -153,7 +155,7 @@ void DrivenScene::Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::ve
   SDL_BindGPUComputeStorageBuffers(pass,0,&source,1);
   glm::vec4 params(eye,float(count));
   SDL_PushGPUComputeUniformData(cmd,0,&params,sizeof(params));
-  SDL_DispatchGPUCompute(pass,16,1,1);
+  SDL_DispatchGPUCompute(pass,128,1,1);
   SDL_EndGPUComputePass(pass);
   stats.lights=true;
 }
