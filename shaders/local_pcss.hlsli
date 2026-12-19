@@ -116,7 +116,7 @@ float UniformVisibility(Receiver r, float radius)
   uint2 hi=uint2(f.tile.xy)+uint2(floor(center+delta));
   uint size=max(hi.x-lo.x,hi.y-lo.y);
   uint level=size<=4?0:size<=8?1:size<=16?2:3;
-  uint width=512>>level;
+  uint width=512u>>level;
   uint base=level==0?0:level==1?262144:level==2?327680:344064;
   lo>>=(level+2);
   hi>>=(level+2);

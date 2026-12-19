@@ -1,6 +1,6 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through 25A, 25B, 25C and 25G on December 19, 2026. It contains no source files or chat transcript.
+Use this as context in a new local Codex thread. It summarizes the desktop work through 25A–25G on December 19, 2026. It contains no source files or chat transcript.
 
 ## Working agreement
 
@@ -8,6 +8,14 @@ Use this as context in a new local Codex thread. It summarizes the desktop work 
 - No physical GPU rendering, editor launches, GPU profiling or benchmarks without fresh authorization. A previous GPU crash makes memory safety critical. Use CPU correctness tests, static review, offline DXC and spirv-val. The user does visual testing. Ask before invoking Claude or Fable again.
 - Target a 1080p laptop as well as the desktop RTX 4070 Super. The user reports below 40 FPS. Cause is unknown. First establish the exact laptop build, hardware, resolution, active fog path, scene and whether this is editor or play mode. Avoid attributing the slowdown to fog without evidence.
 - Preserve local scene, catalog, actor and material changes. Pull main including this document for the latest tracked code, shaders, actors and levels. As described in README.md, Sponza and Damaged Helmet source assets are local. To reproduce the desktop imports, copy assets/catalog/*.asset, assets/imported/ and assets/textures/imported/ privately from the desktop, preserving paths, or reimport your local source models. Mips and lighting caches can regenerate. Reconfigure builds locally instead of copying CMake caches.
+
+## Receiver culling, static depth and fog
+
+Reconfigure and rebuild all targets together to include tile_restore. Performance reports unused local faces, static restores and fills. Check a stationary point light with a moving door, then turn the camera across a cube edge and move the light. The atlas preserves original indices. Culling includes glass, probe donor reach, filter radius and the active fog grid. Casters outside the camera remain eligible. Big mesh bounds and fog can keep all faces active.
+
+The optional 1024² base depth cache holds two 512² and eight 256² tiles, at most 4 MiB. It requires telemetry and spare budget. Static changes invalidate the base cache. Dirty views without slots still render this frame. Full PCSS and receiver-plane correction read the combined atlas. No resolution changes or deferred updates.
+
+Fog integrates the clipped part of each mist segment with an approximate linear floor, two density samples and filtered procedural detail. Local lighting uses the density anchor. Screen reprojection includes local scattering in the existing shared depth moment. Multiple overlapping layers can still disagree. Check moving lights and shallow views along the floor on both fog paths. Output is SDR with stable one-code-step peak-to-peak dither. Visual quality and timings still require hardware testing.
 
 ## Local light investigation
 

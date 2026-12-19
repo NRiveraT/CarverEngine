@@ -1,5 +1,6 @@
 #pragma once
 #include "SunLayout.h"
+#include "ShadowChanges.h"
 #include "RenderQuality.h"
 #include "DrivenScene.h"
 #include <unordered_map>
@@ -147,7 +148,7 @@ struct RenderStats {
   unsigned occluded=0,blockers=0,detailWanted=0;
   glm::ivec2 screenRays{},paneCells{};
   int reusedViews=0;
-  int localViews = 0, skippedShadows = 0;
+  int localViews = 0, skippedShadows = 0, unusedFaces=0, staticHits=0, staticFills=0;
 };
 
 glm::vec3 SunDirection(const SunSky& sun);
@@ -247,8 +248,9 @@ private:
   SDL_GPUGraphicsPipeline *cutout_=nullptr,*cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
   void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
+  enum class Casters { All, Static, Dynamic };
   void DrawCasters(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<DrawItem>&,
-                   const glm::mat4&,float,bool,bool,bool&,int);
+                   const glm::mat4&,float,bool,bool,bool&,int,Casters=Casters::All);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
@@ -259,6 +261,10 @@ private:
   SDL_GPUGraphicsPipeline* wirePipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
+  StaticTiles staticTiles_;
+  SDL_GPUTexture* staticDepth_=nullptr;
+  SDL_GPUGraphicsPipeline* restoreDepth_=nullptr;
+  bool staticFailed_=false;
   SDL_GPUGraphicsPipeline* tileClear_=nullptr;
   PaneRegion panesThisFrame_;
   bool sealedView_=false;
@@ -273,6 +279,7 @@ private:
     glm::mat4 model;
     float push;
     uint64_t coverage=0;
+    bool fixed=false;
     bool operator==(const ShadowKey&) const = default;
   };
   struct ShadowCache {

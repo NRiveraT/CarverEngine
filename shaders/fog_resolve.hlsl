@@ -74,7 +74,7 @@ float4 ResolveCell(int2 at,int2 size,float4 current,float4 meta)
   float luma=dot(old.rgb,float3(.2126,.7152,.0722));
   old.rgb*=min(1,limit/max(.0001,luma));
   if(shaft) old.a=current.a; // extinction still ends at the current wall
-  return lerp(current,old,min(frame.fogTuning.w,params.y>0 && !shaft ? .6 : 1)*mass);
+  return lerp(current,old,min(frame.fogTuning.w,params.y>0 ? .6 : 1)*mass);
 }
 
 [numthreads(8,8,1)]

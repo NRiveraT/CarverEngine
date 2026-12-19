@@ -783,5 +783,5 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 color=direct+ambient+surface.emission;
   float dist = length(frame.cameraPos.xyz - i.worldPos);
   color = Fogged(color,-viewDir,dist,i.pos.xy);
-  return float4(ToDisplay(color, frame.params.x), opacity);
+  return float4(DisplayPixel(color,frame.params.x,i.pos.xy), opacity);
 }

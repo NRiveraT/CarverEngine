@@ -630,6 +630,8 @@ void LiveEditor::PerformancePanel(App& app)
                 r.Stats().culled,r.Stats().occluded,r.Stats().blockers);
     ImGui::Text("Texture residency   %u previews   %u / %u details   %u requested",
                 r.Stats().texturePreviews,r.Stats().textureDetails,r.Stats().detailCapacity,r.Stats().detailWanted);
+    ImGui::Text("Unused faces %d   Static restores %d   Cache fills %d",
+                r.Stats().unusedFaces,r.Stats().staticHits,r.Stats().staticFills);
     ImGui::Text("Local shadow views %d   Reused %d   Lights over budget %d", r.Stats().localViews,r.Stats().reusedViews, r.Stats().skippedShadows);
     const auto& batches=r.Stats().batches;
     ImGui::Text("Opaque ranges %u  ->  %u draws per pass",batches.visible,

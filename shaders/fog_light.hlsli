@@ -84,26 +84,57 @@ float FloorAt(uint z,float2 uv)
   uint k=16*corner.y+corner.x;
   return lerp(lerp(Height(z,k),Height(z,k+1),f.x),lerp(Height(z,k+16),Height(z,k+17),f.x),f.y);
 }
-float4 SampleMedium(float3 p,float hazeFraction)
+// Integrate extinction over the actual segment. Sampling the entire
+// interval at one random point makes thin banks blink on camera motion.
+float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor)
 {
+  float3 p=start+.5*ray;
   float density=hazeFraction*frame.fog.a*exp(clamp((frame.fogHeight.x-p.y)*frame.fogHeight.y,-20.,20.));
   float4 medium=float4(frame.fog.rgb,1)*density;
+  float moment=.5*density;
   [loop] for(uint i=0;i<(uint)settings.x;++i) {
-    float3 local=mul(zones[i].inverseBox,float4(p,1)).xyz+.5;
-    float3 edge=min(local,1-local);
-    if (any(edge<=0)) continue;
+    float3 origin=mul(zones[i].inverseBox,float4(start,1)).xyz+.5;
+    float3 delta=mul(zones[i].inverseBox,float4(ray,0)).xyz;
+    if(any(abs(origin+.5*delta-.5)>.5+.5*abs(delta))) continue;
+    float3 inv=1/((2*step(0,delta)-1)*max(abs(delta),1e-8));
+    float3 a=-origin*inv,b=(1-origin)*inv;
+    float3 lo=min(a,b),hi=max(a,b);
+    float left=max(0,max(lo.x,max(lo.y,lo.z)));
+    float right=min(1,min(hi.x,min(hi.y,hi.z)));
+    if(right<=left) continue;
     float4 profile=zones[i].profile;
-    float amount=smoothstep(0,profile.x,min(edge.y,min(edge.x,edge.z)));
-    if (profile.y>0) {
-      float h=local.y-FloorAt(i,local.xz);
-      if (h<0) continue;
-      amount*=exp(-h*profile.y);
-    }
-    if (profile.z>0)
-      amount*=lerp(1,2*MistNoise((p-zones[i].wind.xyz*frame.cameraPos.w)*profile.w),profile.z);
+    float falloff=1;
+    if(profile.y>0) {
+      float3 l=origin+delta*left,r=origin+delta*right;
+      float h0=(l.y-FloorAt(i,l.xz))*profile.y;
+      float h1=(r.y-FloorAt(i,r.xz))*profile.y;
+      if(max(h0,h1)<0) continue;
+      if(h0<0) left=lerp(left,right,-h0/(h1-h0));
+      else if(h1<0) right=lerp(left,right,h0/(h0-h1));
+      falloff=MistAverage(max(0,h0),max(0,h1));
+      // Beyond eight e-folds the discarded tail is under 0.04%.
+      float fraction=min(1,8/max(.001,abs(max(0,h1)-max(0,h0))));
+      falloff*=right-left;
+      if(h0<h1) right=lerp(left,right,fraction);
+      else left=lerp(right,left,fraction);
+    } else falloff=right-left;
+    float span=right-left;
+    float frequency=length(ray)*span*profile.w;
+    float noise=profile.z*(1-smoothstep(1,3,frequency));
     float4 tint=zones[i].tintDensity;
-    medium+=float4(tint.rgb,1)*(tint.a*amount);
+    [unroll] for(int j=0;j<2;++j) {
+      float t=left+span*(.25+.5*j);
+      float3 local=origin+t*delta;
+      float3 edge=min(local,1-local);
+      float amount=smoothstep(0,profile.x,min(edge.y,min(edge.x,edge.z)));
+      if(noise>0)
+        amount*=lerp(1,2*MistNoise((start+t*ray-zones[i].wind.xyz*frame.cameraPos.w)*profile.w),noise);
+      float w=.5*tint.a*amount*falloff;
+      medium+=float4(tint.rgb,1)*w;
+      moment+=t*w;
+    }
   }
+  anchor=saturate(moment/max(medium.a,1e-8));
   return medium;
 }
 [[vk::combinedImageSampler]][[vk::binding(4,0)]] Texture2D<float> nearSun : register(t4,space0);

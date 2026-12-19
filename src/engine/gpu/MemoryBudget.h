@@ -14,6 +14,12 @@ public:
   static constexpr uint64_t MiB = 1024ull * 1024;
   bool Init(const char* deviceName, bool automated);
   bool Sample(bool force = false);
+  // Optional caches must decline before making a charge under pressure.
+  bool FitsOptional(uint64_t bytes) const {
+    if(!available_ || !failure_.empty() || bytes>256*MiB) return false;
+    const auto limit=local.budget-local.budget/10;
+    return local.used<limit && reserved_<limit-local.used && bytes<=limit-local.used-reserved_;
+  }
   bool Allow(uint64_t bytes);
   bool Available() const { return available_; }
   const std::string& Failure() const { return failure_; }

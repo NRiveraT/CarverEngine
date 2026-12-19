@@ -847,3 +847,50 @@ TEST_CASE("PCSS interval encloses usable plane taps and center fallbacks") {
       }
     }
 }
+
+TEST_CASE("Local receiver pruning preserves seams, donor reach and original face numbers") {
+  cave::LocalReceivers receivers;
+  glm::vec4 sphere(0,0,0,10);
+  receivers.Include(4,true,sphere,{5,0,0},{6,1,1},0);
+  REQUIRE(receivers.needed[4]);
+  for(int i=5;i<10;++i) CHECK_FALSE(receivers.needed[i]);
+  receivers.Include(4,true,sphere,{5,4.6f,0},{5,4.6f,0},0);
+  CHECK(receivers.needed[6]);
+  receivers.Include(4,true,sphere,{0,0,-12},{1,1,-11},0);
+  CHECK_FALSE(receivers.needed[9]);
+  receivers.Include(4,true,sphere,{0,0,-12},{1,1,-11},3);
+  CHECK(receivers.needed[9]);
+  cave::LocalShadows atlas;
+  atlas.small=6;
+  for(int i=4;i<10;++i) atlas.faces[i].tile.z=256;
+  CHECK(receivers.Prune(atlas)==3);
+  CHECK(atlas.Count()==3);
+  CHECK(atlas.faces[9].tile.z==256);
+  CHECK(atlas.faces[5].tile.z==0);
+}
+
+TEST_CASE("Static depth cache reserves hits, stays bounded and falls back on overflow") {
+  cave::StaticTiles cache;
+  for(int i=0;i<2;++i) CHECK(cache.Reserve(i,false)==i);
+  CHECK(cache.Reserve(2,false)==-1);
+  for(int i=4;i<12;++i) CHECK(cache.Reserve(i,false)==i-2);
+  CHECK(cache.Reserve(12,false)==-1);
+  cache.busy.fill(false);
+  CHECK(cache.Reserve(4,true)==2);
+  CHECK(cache.Reserve(12,false)==3);
+  CHECK(cache.owner[2]==4);
+  for(int s=0;s<cache.count;++s) {
+    const auto end=cache.Origin(s)+(s<2?512:256);
+    CHECK(end.x<=cache.side);
+    CHECK(end.y<=cache.side);
+  }
+}
+
+TEST_CASE("Floor mist integrates in either direction and across split steps") {
+  using fog_test::MistAverage;
+  CHECK(MistAverage(0,0)==1);
+  CHECK(MistAverage(2,2)==doctest::Approx(std::exp(-2.f)));
+  CHECK(MistAverage(0,10)==doctest::Approx((1.f-std::exp(-10.f))/10.f));
+  CHECK(MistAverage(10,0)==MistAverage(0,10));
+  CHECK(MistAverage(1,3)==doctest::Approx(.5f*(MistAverage(1,2)+MistAverage(2,3))));
+}

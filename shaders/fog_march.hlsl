@@ -80,8 +80,11 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     float next=MarchDistance(start,end,float(k+1)/steps);
     float dt=next-begin;
     float phaseInCell=frac(jitter+k*.618033989);
-    float3 p=eye+dir*lerp(begin,next,phaseInCell);
-    float4 m=SampleMedium(p,saturate((next-frame.fogHeight.z)/max(dt,1e-6)));
+    float anchor;
+    float4 m=SegmentMedium(eye+dir*begin,dir*dt,
+                           saturate((next-frame.fogHeight.z)/max(dt,1e-6)),anchor);
+    float sampleDistance=begin+dt*anchor;
+    float3 p=eye+dir*sampleDistance;
     begin=next;
     if(m.a<=1e-6) continue;
     float3 light=saturate(frame.params.y)*sky[min(3u,(uint)((k+jitter)*4/steps))];
@@ -112,8 +115,14 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       }
     }
     uint4 cell=FogCell(p);
-    [loop] for(uint j=0;j<min(12u,cell.x);++j) light+=LampShaft(cell,j,p,dir);
-    sum+=scatter*light;
+    float3 local=0;
+    [loop] for(uint j=0;j<min(12u,cell.x);++j) local+=LampShaft(cell,j,p,dir);
+    // Reproject local scattering at its own depth, not the wall behind it.
+    float importance=dot(scatter*local,float3(.2126,.7152,.0722));
+    if(settings.x>0) importance+=through*opacity*saturate(1-frame.fog.a/max(m.a,1e-6));
+    moment+=importance*sampleDistance;
+    energy+=importance;
+    sum+=scatter*(light+local);
     through*=1-opacity;
   }
   if(distanceM>end) {

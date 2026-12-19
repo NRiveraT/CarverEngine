@@ -26,5 +26,5 @@ float4 PSMain(VSOut i) : SV_Target0
   float3 dir = normalize(world.xyz / world.w - frame.cameraPos.xyz);
   float d=frame.fogHeight.w;
   float3 color=Fogged(SkyColor(dir,frame),dir,d>0 ? d : frame.fogVolume.x,i.pos.xy);
-  return float4(ToDisplay(color,frame.params.x),1.0);
+  return float4(DisplayPixel(color,frame.params.x,i.pos.xy),1.0);
 }

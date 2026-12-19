@@ -285,6 +285,11 @@ bool Renderer::Init(Gpu& gpu)
       clear.vertex_input_state={};
       clear.depth_stencil_state.compare_op=SDL_GPU_COMPAREOP_ALWAYS;
       tileClear_=SDL_CreateGPUGraphicsPipeline(dev,&clear);
+      if(auto* restore=gpu.LoadShader("tile_restore",SDL_GPU_SHADERSTAGE_FRAGMENT,{.samplers=1,.uniformBuffers=1})) {
+        clear.fragment_shader=restore;
+        restoreDepth_=SDL_CreateGPUGraphicsPipeline(dev,&clear);
+        SDL_ReleaseGPUShader(dev,restore);
+      }
       SDL_ReleaseGPUShader(dev,clearVS);
     }
     auto mask=info;
@@ -402,6 +407,12 @@ void Renderer::Shutdown()
   SDL_GPUDevice* dev = gpu_->Device();
   SDL_WaitForGPUIdle(dev);
   driven.Release(*gpu_);
+  if(staticDepth_) SDL_ReleaseGPUTexture(dev,staticDepth_);
+  if(restoreDepth_) SDL_ReleaseGPUGraphicsPipeline(dev,restoreDepth_);
+  staticDepth_=nullptr;
+  restoreDepth_=nullptr;
+  staticTiles_=StaticTiles{};
+  staticFailed_=false;
   if(localBounds_) gpu_->ReleaseBuffer(localBounds_);
   if(reduceLocal_) SDL_ReleaseGPUComputePipeline(dev,reduceLocal_);
   localBounds_=nullptr;
@@ -717,6 +728,7 @@ bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std:
     if (!i.IndexCount() || i.wireframe || i.unlit || GlassTint(i).a<1) continue;
     if (!i.mesh->shadowRevision || keys.size()>=16384) return false;
     keys.push_back({i.mesh->shadowRevision,i.firstIndex,i.IndexCount(),i.model,i.solidBehind ? push : 0});
+    keys.back().fixed=i.staticSurface;
     if (auto it=masks_.find(&i);it!=masks_.end()) {
       const auto& p=it->second.params;
       auto& key=keys.back().coverage;
@@ -731,7 +743,7 @@ bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std:
 // geometry. Sort a fixed window at a time, independent of scene size.
 void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
                            const std::vector<DrawItem>& items,const glm::mat4& vp,
-                           float push,bool local,bool cropXY,bool& maskBound,int indirectView)
+                           float push,bool local,bool cropXY,bool& maskBound,int indirectView,Casters subset)
 {
   struct Caster { glm::mat4 lightModel; glm::vec4 offset; };
   Caster uniforms[instanceLimit];
@@ -780,6 +792,7 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
   for (const auto& item:items) {
     if (!item.IndexCount() || item.wireframe || item.unlit || GlassTint(item).a<1) continue;
     glm::vec3 lo,hi;
+    if(subset!=Casters::All && item.staticSurface!=(subset==Casters::Static)) continue;
     if (local) {
       TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
       if (!frustum.Intersects(lo,hi)) continue;
@@ -809,6 +822,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   const auto& previous=localCache_.keys;
   ShadowChanges changes;
   changes.unknown=!reusable || !localCache_.valid || keys.size()!=previous.size();
+  bool staticChanged=changes.unknown;
   if (!changes.unknown && keys!=previous) {
     // Match CollectCasters in submission order. Only identical mesh revisions
     // and ranges can use current mesh bounds for the previous transform.
@@ -819,6 +833,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
       const auto& old=previous[index];
       const auto& now=keys[index++];
       if (old==now) continue;
+      if(old.fixed || now.fixed) staticChanged=true;
       if (old.revision!=now.revision || old.first!=now.first || old.count!=now.count) {
         changes.unknown=true;
         break;
@@ -826,6 +841,12 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
       changes.Include(item.mesh->boundsMin,item.mesh->boundsMax,old.model,now.model);
     }
     if (index!=keys.size()) changes.unknown=true;
+  }
+  staticTiles_.busy.fill(false);
+  for(auto& owner:staticTiles_.owner) {
+    if(owner<0) continue;
+    if(staticChanged || changes.unknown || !shadows.faces[owner].tile.z ||
+       shadows.faces[owner]!=cachedLocalViews_.faces[owner]) owner=-1;
   }
   std::array<bool,LocalShadows::Capacity> clean{};
   for(int i=0;i<LocalShadows::Capacity;++i) {
@@ -843,15 +864,80 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   }
   const bool partial=tileClear_ && stats_.reusedViews>0;
   if (!partial) stats_.reusedViews=0;
+  std::array<int,LocalShadows::Capacity> slots;
+  slots.fill(-1);
+  std::array<bool,LocalShadows::Capacity> fill{};
+  // Admit only stationary views dirtied by moving casters, never a
+  // moving flashlight. A changed static key invalidates all base layers.
+  if(!staticChanged && !changes.unknown && changes.changed && restoreDepth_ && tileClear_ &&
+     !staticFailed_ && std::any_of(keys.begin(),keys.end(),[](auto& k){return k.fixed;})) {
+    for(bool hit:{true,false}) for(int i=0;i<LocalShadows::Capacity;++i) {
+      const auto& face=shadows.faces[i];
+      if(!face.tile.z || clean[i] || slots[i]>=0 || face!=cachedLocalViews_.faces[i]) continue;
+      if(!staticDepth_) {
+        constexpr unsigned bytes=4*StaticTiles::side*StaticTiles::side;
+        if(!gpu_->memory.FitsOptional(bytes+16*MemoryBudget::MiB)) continue;
+        if(!gpu_->memory.Allow(bytes)) {submissionFailed_=true;return;}
+        SDL_GPUTextureCreateInfo desc{};
+        desc.type=SDL_GPU_TEXTURETYPE_2D;
+        desc.usage=SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        desc.format=sunFormat_;
+        desc.width=desc.height=StaticTiles::side;
+        desc.layer_count_or_depth=desc.num_levels=1;
+        staticDepth_=SDL_CreateGPUTexture(gpu_->Device(),&desc);
+        if(!staticDepth_) {staticFailed_=true;break;}
+      }
+      slots[i]=staticTiles_.Reserve(i,hit);
+      if(slots[i]<0) continue;
+      fill[i]=!hit;
+      if(hit) ++stats_.staticHits;
+      else ++stats_.staticFills;
+    }
+  }
   localCache_.valid=false;
   std::array<int,LocalShadows::Capacity> views;
   views.fill(-1);
-  for(int i=0;i<LocalShadows::Capacity;++i)
-    if(shadows.faces[i].tile.z && !(partial && clean[i]))
-      views[i]=driven.ShadowView(cmd,shadows.faces[i].projection);
+  // Cache hits need only dynamic geometry. Reserve the limited indirect
+  // regions for full or newly populated static views, largest tiles first.
+  // Every remaining view is still rendered this frame via direct draws.
+  std::array<int,LocalShadows::Capacity> schedule{};
+  int jobs=0;
+  for(bool restore:{false,true}) for(int i=0;i<LocalShadows::Capacity;++i) {
+    if(!shadows.faces[i].tile.z || (partial && clean[i])) continue;
+    if(restore!=(slots[i]>=0 && !fill[i])) continue;
+    if(!restore) views[i]=driven.ShadowView(cmd,shadows.faces[i].projection);
+    schedule[jobs++]=i;
+  }
   if(driven.failed && driven.active) {submissionFailed_=true;return;}
 
   SDL_GPUDepthStencilTargetInfo depth{};
+  if(stats_.staticFills) {
+    depth.texture=staticDepth_;
+    depth.load_op=stats_.staticHits ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+    depth.clear_depth=1;
+    depth.store_op=SDL_GPU_STOREOP_STORE;
+    depth.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE;
+    depth.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE;
+    auto* base=SDL_BeginGPURenderPass(cmd,nullptr,0,&depth);
+    if(!base) {submissionFailed_=true;return;}
+    for(int i=0;i<LocalShadows::Capacity;++i) if(fill[i]) {
+      auto origin=StaticTiles::Origin(slots[i]);
+      const auto& face=shadows.faces[i];
+      float size=face.tile.z;
+      SDL_GPUViewport vp{float(origin.x),float(origin.y),size,size,0,1};
+      SDL_Rect rect{origin.x,origin.y,int(size),int(size)};
+      SDL_SetGPUViewport(base,&vp);
+      SDL_SetGPUScissor(base,&rect);
+      SDL_BindGPUGraphicsPipeline(base,tileClear_);
+      SDL_DrawGPUPrimitives(base,3,1,0,0);
+      SDL_BindGPUGraphicsPipeline(base,shadowPipeline_);
+      bool masked=false;
+      DrawCasters(cmd,base,items,face.projection,0,true,false,masked,views[i],Casters::Static);
+    }
+    SDL_EndGPURenderPass(base);
+    if(!stats_.staticHits)
+      for(int s=0;s<StaticTiles::count;++s) if(!staticTiles_.busy[s]) staticTiles_.owner[s]=-1;
+  }
   depth.texture = localAtlas_;
   depth.clear_depth = 1;
   depth.load_op = partial ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
@@ -866,8 +952,8 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   }
   SDL_BindGPUGraphicsPipeline(pass, shadowPipeline_);
   bool maskBound=false;
-  for (int i=0;i<LocalShadows::Capacity;++i) {
-    if (partial && clean[i]) continue;
+  for(int job=0;job<jobs;++job) {
+    const int i=schedule[job];
     const auto& face=shadows.faces[i];
     const auto tile = face.tile;
     if (!tile.z) continue;
@@ -876,13 +962,22 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
     const SDL_Rect scissor{int(tile.x), int(tile.y), int(tile.z), int(tile.z)};
     SDL_SetGPUViewport(pass, &viewport);
     SDL_SetGPUScissor(pass, &scissor);
-    if (partial) {
+    if(slots[i]>=0) {
+      SDL_BindGPUGraphicsPipeline(pass,restoreDepth_);
+      SDL_GPUTextureSamplerBinding src{staticDepth_,depthSampler_};
+      SDL_BindGPUFragmentSamplers(pass,0,&src,1);
+      glm::ivec4 delta(StaticTiles::Origin(slots[i])-glm::ivec2(tile),0,0);
+      SDL_PushGPUFragmentUniformData(cmd,0,&delta,sizeof(delta));
+      SDL_DrawGPUPrimitives(pass,3,1,0,0);
+      SDL_BindGPUGraphicsPipeline(pass,shadowPipeline_);
+      maskBound=false;
+    } else if (partial) {
       SDL_BindGPUGraphicsPipeline(pass,tileClear_);
       SDL_DrawGPUPrimitives(pass,3,1,0,0);
       SDL_BindGPUGraphicsPipeline(pass,shadowPipeline_);
       maskBound=false;
     }
-    DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound,views[i]);
+    DrawCasters(cmd,pass,items,face.projection,0,true,false,maskBound,views[i],slots[i]>=0 ? Casters::Dynamic : Casters::All);
   }
   SDL_EndGPURenderPass(pass);
   if(enabled) {
@@ -1624,6 +1719,61 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   if (debug.shadowDiagnostic) fu.shadow.w=float(debug.shadowDiagnostic);
   if (submissionFailed_) return abandonFrame();
   stage(2);
+  if(local.Count()) {
+    LocalReceivers receivers;
+    // SkyLight can reconstruct a donor up to three cells from the
+    // normal-offset lookup. Keep this even for probe-only debug modes.
+    const float donor=fu.skyVolumeMin.w>=4 && skyUploaded_ ?
+      3.01f*skyUploaded_->cell+fu.skyParams.w : 0.f;
+    auto include=[&](const GpuLight& lamp,glm::vec3 lo,glm::vec3 hi,float pad) {
+      receivers.Include(int(lamp.extra.y)-1,lamp.direction.w<-1,lamp.positionRange,lo,hi,pad);
+    };
+    if(fogUpload && fu.fogGrid.w>0) {
+      glm::vec3 origin(fu.fogGrid);
+      for(const auto& lamp:fogLights)
+        if(lamp.colorIntensity.w>0) include(lamp,origin,origin+float(FogGrid::Side)/fu.fogGrid.w,0);
+    }
+    for(const auto& item:items) {
+      if(!item.IndexCount() || item.unlit) continue;
+      glm::vec3 lo,hi;
+      TransformAabb(item.model,item.BoundsMin(),item.BoundsMax(),lo,hi);
+      if(!frustum.Intersects(lo,hi)) continue;
+      for(const auto& lamp:gpuLights) if(lamp.extra.y>0) include(lamp,lo,hi,donor);
+    }
+    // A broad fog grid or a single level-sized mesh can cover all faces.
+    // Tighten against the camera sides, never the near/far planes (fog
+    // starts at the eye and can extend beyond the camera depth range).
+    for(const auto& lamp:gpuLights) {
+      if(lamp.extra.y<1) continue;
+      const int first=int(lamp.extra.y)-1;
+      const bool cube=lamp.direction.w<-1;
+      const glm::vec3 center(lamp.positionRange);
+      const float range=lamp.positionRange.w;
+      const float margin=donor+.1f+.08f*(range+.05f);
+      for(int face=0;face<(cube?6:1);++face) {
+        auto& used=receivers.needed[first+face];
+        if(!used) continue;
+        glm::vec3 lo=center-range,hi=center+range;
+        if(cube) {
+          // On a dominant-axis cube face each transverse component
+          // is bounded by range / sqrt(2). Pad for PCSS and donors.
+          lo=hi=center;
+          for(int axis=0;axis<3;++axis) {
+            if(axis!=face/2) {lo[axis]-=.708f*range; hi[axis]+=.708f*range;}
+            else if(face%2) lo[axis]-=range;
+            else hi[axis]+=range;
+          }
+        }
+        for(int side=0;side<4;++side) {
+          const glm::vec4 plane=frustum.planes[side];
+          const glm::vec3 n(plane);
+          const auto extreme=glm::mix(lo,hi,glm::greaterThan(n,glm::vec3(0)));
+          if(glm::dot(extreme,n)+plane.w < -margin) {used=false;break;}
+        }
+      }
+    }
+    stats_.unusedFaces=receivers.Prune(local);
+  }
   LocalShadowPass(cmd,local,items);
   fu.lightAudit=glm::vec4(mode.lightView,stats_.boundsActive,0,0);
   if (submissionFailed_) return abandonFrame();

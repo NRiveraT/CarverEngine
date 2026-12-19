@@ -52,7 +52,10 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float begin=FogSlice(id.z,reach), end=FogSlice(id.z+1,reach);
   float offset=mode==0 ? SliceOffset(id) : .5;
   float3 p=frame.cameraPos.xyz+dir*FogSlice(id.z+offset,reach);
-  float4 m=SampleMedium(p,saturate((end-frame.fogHeight.z)/(end-begin)));
+  float anchor;
+  float4 m=SegmentMedium(frame.cameraPos.xyz+dir*begin,dir*(end-begin),
+                         saturate((end-frame.fogHeight.z)/(end-begin)),anchor);
+  float3 lampPoint=frame.cameraPos.xyz+dir*lerp(begin,end,anchor);
   if(m.a<=1e-6) { lighting[id]=0; return; }
   float3 tint=m.rgb/m.a;
   bool sunActive=settings.z>0 && frame.shadow.x>.5;
@@ -70,9 +73,9 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
   float3 sun=SunTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);
   float3 local=0;
-  uint4 cellLights=FogCell(p);
-  [loop] for(uint j=0;j<min(12u,cellLights.x);++j) local+=LampShaft(cellLights,j,p,dir);
-  float3 source=tint*(saturate(frame.params.y)*AmbientSky(p)+sun+local);
+  uint4 cellLights=FogCell(lampPoint);
+  [loop] for(uint j=0;j<min(12u,cellLights.x);++j) local+=LampShaft(cellLights,j,lampPoint,dir);
+  float3 source=tint*(saturate(frame.params.y)*AmbientSky(lampPoint)+sun+local);
   if(mode==2) source=sun;
   if(mode==3) source=local;
   if(mode==4) source=sunActive ? float3(1-visible,visible,0) : 0;

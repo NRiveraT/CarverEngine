@@ -52,6 +52,14 @@ float3 ToDisplay(float3 hdr, float exposure)
   return pow(x, 1.0 / 2.2);
 }
 
+// Stable sub-code-value dither in SDR display space. A shared offset
+// preserves neutral greys and avoids temporal shimmer in still views.
+float3 DisplayPixel(float3 hdr,float exposure,float2 pixel)
+{
+  float noise=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
+  return saturate(ToDisplay(hdr,exposure)+(noise-.5)/255.0);
+}
+
 float3 SkyColor(float3 dir, FrameUniforms f)
 {
   float3 c;

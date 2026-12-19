@@ -22,6 +22,14 @@ float FogVisibility(float receiver,float stored,float bias)
 
 // One metre near scale. Lighting occupies cell centres while the
 // integrated field stores the result at the far edge of each cell.
+// Mean of exp(-h) over a segment clipped above the local floor.
+// Heights are expressed in multiples of mist falloff.
+float MistAverage(float a,float b) {
+  float span=abs(a-b);
+  float factor=span<.001f ? 1.f-.5f*span : (1.f-exp(-span))/max(span,.00001f);
+  return exp(-min(a,b))*factor;
+}
+
 float FogSlice(float index,float reach) { return exp(log(1.f+reach)*(index/64.f))-1.f; }
 float FogIndex(float distanceM,float reach) {
   return 64.f*log(1.f+clamp(distanceM,0.f,reach))/log(1.f+reach);
