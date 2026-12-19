@@ -2,6 +2,7 @@
   "actors": [
     {
       "asset": "MovingActor",
+      "bindings": [],
       "enabled": true,
       "id": 21,
       "name": "MovingActor 21",
@@ -25,6 +26,7 @@
     },
     {
       "asset": "Security Light",
+      "bindings": [],
       "enabled": true,
       "id": 22,
       "name": "Security Light 22",
@@ -48,6 +50,7 @@
     },
     {
       "asset": "Door",
+      "bindings": [],
       "enabled": true,
       "id": 23,
       "name": "Door 23",
@@ -71,6 +74,7 @@
     },
     {
       "asset": "MovingActor",
+      "bindings": [],
       "enabled": true,
       "id": 26,
       "name": "MovingActor 26",
@@ -253,6 +257,9 @@
   "materials": {
     "entries": [
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
         "assetId": "",
         "baseColor": {
           "rgb": [
@@ -297,12 +304,71 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "slate_orm.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Triplanar",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 0.5
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
+        "assetId": "4678954813721740773",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "M_Chrome",
+        "normalMap": "",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.0,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
       }
     ],
     "rock": ""
@@ -815,6 +881,7 @@
       }
     }
   ],
+  "playerBindings": [],
   "playerStart": [
     0.0,
     0.10000000149011612,
@@ -825,6 +892,7 @@
     "adaptiveLighting": true,
     "ambient": 0.30000001192092896,
     "bounceSmoothing": 1.0,
+    "coloredSun": false,
     "exposure": 0.800000011920929,
     "firstBounce": 1.0,
     "flashlightShafts": 1.0,

@@ -36,6 +36,9 @@
   "materials": {
     "entries": [
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
         "assetId": "",
         "baseColor": {
           "rgb": [
@@ -80,14 +83,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/7304030164020287861.jpg",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": true,
         "assetId": "9659548630860323999/Material_0",
         "baseColor": {
           "rgb": [
@@ -132,14 +140,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/8200878803855461415.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": true,
         "assetId": "9659548630860323999/Material_4",
         "baseColor": {
           "rgb": [
@@ -184,14 +197,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/156197183765570189.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_1",
         "baseColor": {
           "rgb": [
@@ -236,14 +254,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/4578277642385301329.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_5",
         "baseColor": {
           "rgb": [
@@ -288,14 +311,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/6682582773343890994.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_6",
         "baseColor": {
           "rgb": [
@@ -340,14 +368,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/3659216014523317411.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_7",
         "baseColor": {
           "rgb": [
@@ -392,14 +425,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/14941222407185693827.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_8",
         "baseColor": {
           "rgb": [
@@ -444,14 +482,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/6858388895722188021.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_9",
         "baseColor": {
           "rgb": [
@@ -496,14 +539,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/15718102247708466771.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_10",
         "baseColor": {
           "rgb": [
@@ -548,14 +596,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/11134957783115993822.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_11",
         "baseColor": {
           "rgb": [
@@ -600,14 +653,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/12452707710615248506.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_12",
         "baseColor": {
           "rgb": [
@@ -652,14 +710,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/5545901829405264749.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_13",
         "baseColor": {
           "rgb": [
@@ -704,14 +767,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/10146665900841845236.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_2",
         "baseColor": {
           "rgb": [
@@ -756,14 +824,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_14",
         "baseColor": {
           "rgb": [
@@ -808,14 +881,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/6970321428836836839.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_15",
         "baseColor": {
           "rgb": [
@@ -860,14 +938,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/10561257131105472159.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_16",
         "baseColor": {
           "rgb": [
@@ -912,14 +995,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/10561257131105472159.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_17",
         "baseColor": {
           "rgb": [
@@ -964,14 +1052,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/10561257131105472159.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_18",
         "baseColor": {
           "rgb": [
@@ -1016,14 +1109,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/14686789872577113330.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_19",
         "baseColor": {
           "rgb": [
@@ -1068,14 +1166,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/14686789872577113330.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_20",
         "baseColor": {
           "rgb": [
@@ -1120,14 +1223,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/14686789872577113330.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": true,
         "assetId": "9659548630860323999/Material_21",
         "baseColor": {
           "rgb": [
@@ -1172,14 +1280,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/17346676972077496516.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_22",
         "baseColor": {
           "rgb": [
@@ -1224,14 +1337,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/13327055815931489607.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_23",
         "baseColor": {
           "rgb": [
@@ -1276,14 +1394,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/7357162793945673852.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_24",
         "baseColor": {
           "rgb": [
@@ -1328,14 +1451,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/5230343986990539939.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
         "assetId": "9659548630860323999/Material_25",
         "baseColor": {
           "rgb": [
@@ -1380,14 +1508,19 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "imported/5626323767947860786.png",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 1.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       },
       {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
         "assetId": "4678954813721740773",
         "baseColor": {
           "rgb": [
@@ -1432,11 +1565,13 @@
         "offsetV": 0.0,
         "opacity": 1.0,
         "ormMap": "",
+        "overrides": [],
         "parentId": "",
         "projection": "Auto",
         "rotationDeg": 0.0,
         "roughness": 0.0,
         "shaderId": "builtin/standard",
+        "textureOpacity": false,
         "tilesPerMeter": 1.0
       }
     ],
@@ -1941,18 +2076,21 @@
       }
     }
   ],
+  "playerBindings": [],
   "playerStart": [
     0.0,
     0.10000000149011612,
     4.0
   ],
   "render": {
+    "adaptiveFog": true,
     "adaptiveLighting": true,
     "ambient": 1.0,
     "bounceSmoothing": 1.0,
+    "coloredSun": true,
     "exposure": 0.800000011920929,
     "firstBounce": 1.0,
-    "flashlightShafts": 0.5,
+    "flashlightShafts": 1.0,
     "fogBaseHeight": 0.1853189468383789,
     "fogColor": {
       "rgb": [
@@ -1963,22 +2101,24 @@
     },
     "fogDensity": 0.015403270721435547,
     "fogFalloff": 0.0,
+    "fogHistoryWeight": 0.75,
     "fogLampAnisotropy": 0.30000001192092896,
-    "fogReach": 150.0,
+    "fogReach": 128.0,
     "fogSkyDistance": 0.0,
     "fogStart": 2.0,
+    "fogSteps": 8,
     "fogSunAnisotropy": 0.6000000238418579,
     "fogZones": [
       {
-        "density": 0.23999999463558197,
+        "density": 7.701634883880615,
         "enabled": true,
-        "feather": 0.15000000596046448,
+        "feather": 0.0,
         "followFloor": true,
-        "frequency": 2.127659559249878,
+        "frequency": 2.2727272510528564,
         "height": 0.3606737554073334,
         "id": 3,
         "name": "Mist 3",
-        "noise": 0.550000011920929,
+        "noise": 1.0,
         "tint": {
           "rgb": [
             0.41999998688697815,
@@ -1988,9 +2128,9 @@
         },
         "transform": {
           "position": [
-            25.94609260559082,
-            0.5377321243286133,
-            -1.2097644805908203
+            33.805641174316406,
+            0.9413498640060425,
+            -6.543824672698975
           ],
           "rotationDeg": [
             0.0,
@@ -2013,7 +2153,9 @@
     "fovDeg": 75.0,
     "hybridLighting": true,
     "indirectIntensity": 1.0,
-    "localShafts": 0.5,
+    "localShafts": 1.0,
+    "nearSunShadows": true,
+    "normalizedFog": true,
     "refinementLevel": 1,
     "screenSpaceFog": true,
     "secondBounce": 1.0,
@@ -2059,7 +2201,7 @@
     "sunAngularDiameter": 0.5299999713897705,
     "sunContainment": true,
     "sunShadows": true,
-    "sunShafts": 0.6000000238418579,
+    "sunShafts": 1.0,
     "surfaceLayout": 3,
     "surfelSpacing": 0.20000000298023224,
     "volumetricFog": true
