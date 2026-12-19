@@ -1,0 +1,275 @@
+#pragma once
+#include "SunLayout.h"
+#include <unordered_map>
+// Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
+// overlay pass for im3d (gizmos, debug lines) and ImGui. One function records
+// a whole frame.
+//
+// Sun shadows: one orthographic depth map (kShadowSize^2), fitted each frame
+// to the light-space bounds of everything drawn, so near/far are tight too.
+// A snapped near cascade adds detail in large levels. Both faces are drawn (the
+// cave is a single-sided shell). Conventional depth (0 near) -- reverse-Z
+// buys nothing for a linear orthographic depth. Acne is handled in the mesh
+// shader with receiver-plane PCSS, normal offset and a constant depth bias.
+// Local lights keep their own depth atlas.
+#include <engine/gpu/Gpu.h>
+#include <engine/gpu/SkyVolume.h>
+#include <engine/gpu/LocalShadows.h>
+#include <engine/scene/Scene.h>
+#include <engine/scene/SunCover.h>
+#include <engine/scene/FogFloor.h>
+#include <engine/scene/TextureDetail.h>
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+struct ImDrawData;
+
+namespace cave {
+
+// Mirrors FrameUniforms in shaders/common.hlsli.
+struct FrameUniforms {
+  glm::mat4 viewProj;
+  glm::mat4 invViewProj;
+  glm::vec4 cameraPos;
+  glm::vec4 sunDir;
+  glm::vec4 sunColor;
+  glm::vec4 skyTop;
+  glm::vec4 skyHorizon;
+  glm::vec4 ground;
+  glm::vec4 fog;
+  glm::vec4 params;
+  glm::mat4 lightViewProj;
+  glm::vec4 sunFilter;  // metres per texel XY, depth span, tan(angular radius)
+  glm::vec4 shadow;  // x on, y depth bias, z normal offset (m), w debug view
+  glm::vec4 skyVolumeMin;    // xyz the sky volume's min corner, w layer count (0 off)
+  glm::vec4 skyVolumeScale;  // xyz 1 / its size (world -> 0..1), w bounce strength
+  glm::vec4 surfaceMin;     // xyz origin, w enabled
+  glm::vec4 surfaceScale;   // xyz inverse extent, w indirect intensity
+  glm::vec4 transport;      // first and second gains, scene light begin/end
+  glm::vec4 skyParams;       // x ambient floor, y sun guard on, z debug view
+  glm::vec4 fogHeight;
+  glm::vec4 fogVolume{0},fogViewport{0};
+  glm::vec4 coverGrid{};
+  glm::vec4 coverOpenings[2*SunCover::capacity]{};
+  glm::vec4 localTiles[LocalShadows::Capacity]{};
+  FogFloor upperFloors[2]{};
+  glm::mat4 nearVP{1};
+  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{};
+};
+// SDL Vulkan binds a fixed 4 KiB descriptor range for each uniform slot.
+// Ground occupies a full slot. Face matrices and tile rectangles travel separately.
+inline constexpr size_t uniformSlotBytes=4096;
+using LocalProjections=std::array<glm::mat4,LocalShadows::Capacity>;
+static_assert(offsetof(FrameUniforms,fogVolume)==464 && offsetof(FrameUniforms,localTiles)==1024);
+static_assert(offsetof(FrameUniforms,upperFloors)==1856 && sizeof(FrameUniforms)==4064);
+static_assert(sizeof(FrameUniforms)<=uniformSlotBytes && sizeof(LocalProjections)<=uniformSlotBytes);
+static_assert(sizeof(SunCover::ground)==uniformSlotBytes);
+
+// Mirrors GpuLight in shaders/mesh.hlsl.
+struct GpuLight {
+  glm::vec4 positionRange;
+  glm::vec4 colorIntensity;
+  glm::vec4 direction;
+  glm::vec4 extra;
+};
+
+struct Camera {
+  glm::vec3 position{0.0f, 1.65f, 5.0f};
+  float yawDeg = 0.0f;    // 0 looks down -Z
+  float pitchDeg = 0.0f;
+  float fovDeg = 75.0f;
+  float nearZ = 0.05f;
+  float farZ = 3000.0f;
+
+  glm::vec3 Forward() const;
+  glm::vec3 Right() const;
+  glm::mat4 View() const;
+  // Reverse-Z (near = 1, far = 0), depth range [0, 1].
+  glm::mat4 Projection(float aspect) const;
+};
+
+struct DrawItem {
+  const GpuMesh* mesh = nullptr;
+  glm::mat4 model{1.0f};
+  glm::vec3 albedo{0.6f};
+  bool grid = true;
+  bool wireframe = false;  // drawn as lines over the shaded surfaces (debug)
+  bool unlit = false;      // albedo is output as is (debug colours)
+  uint32_t surfaceOwner = 0; // zero reserved for Carver
+  std::string materialName;
+  Projection projection = Projection::Primitive;
+  int primitive = 0;
+  uint32_t firstIndex = 0, rangeCount = 0;
+  uint32_t IndexCount() const {
+    if (!mesh || firstIndex>=mesh->indexCount) return 0;
+    const auto remaining=mesh->indexCount-firstIndex;
+    if (rangeCount>remaining) return 0;
+    return rangeCount ? rangeCount : remaining;
+  }
+  bool hasSlotBounds=false;
+  glm::vec3 slotMin{},slotMax{};
+  bool staticSurface = false;
+  bool sealedRock = false;
+  std::shared_ptr<const SunCover> cover;
+  bool solidBehind = false;  // a shell with solid on its back side (the cave): see shaders/shadow.hlsl
+};
+
+struct RenderStats {
+  uint32_t drawCalls = 0;
+  uint32_t triangles = 0;
+  uint32_t culled = 0;  // draw items outside the view frustum
+  uint32_t shadowDrawCalls = 0;
+  unsigned texturePreviews=0,textureDetails=0;
+  int localViews = 0, skippedShadows = 0;
+};
+
+glm::vec3 SunDirection(const SunSky& sun);
+
+class Renderer {
+public:
+  FogFloorCache fogFloors;
+  bool screenFogActive=false;
+  bool fogDispatched=false, fogSunActive=false;
+  int fogView=0;
+  float fogCheckDistance=12.f;
+  bool SurfaceReady() const { return surfaceUploaded_ && surfaceUploaded_==surfaceVolume_; }
+  int fogLampCount=0, fogZoneCount=0;
+  bool FogUnsupported() const { return fogUnsupported_; }
+  bool Init(Gpu& gpu);
+  void Shutdown();
+  float cpuPassMs[3]{};
+  bool SubmissionFailed() const { return submissionFailed_; }
+
+  // Records and submits one frame. Pass drawIm3d after Im3d::EndFrame().
+  void RenderFrame(const Camera& camera, const RenderSettings& settings, const RenderDebug& debug,
+                   const std::vector<Light>& lights, const std::vector<DrawItem>& items, bool drawIm3d, ImDrawData* imgui);
+
+  const RenderStats& Stats() const { return stats_; }
+
+  // The next frame is rendered offscreen, shown, and also saved to a .bmp.
+  // Used for automated checks (no screen capture, works without focus).
+  void RequestCapture(const std::string& bmpPath) { capturePath_ = bmpPath; }
+  // Render without a swapchain (hidden window, automated runs).
+  void SetOffscreen(bool offscreen) { offscreen_ = offscreen; }
+  // Where the 3D view goes in the window, pixels (x, y, w, h); zero size = the whole window.
+  // The overlays (ImGui) still cover the whole window.
+  void SetViewRect(const glm::vec4& rect) { viewRect_ = rect; }
+  // The sky visibility volume to light with (null: none); uploaded when it changes.
+  void SetMaterials(const MaterialLibrary& materials) { materials_ = &materials; }
+  void SetSurfaceVolume(std::shared_ptr<const SkyVolume> v) { surfaceVolume_ = std::move(v); }
+  void SetSkyVolume(std::shared_ptr<const SkyVolume> volume) { skyVolume_ = std::move(volume); }
+
+private:
+  void SaveCapture(SDL_GPUTransferBuffer* download, uint32_t w, uint32_t h);
+  void EnsureDepth(uint32_t w, uint32_t h);
+  SDL_GPUTexture* EnsureTarget(uint32_t w, uint32_t h);
+
+  void EnsureIm3dCapacity(uint32_t bytes);
+  // Uploads skyVolume_ into skyTexture_ when it changed (a 1x1x1 open-sky texel when there is none).
+  const MaterialLibrary* materials_ = nullptr;
+  std::shared_ptr<const TexturePages> uploadedPages_;
+  DetailPool detailPool_;
+  std::future<TextureDetail> detailRead_;
+  int pendingDetail_=-1;
+  bool detailUnsupported_=false;
+  SDL_GPUTexture* detailTexture_=nullptr;
+  bool StreamDetail(SDL_GPUCommandBuffer*,const FrameUniforms&,const std::vector<DrawItem>&);
+  SDL_GPUTexture* materialTexture_ = nullptr;
+  SDL_GPUSampler* materialSampler_ = nullptr;
+  bool UploadMaterials(SDL_GPUCommandBuffer* cmd);
+  void UploadVolume(SDL_GPUCommandBuffer* cmd, std::shared_ptr<const SkyVolume> held,
+                    std::shared_ptr<const SkyVolume>& uploaded, SDL_GPUTexture*& texture, bool surface);
+  // Sun shadow map: fits lightViewProj to the items, records the depth pass.
+  void LocalShadowPass(SDL_GPUCommandBuffer* cmd, const struct LocalShadows& shadows, const std::vector<DrawItem>& items);
+  void ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& settings, bool debugView, const std::vector<DrawItem>& items,
+                  FrameUniforms& fu);
+
+  bool FogPass(SDL_GPUCommandBuffer*,FrameUniforms&,const RenderSettings&,const LocalProjections&,const SunCover&,const std::vector<GpuLight>&);
+  SDL_GPUGraphicsPipeline* fogDepthPipeline_=nullptr;
+  bool sampleDepth_=false;
+  SDL_GPUComputePipeline* screenMarch_=nullptr;
+  SDL_GPUComputePipeline* screenResolve_=nullptr;
+  SDL_GPUTexture* screenRaw_=nullptr;
+  SDL_GPUTexture* screenHistory_[2]{};
+  SDL_GPUTexture* fogResult_=nullptr; // borrowed for this frame
+  SDL_GPUComputePipeline* fogPipeline_=nullptr;
+  SDL_GPUTexture* fogTexture_=nullptr;
+  SDL_GPUComputePipeline* fogIntegrate_=nullptr;
+  SDL_GPUTexture* fogHistory_[2]{};
+  glm::mat4 fogPreviousVP_{1};
+  uint32_t glassFrame_=0;
+  uint64_t glassSignature_=0,glassLampSignature_=0;
+  bool glassValid_=false;
+  glm::vec4 fogPreviousEye_{};
+  glm::vec3 fogPreviousForward_{};
+  uint32_t fogFrame_=0;
+  uint64_t fogSignature_=0, fogLampSignature_=0;
+  bool fogValid_=false;
+  bool fogUnsupported_=false;
+  Gpu* gpu_ = nullptr;
+  static constexpr int kFramesInFlight = 2;
+  SDL_GPUFence* inFlight_[kFramesInFlight]{};
+  bool submissionFailed_ = false;
+  SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;
+  std::unordered_map<const DrawItem*,glm::vec4> glassItems_;
+  void ClassifyGlass(const std::vector<DrawItem>&);
+  glm::vec4 GlassTint(const DrawItem&) const;
+  void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
+  SDL_GPUTexture *transmission_=nullptr,*transmissionDepth_=nullptr;
+  SDL_GPUGraphicsPipeline* transmissionPipeline_=nullptr;
+  SDL_GPUGraphicsPipeline* glassPipeline_=nullptr;
+  SDL_GPUGraphicsPipeline* meshPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* wirePipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* shadowPipeline_ = nullptr;
+  static constexpr uint32_t kShadowSize = sun::farSize;
+  static constexpr uint32_t nearSize=sun::tile;
+  struct ShadowKey {
+    uint64_t revision;
+    uint32_t first,count;
+    glm::mat4 model;
+    float push;
+    bool operator==(const ShadowKey&) const = default;
+  };
+  struct ShadowCache {
+    std::vector<ShadowKey> keys;
+    glm::mat4 projection{0};
+    glm::vec4 middle{};
+    bool valid=false;
+  } farCache_,detailCache_;
+  SDL_GPUTextureFormat sunFormat_{};
+  SDL_GPUTexture* nearMap_=nullptr;
+  SDL_GPUBuffer* fogLightsBuffer_=nullptr;
+  SDL_GPUTexture* shadowMap_ = nullptr;
+  SDL_GPUTexture* localAtlas_ = nullptr;
+  float depthUnit_ = 0;
+  SDL_GPUSampler* depthSampler_ = nullptr;
+  std::shared_ptr<const SkyVolume> skyVolume_;
+  std::shared_ptr<const SkyVolume> skyUploaded_;  // held, so a new volume never reuses its address
+  std::shared_ptr<const SkyVolume> surfaceVolume_, surfaceUploaded_;
+  SDL_GPUTexture* surfaceTexture_ = nullptr;
+  SDL_GPUTexture* skyTexture_ = nullptr;
+  SDL_GPUSampler* skySampler_ = nullptr;
+  SDL_GPUTexture* depth_ = nullptr;
+  uint32_t depthW_ = 0, depthH_ = 0;
+  SDL_GPUTexture* target_ = nullptr;
+  uint32_t targetW_ = 0, targetH_ = 0;
+  SDL_GPUBuffer* lightBuffer_ = nullptr;
+  SDL_GPUBuffer* im3dBuffer_ = nullptr;
+  uint32_t im3dCapacity_ = 0;
+  SDL_GPUTransferBuffer* upload_ = nullptr;
+  uint32_t uploadCapacity_ = 0;
+  RenderStats stats_;
+  std::string capturePath_;
+  bool offscreen_ = false;
+  glm::vec4 viewRect_{0.0f};
+
+  int inFlightNext_ = 0;
+};
+
+}  // namespace cave

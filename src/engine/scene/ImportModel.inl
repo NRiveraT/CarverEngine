@@ -1,0 +1,525 @@
+// Included by Scene.cpp. Only the explicit import command reads source files.
+// The renderer and scene loader consume size-checked, immutable mesh revisions.
+#include <glm/gtc/packing.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include "Content.h"
+#include <random>
+#include <map>
+#include <set>
+#include <cstring>
+#include <engine/core/Files.h>
+#define CGLTF_IMPLEMENTATION
+#include "../../../third_party/cgltf/cgltf.h"
+
+namespace cave {
+namespace modelio {
+namespace fs=std::filesystem;
+constexpr size_t MiB=1024*1024, maxVertices=500000, maxIndices=1500000;
+constexpr size_t projectLimit=64*MiB;
+constexpr uint32_t magic=0x314d5643;
+struct Header { uint32_t tag, vertices, indices; };
+static_assert(sizeof(Vertex)==28 && sizeof(Header)==12);
+using Bytes=std::vector<uint8_t>;
+void Require(bool ok,const char* message) {
+  if (!ok) throw std::runtime_error(message);
+}
+std::string Key(const Bytes& bytes) {
+  uint64_t h=1469598103934665603ull;
+  for (auto v:bytes) h=(h^v)*1099511628211ull;
+  return std::to_string(h);
+}
+fs::path Revision(const std::string& key) {
+  return ProjectRoot()/"assets"/"imported"/(key+".cmesh");
+}
+void Store(const fs::path& path,const Bytes& bytes) {
+  fs::create_directories(path.parent_path());
+  if (fs::exists(path)) {
+    Require(fs::file_size(path)==bytes.size(),"Cache file already exists with different data");
+    auto existing=ReadBinaryFile(path.string());
+    Require(existing && *existing==bytes,"Cache collision. Existing file kept.");
+  } else Require(WriteFileAtomic(path.string(),bytes.data(),bytes.size()),"Cannot write imported asset");
+}
+struct Budget {
+  size_t remaining=64*MiB;
+  static void* Allocate(void* user,cgltf_size size) {
+    auto& b=*static_cast<Budget*>(user);
+    if (size>b.remaining) return nullptr;
+    b.remaining-=size;
+    return std::calloc(1,std::max(size,size_t(1)));
+  }
+  static void Free(void*,void* p) { std::free(p); }
+};
+Bytes Read(const fs::path& path,size_t limit) {
+  Require(fs::is_regular_file(path),"Missing model or linked file");
+  auto size=fs::file_size(path);
+  Require(size && size<=limit,"Empty file or import byte limit exceeded");
+  Bytes data(size);
+  std::ifstream in(path,std::ios::binary);
+  Require(bool(in.read(reinterpret_cast<char*>(data.data()),size)),"Cannot read asset");
+  return data;
+}
+// GLB has one JSON chunk followed by a BIN chunk. Keep only the bounded
+// JSON chunk alive. Read accessor views once and compressed images one at a time.
+struct SourceReader {
+  std::ifstream file;
+  size_t offset=0, length=0, size=0;
+  Bytes Open(const fs::path& path) {
+    size=fs::file_size(path);
+    file.open(path,std::ios::binary);
+    uint32_t header[5]{};
+    Require(bool(file.read(reinterpret_cast<char*>(header),sizeof(header))),"Missing or truncated source");
+    if (header[0]!=0x46546c67) return Read(path,32*MiB);
+    Require(header[1]==2 && header[2]==size && header[4]==0x4e4f534a &&
+            header[3] && header[3]<=32*MiB && header[3]%4==0,"Invalid GLB or JSON exceeds 32 MiB");
+    Bytes text(header[3]);
+    Require(bool(file.read(reinterpret_cast<char*>(text.data()),text.size())),"Truncated GLB JSON");
+    if (size==20+text.size()) return text;
+    uint32_t bin[2]{};
+    offset=28+text.size();
+    Require(file.read(reinterpret_cast<char*>(bin),8) && bin[1]==0x004e4942 &&
+            offset+bin[0]<=size,"Invalid GLB binary chunk");
+    length=bin[0];
+    return text;
+  }
+  bool Embedded(const cgltf_buffer_view& view) const { return !view.buffer->uri; }
+  void Copy(const cgltf_buffer_view& view,void* dest) {
+    Require(view.offset<=length && view.size<=length-view.offset &&
+            file.seekg(offset+view.offset).read(static_cast<char*>(dest),view.size),"Truncated binary view");
+  }
+};
+struct Import {
+  SourceReader source;
+  ContentAsset* content=nullptr;
+  ImportProgress* progress=nullptr;
+  std::map<std::string,glm::vec3> averages;
+  void Check(int percent) const {
+    if (!progress) return;
+    Require(!progress->cancel.load(),"Import cancelled");
+    progress->percent=percent;
+  }
+  fs::path directory;
+  Budget budget;
+  cgltf_options options{};
+  size_t external=32*MiB, imageBudget=32*MiB;
+  std::map<cgltf_image*,std::string> images;
+  std::map<int,MeshData> groups;
+  size_t vertexCount=0,indexCount=0;
+  float scale=1;
+  Import() { options.memory={Budget::Allocate,Budget::Free,&budget}; }
+
+  Bytes Uri(std::string uri,size_t maxSize) {
+    if (uri.starts_with("data:")) {
+      auto start=uri.find(";base64,");
+      Require(start!=std::string::npos,"Expected a base64 data URI");
+      auto data=uri.substr(start+8);
+      Require(!data.empty() && data.size()%4==0,"Invalid base64 data");
+      size_t size=data.size()/4*3-int(data.back()=='=')-int(data[data.size()-2]=='=');
+      Require(size && size<=maxSize,"Embedded data limit exceeded");
+      void* raw=nullptr;
+      Require(cgltf_load_buffer_base64(&options,size,data.c_str(),&raw)==cgltf_result_success,"Invalid embedded data");
+      std::unique_ptr<void,decltype(&std::free)> hold(raw,std::free);
+      auto bytes=static_cast<uint8_t*>(raw);
+      return Bytes(bytes,bytes+size);
+    }
+    uri.resize(cgltf_decode_uri(uri.data()));
+    fs::path relative(uri);
+    Require(!relative.has_root_path() && uri.find(':')==std::string::npos,"Expected a local relative URI");
+    auto path=fs::canonical(directory/relative);
+    auto sub=path.lexically_relative(directory);
+    Require(!sub.empty() && *sub.begin()!="..","Linked file is outside the model directory");
+    return Read(path,maxSize);
+  }
+  std::string Texture(const cgltf_texture_view& view) {
+    if (!view.texture) return {};
+    auto* image=view.texture->image;
+    Require(image && !view.has_transform && view.texcoord==0,"Expected an untransformed PNG/JPEG on UV0");
+    if (images.contains(image)) return images.at(image);
+    Require(images.size()<(content?256:TexturePages::limit),"Texture count exceeds import budget");
+    Check(40+int(25*images.size()/std::max(size_t(1),content?content->images:size_t(1))));
+    Bytes bytes;
+    const auto cap=std::min(imageBudget,16*MiB);
+    if (auto* v=image->buffer_view) {
+      Require(v->size && v->size<=cap,"Invalid embedded image size");
+      if (source.Embedded(*v)) {
+        bytes.resize(v->size);
+        source.Copy(*v,bytes.data());
+      } else {
+        const auto* p=cgltf_buffer_view_data(v);
+        Require(p!=nullptr,"Missing image bytes");
+        bytes.assign(p,p+v->size);
+      }
+    } else {
+      Require(image->uri,"Missing image");
+      bytes=Uri(image->uri,cap);
+    }
+    imageBudget-=bytes.size();
+    int x,y,c;
+    Require(stbi_info_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c) && x>0 && y>0 && x<=2048 && y<=2048,
+            "Expected a PNG/JPEG up to 2048 pixels per axis");
+    std::string file="imported/"+Key(bytes)+(bytes[0]==137 ? ".png" : ".jpg");
+    if (content && !averages.contains(file)) {
+      // Decode one image at a time. Linear diffuse proxy for nonresident maps.
+      std::unique_ptr<stbi_uc,decltype(&stbi_image_free)> pixels(
+          stbi_load_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c,4),stbi_image_free);
+      Require(bool(pixels),"Cannot decode texture");
+      glm::vec3 sum(0);
+      int samples=0;
+      for (int j=0;j<y;j+=std::max(y/64,1)) for (int i=0;i<x;i+=std::max(x/64,1)) {
+        auto* p=pixels.get()+4*(j*x+i);
+        for (int k=0;k<3;k++) {
+          float b=p[k]/255.f;
+          sum[k]+=b<=.04045f ? b/12.92f : std::pow((b+.055f)/1.055f,2.4f);
+        }
+        ++samples;
+      }
+      averages[file]=sum/float(samples);
+      content->textures.push_back(file);
+    }
+    Store(ProjectRoot()/"assets"/"textures"/file,bytes);
+    return images[image]=file;
+  }
+
+  SurfaceMaterial Material(const cgltf_material* source) {
+    SurfaceMaterial m;
+    if (!source) return m;
+    Require(content || source->alpha_mode==cgltf_alpha_mode_opaque,"Use project import for masked or blended materials");
+    const auto& p=source->pbr_metallic_roughness;
+    if (source->has_pbr_metallic_roughness) {
+      m.baseColor.rgb=glm::make_vec3(p.base_color_factor);
+      m.baseMap=Texture(p.base_color_texture);
+      m.roughness=p.roughness_factor;
+      m.metallic=p.metallic_factor;
+      m.ormMap=Texture(p.metallic_roughness_texture);
+      // glTF metallic-roughness defines G and B only. R is meaningful
+      // when an occlusion binding explicitly shares this image and UV set.
+      const auto& ao=source->occlusion_texture;
+      auto* mr=p.metallic_roughness_texture.texture;
+      m.occlusionStrength=mr && mr->image && ao.texture && ao.texture->image==mr->image &&
+        ao.texcoord==p.metallic_roughness_texture.texcoord ? ao.scale : 0.f;
+    }
+    m.emission.rgb=glm::make_vec3(source->emissive_factor);
+    m.emissionMap=Texture(source->emissive_texture);
+    m.normalMap=Texture(source->normal_texture);
+    m.normalStrength=source->normal_texture.scale;
+    return m;
+  }
+
+  void Primitive(cgltf_data& data,const cgltf_primitive& prim,const glm::mat4& model) {
+    Require(prim.type==cgltf_primitive_type_triangles && !prim.has_draco_mesh_compression && !prim.targets_count,
+            "Use uncompressed static triangle primitives");
+    const auto* pos=cgltf_find_accessor(&prim,cgltf_attribute_type_position,0);
+    const auto* normal=cgltf_find_accessor(&prim,cgltf_attribute_type_normal,0);
+    const auto* uv=cgltf_find_accessor(&prim,cgltf_attribute_type_texcoord,0);
+    Require(pos && pos->type==cgltf_type_vec3 && pos->count && pos->count<=maxVertices-vertexCount,"Invalid position stream or vertex cap");
+    if (normal) Require(normal->count==pos->count && normal->type==cgltf_type_vec3,"Invalid normals");
+    if (uv) Require(uv->count==pos->count && uv->type==cgltf_type_vec2,"Invalid UV0");
+    const size_t count=prim.indices ? prim.indices->count : pos->count;
+    Require(count && count%3==0 && count<=maxIndices-indexCount,"Invalid triangle list or index cap");
+    vertexCount+=pos->count; indexCount+=count;
+    auto& mesh=groups[prim.material ? int(prim.material-data.materials) : -1];
+    auto linear=glm::mat3(model);
+    float det=glm::determinant(linear);
+    Require(std::isfinite(det) && std::abs(det)>1e-15f,"Singular node transform");
+    auto normals=glm::transpose(glm::inverse(linear));
+    auto base=uint32_t(mesh.vertices.size());
+    for (size_t i=0;i<pos->count;++i) {
+      float v[3]{},n[3]{},t[2]{};
+      Require(cgltf_accessor_read_float(pos,i,v,3) && (!normal || cgltf_accessor_read_float(normal,i,n,3))
+              && (!uv || cgltf_accessor_read_float(uv,i,t,2)),"Unreadable vertex");
+      auto p=scale*glm::vec3(model*glm::vec4(glm::make_vec3(v),1));
+      auto a=normals*glm::make_vec3(n);
+      Require(glm::all(glm::lessThan(glm::abs(p),glm::vec3(1e6f))) && std::isfinite(glm::dot(a,a))
+          && std::abs(t[0])<65504 && std::abs(t[1])<65504,"Invalid vertex range");
+      mesh.vertices.push_back({p,a,glm::packHalf2x16(glm::make_vec2(t))});
+    }
+    for (size_t i=0;i<count;i+=3) {
+      uint32_t idx[3];
+      for (int k=0;k<3;++k) {
+        size_t j=prim.indices ? cgltf_accessor_read_index(prim.indices,i+k) : i+k;
+        Require(j<pos->count,"Invalid vertex index");
+        idx[k]=base+uint32_t(j);
+      }
+      if (det<0) std::swap(idx[1],idx[2]);
+      auto& a=mesh.vertices[idx[0]];
+      auto face=glm::cross(mesh.vertices[idx[1]].position-a.position,mesh.vertices[idx[2]].position-a.position);
+      if (glm::dot(face,face)<1e-20f) continue;
+      for (auto j:idx) {
+        mesh.indices.push_back(j);
+        if (!normal) mesh.vertices[j].normal+=face;
+      }
+    }
+    for (size_t i=base;i<mesh.vertices.size();++i) {
+      auto& n=mesh.vertices[i].normal;
+      n=glm::dot(n,n)>1e-20f ? glm::normalize(n) : glm::vec3(0,1,0);
+    }
+  }
+};
+} // namespace modelio
+
+const ModelAsset* FindModel(const Scene& scene,const std::string& name) {
+  if (!name.empty()) for (const auto& a:scene.models) if (a.name==name) return &a;
+  return nullptr;
+}
+const MeshData* ModelAsset::Geometry() const {
+  using namespace modelio;
+  if (mesh || attempted) return mesh.get();
+  attempted=true;
+  try {
+    if (revision.empty() || revision.size()>20 || revision.find_first_not_of("0123456789")!=std::string::npos) return nullptr;
+    auto bytes=Read(Revision(revision),24*MiB);
+    if (bytes.size()<sizeof(Header) || Key(bytes)!=revision) return nullptr;
+    Header h;
+    std::memcpy(&h,bytes.data(),sizeof(h));
+    if (h.tag!=magic || !h.vertices || !h.indices || h.vertices>maxVertices || h.indices>maxIndices || slots.size()>64) return nullptr;
+    size_t offset=sizeof(h)+h.vertices*sizeof(Vertex);
+    if (bytes.size()!=offset+4*h.indices) return nullptr;
+    size_t count=0;
+    for (auto& slot:slots) {
+      if (!slot.count || slot.count%3) return nullptr;
+      count+=slot.count;
+    }
+    if (count!=h.indices) return nullptr;
+    auto result=std::make_shared<MeshData>();
+    result->vertices.resize(h.vertices);
+    result->indices.resize(h.indices);
+    std::memcpy(result->vertices.data(),bytes.data()+sizeof(h),offset-sizeof(h));
+    std::memcpy(result->indices.data(),bytes.data()+offset,4*h.indices);
+    for (auto index:result->indices) if (index>=h.vertices) return nullptr;
+    for (auto& v:result->vertices) {
+      auto uv=glm::unpackHalf2x16(v.texcoord);
+      if (!glm::all(glm::lessThan(glm::abs(v.position),glm::vec3(1e6f))) ||
+          !std::isfinite(glm::dot(v.normal,v.normal)) || !std::isfinite(glm::dot(uv,uv))) return nullptr;
+    }
+    mesh=std::move(result);
+  } catch (const std::exception&) { return nullptr; }
+  return mesh.get();
+}
+
+static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const std::string& name,float scale,
+                         std::string& error,ContentAsset* content,ImportProgress* progress,bool analysis) {
+  using namespace modelio;
+  error.clear();
+  try {
+    Require(!name.empty() && name.size()<=128 && scale>0 && scale<=10000,"Choose a model name and a positive import scale");
+    auto existing=std::find_if(scene.models.begin(),scene.models.end(),[&](auto& m){return m.name==name;});
+    Require(existing!=scene.models.end() || scene.models.size()<64,"Level model limit reached");
+    Import job;
+    job.scale=scale;
+    job.directory=fs::canonical(path).parent_path();
+    job.content=content;
+    job.progress=progress;
+    job.Check(1);
+    auto file=job.source.Open(path);
+    if (content) {
+      content->bytes=job.source.size;
+      job.imageBudget=512*MiB; // total disk input, still 16 MiB per image
+    }
+    cgltf_data* raw=nullptr;
+    Require(cgltf_parse(&job.options,file.data(),file.size(),&raw)==cgltf_result_success,"Cannot parse glTF 2.0 or GLB");
+    std::vector<Bytes> buffers;
+    std::unique_ptr<cgltf_data,decltype(&cgltf_free)> data(raw,cgltf_free);
+    Require(data->nodes_count<=4096,"More than 4096 nodes. Split the scene.");
+    Require(data->buffers_count<=128,"More than 128 buffers. Merge buffers on export.");
+    Require(data->materials_count<=64,"More than 64 materials. Merge materials or split the scene.");
+    if (data->extensions_required_count)
+      throw std::runtime_error(std::string("Unsupported required glTF extension: ")+
+        (data->extensions_required[0]?data->extensions_required[0]:"unknown"));
+    if (content) {
+      content->images=data->images_count;
+      Require(content->images<=256,"More than 256 images in one source");
+      for (size_t i=0;i<data->materials_count;++i)
+        if (data->materials[i].alpha_mode!=cgltf_alpha_mode_opaque) ++content->masked;
+    }
+    for (size_t i=0;i<data->buffers_count;++i) {
+      auto& b=data->buffers[i];
+      Require(b.size>0,"Invalid buffer size");
+      if (!b.uri) {
+        Require(!i && b.size<=job.source.length,"Missing GLB buffer");
+      } else if (!analysis) {
+        Require(b.size<=job.external,"Linked geometry exceeds 32 MiB");
+        buffers.push_back(job.Uri(b.uri,job.external));
+        job.external-=buffers.back().size();
+        Require(buffers.back().size()>=b.size,"Linked buffer is truncated");
+        b.data=buffers.back().data();
+      }
+    }
+    for (size_t i=0;i<data->buffer_views_count;++i) {
+      auto& v=data->buffer_views[i];
+      Require(v.buffer && v.offset<=v.buffer->size && v.size<=v.buffer->size-v.offset && v.stride<=252,
+              "Invalid buffer view");
+    }
+    size_t geometryBudget=32*MiB;
+    for (size_t i=0;i<data->accessors_count;++i) {
+      auto& a=data->accessors[i];
+      Require(!a.is_sparse && a.buffer_view && a.count && a.count<=maxIndices && a.stride && a.stride<=252 &&
+              a.offset<=a.buffer_view->size,"Invalid or sparse accessor");
+      auto& view=*a.buffer_view;
+      Require(!view.has_meshopt_compression,"Compressed geometry requires offline decompression");
+      if (!analysis && !view.data && job.source.Embedded(view)) {
+        Require(view.size && view.size<=geometryBudget,"Geometry streams exceed 32 MiB");
+        geometryBudget-=view.size;
+        view.data=std::malloc(view.size); // cgltf_free owns per-view overrides
+        Require(view.data!=nullptr,"Cannot allocate geometry stream");
+        job.source.Copy(view,view.data);
+      }
+    }
+    Require(cgltf_validate(data.get())==cgltf_result_success,"Invalid glTF data or scene graph");
+    const auto* active=data->scene ? data->scene : data->scenes_count ? data->scenes : nullptr;
+    for (size_t i=0;i<data->nodes_count;++i) {
+      auto* node=&data->nodes[i];
+      if (content) {
+        SourceNode n;
+        n.name=node->name ? node->name : "Node "+std::to_string(i);
+        Require(n.name.size()<=256,"Node name exceeds 256 bytes");
+        if (node->parent) n.parent=int(node->parent-data->nodes);
+        if (node->mesh) n.mesh=int(node->mesh-data->meshes);
+        n.local.resize(16);
+        cgltf_node_transform_local(node,n.local.data());
+        content->nodes.push_back(std::move(n));
+      }
+      auto* root=node;
+      int depth=0;
+      while (root->parent) { Require(++depth<=128,"Node hierarchy too deep"); root=root->parent; }
+      if (active && (!active->nodes_count || std::find(active->nodes,active->nodes+active->nodes_count,root)==active->nodes+active->nodes_count)) continue;
+      if (content) content->nodes.back().active=true;
+      if (!node->mesh) continue;
+      if (content && content->selectedNode>=0 && int(i)!=content->selectedNode) continue;
+      Require(!node->skin,"Skinned nodes require a skeletal importer");
+      glm::mat4 matrix(1);
+      cgltf_node_transform_world(node,glm::value_ptr(matrix));
+      for (size_t j=0;j<node->mesh->primitives_count;++j) {
+        job.Check(5+int(35*i/data->nodes_count));
+        auto& prim=node->mesh->primitives[j];
+        if (content) {
+          auto* position=cgltf_find_accessor(&prim,cgltf_attribute_type_position,0);
+          Require(position && position->count<=maxVertices-content->vertices,"Geometry exceeds 500,000 vertices");
+          content->vertices+=position->count;
+          auto count=prim.indices ? prim.indices->count : position->count;
+          Require(count<=maxIndices-content->indices,"Geometry exceeds 500,000 triangles");
+          content->indices+=count;
+        }
+        if (!analysis) job.Primitive(*data,prim,matrix);
+      }
+    }
+    if (analysis) {
+      Require(content->indices>0,"No active static geometry found for this selection");
+      content->materials.resize(data->materials_count);
+      job.Check(100);
+      return true;
+    }
+    ModelAsset result;
+    result.name=name;
+    result.scale=scale;
+    result.source=fs::absolute(path).lexically_normal().string();
+    auto merged=std::make_shared<MeshData>();
+    merged->vertices.reserve(job.vertexCount);
+    merged->indices.reserve(job.indexCount);
+    auto library=scene.materials;
+    std::set<std::string> keys;
+    for (auto& [id,group]:job.groups) {
+      if (group.indices.empty()) continue;
+      auto* src=id<0 ? nullptr : data->materials+id;
+      std::string key=src && src->name && *src->name ? src->name : id<0 ? "Default" : "Slot "+std::to_string(id);
+      if (!keys.insert(key).second) {key+=" #"+std::to_string(id); Require(keys.insert(key).second,"Duplicate material keys");}
+      Require(key.size()<=128 && result.slots.size()<64,"Too many slots or material name too long");
+      auto m=job.Material(src);
+      m.name=name+" / "+key;
+      if (content) {
+        SourceSlot slot;
+        slot.key=key;
+        m.assetId=content->model.assetId+"/"+key;
+        if (src) {
+          slot.alpha=src->alpha_mode==cgltf_alpha_mode_mask?"MASK":src->alpha_mode==cgltf_alpha_mode_blend?"BLEND":"OPAQUE";
+          slot.doubleSided=src->double_sided!=0;
+          slot.cutoff=src->alpha_cutoff;
+          slot.occlusion=job.Texture(src->occlusion_texture);
+          m.opacity=src->alpha_mode==cgltf_alpha_mode_blend ? src->pbr_metallic_roughness.base_color_factor[3] : 1.f;
+        }
+        if (!m.baseMap.empty()) slot.average=job.averages.at(m.baseMap);
+        slot.surface=m;
+        content->materials.push_back(slot);
+      }
+      ModelSlot slot{key,m.name,uint32_t(group.indices.size())};
+      if (existing!=scene.models.end()) for (auto& old:existing->slots) if (old.key==key) slot.material=old.material;
+      auto found=std::find_if(library.entries.begin(),library.entries.end(),[&](auto& v){return v.name==m.name;});
+      if (found==library.entries.end()) library.entries.push_back(m);
+      else {
+        Require(existing!=scene.models.end(),"Imported material name already in use");
+        *found=m;
+      }
+      slot.lo=slot.hi=group.vertices.front().position;
+      for (auto& v:group.vertices) {
+        slot.lo=glm::min(slot.lo,v.position);
+        slot.hi=glm::max(slot.hi,v.position);
+      }
+      result.slots.push_back(slot);
+      auto base=uint32_t(merged->vertices.size());
+      merged->vertices.insert(merged->vertices.end(),group.vertices.begin(),group.vertices.end());
+      for (auto index:group.indices) merged->indices.push_back(base+index);
+      group=MeshData{};
+    }
+    Require(!result.slots.empty(),"No visible static triangles");
+    if (!content) {
+      auto pages=library.Pages();
+      Require(!pages->overflow,"Import would exceed the 12 material pages");
+      for (auto& entry:job.images)
+        Require(pages->Find(entry.second,true)>=0 || pages->Find(entry.second,false)>=0,"Texture decode failed");
+    }
+    if (content) {
+      // Cook each unique mapping independently. Peak decode storage stays
+      // bounded to one source image, irrespective of source scene size.
+      std::set<std::string> cooked;
+      auto cook=[&](const std::string& image,bool color,bool normal=false) {
+        if (image.empty()) return;
+        auto key=PageName(image,color);
+        auto path=DetailPath(key,normal);
+        if (path.empty() || !cooked.insert(path.string()).second) return;
+        job.Check(65+int(30*cooked.size()/std::max(size_t(1),content->images+cooked.size())));
+        auto detail=TextureDetail::Read(key,normal);
+        Require(detail.blocks.size()==TextureDetail::bytes,"Cannot compress imported texture");
+        Store(path,detail.blocks);
+        TexturePages preview;
+        Require(LoadPage(preview,key),"Cannot prepare preview texture");
+        Store(PreviewPath(key),preview.pixels);
+      };
+      for (auto& slot:content->materials) {
+        auto& m=slot.surface;
+        cook(m.baseMap,true);cook(m.normalMap,false,true);
+        cook(m.ormMap,false);cook(m.emissionMap,true);
+      }
+    }
+    job.Check(96);
+    Header h{magic,uint32_t(merged->vertices.size()),uint32_t(merged->indices.size())};
+    const size_t offset=sizeof(h)+sizeof(Vertex)*h.vertices;
+    Bytes bytes(offset+4*h.indices);
+    std::memcpy(bytes.data(),&h,sizeof(h));
+    std::memcpy(bytes.data()+sizeof(h),merged->vertices.data(),offset-sizeof(h));
+    std::memcpy(bytes.data()+offset,merged->indices.data(),4*h.indices);
+    result.revision=Key(bytes);
+    result.mesh=merged;
+    size_t total=bytes.size();
+    for (auto& other:scene.models) if (other.name!=name) {
+      std::error_code ec;
+      Require(other.revision.find_first_not_of("0123456789")==std::string::npos,"Invalid existing cache key");
+      auto size=fs::file_size(Revision(other.revision),ec);
+      if (!ec) { Require(size<=projectLimit-total,"Level exceeds 64 MiB of model geometry"); total+=size; }
+    }
+    Require(ModelPlacementsFit(scene,&result),"Reimport exceeds static placement budget");
+    Store(Revision(result.revision),bytes);
+    job.Check(100);
+    if (content) {
+      result.assetId=content->model.assetId;
+      content->model=std::move(result);
+      return true;
+    }
+    if (existing==scene.models.end()) scene.models.push_back(std::move(result));
+    else *existing=std::move(result);
+    scene.materials=std::move(library);
+    return true;
+  } catch(const std::exception& e) { error=e.what(); return false; }
+}
+bool ImportModel(Scene& scene,const std::filesystem::path& path,const std::string& name,float scale,std::string& error) {
+  return ConvertModel(scene,path,name,scale,error,nullptr,nullptr,false);
+}
+#include "Content.inl"
+} // namespace cave

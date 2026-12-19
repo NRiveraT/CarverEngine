@@ -1,0 +1,172 @@
+// First two Poisson tiers from GameEngine/shaders/localshadow.glsl.
+#include "shadow_math.hlsli"
+static const float3 disc[32] = {
+  float3(+0.70294, +0.71125, 0.01021),
+  float3(-0.97886, +0.20454, 0.01150),
+  float3(+0.41227, -0.91106, 0.01153),
+  float3(-0.56050, -0.82816, 0.03153),
+  float3(-0.13665, +0.99062, 0.03933),
+  float3(+0.65085, +0.75921, 0.06062),
+  float3(+0.19185, -0.98143, 0.06273),
+  float3(+0.99865, -0.05195, 0.06544),
+  float3(+0.74666, -0.66520, 0.07051),
+  float3(-0.93359, +0.35834, 0.07194),
+  float3(-0.95707, -0.28987, 0.07202),
+  float3(-0.28394, -0.95884, 0.10416),
+  float3(-0.48423, +0.87494, 0.10579),
+  float3(+0.89158, +0.45285, 0.11455),
+  float3(+0.08976, +0.99596, 0.13864),
+  float3(-0.66004, -0.75123, 0.14072),
+  float3(+0.36536, -0.93087, 0.14298),
+  float3(+0.55913, +0.82908, 0.15444),
+  float3(+0.99986, +0.01698, 0.15846),
+  float3(-0.99993, +0.01198, 0.16118),
+  float3(-0.71312, +0.70105, 0.16686),
+  float3(+0.68473, -0.72880, 0.17702),
+  float3(+0.01715, -0.99985, 0.18208),
+  float3(-0.91638, +0.40030, 0.19626),
+  float3(-0.91208, -0.41001, 0.20483),
+  float3(+0.95798, -0.28682, 0.21596),
+  float3(-0.29215, +0.95637, 0.25476),
+  float3(+0.87312, +0.48750, 0.26321),
+  float3(+0.40702, +0.91342, 0.27286),
+  float3(-0.46901, -0.88319, 0.27296),
+  float3(+0.45384, -0.89108, 0.27503),
+  float3(-0.22538, -0.97427, 0.28537)
+};
+
+float3 ReceiverNormal(float3 position, float3 n)
+{
+  float3 triangleNormal = cross(ddx(position), ddy(position));
+  if (dot(triangleNormal, triangleNormal) < 1e-18) return n;
+  triangleNormal = normalize(triangleNormal);
+  if (dot(triangleNormal, n) < 0) triangleNormal = -triangleNormal;
+  return dot(triangleNormal, n) >= 0.866 ? n : triangleNormal;
+}
+
+struct Receiver {
+  float3 direction;
+  float3 normal;
+  float distanceToLight;
+  float facing;
+  float nearZ;
+  float farZ;
+  float precisionUnit;
+  float2 inverseAtlas;
+  uint first;
+  bool cube;
+};
+
+// Return a radial blocker distance, zero for clear, negative for unusable.
+// Search and filtering use the same test, including the slope rejection.
+// The face is chosen per tap so a point-light filter can cross a cube seam.
+float BlockerAt(Receiver r, float3 direction)
+{
+  uint index = r.first;
+  if (r.cube) index += PointFace(direction);
+  LocalFace face = ReadFace(index);
+  float4 tile = face.tile;
+  float4 projected = mul(face.projection, float4(direction, 0));
+  if (projected.w <= 0 || any(abs(projected.xy) > projected.w)) return -1;
+  float2 uv = projected.xy / projected.w * float2(0.5, -0.5) + 0.5;
+  float2 center = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0) + 0.5;
+  float stored = localAtlas.SampleLevel(localSampler, (tile.xy + center) * r.inverseAtlas, 0);
+  // Reconstruct the actual texel ray, not the continuous disc direction.
+  // Projection rows 0/1 are right/up divided by tan(halfFov), row 3 is forward.
+  float2 ndc = (center / tile.z - 0.5) * float2(2, -2);
+  float slope = tile.w * tile.z * 0.5;
+  float3 ray = normalize(face.projection[3].xyz + slope * slope *
+                        (face.projection[0].xyz * ndc.x + face.projection[1].xyz * ndc.y));
+  float axis = dot(ray, face.projection[3].xyz);
+  float angle = length(ray - r.direction);
+  float t = ReceiverDistance(r.facing, dot(ray, r.normal), r.distanceToLight, angle);
+  if (t < 0) return -1;
+  float axial = t * axis;
+  float reference = ShadowDepth(axial * (1.0 - 0.5 * tile.w), r.nearZ, r.farZ);
+  if (stored + r.precisionUnit >= reference) return 0;
+  return ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5);
+}
+
+float CenterVisibility(Receiver r)
+{
+  // At a silhouette the receiver plane may be unreliable for the entire
+  // disc. Fall back to a single comparison at the receiver distance.
+  r.facing = 0;
+  return BlockerAt(r, r.direction) > 0 ? 0 : 1;
+}
+
+float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
+{
+  if (light.extra.y < 1) return 1;
+  Receiver r;
+  uint width, height;
+  localAtlas.GetDimensions(width, height);
+  r.inverseAtlas = 1.0 / float2(width, height);
+  r.first = (uint)light.extra.y - 1;
+  r.cube = light.direction.w < -1;
+  r.precisionUnit = light.extra.z;
+  r.farZ = light.positionRange.w;
+  r.nearZ = LocalNear(r.farZ);
+  float3 relative = p - light.positionRange.xyz;
+  LocalFace face = ReadFace(r.first + (r.cube ? PointFace(relative) : 0));
+  float axial = dot(face.projection[3].xyz, relative);
+  if (axial <= r.nearZ) return 1;
+  float texelAngle = face.tile.w;
+  float grazing = sqrt(saturate(1 - ndotl * ndotl));
+  float offset = min(0.05, texelAngle * axial * grazing);
+  relative += normal * offset;
+  r.distanceToLight = max(length(relative), 1e-5);
+  r.direction = relative / r.distanceToLight;
+  r.normal = normal;
+  r.facing = dot(relative, normal);
+  float3 up = abs(r.direction.y) < 0.999 ? float3(0,1,0) : float3(1,0,0);
+  float3 right = normalize(cross(up, r.direction));
+  float3 vertical = cross(r.direction, right);
+
+  // Same angular limit as GameEngine, capped at ten texels on narrow spots.
+  float cap = max(1.5 * texelAngle, min(28.0 * 2.0 / 1024.0, 10.0 * texelAngle));
+  float emitter = light.extra.w;
+  float radius = 1.5 * texelAngle;
+  const float reach = 1.2247;
+  if (emitter > 0) {
+    float sum = 0, count = 0;
+    bool usable = false;
+    // Stratified disc with a centre and four close taps to retain contact edges.
+    [loop] for (int i = 0; i < 21; ++i) {
+      float2 delta = 0;
+      if (i < 16) {
+        float3 tap = disc[i];
+        delta = tap.xy * (sqrt(tap.z) / 0.37513 * cap * reach);
+      } else if (i < 20) {
+        delta = disc[i - 16].xy * texelAngle;
+      }
+      float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
+      float blocker = BlockerAt(r, ray);
+      usable = usable || blocker >= 0;
+      if (blocker > 0) {
+        sum += min(blocker, r.distanceToLight);
+        count += 1;
+      }
+    }
+    if (!usable) return CenterVisibility(r);
+    if (count == 0) return 1;
+    radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
+  }
+
+  // Expand the progressive Poisson prefix to the measured penumbra.
+  int taps = radius <= 3.0 * texelAngle ? 16 : 32;
+  float prefix = taps == 16 ? 0.37513 : 0.53420;
+  float weight = 0, visible = 0;
+  [loop] for (int j = 0; j < taps; ++j) {
+    float3 tap = disc[j];
+    float u = saturate(tap.z / (prefix * prefix));
+    float2 delta = tap.xy * (sqrt(u) * radius * reach);
+    float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
+    float blocker = BlockerAt(r, ray);
+    if (blocker < 0) continue;
+    weight += 1 - u;
+    if (blocker == 0) visible += 1 - u;
+  }
+  if (weight <= 0) return CenterVisibility(r);
+  return visible / weight;
+}

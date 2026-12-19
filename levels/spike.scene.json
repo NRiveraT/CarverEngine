@@ -1,0 +1,25 @@
+{
+  "lights": [
+    { "id": 1, "name": "Torch A", "enabled": true, "type": "Point", "position": [0.0, 4.0, 0.0], "rotationDeg": [-90.0, 0.0, 0.0],
+      "color": { "rgb": [1.0, 0.78, 0.5] }, "intensity": 40.0, "range": 18.0, "spotAngleDeg": 35.0, "spotSoftness": 0.3 },
+    { "id": 2, "name": "Torch B", "enabled": true, "type": "Point", "position": [34.0, 4.0, -12.0], "rotationDeg": [-90.0, 0.0, 0.0],
+      "color": { "rgb": [1.0, 0.78, 0.5] }, "intensity": 40.0, "range": 18.0, "spotAngleDeg": 35.0, "spotSoftness": 0.3 },
+    { "id": 3, "name": "Torch passage", "enabled": true, "type": "Point", "position": [17.0, 2.5, -6.0], "rotationDeg": [-90.0, 0.0, 0.0],
+      "color": { "rgb": [1.0, 0.78, 0.5] }, "intensity": 15.0, "range": 12.0, "spotAngleDeg": 35.0, "spotSoftness": 0.3 }
+  ],
+  "objects": [],
+  "render": {
+    "sun": { "azimuthDeg": 35.0, "elevationDeg": 40.0, "sunColor": { "rgb": [1.0, 0.92, 0.8] }, "sunIntensity": 0.0,
+             "skyTop": { "rgb": [0.25, 0.45, 0.85] }, "skyHorizon": { "rgb": [0.75, 0.82, 0.9] }, "ground": { "rgb": [0.15, 0.13, 0.12] } },
+    "ambient": 0.12,
+    "exposure": 1.0,
+    "fogColor": { "rgb": [0.02, 0.02, 0.025] },
+    "fogDensity": 0.02,
+    "showGrid": true,
+    "fovDeg": 75.0
+  },
+  "player": { "capsuleRadius": 0.35, "capsuleHeight": 1.8, "eyeHeight": 1.65, "walkSpeed": 2.5, "maxSlopeDeg": 35.0,
+              "stepHeight": 0.4, "jumpHeight": 1.0, "mouseSensitivity": 0.12 },
+  "playerStart": [-4.0, 0.0, 4.0],
+  "nextId": 4
+}

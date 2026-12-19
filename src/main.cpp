@@ -1,0 +1,162 @@
+// Cave: entry point. Relative level paths are from the project root (engine/Paths.h).
+//   Cave.exe [levels/<name>.scene.json] [--play] [--gpu-debug] [--no-vsync]
+//   The cave layout is levels/<name>.carver.json next to the scene.
+//            [--frames N [--screenshot out.bmp]] [--select <name>]   (automated checks)
+//            [--hide-ui] [--offscreen] [--camera x,y,z,yawDeg,pitchDeg]
+//            [--carver-drag-bench N] [--carver-debug bounds,tint,wire,raw,locked,bricks]
+#include <engine/App.h>
+#include <engine/Paths.h>
+
+#ifdef CAVE_TOOLS
+#include <carver_ui/CarverEditor.h>
+#include <live/LiveEditor.h>
+#include <live/PlayerEditor.h>
+#endif
+
+#include <SDL3/SDL_main.h>
+
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_log.h>
+
+#include "AutomationGuard.h"
+#include <charconv>
+#include <chrono>
+#include <fstream>
+#include <cstdio>
+#include <filesystem>
+#include <cstdlib>
+#include <cstring>
+
+#ifdef CAVE_TOOLS
+// Capture CPU state before shutdown can block on a lost device. Never
+// overwrite authored files, and never save synthetic automation edits.
+static void SaveRecovery(const std::filesystem::path& root, const cave::App& app,
+                         const cave::CarverEditor& editor, const std::string& reason)
+{
+  try {
+    const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    const auto folder = root / "Recovery" / std::to_string(stamp);
+    if (!std::filesystem::create_directories(folder)) return;
+    const bool scene = cave::SaveScene((folder / "Recovered.scene.json").string(), app.scene);
+    const bool layout = cave::carver::SaveLayout((folder / "Recovered.carver.json").string(), editor.LayoutData());
+    const bool player = cave::SaveActor((folder / "player.actor.json").string(), app.playerAsset);
+    std::ofstream(folder / "failure.txt") << reason << "\nSource " << app.options.scenePath
+      << "\nScene " << scene << "\nLayout " << layout << "\nPlayer " << player << "\n";
+    SDL_Log("Recovery copies in %s (scene %d, layout %d, player %d)", folder.string().c_str(), scene, layout, player);
+  } catch (const std::exception& e) {
+    SDL_Log("Recovery failed: %s", e.what());
+  }
+}
+#endif
+
+int main(int argc, char** argv)
+{
+  cave::AppOptions options;
+  for (int i = 1; i < argc; ++i) {
+    if (!std::strcmp(argv[i], "--play")) options.startInPlay = true;
+    else if (!std::strcmp(argv[i], "--gpu-debug")) options.gpuDebug = true;
+    else if (!std::strcmp(argv[i], "--no-vsync")) options.noVsync = true;
+    else if (!std::strcmp(argv[i], "--hide-ui")) options.hideUi = true;
+    else if (!std::strcmp(argv[i], "--offscreen")) options.offscreen = true;
+    else if (!std::strcmp(argv[i], "--carver-drag-bench")) {
+      std::fprintf(stderr, "Drag benchmarks disabled pending safety validation.\n");
+      return 2;
+    }
+    else if (!std::strcmp(argv[i], "--carver-debug") && i + 1 < argc) options.carverDebug = argv[++i];
+    else if (!std::strcmp(argv[i], "--camera") && i + 1 < argc) {
+      float c[5] = {};
+      if (std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4]) == 5) {
+        options.hasCamera = true;
+        options.cameraPos = {c[0], c[1], c[2]};
+        options.cameraYawPitch = {c[3], c[4]};
+      }
+    }
+    else if (!std::strcmp(argv[i], "--frames")) {
+      if (++i >= argc) return 2;
+      const char* end = argv[i] + std::strlen(argv[i]);
+      const auto parsed = std::from_chars(argv[i], end, options.exitAfterFrames);
+      if (parsed.ec != std::errc{} || parsed.ptr != end || options.exitAfterFrames < 1 ||
+          options.exitAfterFrames > cave::AutomationGuard::MaxFrames) {
+        std::fprintf(stderr, "Automated frame count must be between 1 and %d.\n", cave::AutomationGuard::MaxFrames);
+        return 2;
+      }
+    }
+    else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) options.screenshotPath = argv[++i];
+    else if (!std::strcmp(argv[i], "--select") && i + 1 < argc) options.selectName = argv[++i];
+    else if (!std::strcmp(argv[i], "--play-keys") && i + 1 < argc) options.playKeys = argv[++i];
+
+    else if (!std::strncmp(argv[i], "--", 2)) {
+      std::fprintf(stderr, "Invalid or incomplete option %s\n", argv[i]);
+      return 2;
+    }
+    else options.scenePath = argv[i];
+  }
+
+  cave::AutomationGuard guard;
+  if (options.offscreen && !options.exitAfterFrames) {
+    std::fprintf(stderr, "Offscreen rendering requires --frames.\n");
+    return 2;
+  }
+  if (options.exitAfterFrames) {
+    const int result = cave::AutomationGuard::Supervise();
+    if (result != -1) return result;
+    if (!guard.Start()) return 3;
+  }
+
+  // Relative level paths are from the project root, not the current directory.
+  const std::filesystem::path root = cave::ProjectRoot();
+  options.scenePath = cave::ResolveLevelPath(options.scenePath, root);
+  if (!root.empty()) options.iniPath = (root / "imgui.ini").string();
+  options.playerPath = cave::ResolveLevelPath(options.playerPath, root);
+
+  // levels/x.scene.json pairs with levels/x.carver.json.
+  const std::string sceneSuffix = ".scene.json";
+  options.carverPath = options.scenePath;
+  if (options.carverPath.size() > sceneSuffix.size() &&
+      options.carverPath.compare(options.carverPath.size() - sceneSuffix.size(), sceneSuffix.size(), sceneSuffix) == 0)
+    options.carverPath.resize(options.carverPath.size() - sceneSuffix.size());
+  options.carverPath += ".carver.json";
+
+  std::unique_ptr<cave::ToolLayer> tools;
+#ifdef CAVE_TOOLS
+  auto stack = std::make_unique<cave::ToolStack>();
+  auto carver = std::make_unique<cave::CarverEditor>();
+  auto live = std::make_unique<cave::LiveEditor>(*carver);
+  const auto* recoverySource = carver.get();
+  stack->Add(std::move(carver));  // first: its handles get clicks first
+  auto actors=std::make_unique<cave::PlayerEditor>(*live);
+  stack->Add(std::move(live));
+  stack->Add(std::move(actors));  // the Player window
+  tools = std::move(stack);
+#endif
+
+  cave::App app;
+  // An older build run from build/<cfg>/bin saved its levels next to the exe.
+  if (const char* base = SDL_GetBasePath()) {
+    const std::filesystem::path stray = std::filesystem::path(base) / "levels";
+    std::error_code ec;
+    if (!root.empty() && std::filesystem::is_directory(stray, ec) &&
+        !std::filesystem::equivalent(stray, root / "levels", ec))
+      app.strayLevels = stray.lexically_normal().string();
+  }
+  if (!app.strayLevels.empty()) {
+    SDL_Log("Warning: %s holds levels saved by a run from the build folder. They are not loaded; "
+            "Cave uses %s.", app.strayLevels.c_str(), (root / "levels").string().c_str());
+  }
+  if (!app.Init(options, std::move(tools))) {
+    app.Shutdown();
+    return 1;
+  }
+  app.Run();
+  const auto& guardError = app.gpu.memory.Failure();
+  const bool failed = app.renderer.SubmissionFailed() || app.gpu.UploadFailed() || !guardError.empty();
+  if (failed) {
+    const std::string reason = guardError.empty() ? SDL_GetError() : guardError;
+    SDL_Log("Rendering stopped: %s", reason.c_str());
+#ifdef CAVE_TOOLS
+    if (!options.exitAfterFrames) SaveRecovery(root, app, *recoverySource, reason);
+#endif
+  }
+  app.Shutdown();
+  return failed ? 4 : 0;
+}

@@ -1,0 +1,61 @@
+// Shared by all shaders. Resource bindings follow SDL GPU's SPIR-V rules:
+//   vertex:   storage buffers -> set 0, uniform buffers -> set 1
+//   fragment: storage buffers -> set 2, uniform buffers -> set 3
+// Matrices come from glm (column-major) and are applied as mul(M, v).
+#pragma once
+#include "atmosphere.hlsli"
+
+// Mirrors cave::FrameUniforms (src/engine/gpu/Renderer.h).
+struct FrameUniforms {
+  float4x4 viewProj;
+  float4x4 invViewProj;
+  float4 cameraPos;   // xyz, w = time
+  float4 sunDir;      // xyz towards the sun, w = intensity
+  float4 sunColor;
+  float4 skyTop;
+  float4 skyHorizon;
+  float4 ground;
+  float4 fog;         // rgb colour, a = density per metre
+  float4 params;      // x exposure, y ambient, z light count, w show grid
+  float4x4 lightViewProj;  // world -> sun shadow map clip space (orthographic, depth 0 near .. 1 far)
+  float4 sunFilter;  // metres per texel XY, depth span, tan(angular radius)
+  float4 shadow;      // x on, y depth bias (map depth units), z normal offset (metres), w debug view
+  float4 skyVolumeMin;    // xyz the sky volume's min corner, w layer count (0 off)
+  float4 skyVolumeScale;  // xyz 1 / its size, w bounce strength
+  float4 surfaceMin;     // xyz origin, w enabled
+  float4 surfaceScale;   // xyz inverse extent, w indirect intensity
+  float4 transport;      // first and second gains, scene light begin/end
+  float4 skyParams;       // x ambient floor, y sun guard on, z debug view, w world-space bias
+  float4 fogHeight; // base Y, inverse height, clear distance, optional sky distance
+  float4 fogVolume, fogViewport;
+  float4 coverGrid;
+  float4 coverOpenings[32];
+  float4 localTiles[52];
+  float4 upperFloors[128];
+  float4x4 nearVP;
+  float4 nearParams,fogGrid,fogTuning,middleXY,middleParams,transmit;
+};
+
+float3 ApplyFog(float3 color,float distanceM,float eyeY,float endY,float4 fog,float4 height)
+{
+  if (fog.a<=0 || distanceM<=height.z) return color;
+  return lerp(fog.rgb,color,FogThrough(distanceM,eyeY,endY,fog.a,height.x,height.y,height.z));
+}
+
+// ACES filmic fit (Narkowicz 2015), then gamma for the UNORM swapchain.
+float3 ToDisplay(float3 hdr, float exposure)
+{
+  float3 x = hdr * exposure;
+  x = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+  return pow(x, 1.0 / 2.2);
+}
+
+float3 SkyColor(float3 dir, FrameUniforms f)
+{
+  float3 c;
+  if (dir.y >= 0) c = lerp(f.skyHorizon.rgb, f.skyTop.rgb, sqrt(dir.y));
+  else            c = lerp(f.skyHorizon.rgb, f.ground.rgb, saturate(-dir.y * 6.0));
+  float d = dot(dir, f.sunDir.xyz);
+  c += f.sunColor.rgb * f.sunDir.w * (smoothstep(0.9994, 0.9997, d) * 20.0 + pow(saturate(d), 200.0) * 0.6);
+  return c;
+}

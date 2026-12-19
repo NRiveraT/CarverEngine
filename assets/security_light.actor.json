@@ -1,0 +1,1241 @@
+{
+  "components": [
+    {
+      "albedo": {
+        "rgb": [
+          0.8500000238418579,
+          0.44999998807907104,
+          0.20000000298023224
+        ]
+      },
+      "componentId": 17976167036016598,
+      "material": "",
+      "name": "Mesh",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.4000000059604645,
+        0.20000000298023224,
+        0.3499999940395355
+      ],
+      "shape": "Box",
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.9300000071525574,
+          0.800000011920929
+        ]
+      },
+      "componentId": 17976167036016600,
+      "emitterRadius": 0.05000000074505806,
+      "intensity": 5.0,
+      "lightType": "Spot",
+      "name": "Spot",
+      "offset": [
+        0.0,
+        -0.15000000596046448,
+        0.0
+      ],
+      "range": 20.0,
+      "rotationDeg": [
+        -55.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 50.0,
+      "spotSoftness": 0.44999998807907104,
+      "startEnabled": true,
+      "toggleAction": "",
+      "type": "PlayerLight"
+    }
+  ],
+  "input": {
+    "bindings": []
+  },
+  "kind": "Object",
+  "logic": {
+    "behaviors": [
+      {
+        "implicitTick": false,
+        "name": "Patrol and alert",
+        "nodes": [
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Timeline",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 3.0,
+            "x": 220.83334350585938,
+            "y": 35.000003814697266
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Smooth",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 443.6363525390625,
+            "y": 129.9999542236328
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                6.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Interpolate",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 674.0911254882813,
+            "y": 129.99998474121094
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "ApplyPose",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 869.0899047851563,
+            "y": 29.999998092651367
+          },
+          {
+            "alternate": 5.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Select",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 60.0,
+            "x": 18.181856155395508,
+            "y": 257.75262451171875
+          },
+          {
+            "alternate": 0.0,
+            "binding": "PlayerLight.intensity",
+            "componentId": 17976167036016600,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "WriteField",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "Spot",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 220.16665649414063,
+            "y": 187.65660095214844
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Tick",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": -23.697006225585938,
+            "y": 34.4595947265625
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "SelfPosition",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": -637.5125732421875,
+            "y": 157.70201110839844
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "PlayerPosition",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": -634.5833740234375,
+            "y": 318.33331298828125
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Distance",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": -408.4721984863281,
+            "y": 172.77767944335938
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "AtMost",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": -195.46731567382813,
+            "y": 181.99493408203125
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "op": "Input",
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "splitInputs": 0,
+            "target": "Radius",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 3.0,
+            "x": -407.1338806152344,
+            "y": 309.7726745605469
+          }
+        ],
+        "wires": [
+          {
+            "fields": 511,
+            "from": 0,
+            "pin": 0,
+            "to": 1
+          },
+          {
+            "fields": 511,
+            "from": 1,
+            "pin": 0,
+            "to": 2
+          },
+          {
+            "fields": 1,
+            "from": 2,
+            "pin": 0,
+            "to": 3
+          },
+          {
+            "fields": 511,
+            "from": 4,
+            "pin": 0,
+            "to": 5
+          },
+          {
+            "fields": 511,
+            "from": 6,
+            "pin": 2,
+            "to": 0
+          },
+          {
+            "fields": 511,
+            "from": 0,
+            "pin": 2,
+            "to": 3
+          },
+          {
+            "fields": 509,
+            "from": 7,
+            "pin": 0,
+            "to": 9
+          },
+          {
+            "fields": 509,
+            "from": 8,
+            "pin": 1,
+            "to": 9
+          },
+          {
+            "fields": 511,
+            "from": 9,
+            "pin": 0,
+            "to": 10
+          },
+          {
+            "fields": 511,
+            "from": 11,
+            "pin": 1,
+            "to": 10
+          },
+          {
+            "fields": 511,
+            "from": 10,
+            "pin": 0,
+            "to": 4
+          },
+          {
+            "fields": 511,
+            "from": 10,
+            "pin": 0,
+            "to": 0
+          },
+          {
+            "fields": 511,
+            "from": 6,
+            "pin": 2,
+            "to": 5
+          }
+        ]
+      }
+    ],
+    "rules": []
+  },
+  "name": "Security Light"
+}

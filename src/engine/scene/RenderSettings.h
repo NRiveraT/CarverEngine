@@ -1,0 +1,100 @@
+#pragma once
+// How a level is lit and shown: sun and sky, ambient, fog, exposure, shadows. Saved with the level.
+
+#include <engine/reflect/Reflect.h>
+
+#include <glm/glm.hpp>
+#include <vector>
+#include <string>
+
+#include <engine/scene/Types.h>
+
+namespace cave {
+
+struct SunSky {
+  float azimuthDeg = 35.0f;
+  float elevationDeg = 40.0f;
+  Color3 sunColor{{1.0f, 0.92f, 0.8f}};
+  float sunIntensity = 1.6f;
+  Color3 skyTop{{0.25f, 0.45f, 0.85f}};
+  Color3 skyHorizon{{0.75f, 0.82f, 0.9f}};
+  Color3 ground{{0.15f, 0.13f, 0.12f}};
+};
+BOOST_DESCRIBE_STRUCT(SunSky, (), (azimuthDeg, elevationDeg, sunColor, sunIntensity, skyTop, skyHorizon, ground))
+
+struct FogZone {
+  static constexpr size_t limit=4;
+  uint32_t id=0;
+  std::string name="Mist";
+  Transform transform{{0,0,0},{0,0,0},{10,4,10}};
+  Color3 tint{{.42f,.52f,.62f}};
+  bool enabled=true, followFloor=true;
+  float density=.24f, height=1.f, feather=.15f;
+  float noise=.55f, frequency=.5f;
+  glm::vec3 wind{.16f,0,.06f};
+};
+BOOST_DESCRIBE_STRUCT(FogZone, (), (id,name,transform,tint,enabled,followFloor,density,height,feather,noise,frequency,wind))
+
+struct RenderSettings {
+  SunSky sun;
+  float ambient = 0.3f;      // hemisphere ambient strength
+  float exposure = 0.8f;
+  Color3 fogColor{{0.05f, 0.06f, 0.07f}};
+  float fogDensity = 0.0f;   // per metre, exponential
+  float fogBaseHeight = 0.f;
+  float fogFalloff = 0.f; // inverse metres, zero keeps legacy uniform fog
+  float fogStart = 0.f;
+  float fogSkyDistance = 0.f; // zero leaves the sky clear
+  bool sunContainment = true;
+  bool volumetricFog=false, screenSpaceFog=false;
+  bool normalizedFog=false, adaptiveFog=true, nearSunShadows=true, coloredSun=false;
+  int fogSteps=8;
+  float fogHistoryWeight=.88f;
+  float fogSunAnisotropy=.6f, fogLampAnisotropy=.3f;
+  float fogReach=45.f, sunShafts=.4f, localShafts=.35f, flashlightShafts=.35f;
+  std::vector<FogZone> fogZones;
+  float fovDeg = 75.0f;
+  // Sun shadow map (one orthographic map fitted to everything drawn).
+  bool sunShadows = true;
+  float sunAngularDiameter = 0.53f;  // degrees, zero for fixed contact filtering
+  float shadowBias = 0.01f;        // metres along the sun ray
+  float shadowNormalBias = 0.5f;   // shadow-map texels along the surface normal (receivers)
+  float shadowPush = 1.0f;         // depth-only cave caster offset, in texels
+  // Sky light in caves (the sky visibility volume, engine/gpu/SkyVolume.h):
+  // Probe visibility affects ambient and reflected light only.
+  bool skyOcclusion = true;
+  float skyAmbientFloor = 0.0f;  // the least ambient kept where no sky is seen (0..1)
+  bool hybridLighting = true;
+  int surfaceLayout = 0; // Dense, sparse bricks, projected virtual surface lightmaps, continuous sparse
+  float surfelSpacing = 0.20f;
+  float bounceSmoothing = 1.f;
+  bool adaptiveLighting = false;
+  int refinementLevel = 1;  // 0..3 selects 16, 32, 64 or 128 rays
+  float indirectIntensity = 1.f;
+  float firstBounce = 1.f;
+  float secondBounce = 1.f;
+  float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
+};
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+                                           shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting))
+
+// Per-frame view state for the renderer, set from the viewport's View mode and
+// Show menu. Not scene data: never saved.
+struct RenderDebug {
+  uint32_t playerLights=0;
+  // Half-open range in the packed, enabled-light list. Player and tool
+  // lights are outside this range and always keep dynamic reflection.
+  uint32_t sceneLightBegin = 0, sceneLightEnd = 0;
+  bool surfelLighting = false;
+  bool probeLighting = false;
+  int surfaceDiagnostic = 0;
+  bool includeProbeSky = false;
+  float indirectGain = 1.f;
+  bool grid = true;          // Show > Grid
+  int shadowDiagnostic = 0;
+  bool rawSunShadow = false, bakedSun = false;
+  bool sunVisibility = false;  // View mode > Sun Visibility
+  bool skyVisibility = false;  // View mode > Sky Visibility
+};
+
+}  // namespace cave

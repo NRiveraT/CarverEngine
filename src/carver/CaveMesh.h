@@ -1,0 +1,143 @@
+#pragma once
+// Turns the cave SDF into chunked triangle meshes, regenerating only the chunks
+// an edit touches.
+//
+// Grid: samples at integer multiples of the voxel size. A chunk owns 32^3
+// cells. It samples one extra layer on its low side so every sign-change edge
+// it owns has all four neighbouring cells (the padding convention of
+// bonsairobo's fast-surface-nets), which makes neighbouring chunks' borders
+// match exactly. Sampling is done in 8^3 bricks: a brick whose centre is
+// farther from the surface than its half-diagonal is filled with that value
+// instead of being evaluated (narrow band).
+//
+// Meshing: one pass emits a quad per sign-change edge (open side in front).
+// Only the vertex inside each cell differs between methods:
+//   Surface Nets     average of the cell's edge crossings
+//   Dual Contouring  QEF minimiser of the crossing planes, biased toward the
+//                    mass point ((AtA + lambda*I) x = Atb + lambda*m), clamped to the cell
+// Then meshoptimizer: simplify (borders locked, absolute error), vertex cache
+// and vertex fetch optimisation. Chunks are processed in parallel (enkiTS).
+
+#include <carver/Layout.h>
+#include <carver/Sdf.h>
+#include <engine/scene/MeshData.h>
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace enki {
+class TaskScheduler;
+}
+
+namespace cave::carver {
+
+constexpr int kChunkCells = 32;
+constexpr int kBrick = 8;
+
+struct ChunkKey {
+  int x = 0, y = 0, z = 0;
+  bool operator==(const ChunkKey& o) const { return x == o.x && y == o.y && z == o.z; }
+};
+struct ChunkKeyHash {
+  size_t operator()(const ChunkKey& k) const
+  {
+    return (static_cast<size_t>(k.x) * 73856093u) ^ (static_cast<size_t>(k.y) * 19349663u) ^ (static_cast<size_t>(k.z) * 83492791u);
+  }
+};
+
+struct ChunkMesh {
+  MeshData mesh;  // normals point into open space; front faces face open space
+  uint32_t rawTriangles = 0;
+  double buildMs = 0.0;
+  uint32_t bricksEvaluated = 0, bricksSkipped = 0;
+
+  // Debug view only (CaveMesher::SetKeepDebug): the mesh before simplification,
+  // the border vertices meshoptimizer kept locked, and the evaluated bricks.
+  MeshData raw;
+  std::vector<glm::vec3> lockedVertices;
+  std::vector<Aabb> evaluatedBricks;
+};
+
+struct RegenStats {
+  double wallMs = 0;       // whole regeneration, as experienced
+  double sdfMs = 0;        // CPU time summed over threads
+  double extractMs = 0;
+  double simplifyMs = 0;
+  int chunksRebuilt = 0;
+  int chunksTotal = 0;
+  uint64_t samplesEvaluated = 0;
+  uint64_t rawTriangles = 0;    // in rebuilt chunks, before simplification
+  uint64_t finalTriangles = 0;  // in rebuilt chunks, after
+};
+
+using ChunkMap = std::unordered_map<ChunkKey, ChunkMesh, ChunkKeyHash>;
+
+// Meshes one chunk (exposed for tests).
+ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const ChunkKey& key, RegenStats* stats = nullptr,
+                     bool keepDebug = false);
+
+// World-space bounds of a chunk's cells.
+Aabb ChunkBounds(const ChunkKey& key, float voxelSize);
+
+class CaveMesher {
+public:
+  CaveMesher();
+  ~CaveMesher();
+
+  // Synchronous: brings the chunks up to date with the layout, rebuilding the
+  // chunks under the old and new bounds of every element that changed (all of
+  // them if the parameters changed). Returns what it did.
+  RegenStats Update(const Layout& layout);
+
+  // Asynchronous, for the editor: Begin starts that work on the worker
+  // threads and returns at once (false if a build is still running). Poll
+  // applies a finished build and returns true; until then Chunks() keeps the
+  // previous result.
+  bool Begin(const Layout& layout);
+  bool Busy() const { return job_ != nullptr; }
+  bool Poll();
+  const RegenStats& LastStats() const { return lastStats_; }
+  // The SDF of the last applied build (for editor queries; read-only).
+  const std::vector<Aabb>& DirtyBounds() const { return dirtyBounds_; }
+  bool FullBuild() const { return fullBuild_; }
+  std::shared_ptr<const CaveSdf> LastSdf() const { return lastSdf_; }
+
+  void Clear();
+  // Keep raw meshes, locked vertices and brick boxes (for the debug view).
+  // Takes effect from the next build.
+  void SetKeepDebug(bool keep);
+  bool KeepDebug() const { return keepDebug_; }
+
+  const ChunkMap& Chunks() const { return chunks_; }
+  // Chunks rebuilt or removed by the last applied build (for re-upload).
+  const std::vector<ChunkKey>& Changed() const { return changed_; }
+
+private:
+  struct ElementState {
+    Aabb inflated;
+    std::string json;
+  };
+  struct Job;
+  void Prepare(Job& job);
+  void Apply();
+
+  std::unique_ptr<enki::TaskScheduler> scheduler_;
+  std::unique_ptr<Job> job_;
+  SdfCache cache_;
+  ChunkMap chunks_;
+  std::vector<ChunkKey> changed_;
+  std::unordered_map<uint32_t, ElementState> elements_;
+  std::string paramsJson_;
+  RegenStats lastStats_;
+  std::vector<Aabb> dirtyBounds_;
+  bool fullBuild_ = true;
+  std::shared_ptr<const CaveSdf> lastSdf_;
+  bool keepDebug_ = false;
+};
+
+}  // namespace cave::carver

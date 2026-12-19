@@ -1,0 +1,193 @@
+// Fixed 1080p budget. History is lit density, never accumulated camera rays.
+bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderSettings& rs,
+                       const LocalProjections& projections,const SunCover& cover,
+                       const std::vector<GpuLight>& lights)
+{
+  const bool hadHistory=fogValid_;
+  fogValid_=false;
+  fogDispatched=false;
+  if (!rs.volumetricFog || fu.shadow.w>0 || fu.skyParams.z>0) return true;
+  struct Zone {
+    glm::mat4 inverseBox;
+    glm::vec4 tintDensity,profile,wind;
+  };
+  struct Medium {
+    glm::vec4 settings{};
+    Zone zones[FogZone::limit]{};
+    FogFloor lowerFloors[2]{};
+    glm::mat4 previousVP;
+    glm::vec4 previousEye,temporal;
+  } medium{};
+  static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2608);
+  static_assert(sizeof(Medium)<=uniformSlotBytes);
+  int count=0;
+  for (size_t i=0;i<std::min(rs.fogZones.size(),FogZone::limit);++i) {
+    const auto& z=rs.fogZones[i];
+    if (!z.enabled || z.density<=0) continue;
+    auto& packed=medium.zones[count++];
+    auto transform=FogTransform(z.transform);
+    auto model=ToMatrix(transform);
+    packed.inverseBox=glm::inverse(model);
+    packed.tintDensity=glm::vec4(glm::clamp(z.tint.rgb,0.f,8.f),std::clamp(z.density,0.f,20.f));
+    packed.profile={std::clamp(z.feather,.001f,.5f),
+      z.followFloor ? transform.scale.y/std::clamp(z.height,.01f,500.f) : 0.f,
+      std::clamp(z.noise,0.f,1.f),std::clamp(z.frequency,.001f,20.f)};
+    packed.wind=glm::vec4(glm::clamp(z.wind,-100.f,100.f),0);
+    const auto& entry=fogFloors.entries[i];
+    if (z.followFloor && entry.model==model && entry.id==z.id) {
+      const int slot=count-1;
+      if (slot<2) medium.lowerFloors[slot]=entry.floor;
+      else fu.upperFloors[slot-2]=entry.floor;
+    }
+  }
+  if (!count && fu.fog.a<=0) { screenFogActive=false; return true; }
+  constexpr int width=120,height=68,depth=64;
+  constexpr uint64_t bytesRequired=3ull*8*width*height*depth;
+  static_assert(bytesRequired<=12ull*1024*1024);
+  // High packs radiance/transmittance and distance into two slices of a
+  // 3D texture so both quality levels use the same fragment sampler.
+  const bool high=screenFogActive;
+  auto& inject=high ? screenMarch_ : fogPipeline_;
+  auto& integrate=high ? screenResolve_ : fogIntegrate_;
+  auto& scratch=high ? screenRaw_ : fogTexture_;
+  auto& history=high ? screenHistory_ : fogHistory_;
+  constexpr uint64_t screenBytes=3ull*8*960*540*2;
+  static_assert(screenBytes+bytesRequired<=36ull*1024*1024);
+  if (!inject && !fogUnsupported_) {
+    auto* device=gpu_->Device();
+    SDL_GPUTextureCreateInfo desc{};
+    desc.type=SDL_GPU_TEXTURETYPE_3D;
+    desc.format=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    desc.usage=SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    desc.width=high ? 960 : width;
+    desc.height=high ? 540 : height;
+    desc.layer_count_or_depth=high ? 2 : depth;
+    desc.num_levels=1;
+    if (!SDL_GPUTextureSupportsFormat(device,desc.format,desc.type,desc.usage)) {
+      fogUnsupported_=true;
+      SDL_Log("Volumetric fog unavailable. Using analytic height fog.");
+      return true;
+    }
+    if (!gpu_->memory.Allow(high ? screenBytes : bytesRequired)) return false;
+    auto pipeline=[&](const char* file,uint32_t samplers,uint32_t slots)->SDL_GPUComputePipeline* {
+      if (samplers>16 || slots>4) return nullptr;
+      auto bytes=ReadBinaryFile(std::string(SDL_GetBasePath())+"shaders/"+file);
+      if (!bytes || bytes->empty()) return nullptr;
+      SDL_GPUComputePipelineCreateInfo info{};
+      info.code_size=static_cast<uint32_t>(bytes->size());
+      info.code=bytes->data();
+      info.entrypoint="CSMain";
+      info.format=SDL_GPU_SHADERFORMAT_SPIRV;
+      info.num_samplers=samplers;
+      info.num_readonly_storage_buffers=slots==4 ? 1 : 0;
+      info.num_readwrite_storage_textures=1;
+      info.num_uniform_buffers=slots;
+      info.threadcount_x=info.threadcount_y=8;
+      info.threadcount_z=1;
+      return SDL_CreateGPUComputePipeline(device,&info);
+    };
+    inject=high ? pipeline("fog_march.comp.spv",6,4) : pipeline("fog.comp.spv",6,4);
+    if (!inject) return false;
+    integrate=high ? pipeline("fog_resolve.comp.spv",2,2) : pipeline("fog_integrate.comp.spv",1,1);
+    if (!integrate) return false;
+    scratch=SDL_CreateGPUTexture(device,&desc);
+    if (!scratch) return false;
+    for (auto& texture:history) {
+      texture=SDL_CreateGPUTexture(device,&desc);
+      if (!texture) return false;
+    }
+  }
+  if (fogUnsupported_) return true;
+  if (!scratch || !integrate || !history[0] || !history[1]) return false;
+  const float reach=std::clamp(rs.fogReach,2.f,150.f);
+  fu.fogVolume.x=reach;
+  fu.fogVolume.w=high ? 1.f : 0.f;
+  fu.fogVolume.y=float(std::clamp(fogView,0,6));
+  fu.fogVolume.z=fogCheckDistance;
+  int used=0;
+  for (const auto& l:lights) if (l.extra.y!=0 && l.colorIntensity.w>0) ++used;
+  fu.fogTuning={float(std::clamp(rs.fogSteps,4,64)),rs.adaptiveFog ? 1.f : 0.f,
+                rs.normalizedFog ? .0795774715f : 1.f,std::clamp(rs.fogHistoryWeight,0.f,.95f)};
+  medium.settings={float(count),float(used),std::clamp(rs.sunShafts,0.f,5.f),1.f};
+  // Invalidate on edits. Moving lights instead get a reactive blend in the shader.
+  uint64_t signature=14695981039346656037ull;
+  auto include=[&](const auto& value) {
+    const auto* data=reinterpret_cast<const unsigned char*>(&value);
+    for (size_t i=0;i<sizeof(value);++i) signature=(signature^data[i])*1099511628211ull;
+  };
+  include(fu.fog); include(fu.fogHeight); include(fu.fogViewport);
+  include(fu.sunDir); include(fu.sunColor); include(fu.shadow.x); include(fu.params.y);
+  include(fu.skyVolumeMin); include(fu.skyParams.x);
+  include(fu.fogTuning); include(high); include(reach); include(medium.settings); include(medium.zones);
+  include(rs.flashlightShafts); include(rs.localShafts);
+  include(rs.fogSunAnisotropy); include(rs.fogLampAnisotropy);
+  include(fu.transmit); include(fu.nearParams); include(fu.coverGrid); include(fu.coverOpenings);
+  const auto settingsSignature=signature;
+  for (const auto& lamp:lights) include(lamp);
+  medium.settings.w=signature!=fogLampSignature_ ? 1.f : 0.f;
+  const glm::vec4 centre=fu.invViewProj*glm::vec4(0,0,.5f,1);
+  const glm::vec3 forward=glm::normalize(glm::vec3(centre)/centre.w-glm::vec3(fu.cameraPos));
+  const float elapsed=fu.cameraPos.w-fogPreviousEye_.w;
+  const bool reuse=hadHistory && fogView==0 && settingsSignature==fogSignature_ &&
+    elapsed>=0 && elapsed<.25f && glm::dot(forward,fogPreviousForward_)>.9f &&
+    glm::length(glm::vec3(fu.cameraPos-fogPreviousEye_))<2.f;
+  medium.previousVP=fogPreviousVP_;
+  medium.previousEye=fogPreviousEye_;
+  medium.temporal={float(fogFrame_%64),reuse ? 1.f : 0.f,
+    std::clamp(rs.fogSunAnisotropy,0.f,.85f),std::clamp(rs.fogLampAnisotropy,0.f,.85f)};
+  auto* current=history[fogFrame_%2];
+  fogResult_=high ? current : scratch;
+  const int nx=high ? (int(std::round(1.f/fu.fogViewport.z))+1)/2 : width;
+  const int ny=high ? (int(std::round(1.f/fu.fogViewport.w))+1)/2 : height;
+  auto* previous=reuse ? history[1-fogFrame_%2] : skyTexture_;
+  SDL_GPUStorageTextureReadWriteBinding output{};
+  output.texture=high || fogView==6 ? scratch : current;
+  auto* pass=SDL_BeginGPUComputePass(cmd,&output,1,nullptr,0);
+  if (!pass) return false;
+  SDL_BindGPUComputePipeline(pass,inject);
+  const SDL_GPUTextureSamplerBinding maps[]={{shadowMap_,depthSampler_},{localAtlas_,depthSampler_},
+    {high ? depth_ : previous,high ? depthSampler_ : skySampler_},{skyTexture_,skySampler_},
+    {fu.nearParams.x>0 ? nearMap_ : shadowMap_,depthSampler_},
+    {fu.transmit.x>0 ? transmission_ : shadowMap_,depthSampler_}};
+  SDL_BindGPUComputeSamplers(pass,0,maps,6);
+  SDL_BindGPUComputeStorageBuffers(pass,0,&fogLightsBuffer_,1);
+  SDL_PushGPUComputeUniformData(cmd,0,&fu,sizeof(fu));
+  SDL_PushGPUComputeUniformData(cmd,1,projections.data(),sizeof(projections));
+  SDL_PushGPUComputeUniformData(cmd,2,&medium,sizeof(medium));
+  SDL_PushGPUComputeUniformData(cmd,3,cover.ground,sizeof(cover.ground));
+  SDL_DispatchGPUCompute(pass,(nx+7)/8,(ny+7)/8,high ? 1 : depth);
+  SDL_EndGPUComputePass(pass);
+  // Shadow parity reads raw depth at slice zero, bypassing integration.
+  if (fogView!=6) {
+    output.texture=high ? current : scratch;
+    pass=SDL_BeginGPUComputePass(cmd,&output,1,nullptr,0);
+    if (!pass) return false;
+    SDL_BindGPUComputePipeline(pass,integrate);
+    if (high) {
+      const SDL_GPUTextureSamplerBinding maps[]={{scratch,depthSampler_},{previous,skySampler_}};
+      SDL_BindGPUComputeSamplers(pass,0,maps,2);
+      SDL_PushGPUComputeUniformData(cmd,0,&fu,sizeof(fu));
+      struct Resolve { glm::mat4 vp; glm::vec4 eye,params; };
+      const Resolve resolve{fogPreviousVP_,fogPreviousEye_,{medium.temporal.y,medium.settings.w,0,0}};
+      SDL_PushGPUComputeUniformData(cmd,1,&resolve,sizeof(resolve));
+    } else {
+      const SDL_GPUTextureSamplerBinding cells{current,depthSampler_};
+      SDL_BindGPUComputeSamplers(pass,0,&cells,1);
+      SDL_PushGPUComputeUniformData(cmd,0,&fu.fogVolume,sizeof(fu.fogVolume));
+    }
+    SDL_DispatchGPUCompute(pass,(nx+7)/8,(ny+7)/8,1);
+    SDL_EndGPUComputePass(pass);
+    fogPreviousVP_=fu.viewProj;
+    fogPreviousEye_=fu.cameraPos;
+    fogPreviousForward_=forward;
+    fogSignature_=settingsSignature;
+    fogLampSignature_=signature;
+    fogValid_=fogView==0;
+    ++fogFrame_;
+  }
+  fogDispatched=true;
+  fogSunActive=fu.shadow.x>.5f && medium.settings.z>0;
+  fogLampCount=used;
+  fogZoneCount=count;
+  return true;
+}

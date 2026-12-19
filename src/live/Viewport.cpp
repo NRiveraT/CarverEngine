@@ -1,0 +1,289 @@
+// The viewport toolbar, in the style of Unreal's: a menu (camera, handles), the
+// view mode, the Show flags on the left; transform tools, snapping and camera
+// speed on the right. The settings (App::view) are kept in imgui.ini.
+#include "LiveEditor.h"
+
+#include <live/EditorUi.h>
+#include <live/Icons.h>
+
+#include <im3d.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace cave {
+
+namespace {
+
+const char* ModeName(ViewMode m)
+{
+  switch (m) {
+  case ViewMode::Lit: return "Lit";
+  case ViewMode::Unlit: return "Unlit";
+  case ViewMode::Wireframe: return "Wireframe";
+  case ViewMode::LitWireframe: return "Lit Wireframe";
+  case ViewMode::ChunkColors: return "Chunk Colors";
+  case ViewMode::SunContact: return "Sun Single Tap";
+  case ViewMode::SunDepthGap: return "Sun Depth Gap";
+  case ViewMode::FaceSides: return "Face Sides";
+  case ViewMode::RawSunShadow: return "Sun PCSS";
+  case ViewMode::BakedSun: return "Baked Sun";
+  case ViewMode::SunVisibility: return "Sun Visibility";
+  case ViewMode::SurfelLighting: return "Surfel Lighting";
+  case ViewMode::ProbeLighting: return "Probe Lighting";
+  case ViewMode::Surfels: return "Surfels";
+  case ViewMode::LightingProbes: return "Lighting Probes";
+  case ViewMode::SkyVisibility: return "Sky Visibility";
+  }
+  return "?";
+}
+
+const char* ModeIcon(ViewMode m)
+{
+  switch (m) {
+  case ViewMode::Lit: return ICON_LC_SUN;
+  case ViewMode::Unlit: return ICON_LC_CIRCLE_DOT;
+  case ViewMode::Wireframe: return ICON_LC_GRID_3X3;
+  case ViewMode::LitWireframe: return ICON_LC_LAYERS;
+  case ViewMode::ChunkColors: return ICON_LC_BOX;
+  case ViewMode::SunContact:
+  case ViewMode::SunDepthGap:
+  case ViewMode::FaceSides:
+  case ViewMode::RawSunShadow:
+  case ViewMode::BakedSun:
+  case ViewMode::SunVisibility: return ICON_LC_SCAN_EYE;
+  case ViewMode::SurfelLighting: return ICON_LC_LAYERS;
+  case ViewMode::ProbeLighting: return ICON_LC_CLOUD_SUN;
+  case ViewMode::Surfels: return ICON_LC_LAYERS;
+  case ViewMode::LightingProbes: return ICON_LC_CIRCLE_DOT;
+  case ViewMode::SkyVisibility: return ICON_LC_CLOUD_SUN;
+  }
+  return ICON_LC_SUN;
+}
+
+// A checkbox menu row that keeps its popup open (several flags in a row).
+void ShowItem(const char* label, bool* v, const char* tip = nullptr)
+{
+  ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+  ImGui::MenuItem(label, nullptr, v);
+  ImGui::PopItemFlag();
+  if (tip) ImGui::SetItemTooltip("%s", tip);
+}
+
+// A toolbar menu opens under its button (the last item), not at the mouse.
+bool BeginToolbarPopup(const char* id)
+{
+  if (!ImGui::IsPopupOpen(id)) return false;
+  ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2.0f), ImGuiCond_Appearing);
+  return ImGui::BeginPopup(id);
+}
+
+// imgui.ini: one [CaveViewport][Settings] section with App::view as JSON.
+void* SettingsOpen(ImGuiContext*, ImGuiSettingsHandler* h, const char* name)
+{
+  return std::strcmp(name, "Settings") == 0 ? h->UserData : nullptr;
+}
+
+void SettingsReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line)
+{
+  if (std::strncmp(line, "Json=", 5) != 0) return;
+  const json j = json::parse(line + 5, nullptr, false);
+  if (!j.is_discarded()) j.get_to(static_cast<App*>(entry)->view);
+}
+
+void SettingsWriteAll(ImGuiContext*, ImGuiSettingsHandler* h, ImGuiTextBuffer* out)
+{
+  const App* app = static_cast<const App*>(h->UserData);
+  out->appendf("[%s][Settings]\nJson=%s\n\n", h->TypeName, json(app->view).dump().c_str());
+}
+
+}  // namespace
+
+void LiveEditor::RegisterViewSettings(App& app)
+{
+  ImGuiSettingsHandler h;
+  h.TypeName = "CaveViewport";
+  h.TypeHash = ImHashStr("CaveViewport");
+  h.ReadOpenFn = SettingsOpen;
+  h.ReadLineFn = SettingsReadLine;
+  h.WriteAllFn = SettingsWriteAll;
+  h.UserData = &app;
+  ImGui::AddSettingsHandler(&h);
+}
+
+void LiveEditor::ViewportToolbar(App& app)
+{
+  // Changed settings go to imgui.ini with the panel layout.
+  std::string state = json(app.view).dump();
+  if (state != viewState_) {
+    if (!viewState_.empty()) ImGui::MarkIniSettingsDirty();
+    viewState_ = std::move(state);
+  }
+
+  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking |
+                                 ImGuiWindowFlags_NoBackground;
+  const float pad = 6.0f;
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 3.0f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.08f, 0.08f, 0.08f, 0.82f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.6f));
+  ViewportSettings& v = app.view;
+  // Automated captures: --carver-debug menu:<show|viewmode|options|snap> opens one menu.
+  auto debugOpen = [&](const char* name) {
+    const std::string& d = app.options.carverDebug;
+    const std::string word = std::string("menu:") + name;
+    if (frame_ == 5 && d.find(word) != std::string::npos) ImGui::OpenPopup((std::string("##") + name).c_str());
+  };
+  ++frame_;
+
+  // Narrow viewport: labels give way to icons so the two groups don't overlap
+  // (widths from the last frame, measured with labels).
+  const bool compact = toolbarWidths_.x + toolbarWidths_.y + 3.0f * pad > viewRectPoints_.z;
+
+  // Left: menu, view mode, Show.
+  ImGui::SetNextWindowPos(ImVec2(viewRectPoints_.x + pad, viewRectPoints_.y + pad));
+  if (ImGui::Begin("##viewtools_left", nullptr, flags)) {
+    if (ui::IconButton(ICON_LC_MENU, "Viewport options")) ImGui::OpenPopup("##options");
+    debugOpen("options");
+    if (BeginToolbarPopup("##options")) {
+      ImGui::SeparatorText("Camera");
+      ImGui::SetNextItemWidth(160.0f);
+      ImGui::SliderFloat("Field of view", &app.scene.render.fovDeg, 30.0f, 120.0f, "%.0f\xc2\xb0");
+      ImGui::SetNextItemWidth(160.0f);
+      ImGui::SliderFloat("Fly speed", &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);
+      ImGui::SeparatorText("Handles");
+      ImGui::SetNextItemWidth(160.0f);
+      ImGui::SliderFloat("Handle size", &app.handleSize, 0.5f, 3.0f, "%.2fx");
+      ImGui::SetItemTooltip("Thickness of overlay lines, handle points and the gizmo");
+      ImGui::Checkbox("Gizmo in local axes (L)", &v.gizmoLocal);
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+
+    char label[96];
+    if (compact) std::snprintf(label, sizeof(label), "%s" ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode));
+    else std::snprintf(label, sizeof(label), "%s %s " ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode), ModeName(v.mode));
+    if (ui::IconButton(label, ModeName(v.mode))) ImGui::OpenPopup("##viewmode");
+    debugOpen("viewmode");
+    if (BeginToolbarPopup("##viewmode")) {
+      for (ViewMode m : {ViewMode::Lit, ViewMode::Unlit, ViewMode::Wireframe, ViewMode::LitWireframe, ViewMode::ChunkColors,
+                         ViewMode::SunVisibility, ViewMode::RawSunShadow, ViewMode::SunContact, ViewMode::SunDepthGap, ViewMode::FaceSides, ViewMode::BakedSun, ViewMode::SkyVisibility, ViewMode::LightingProbes, ViewMode::Surfels,
+                         ViewMode::SurfelLighting, ViewMode::ProbeLighting}) {
+        std::snprintf(label, sizeof(label), "%s  %s", ModeIcon(m), ModeName(m));
+        if (ImGui::MenuItem(label, nullptr, v.mode == m)) v.mode = m;
+        if (m == ViewMode::ChunkColors) ImGui::SetItemTooltip("Each cave mesh chunk in its own colour");
+        if (m == ViewMode::SunContact) ImGui::SetItemTooltip("Single corrected tap before PCSS and sealed-rock masking. White = lit, black = blocked, amber = rejected, blue = facing away, magenta = unmapped.");
+        if (m == ViewMode::SunDepthGap) ImGui::SetItemTooltip("Raw receiver minus stored depth. Red = blocker, cyan = behind, full scale at 10 cm. Amber = empty, magenta = unmapped.");
+        if (m == ViewMode::FaceSides) ImGui::SetItemTooltip("Teal = front, orange = back. Brightness is reduced on sealed rock.");
+        if (m == ViewMode::RawSunShadow) ImGui::SetItemTooltip("Per-pixel sun shadow before cosine. Magenta = no shadow map coverage.");
+        if (m == ViewMode::BakedSun) ImGui::SetItemTooltip("Sun visibility from the baked probes.");
+        if (m == ViewMode::SunVisibility) ImGui::SetItemTooltip("How much sun reaches each surface: shadow map debug");
+        if (m == ViewMode::SkyVisibility) ImGui::SetItemTooltip("How much sky each surface sees (the sky visibility volume)");
+      }
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+
+    if (ui::IconButton(compact ? ICON_LC_EYE ICON_LC_CHEVRON_DOWN "##showb" : ICON_LC_EYE " Show " ICON_LC_CHEVRON_DOWN "##showb",
+                       "Show: what the viewport draws"))
+      ImGui::OpenPopup("##show");
+    debugOpen("show");
+    if (BeginToolbarPopup("##show")) {
+      ViewportShow& s = v.show;
+      ImGui::MenuItem("Game View", "G", &app.gameView);
+      ImGui::SeparatorText("General");
+      ShowItem("Grid", &s.grid, "1 m lines and 10 m markers on every surface");
+      ShowItem("Stats", &s.stats);
+      ShowItem("Light icons", &s.lightIcons);
+      ShowItem("Light names", &s.lightLabels);
+      ShowItem("Light ranges", &s.lightRanges, "Every light's range (the selected light's is always drawn)");
+      ShowItem("Player start", &s.playerStart);
+      ShowItem("Collision", &s.collision, "What the player collides with, as lines");
+      ImGui::SeparatorText("Cave layout");
+      ShowItem("Chambers", &s.chambers);
+      ShowItem("Passages", &s.passages);
+      ShowItem("Wall paths", &s.wallPaths);
+      ShowItem("Passage wall paths", &s.passageWalls);
+      ShowItem("Shapes", &s.shapes);
+      ShowItem("Check markers", &s.checks);
+      ImGui::TextDisabled("The selected element is always drawn.");
+      ImGui::SeparatorText("Cave debug");
+      ShowItem("Chunk bounds", &s.chunkBounds);
+      ShowItem("Raw mesh (before simplify)", &s.rawWire);
+      ShowItem("Locked border vertices", &s.lockedVertices);
+      ShowItem("Bricks of the selected chunk", &s.bricks, "Select a chunk in Cave Stats");
+      ImGui::EndPopup();
+    }
+    if (!compact) toolbarWidths_.x = ImGui::GetWindowWidth();
+  }
+  ImGui::End();
+
+  // Right: transform tools, axes, snapping, camera speed.
+  ImGui::SetNextWindowPos(ImVec2(viewRectPoints_.x + viewRectPoints_.z - pad, viewRectPoints_.y + pad), ImGuiCond_Always,
+                          ImVec2(1.0f, 0.0f));
+  if (ImGui::Begin("##viewtools_right", nullptr, flags)) {
+    Im3d::GizmoMode& mode = Im3d::GetContext().m_gizmoMode;
+    if (ui::IconButton(ICON_LC_MOUSE_POINTER_2, "Select and resize faces (Q)", app.pointerMode)) {
+      app.pointerMode = true;
+      Arm(app, {});
+    }
+    auto transformButton = [&](const char* icon, const char* label, Im3d::GizmoMode tool) {
+      ImGui::SameLine();
+      if (ui::IconButton(icon, label, !app.pointerMode && mode == tool)) {
+        app.pointerMode = false;
+        mode = tool;
+        Arm(app, {});
+      }
+    };
+    transformButton(ICON_LC_MOVE, "Move (W)", Im3d::GizmoMode_Translation);
+    transformButton(ICON_LC_ROTATE_CW, "Rotate (E)", Im3d::GizmoMode_Rotation);
+    transformButton(ICON_LC_SCALE_3D, "Scale (R)", Im3d::GizmoMode_Scale);
+    ImGui::SameLine(0.0f, 10.0f);
+    if (ui::IconButton(v.gizmoLocal ? ICON_LC_BOX : ICON_LC_GLOBE, v.gizmoLocal ? "Local axes (L)" : "World axes (L)"))
+      v.gizmoLocal = !v.gizmoLocal;
+    ImGui::SameLine(0.0f, 10.0f);
+    ui::IconToggle(ICON_LC_MAGNET, "Snap (Ctrl inverts while held)", &v.snap);
+    ImGui::SameLine(0.0f, 1.0f);
+    char label[64];
+    std::snprintf(label, sizeof(label), compact ? ICON_LC_CHEVRON_DOWN "##snapb" : "%g " ICON_LC_CHEVRON_DOWN "##snapb", v.snapMove);
+    if (ui::IconButton(label, "Snap steps")) ImGui::OpenPopup("##snap");
+    debugOpen("snap");
+    if (BeginToolbarPopup("##snap")) {
+      ImGui::SetNextItemWidth(120.0f);
+      ImGui::DragFloat("Move (m)", &v.snapMove, 0.01f, 0.01f, 10.0f, "%.2f");
+      ImGui::SetNextItemWidth(120.0f);
+      ImGui::DragFloat("Rotate (\xc2\xb0)", &v.snapRotateDeg, 0.5f, 1.0f, 90.0f, "%.0f");
+      ImGui::SetNextItemWidth(120.0f);
+      ImGui::DragFloat("Scale", &v.snapScale, 0.01f, 0.01f, 5.0f, "%.2f");
+      for (float s : {0.1f, 0.25f, 0.5f, 1.0f}) {
+        std::snprintf(label, sizeof(label), "%g m", s);
+        if (ImGui::Button(label)) v.snapMove = s;
+        ImGui::SameLine();
+      }
+      ImGui::NewLine();
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine(0.0f, 10.0f);
+    std::snprintf(label, sizeof(label), compact ? ICON_LC_VIDEO "##speedb" : ICON_LC_VIDEO " %.1f##speedb", v.flySpeed);
+    if (ui::IconButton(label, "Camera speed, m/s (mouse wheel while flying; Shift x4)")) ImGui::OpenPopup("##speed");
+    if (BeginToolbarPopup("##speed")) {
+      ImGui::SetNextItemWidth(160.0f);
+      ImGui::SliderFloat("##flyspeed", &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);
+      ImGui::EndPopup();
+    }
+    v.snapMove = std::max(v.snapMove, 0.01f);
+    v.snapScale = std::max(v.snapScale, 0.01f);
+    v.snapRotateDeg = std::max(v.snapRotateDeg, 1.0f);
+    if (!compact) toolbarWidths_.y = ImGui::GetWindowWidth();
+  }
+  toolbarHeight_ = ImGui::GetFrameHeight() + pad;
+  ImGui::End();
+  ImGui::PopStyleColor(2);
+  ImGui::PopStyleVar(2);
+}
+
+}  // namespace cave

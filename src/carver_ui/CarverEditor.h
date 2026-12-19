@@ -1,0 +1,324 @@
+#pragma once
+#include <carver/PaintField.h>
+// Carver's editor mode: edit chambers, footprints and passages; the cave
+// regenerates in the background while you edit. Draws the chunks, gives their
+// collision to Play mode, and has a debug view of the chunking and
+// meshoptimizer output.
+
+#include <carver/CaveMesh.h>
+#include <carver/Checks.h>
+#include <carver/Surfels.h>
+#include <carver/Shapes.h>
+#include <carver/SkyVisibility.h>
+#include <carver/Layout.h>
+#include <carver/PassageGeometry.h>
+#include <engine/App.h>
+#include <live/History.h>
+
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <future>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace cave {
+
+class CarverEditor : public ToolLayer {
+public:
+  ~CarverEditor() override;
+  const carver::SurfelSet* Surfels() const { return surfelKey_ == skyRevision_ ? surfels_.get() : nullptr; }
+  bool painting=false;
+  carver::PaintStamp brush;
+  size_t paintedTriangles=0;
+  std::string BakeStatus() const;
+  void RestartBake() {
+    if (skyJob_) skyJob_->cancel->store(true);
+    if (surfelCancel_) surfelCancel_->store(true);
+    ++skyRevision_;
+    skyCache_.reset();
+    forceBake_=true;
+    skyError_.clear();
+    surfelError_.clear();
+    surfelRepack_=false;
+  }
+  const std::string& SurfelError() const { return surfelError_; }
+  void Update(App& app, float dt) override;
+  void AddDrawItems(App& app, std::vector<DrawItem>& items) override;
+  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes) override;
+  bool Undo(App& app) override;
+  bool Redo(App& app) override;
+  // Panels owned by the live editor (CarverDetails.cpp).
+  void OutlinerItems(App& app, OutlinerBuilder& out) override;
+  bool DetailsPanel(App& app) override;
+  void WorldSettings(App& app) override;
+  void FileMenuItems(App& app) override;
+  // Placing from the Place panel, Shift+A and the palette (CarverPlace.cpp).
+  void PlaceItems(App& app, std::vector<PlaceItem>& items) override;
+  bool RaycastSurface(App& app, const glm::vec3& ro, const glm::vec3& rd, float& t) override;
+  std::string Status(App& app) override;
+  const carver::Layout& LayoutData() const { return layout_; }
+  bool Unsaved() const { return json(layout_).dump() != savedState_; }
+  void SwitchLayout(App& app, const carver::Layout& layout) {
+    if (skyJob_) skyJob_->cancel->store(true);
+    if (surfelCancel_) surfelCancel_->store(true);
+    surfels_.reset();
+    surfelKey_ = 0;
+    app.skyVolume.reset();
+    app.surfelPreview.reset();
+    skyCache_.reset();
+    skyScene_.clear();
+    skyKey_ = 0;
+    path_ = app.options.carverPath;
+    SelectChamber(0);
+    SelectShape(0);
+    pathCache_.clear();
+    ApplyLayout(json(layout));
+    history_.Reset(json(layout_));
+    app.undo.Forget(this);
+    savedState_ = json(layout_).dump();
+    requestedRevision_ = 0;
+    status_ = "Loaded " + path_;
+  }
+
+private:
+  enum class Pick { None, Chamber, FootprintPoint, PassagePoint, WallBase, WallPoint, PassageEnd, PointWidth, PointHeight,
+                    PassageWallBase, PassageWallPoint, PassageLine, ChamberOutline,
+                    ShapeOrigin, ShapePrimitive, PathPoint,
+                    Surface /* the cave wall/floor/ceiling of a chamber or passage */ };
+  // What is under the cursor: handles first, then passage lines and chamber
+  // outlines, then the cave surface itself (unless a scene object is in front).
+  struct PickHit {
+    Pick pick = Pick::None;
+    uint32_t id = 0;
+    int index = -1;
+  };
+  using Clock = std::chrono::steady_clock;
+
+  void Load(App& app);
+  void ApplyBuild(App& app);
+  void ChamberSection(App& app);
+  void ShellSection(carver::RockShell& shell);
+  int pathPoint_ = -1;
+  // While a cave.* item is armed: the ghost under the cursor, and the click
+  // that places it. True while anything is armed (no click-to-select then).
+  bool PlaceUpdate(App& app);
+  void SelectPassage(uint32_t id);
+  void ExteriorSettings();
+  void ChecksPanel(App& app);
+  void FocusSelection(App& app);
+  void PassageSection(App& app);
+  // The Cave Stats tab: last build, timings, the chunk table (hover highlights a chunk).
+  void StatsPanel(App& app);
+  void SyncDebugView(App& app);
+  void Overlay(App& app);
+  void DebugOverlay(App& app);
+  void Handles(App& app);
+  void ClickPick(App& app);
+  PickHit PickAt(App& app);
+  void HoverHint(App& app);
+  void Shortcuts(App& app);
+  void CommitIfSettled(App& app);
+  void ApplyLayout(const json& state);
+  void Save();
+  void DragBench(App& app, float dt);
+
+  // Passages (CarverPassages.cpp).
+  void ConnectSection(App& app, carver::Chamber& c);
+  void Connect(App& app, uint32_t fromChamber, carver::AttachKind kind, uint32_t target);
+  void PassageOverlay(App& app);
+  void PassageHandles(carver::Passage& p);
+  bool InsertPassagePointAtCursor(App& app);
+  glm::vec3 EndMouth(const carver::Passage& p, int end) const;  // 0 = from, 1 = to
+  // A passage's full path, centre line (0.25 m) and end mouths, cached: the
+  // overlays, handles and picking ask for them many times a frame. Keyed on
+  // everything the path depends on, so it is never stale, even mid-drag.
+  struct PassageCache {
+    uint64_t key = 0;
+    std::vector<carver::PassagePoint> path;
+    std::vector<carver::CenterlineSample> line;
+    glm::vec3 mouth[2]{};
+  };
+  const PassageCache& PathOf(const carver::Passage& p) const;
+  bool PointFrame(const carver::Passage& p, int point, glm::vec3& side, glm::vec3& up) const;
+  void Route(App& app, carver::Passage& p);
+
+  // Passage wall paths (CarverPassageWalls.cpp).
+  void PassageWallSection(carver::Passage& p);
+  bool PassageWallCanvas(carver::PassageWallPath& wp);
+  void PassageWallOverlay(App& app);
+  void PassageWallHandles(carver::Passage& p);
+  bool AddPassageWallAtCursor(App& app, const glm::vec2& mousePixels);
+  glm::vec3 PassageWallPointWorld(const carver::Passage& p, const carver::PassageWallPath& wp, glm::vec2 point) const;
+  carver::PassageWallPath* SelectedPassageWall();
+
+  // Wall paths (CarverWallPaths.cpp).
+  void WallPathSection(carver::Chamber& c);
+  bool ProfileCanvas(carver::WallPath& wp, const carver::Chamber& c);
+  void WallPathOverlay(App& app);
+  void WallPathHandles(carver::Chamber& c);
+  void AddWallPathAt(carver::Chamber& c, float s);
+  float ChamberInradius(const carver::Chamber& c) const;
+  carver::WallPath* SelectedWallPath();
+  void SelectChamber(uint32_t id);
+
+  // Free shapes and the exterior (CarverShapes.cpp).
+  void ShapeSection(App& app);
+  void RefreshShapes();
+  void ShapeOverlay(App& app);
+  void ShapePicks(const App& app, const std::function<void(const glm::vec3&, Pick, uint32_t, int)>& test) const;
+  void ShapeHandles(carver::Shape& s);
+  // Shape presets for the Place list; a preset's shape where a ray meets the
+  // cave (wall presets attach to the surface, the rest stand on the floor).
+  static void ShapePlaceItems(std::vector<PlaceItem>& items);
+  static bool ShapePresetFromId(const std::string& id, carver::ShapePreset& out);
+  carver::Shape ShapeAtRay(const App& app, carver::ShapePreset preset, const glm::vec3& ro, const glm::vec3& rd) const;
+  void DrawShapeGhost(const carver::Shape& s) const;
+  void AddShape(App& app, carver::Shape s);  // new id, selected
+  carver::Shape* SelectedShape();
+  void SelectShape(uint32_t id);
+
+  // Live checks (CarverChecks.cpp): run in the background on each settled
+  // build; the panel lists issues and readouts, the overlay marks them.
+  void UpdateChecks(App& app);
+  // The sky visibility volume (CarverSky.cpp): baked in the background from
+  // each settled build and the sun's direction, then handed to App::skyVolume.
+  void UpdateSkyVolume(App& app);
+  void ChecksSection(App& app);
+  void ChecksOverlay(App& app);
+  void GoToIssue(App& app, const carver::CheckIssue& issue);
+  void SelectElement(uint32_t id);
+
+  carver::Chamber* SelectedChamber();
+  carver::Passage* SelectedPassage();
+
+  bool loaded_ = false;
+  Gpu* gpu_ = nullptr;
+  std::string path_;
+  carver::Layout layout_, observedLayout_;
+  bool pendingCommit_ = false;
+  uint64_t nextPreview_ = 0, settleAt_ = 0;
+  mutable std::unordered_map<uint32_t, PassageCache> pathCache_;
+  PickHit hover_;  // this frame, for highlighting
+  carver::CaveMesher mesher_;
+  std::unordered_map<carver::ChunkKey, GpuMesh, carver::ChunkKeyHash> gpuChunks_;
+  std::unordered_map<carver::ChunkKey, GpuMesh, carver::ChunkKeyHash> gpuRaw_;  // debug: before simplification
+  std::unordered_map<carver::ChunkKey, Clock::time_point, carver::ChunkKeyHash> rebuiltAt_;
+  size_t requestedRevision_ = 0;  // layout state of the last build started
+  size_t layoutRevision_ = 0;
+  carver::RegenStats stats_;
+  double uploadMs_ = 0.0;
+  std::string status_;
+
+  SnapshotHistory history_;
+  std::string savedState_;
+
+  uint32_t chamber_ = 0;   // selected chamber id
+  int footprintPoint_ = -1;
+  uint32_t passage_ = 0;   // selected passage id
+  int passagePoint_ = -1;
+  int passageEnd_ = -1;    // selected end handle: 0 from, 1 to
+  int passageSize_ = 0;    // on the selected point: 1 width handle, 2 height handle
+  int passageWall_ = -1;   // selected wall path of the selected passage
+  int passageWallPoint_ = -1;  // its selected profile point; kWallBase = its base handle
+  std::string routeMessage_;
+  int connectTo_ = -1;     // index into chambers for "Connect"
+  int wallPath_ = -1;      // index into the selected chamber's wall paths
+  int wallPoint_ = -1;     // profile point of that wall path; kWallBase = its base handle
+  static constexpr int kWallBase = -2;
+  int canvasDrag_ = -1;    // profile canvas: point being dragged
+  bool scrollToWallPath_ = false;  // a wall path was picked in 3D: bring its editor into view
+  carver::Chamber lastChamber_;  // pose of the selected chamber last frame
+
+  uint32_t shape_ = 0;      // selected shape id
+  int primitive_ = -1;      // its selected primitive; -1 = the whole shape
+  uint32_t connectFrom_ = 0;  // placing a passage: the chamber clicked first
+  bool scrollToShape_ = false;  // a shape was picked in 3D: bring its settings into view
+  struct ShapeView {
+    bool valid = false;
+    carver::ShapeFrame attach, frame;  // surface frame (world for a free shape), and the shape's own
+    bool opens = false;                // from the last finished build
+    glm::vec3 exit{0.0f};
+  };
+  std::unordered_map<uint32_t, ShapeView> shapeView_;  // for overlay, picking and handles; recomputed when the layout or build changes
+  size_t shapeViewRevision_ = 0;
+  std::shared_ptr<const carver::CaveSdf> shapeSdf_;
+
+  carver::Layout buildingLayout_, builtLayout_;  // the layout of the running build, and of the applied one
+  uint64_t buildCount_ = 0;                      // builds applied
+  struct CheckJob {
+    std::future<carver::CheckReport> result;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    size_t key = 0;
+  };
+  std::unique_ptr<CheckJob> checkJob_;
+  std::vector<FogZone> floorZones_;
+  uint64_t floorSettleAt_=0;
+  std::shared_ptr<const carver::SkyCache> skyCache_;
+  std::shared_ptr<std::atomic<unsigned>> traceProgress_;
+  bool forceBake_=false, tracingPreview_=false;
+  size_t previewRevision_=0;
+  std::string skyError_;
+  std::vector<carver::PaintStamp> skyPaint_;
+  std::unordered_map<carver::ChunkKey,std::vector<carver::PaintRun>,carver::ChunkKeyHash> paintRuns_;
+  std::vector<Object> skyObjects_;
+  MaterialLibrary skyMaterials_;
+  std::vector<ModelAsset> skyModels_;
+  glm::vec3 skySun_{};
+  uint64_t skyBuild_ = 0, skySettleAt_ = 0;
+  size_t skyRevision_ = 0;
+  std::string skyScene_;
+  struct SkyJob {
+    std::shared_ptr<carver::SkyUpdate> update;
+    std::future<std::shared_ptr<SkyVolume>> result;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    size_t key = 0;
+    std::shared_ptr<carver::SkyVisibilityStats> stats;
+  };
+  std::unique_ptr<SkyJob> skyJob_;
+  void UpdateSurfels(App& app, bool settled);
+  std::shared_ptr<const carver::SurfelSet> surfels_;
+  std::future<std::shared_ptr<const carver::SurfelSet>> surfelJob_;
+  std::shared_ptr<std::atomic<bool>> surfelCancel_;
+  size_t surfelKey_ = 0, surfelPending_ = 0, publishedGeometry_ = 0;
+  std::string surfelError_;
+  carver::SurfelLighting surfelInput_;
+  SurfaceLayout surfelLayout_ = SurfaceLayout::Dense;
+  float surfelSpacing_ = 0.20f;
+  bool surfelRepack_ = false;
+  uint64_t surfelSettleAt_ = 0;
+  size_t skyKey_ = 0;
+  carver::SkyVisibilityStats skyStats_;
+  carver::CheckReport checks_;
+  size_t checksKey_ = 0;  // inputs of checks_ (0: none yet)
+  carver::CheckSettings checkSettings_;
+  bool checksOn_ = true;
+  int checkIssue_ = -1;  // highlighted issue
+  bool scrollToChecks_ = false;
+  bool goToFirstIssue_ = false;  // debug flag "goissue": look at the first issue once the checks are in
+
+  struct DebugView {  // from the viewport's Show flags (SyncDebugView)
+    bool data = false;        // keep raw meshes, locked vertices, brick boxes
+    bool bounds = false;
+    bool locked = false;
+    bool bricks = false;
+    bool hasSelected = false, hasHovered = false;
+    carver::ChunkKey selected, hovered;
+  } debug_;
+
+  // Where the editor's frame goes (CPU ms, this frame), for the stats panel and the drag bench.
+  enum Section { kApply, kState, kPanel, kOverlay, kPick, kHandles, kTools, kRender, kSections };
+  double sectionMs_[kSections] = {};
+
+  struct DragBenchState {
+    int frame = 0;
+    glm::vec2 base{0.0f};
+    Clock::time_point changedAt, jobChangedAt;
+    std::vector<double> frameMs, latencyMs;
+    double sectionSum[kSections] = {}, sectionMax[kSections] = {};
+  } bench_;
+};
+
+}  // namespace cave

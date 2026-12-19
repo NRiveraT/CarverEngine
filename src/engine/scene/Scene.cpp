@@ -1,0 +1,141 @@
+#include "Scene.h"
+#include "ModelUse.h"
+#include "Material.inl"
+#include "ImportModel.inl"
+
+#include <engine/core/Files.h>
+#include <algorithm>
+
+
+namespace cave {
+
+Scene MakeDefaultScene()
+{
+  Scene s;
+  auto addObject = [&](const char* name, PrimitiveShape shape, glm::vec3 pos, glm::vec3 scale, glm::vec3 color) {
+    Object o;
+    o.id = s.NewId();
+    o.name = name;
+    o.shape = shape;
+    o.transform.position = pos;
+    o.transform.scale = scale;
+    o.albedo.rgb = color;
+    s.objects.push_back(o);
+  };
+  addObject("Ground", PrimitiveShape::Plane, {0, 0, 0}, {60, 1, 60}, {0.45f, 0.43f, 0.4f});
+  addObject("Step 0.3m", PrimitiveShape::Box, {-3, 0.15f, 0}, {1.5f, 0.3f, 1.5f}, {0.6f, 0.5f, 0.4f});
+  addObject("Step 0.6m", PrimitiveShape::Box, {-3, 0.3f, -2}, {1.5f, 0.6f, 1.5f}, {0.6f, 0.4f, 0.4f});
+  addObject("Ramp 30deg", PrimitiveShape::Box, {3, 0.5f, -2}, {2, 0.2f, 4}, {0.4f, 0.5f, 0.6f});
+  s.objects.back().transform.rotationDeg = {30, 0, 0};
+  addObject("Pillar", PrimitiveShape::Cylinder, {0, 1.5f, -6}, {1, 3, 1}, {0.5f, 0.5f, 0.55f});
+  addObject("Boulder", PrimitiveShape::Sphere, {4, 1, 3}, {2, 2, 2}, {0.5f, 0.45f, 0.4f});
+
+  Light l;
+  l.id = s.NewId();
+  l.name = "Torch";
+  l.position = {1, 2, 1};
+  s.lights.push_back(l);
+  return s;
+}
+
+// Read the original local operations once. All subsequent saves use world objects.
+struct LegacyBrush {
+  std::string operation = "Subtract";
+  PrimitiveShape shape = PrimitiveShape::Box;
+  glm::vec3 center{0}, rotationDeg{0}, size{.5f, .8f, 1.2f};
+};
+BOOST_DESCRIBE_STRUCT(LegacyBrush, (), (operation, shape, center, rotationDeg, size))
+
+static void ExpandLegacyBrushes(Scene& scene, const json& data)
+{
+  for (const auto& actor : scene.actors) scene.nextId = std::max(scene.nextId, actor.id + 1);
+  if (!data.contains("objects")) return;
+  for (const auto& o : scene.objects) scene.nextId = std::max(scene.nextId, o.id + 1);
+  for (const auto& l : scene.lights) scene.nextId = std::max(scene.nextId, l.id + 1);
+  std::vector<Object> objects;
+  for (size_t i = 0; i < scene.objects.size(); ++i) {
+    const auto& base = scene.objects[i];
+    objects.push_back(base);
+    const auto& record = data.at("objects").at(i);
+    if (!record.contains("brushes")) continue;
+    const auto& tr = base.transform;
+    const auto axes = RotationMatrix(tr.rotationDeg);
+    for (const auto& brush : record.at("brushes").get<std::vector<LegacyBrush>>()) {
+      Object child;
+      child.id = scene.NewId();
+      child.name = base.name + " " + brush.operation + " " + std::to_string(child.id);
+      child.shape = brush.shape;
+      child.brushType = brush.operation == "Subtract" ? BrushType::Subtractive : BrushType::Additive;
+      child.albedo = base.albedo;
+      child.collides = base.collides;
+      child.transform.position = tr.position + axes * (tr.scale * brush.center);
+      child.transform.rotationDeg = RotationDegFromMatrix(axes * RotationMatrix(brush.rotationDeg));
+      child.transform.scale = tr.scale * brush.size;
+      if (child.shape == PrimitiveShape::Plane) child.transform.scale.y /= kPlaneThickness;
+      objects.push_back(child);
+    }
+  }
+  scene.objects = std::move(objects);
+}
+
+bool LoadScene(const std::string& path, Scene& out, std::string* error)
+{
+  auto text = ReadTextFile(path);
+  if (!text) {
+    if (error) *error = "cannot read " + path;
+    return false;
+  }
+  try {
+    Scene s;
+    const json j = json::parse(*text);
+    j.get_to(s);
+    ExpandLegacyBrushes(s, j);
+    modelio::Require(s.render.fogZones.size()<=FogZone::limit,"Local fog volume limit exceeded");
+    modelio::Require(s.models.size()<=64,"Level model limit exceeded");
+    size_t total=0;
+    std::set<std::string> names;
+    for (const auto& m:s.models) {
+      modelio::Require(!m.name.empty() && names.insert(m.name).second && m.slots.size()<=64,
+                       "Invalid model name or slot count");
+      modelio::Require(!m.revision.empty() && m.revision.size()<=20 &&
+                       m.revision.find_first_not_of("0123456789")==std::string::npos,"Invalid mesh cache key");
+      std::error_code ec;
+      auto size=std::filesystem::file_size(modelio::Revision(m.revision),ec);
+      if (!ec) {
+        modelio::Require(size<=modelio::projectLimit-total,"Model memory budget exceeded");
+        total+=size;
+      }
+    }
+    modelio::Require(ModelPlacementsFit(s),"Static instance geometry limit exceeded");
+    // Upgrade only matching revisions. Preserve level-specific names,
+    // geometry and overrides. Missing catalogs leave legacy levels usable.
+    for (size_t i=0;i<s.models.size();i++) {
+      auto& old=s.models[i];
+      if (old.completeMaps || old.assetId.empty()) continue;
+      try {
+        auto a=ReadContent(old.assetId);
+        if (a.model.revision!=old.revision) continue;
+        std::string warning;
+        if (!AttachContent(s,a,warning)) continue;
+      } catch (const std::exception&) {continue;}
+    }
+    if (auto it = j.find("player"); it != j.end()) s.legacyPlayer = *it;
+    out = std::move(s);
+    return true;
+  } catch (const std::exception& e) {
+    if (error) *error = e.what();
+    return false;
+  }
+}
+
+bool SaveScene(const std::string& path, const Scene& scene, std::string* error)
+{
+  const std::string text = json(scene).dump(2);
+  if (!WriteFileAtomic(path, text)) {
+    if (error) *error = "cannot write " + path;
+    return false;
+  }
+  return true;
+}
+
+}  // namespace cave

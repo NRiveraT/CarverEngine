@@ -1,0 +1,692 @@
+// Forward-lit opaque meshes with a triplanar debug look: flat albedo, 1 m grid
+// lines and darker 10 m markers on every surface, sun + point/spot lights,
+// hemisphere ambient, exponential fog.
+#include "common.hlsli"
+
+[[vk::binding(0, 1)]] cbuffer Object : register(b0, space1) {
+  float4x4 viewProj;
+  float4x4 model;
+  float4x4 normalMatrix;
+};
+
+[[vk::binding(0, 3)]] cbuffer Frame : register(b0, space3) { FrameUniforms frame; };
+[[vk::binding(1, 3)]] cbuffer Material : register(b1, space3) {
+  float4 albedo;
+  float4 materialFlags;  // x: 1 = draw the grid on this surface; y: 1 = unlit, z: solid rock behind the surface, w: static receiver
+  uint4 surfaceOwner;
+  float4 matTint, matPbr, matEmit, matUV, matFloor, matDamp, matVariation;
+  int4 matLayers;
+  float4x4 matInverse;
+};
+
+// Mirrors cave::GpuLight.
+struct GpuLight {
+  float4 positionRange;   // xyz, w range
+  float4 colorIntensity;  // rgb, w intensity
+  float4 direction;       // xyz spot direction, w cos(outer); w <= -1 for point lights
+  float4 extra;           // x cos(inner), y first face + 1 (zero if disabled), z depth precision, w emitter radius (m)
+};
+// Fragment set 2: sampled textures first, then storage buffers (SDL GPU's SPIR-V layout).
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2D<float> shadowMap : register(t0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState shadowSampler : register(s0, space2);
+[[vk::combinedImageSampler]][[vk::binding(1, 2)]] Texture3D<float4> skyVolume : register(t1, space2);
+[[vk::combinedImageSampler]][[vk::binding(1, 2)]] SamplerState skySampler : register(s1, space2);
+[[vk::combinedImageSampler]][[vk::binding(2, 2)]] Texture2D<float> localAtlas : register(t2, space2);
+[[vk::combinedImageSampler]][[vk::binding(2, 2)]] SamplerState localSampler : register(s2, space2);
+[[vk::combinedImageSampler]][[vk::binding(3, 2)]] Texture3D<float4> surfaceVolume : register(t3, space2);
+[[vk::combinedImageSampler]][[vk::binding(3, 2)]] SamplerState surfaceSampler : register(s3, space2);
+[[vk::combinedImageSampler]][[vk::binding(4, 2)]] Texture2DArray<float4> pages : register(t4, space2);
+[[vk::combinedImageSampler]][[vk::binding(4, 2)]] SamplerState pageSampler : register(s4, space2);
+[[vk::combinedImageSampler]][[vk::binding(5,2)]] Texture3D<float4> fogField : register(t5,space2);
+[[vk::combinedImageSampler]][[vk::binding(5,2)]] SamplerState fogSampler : register(s5,space2);
+#include "fog_read.hlsli"
+[[vk::combinedImageSampler]][[vk::binding(6,2)]] Texture2DArray<float4> detailPages : register(t6,space2);
+[[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
+[[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
+[[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
+[[vk::binding(9, 2)]] StructuredBuffer<GpuLight> lights : register(t9, space2);
+
+// Mirrors LocalShadows::Face. Pixel coordinates keep PCF inside one tile.
+struct LocalFace {
+  float4x4 projection;
+  float4 tile;
+};
+[[vk::binding(2, 3)]] cbuffer LocalMaps : register(b2, space3) { float4x4 projections[52]; };
+[[vk::binding(3,3)]] cbuffer Ground : register(b3,space3) { float4 coverGround[256]; };
+LocalFace ReadFace(uint i)
+{
+  LocalFace face;
+  face.projection=projections[i];
+  face.tile=frame.localTiles[i];
+  return face;
+}
+
+uint PointFace(float3 v)
+{
+  float3 a = abs(v);
+  if (a.x >= a.y && a.x >= a.z) return v.x >= 0 ? 0 : 1;
+  if (a.y >= a.z) return v.y >= 0 ? 2 : 3;
+  return v.z >= 0 ? 4 : 5;
+}
+
+#include "local_pcss.hlsli"
+#include "sun_cover.hlsli"
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float> nearSun : register(t7,space2);
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] SamplerState nearSampler : register(s7,space2);
+#include "sun_depth.hlsli"
+
+struct SunReceiver {
+  int detail;
+  float2 pixel;
+  float2 size;
+  float3 normal;  // light-space right, up, toward sun
+  float depth;
+};
+
+// Positive gap means a blocker. Both passes evaluate the same plane at
+// the actual stored texel centre, including the receiver's subpixel offset.
+float SunGap(SunReceiver r, float2 offset)
+{
+  float2 centre = floor(r.pixel + offset) + 0.5;
+  if (any(centre < 0) || any(centre >= r.size)) return -1;
+  float2 delta = (centre - r.pixel) * SunStep(r.detail);
+  float dz = SunPlaneOffset(delta.x, delta.y, r.normal.x, r.normal.y, r.normal.z);
+  // Avoid extrapolating a nearly edge-on plane far beyond the receiver.
+  float limit = 4.0 * length(delta);
+  if (dz < -limit) return -1;
+  float stored = r.detail ? TileDepth(centre/r.size,r.detail) : ReadSunDepth(centre,r.size);
+  return SunTapGap(r.depth,stored,frame.sunFilter.z,dz,limit,SunBias(r.detail));
+}
+
+// Compare one texel at the same receiver used by the filtered path.
+float3 InspectSun(float3 worldPos, float3 n, bool rawDepth)
+{
+  float nl = saturate(dot(n, frame.sunDir.xyz));
+  if (frame.shadow.x < 0.5) return float3(1,0,1);
+  if (!rawDepth && nl <= 0) return float3(0,0.2,1);
+  float3 p = worldPos + n * frame.shadow.z * (1.0 - nl);
+  int detail=TileWeight(worldPos,1)>=.5 ? 1 : TileWeight(worldPos,2)>=.5 ? 2 : 0;
+  if(detail) p=worldPos+n*(detail==2 ? frame.middleParams.y : frame.nearParams.z)*(1-nl);
+  float3 c = SunClip(p,detail);
+  if (any(abs(c.xy) >= 1) || c.z < 0 || c.z > 1) return float3(1,0,1);
+  uint w,h;
+  shadowMap.GetDimensions(w,h);
+  SunReceiver r;
+  r.detail=detail;
+  r.size = detail ? frame.nearParams.xx : float2(w,h);
+  r.pixel = (c.xy * float2(0.5,-0.5) + 0.5) * r.size;
+  r.depth = c.z;
+  r.normal = float3(dot(n,normalize(frame.lightViewProj[0].xyz)),
+                    dot(n,normalize(frame.lightViewProj[1].xyz)),nl);
+  if (rawDepth) {
+    float stored = detail ? TileDepth((floor(r.pixel)+.5)/r.size,detail) : shadowMap.Load(int3(int2(r.pixel),0));
+    if (stored >= 1) return float3(1,0.6,0);
+    float gap = (c.z-stored)*frame.sunFilter.z*10;
+    return saturate(float3(gap,-gap,-gap));
+  }
+  float gap = SunGap(r,float2(0,0));
+  if (gap < 0) return float3(1,0.6,0);
+  return gap > 0 ? float3(0,0,0) : float3(1,1,1);
+}
+
+float2 SunFootprint(float gap,float2 stepXY)
+{
+  return float2(SunRadius(gap, frame.sunFilter.w, stepXY.x),
+                SunRadius(gap, frame.sunFilter.w, stepXY.y));
+}
+
+float FilterCascade(float3 worldPos, float3 n, int detail, out bool mapped)
+{
+  mapped = false;
+  if (frame.shadow.x < 0.5) return 1.0;
+  float nl = saturate(dot(n, frame.sunDir.xyz));
+  if (nl <= 0) { mapped = true; return 0; }
+  float3 p = worldPos + n * frame.shadow.z * (1.0 - nl);
+  if(detail) p=worldPos+n*(detail==2 ? frame.middleParams.y : frame.nearParams.z)*(1-nl);
+  float3 c=SunClip(p,detail);
+  if (any(abs(c.xy) > 1.0) || c.z < 0 || c.z > 1) return 0.0;
+
+  mapped = true;
+  SunReceiver r;
+  uint w, h;
+  shadowMap.GetDimensions(w, h);
+  r.detail=detail;
+  float2 stepXY=SunStep(detail);
+  r.size = detail ? frame.nearParams.xx : float2(w, h);
+  r.pixel = SunUV(c.xy) * r.size;
+  r.depth = c.z;
+  r.normal = float3(dot(n, normalize(frame.lightViewProj[0].xyz)),
+                    dot(n, normalize(frame.lightViewProj[1].xyz)), nl);
+
+  // Parallel rays give a linear penumbra in metres. If even a blocker
+  // at the near plane fits in the contact kernel, skip the search.
+  float2 radius = SunFootprint(0,stepXY);
+  float2 search = SunFootprint(c.z * frame.sunFilter.z,stepXY);
+  if (any(search > radius)) {
+    float total = 0, count = 0;
+    [loop] for (int i = 0; i < 21; ++i) {
+      float2 offset = 0;
+      if (i < 16)
+        offset = disc[i].xy * sqrt((i + 0.5) / 16.0) * search * 1.2247;
+      else if (i < 20)
+        offset = disc[i - 16].xy;
+      float gap = SunGap(r, offset);
+      if (gap > 0) { total += gap; count += 1; }
+    }
+    // A search with no blockers can consist entirely of rejected taps.
+    // Require actual depth support from the contact kernel.
+    if (count > 0) radius = SunFootprint(total / count,stepXY);
+  }
+
+  int taps = any(radius > 3.0) ? 32 : 16;
+  float prefix = taps == 16 ? 0.37513 : 0.53420;
+  float lit = 0, weight = 0;
+  [loop] for (int j = 0; j < taps; ++j) {
+    float3 tap = disc[j];
+    float u = saturate(tap.z / (prefix * prefix));
+    float2 offset = tap.xy * sqrt(u) * radius * 1.2247;
+    float gap = SunGap(r, offset);
+    if (gap < 0) continue;
+    if (gap == 0) lit += 1.0 - u;
+    weight += 1.0 - u;
+  }
+  return FilteredSun(lit,weight);
+}
+float SunVisibility(float3 worldPos,float3 n,out bool mapped)
+{
+  float weight=TileWeight(worldPos,1);
+  int layer=1, next=frame.middleXY.w>0 ? 2 : 0;
+  if(weight<=0) {
+    layer=2; next=0;
+    weight=TileWeight(worldPos,2);
+  }
+  if(weight<=0) return FilterCascade(worldPos,n,0,mapped);
+  float fine=FilterCascade(worldPos,n,layer,mapped);
+  if(weight>=1 && mapped) return fine;
+  bool valid;
+  float coarse=FilterCascade(worldPos,n,next,valid);
+  if(!mapped) {mapped=valid; return coarse;}
+  return valid ? lerp(coarse,fine,weight) : fine;
+}
+struct SurfaceBounce {
+  float3 irradiance;
+  float accessibility;
+  float coverage;
+};
+
+// Matches SurfacePages.cpp. Every table word is one little-endian RGBA8 texel.
+uint PageWord(uint address)
+{
+  uint3 pos = uint3(address%120u,(address/120u)%120u,address/14400u);
+  uint4 b = (uint4)round(surfaceVolume.Load(int4(pos,0))*255.0);
+  return b.x | (b.y<<8) | (b.z<<16) | (b.w<<24);
+}
+
+bool ReadPage(float3 p, float3 n, uint direction, out float4 first, out float4 second)
+{
+  first = second = 0;
+  bool continuous = frame.surfaceMin.w > 3.5;
+  bool brick = continuous || frame.surfaceMin.w < 2.5;
+  float3 a = abs(n);
+  uint axis = a.y > a.x ? 1u : 0u;
+  if (a.z > a[axis]) axis = 2;
+  if (continuous) axis = direction;
+  uint face = axis + (n[axis] < 0 ? 3u : 0u);
+  uint owner = brick ? 0u : surfaceOwner.x;
+  float3 coord = (p-frame.surfaceMin.xyz)*frame.surfaceScale.x;
+  if (!brick) coord = axis == 0 ? coord.yzx : axis == 1 ? coord.zxy : coord;
+  float3 span = brick ? float3(4,4,4) : float3(8,8,2);
+  float3 tile = floor(coord/span);
+  if (any(tile<0) || any(tile>=1024)) return false;
+  uint3 q = (uint3)tile;
+  uint key = q.x + (q.y<<10) + (q.z<<20);
+  uint h = key ^ (owner*0x9e3779b9u) ^ (face*0x85ebca6bu);
+  h = (h^(h>>16))*0x7feb352du;
+  h = (h^(h>>15))*0x846ca68bu;
+  h ^= h>>16;
+  [loop] for (uint i = 0; i < 16; ++i) {
+    uint address = ((h+i)&32767u)*3u;
+    uint tag = PageWord(address+2);
+    uint page = tag&65535u;
+    if (page == 0) return false;
+    if (((tag>>16)&7u)!=face || PageWord(address)!=key || PageWord(address+1)!=owner) continue;
+    if (page > (uint)frame.surfaceScale.y) return false;
+    page -= 1;
+    uint side = brick ? 6u : 10u;
+    if (frame.skyParams.z > 7.5 && frame.skyParams.z < 8.5) {
+      uint packed = PageWord(98304u+page/4u);
+      float fill = float((packed >> (8u*(page%4u))) & 255u)/(brick ? 216.0 : 100.0);
+      first = float4(fill,0,0,1);
+      second = 0;
+      return true;
+    }
+    uint tiles = 120u/side;
+    uint depth = brick ? 6u : 1u;
+    float3 base = float3(page%tiles*side,page/tiles%tiles*side,8u+page/(tiles*tiles)*depth);
+    float3 local = coord - tile*span + 1;
+    if (!brick) local.z = 0.5;
+    float3 dims = float3(120,120,frame.surfaceScale.z);
+    float3 uv = (base+local)/dims;
+    first = surfaceVolume.SampleLevel(surfaceSampler,uv,0);
+    uv.z += (dims.z-8)/(2*dims.z);
+    second = surfaceVolume.SampleLevel(surfaceSampler,uv,0);
+    uint child = tag>>19;
+    float blend = 0;
+    if (continuous && child && child <= (uint)frame.surfaceScale.y) {
+      // A 6^3 detail page covers this 4^3 interior only. Keep base
+      // coverage and fade to the shared base gutters at every boundary.
+      float3 p = local-1;
+      float3 edge = min(p,4-p);
+      float fade = smoothstep(0,.75,min(edge.x,min(edge.y,edge.z)));
+      uint id = child-1;
+      float3 detailBase = float3(id%20*6,id/20%20*6,8+id/400*6);
+      float3 fineUV = (detailBase+clamp(p*1.5,.5,5.49999))/dims;
+      float4 fine = surfaceVolume.SampleLevel(surfaceSampler,fineUV,0);
+      fineUV.z += (dims.z-8)/(2*dims.z);
+      float4 bounce = surfaceVolume.SampleLevel(surfaceSampler,fineUV,0);
+      blend = fade*smoothstep(.25,.9,fine.a);
+      float scale = first.a/max(fine.a,.00001);
+      first = lerp(first,fine*scale,blend);
+      second = lerp(second,bounce*scale,blend);
+    }
+    if (frame.skyParams.z > 8.5) first = float4(blend,0,0,1);
+    return true;
+  }
+  return false;
+}
+
+SurfaceBounce SampleSurface(float3 p, float3 n)
+{
+  SurfaceBounce result = (SurfaceBounce)0;
+  if (frame.surfaceMin.w < 0.5 || materialFlags.w < 0.5) return result;
+  float4 first = 0, second = 0;
+  if (frame.surfaceMin.w > 1.5) {
+    if (frame.surfaceMin.w > 3.5) {
+      // Match Dense before decoding. Missing directions contribute zero coverage.
+      [unroll] for (uint axis = 0; axis < 3; ++axis) {
+        float weight = n[axis]*n[axis];
+        float4 a, b;
+        if (weight > 0 && ReadPage(p,n,axis,a,b)) {
+          first += a*weight;
+          second += b*weight;
+        }
+      }
+    } else if (!ReadPage(p,n,0,first,second)) return result;
+  } else {
+    float3 uvw = (p - frame.surfaceMin.xyz) * frame.surfaceScale.xyz;
+    if (any(uvw < 0) || any(uvw > 1)) return result;
+    uint w,h,d;
+    surfaceVolume.GetDimensions(w,h,d);
+    float3 layoutSize = float3(3,2,2);
+    float3 inset = 0.5 * layoutSize / float3(w,h,d);
+    uvw = clamp(uvw,inset,1-inset);
+    [unroll] for (int axis = 0; axis < 3; ++axis) {
+      float3 offset = float3(axis, n[axis] < 0 ? 1 : 0, 0);
+      float3 uv = (uvw + offset) / layoutSize;
+      float weight = n[axis]*n[axis];
+      first += surfaceVolume.SampleLevel(surfaceSampler,uv,0)*weight;
+      second += surfaceVolume.SampleLevel(surfaceSampler,uv+float3(0,0,0.5),0)*weight;
+    }
+  }
+  if (frame.skyParams.z > 7.5) {
+    result.coverage = first.r/max(0.0001,first.a);
+    return result;
+  }
+  result.coverage = SurfaceWeight(first.a);
+  if (result.coverage <= 0) return result;
+  float3 a = (exp2(12*saturate(first.rgb/first.a))-1)/64;
+  float3 b = (exp2(12*saturate(second.rgb/first.a))-1)/64;
+  result.irradiance = (a*frame.transport.x + b*frame.transport.y)*frame.surfaceScale.w;
+  result.accessibility = saturate(second.a/first.a);
+  return result;
+}
+struct Indirect {
+  float validity;
+  float sky;
+  float sun;
+  float3 reflected;
+  float3 tint;
+  float3 position;
+  float3 normal;
+};
+
+Indirect SkyLight(float3 p)
+{
+  Indirect result = (Indirect)0;
+  result.sky = result.sun = materialFlags.z > 0.5 && frame.skyParams.y > 0.5 ? 0 : 1;
+  float layers = frame.skyVolumeMin.w;
+  if (layers < 0.5) return result;
+  float3 uvw = (p - frame.skyVolumeMin.xyz) * frame.skyVolumeScale.xyz;
+  if (any(uvw < 0.0) || any(uvw > 1.0)) return result;
+  uint width, height, depth;
+  skyVolume.GetDimensions(width, height, depth);
+  // Keep the trilinear footprint within each Z slab.
+  float inset = 0.5 * layers / depth;
+  uvw.z = clamp(uvw.z, inset, 1 - inset) / layers;
+  float4 v = skyVolume.SampleLevel(skySampler, uvw, 0);
+  if (v.a < 0.001) return (Indirect)0;
+  result.validity = v.a;
+  result.sky = v.r / v.a;
+  result.sun = v.g / v.a;
+  result.reflected = v.bbb / v.a;
+  if (layers < 4) return result;
+
+  float4 color = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.25), 0);
+  result.reflected = color.rgb / v.a;
+  if (frame.params.z < 1) return result;
+  float4 surface = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.5), 0);
+  if (surface.a < 0.015) return result;
+  float3 encoded = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.75), 0).rgb;
+  float3 mean = 2 * encoded / surface.a - 1;
+  float coherence = length(mean);
+  if (coherence < 0.25) return result;
+  result.normal = mean / coherence;
+  float cell = 1.0 / (width * frame.skyVolumeScale.x);
+  result.position = p - result.normal * (3 * cell * saturate(color.a / surface.a));
+  result.tint = surface.rgb / v.a * smoothstep(0.25, 0.8, coherence);
+  return result;
+}
+
+// Relight the local diffuse plane with the current light pose. A single
+// atlas comparison guards the incoming path without another PCSS search.
+float3 LocalBounce(GpuLight light, Indirect probe, float3 p, float3 n)
+{
+  if (!any(probe.tint > 0)) return 0;
+  float3 outgoing = p - probe.position;
+  float separation = max(length(outgoing), 0.001);
+  float facing = saturate(dot(probe.normal, outgoing) / separation)
+               * saturate(-dot(n, outgoing) / separation);
+  if (facing <= 0) return 0;
+  float3 ray = probe.position - light.positionRange.xyz;
+  float d = length(ray);
+  if (d < 0.001 || d >= light.positionRange.w) return 0;
+  float3 dir = ray / d;
+  float cosine = saturate(-dot(probe.normal, dir));
+  cosine *= BounceCone(dot(dir, light.direction.xyz), light.direction.w, light.extra.x);
+  if (cosine <= 0) return 0;
+  if (light.extra.y >= 1) {
+    Receiver r = (Receiver)0;
+    uint w, h;
+    localAtlas.GetDimensions(w, h);
+    r.inverseAtlas = 1.0 / float2(w,h);
+    r.first = (uint)light.extra.y - 1;
+    r.cube = light.direction.w < -1;
+    r.precisionUnit = light.extra.z;
+    r.nearZ = LocalNear(light.positionRange.w);
+    r.farZ = light.positionRange.w;
+    r.direction = dir;
+    r.distanceToLight = max(d - 0.025, 0.001);
+    if (BlockerAt(r, dir) != 0) return 0;
+  }
+  float attenuation = BounceAttenuation(d, light.positionRange.w, separation);
+  return light.colorIntensity.rgb * light.colorIntensity.w * probe.tint * cosine * facing * attenuation;
+}
+struct VSIn {
+  [[vk::location(0)]] float3 position : TEXCOORD0;
+  [[vk::location(1)]] float3 normal : TEXCOORD1;
+  [[vk::location(2)]] float2 uv : TEXCOORD2;
+};
+struct VSOut {
+  float4 pos : SV_Position;
+  float3 worldPos : TEXCOORD0;
+  float3 normal : TEXCOORD1;
+  float3 localNormal : TEXCOORD2;
+  float2 uv : TEXCOORD3;
+};
+
+VSOut VSMain(VSIn v)
+{
+  VSOut o;
+  float4 wp = mul(model, float4(v.position, 1.0));
+  o.worldPos = wp.xyz;
+  o.localNormal = v.normal;
+  o.uv = v.uv;
+  o.normal = mul((float3x3)normalMatrix, v.normal);
+  o.pos = mul(viewProj, wp);
+  return o;
+}
+
+// Anti-aliased grid lines in 2D, 1 at a line, 0 between lines.
+float Grid(float2 coord)
+{
+  float2 g = abs(frac(coord - 0.5) - 0.5) / max(fwidth(coord), 1e-5);
+  return 1.0 - min(min(g.x, g.y), 1.0);
+}
+
+float TriplanarGrid(float3 p, float3 n, float spacing)
+{
+  float3 w = pow(abs(n), 4.0);
+  w /= (w.x + w.y + w.z);
+  float3 c = p / spacing;
+  return w.x * Grid(c.yz) + w.y * Grid(c.xz) + w.z * Grid(c.xy);
+}
+
+// Projected material layers. Geometry normals remain separate for shadows and GI.
+struct Surface {
+  float3 base, normal, emission;
+  float roughness, metal, ao;
+};
+float3 PageColor(int layer,float2 uv,float2 dx,float2 dy)
+{
+  if (layer<0) return 1;
+  if (layer>=256) return detailPages.SampleGrad(detailSampler,float3(uv,layer-256),dx,dy).rgb;
+  return pages.SampleGrad(pageSampler,float3(uv,layer),dx,dy).rgb;
+}
+int MajorAxis(float3 a) {
+  return a.y>=a.x && a.y>=a.z ? 1 : (a.x>=a.z ? 0 : 2);
+}
+float2 PlaneUV(float3 p,int axis) {
+  return axis==0 ? p.zy : (axis==1 ? p.xz : p.xy);
+}
+float2 LocalUV(float3 p,float3 n)
+{
+  if (matEmit.w==1 || (matEmit.w==2 && abs(n.y)<.7)) {
+    float v=matEmit.w==1 ? asin(clamp(p.y/max(length(p),1e-6),-1,1))/3.14159265 : p.y;
+    return float2(atan2(p.z,p.x)/6.2831853,v)+.5;
+  }
+  return PlaneUV(p,MajorAxis(abs(n)))+.5;
+}
+Surface ReadSurface(VSOut i,float3 n,float3 face)
+{
+  Surface r;
+  r.base=albedo.rgb; r.emission=0; r.normal=n;
+  r.roughness=.75; r.metal=0; r.ao=1;
+  int mode=int(matPbr.w);
+  if (mode==0) return r;
+  float3 p=i.worldPos;
+  float3 weights=abs(n);
+  weights*=weights; weights*=weights;
+  weights/=max(dot(weights,float3(1,1,1)),1e-8);
+  int axis=mode==3 ? 2 : mode==4 ? 1 : mode==5 ? 0 : MajorAxis(abs(face));
+  float3 base=0, orm=0, emission=0, bump=0;
+  float c=cos(matUV.y),s=sin(matUV.y);
+  float3 dpdx=ddx(p),dpdy=ddy(p);
+  [loop] for(int j=0;j<(mode==1 ? 3 : 1);++j) {
+    float w=mode==1 ? weights[j] : 1;
+    float2 uv=mode==6 ? LocalUV(mul(matInverse,float4(p,1)).xyz,normalize(i.localNormal))
+                      : PlaneUV(p,mode==1 ? j : axis);
+    if (mode==7) uv=i.uv;
+    float2 dx=ddx(uv),dy=ddy(uv);
+    if (mode==6 && (matEmit.w==1 || matEmit.w==2)) {
+      dx.x-=round(dx.x); dy.x-=round(dy.x);
+    }
+    float2x2 rot=float2x2(c,-s,s,c)*matUV.x;
+    uv=mul(rot,uv)+matUV.zw;
+    dx=mul(rot,dx); dy=mul(rot,dy);
+    base+=w*PageColor(matLayers.x,uv,dx,dy);
+    orm+=w*PageColor(matLayers.z,uv,dx,dy);
+    emission+=w*PageColor(matLayers.w,uv,dx,dy);
+    if (matLayers.y>=0) {
+      float3 map;
+      if (matLayers.y>=256) {
+        map.xy=detailPages.SampleGrad(detailSampler,float3(uv,matLayers.y-256),dx,dy).ag*2-1;
+        map.z=sqrt(saturate(1-dot(map.xy,map.xy)));
+      } else map=PageColor(matLayers.y,uv,dx,dy)*2-1;
+      float handed=sign(dx.x*dy.y-dx.y*dy.x);
+      float3 t=(dpdx*dy.y-dpdy*dx.y)*handed;
+      float3 b=(dpdy*dx.x-dpdx*dy.x)*handed;
+      t-=n*dot(t,n); b-=n*dot(b,n);
+      bump+=w*(map.x*t*rsqrt(max(dot(t,t),1e-16))+map.y*b*rsqrt(max(dot(b,b),1e-16)))/max(.15,map.z);
+    }
+  }
+  base*=lerp(float3(1,1,1),matFloor.rgb,smoothstep(matFloor.w,1,n.y));
+  base*=lerp(matDamp.rgb,float3(1,1,1),smoothstep(0,matVariation.x,p.y-matDamp.w));
+  base*=1-matVariation.y*(.5+.5*sin(dot(p,float3(.71,.39,.58))));
+  r.base=matTint.rgb*base;
+  r.normal=normalize(n+matPbr.z*bump);
+  r.emission=matEmit.rgb*emission;
+  r.roughness=max(.045,matPbr.x*orm.g);
+  r.metal=matPbr.y*orm.b;
+  r.ao=lerp(orm.r,1.0,matVariation.z);
+  return r;
+}
+// GGX with Smith visibility, in the engine's unit-Lambert light convention.
+float3 DirectBRDF(Surface m,float3 v,float3 l)
+{
+  if (matPbr.w==0) return m.base;
+  float3 h=(v+l)*rsqrt(max(dot(v+l,v+l),1e-8));
+  float nv=max(.001,saturate(dot(m.normal,v)));
+  float nl=saturate(dot(m.normal,l));
+  float nh=saturate(dot(m.normal,h));
+  float a=m.roughness*m.roughness;
+  float d=nh*nh*(a*a-1)+1;
+  float D=a*a/max(d*d,1e-10);
+  float Vis=.5/max(.0001,nl*sqrt(nv*nv*(1-a*a)+a*a)+nv*sqrt(nl*nl*(1-a*a)+a*a));
+  float3 f0=lerp(float3(.04,.04,.04),m.base,m.metal);
+  float3 F=f0+(1-f0)*pow(1-saturate(dot(v,h)),5);
+  return (1-F)*(1-m.metal)*m.base+F*D*Vis;
+}
+
+float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
+{
+
+  // Compare identical air samples before integration, filtering or tonemapping.
+  if (frame.fogVolume.y==6 && frame.fogVolume.x>0) {
+    uint w,h,d;
+    fogField.GetDimensions(w,h,d);
+    float2 uv=(i.pos.xy-frame.fogViewport.xy)*frame.fogViewport.zw;
+    uint2 cell=min(uint2(uv*float2(w,h)),uint2(w-1,h-1));
+    float4 compute=fogField.Load(int4(cell,0,0));
+    uint sw,sh;
+    shadowMap.GetDimensions(sw,sh);
+    float3 checkPosition=frame.cameraPos.xyz+FogRay((float2(cell)+.5)/float2(w,h))*frame.fogVolume.z;
+    float4 raster=AirShadow(checkPosition,float2(sw,sh));
+    if (any(abs(compute-raster)>.001)) return float4(1,0,1,1);
+    if (raster.w==0) return float4(.1,.25,.8,1);
+    if (raster.y>=1) return float4(1,.7,0,1);
+    return raster.z>.5 ? float4(.1,.9,.35,1) : float4(.75,.1,.06,1);
+  }
+  float3 n = normalize(i.normal) * (frontFace ? 1.0 : -1.0);
+  float3 receiverNormal = ReceiverNormal(i.worldPos, n);
+  // Paged samples were classified by geometric triangle orientation.
+  float3 geometric = cross(ddx(i.worldPos),ddy(i.worldPos));
+  float3 pageNormal = dot(geometric,geometric) > 1e-18
+      ? normalize(geometric) * (dot(geometric,n) < 0 ? -1 : 1) : receiverNormal;
+  if (frame.shadow.w > 5.5) {
+    float3 side = frontFace ? float3(0.1,0.9,0.75) : float3(1,0.35,0.08);
+    return float4(side * (surfaceOwner.y != 0u ? 0.45 : 1.0),1);
+  }
+  if (frame.shadow.w > 3.5) return float4(InspectSun(i.worldPos,pageNormal,frame.shadow.w > 4.5),1);
+  Surface surface=ReadSurface(i,n,pageNormal);
+  if (materialFlags.y > 0.5) return float4(surface.base, 1.0);
+  // skyParams.z = 1 sky visibility, 2 surfel bounce, 3 probe bounce,
+  // 4 probe bounce plus ambient sky. Never decode a surfel atlas as probes.
+  float mode = frame.skyParams.z;
+  SurfaceBounce surfaceLight = (SurfaceBounce)0;
+  if (mode < 0.5 || mode > 4.5 || (mode > 1.5 && mode < 2.5))
+    surfaceLight = SampleSurface(i.worldPos,frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5 ? pageNormal : receiverNormal);
+  if (mode > 4.5) {
+    if (frame.surfaceMin.w < 0.5) return float4(1,0,1,1);
+    float coverage = saturate(surfaceLight.coverage);
+    if (mode > 8.5)
+      return float4(lerp(float3(.05,.09,.18),float3(.98,.78,.22),coverage),1);
+    if (mode > 7.5) {
+      if (frame.surfaceMin.w < 1.5) return float4(1,0,1,1);
+      return float4(lerp(float3(.65,.08,.03),float3(.05,.95,.6),coverage),1);
+    }
+    if (mode < 5.5) return float4(coverage.xxx,1);
+    if (mode < 6.5) return float4(1-coverage,0,coverage,1);
+    float3 cell = (i.worldPos-frame.surfaceMin.xyz)*frame.surfaceScale.xyz;
+    if (frame.surfaceMin.w > 1.5) cell = (i.worldPos-frame.surfaceMin.xyz)*frame.surfaceScale.x;
+    float3 edge = abs(frac(cell)-0.5);
+    float3 grid = smoothstep(0.5-max(fwidth(cell),0.001),0.5,edge);
+    float3 visible = grid*(1-abs(pageNormal));
+    return float4(lerp(float3(.08,.2,.24),float3(1,.8,.3),max(visible.x,max(visible.y,visible.z))),1);
+  }
+  if (mode > 1.5 && mode < 2.5) {
+    if (frame.surfaceMin.w < 0.5) return float4(0.04,0.04,0.04,1);
+    if (surfaceLight.coverage <= 0) return float4(1,0,1,1);
+    return float4(ToDisplay(surfaceLight.irradiance,frame.params.x),1);
+  }
+  if (mode > 2.5 && frame.skyVolumeMin.w < 0.5) return float4(0.04,0.04,0.04,1);
+  float3 base = surface.base;
+  if (frame.params.w > 0.5 && materialFlags.x > 0.5) {
+    base *= 1.0 - 0.35 * TriplanarGrid(i.worldPos, n, 1.0);
+    base *= 1.0 - 0.55 * TriplanarGrid(i.worldPos, n, 10.0);
+  }
+
+  // Scale the normal bias with the probe spacing near thin walls.
+  Indirect vol = SkyLight(i.worldPos + n * frame.skyParams.w);
+  float skySeen = max(vol.sky, frame.skyParams.x);
+  if (mode > 2.5) {
+    if (vol.validity < 0.001) return float4(1,0,1,1);
+    float3 indirect = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
+    if (mode > 3.5)
+      indirect += lerp(frame.ground.rgb,frame.skyTop.rgb,n.y*0.5+0.5) * frame.params.y * skySeen;
+    [loop] for (uint j = 0; j < (uint)frame.params.z; ++j)
+      indirect += LocalBounce(lights[j],vol,i.worldPos,receiverNormal);
+    return float4(ToDisplay(indirect,frame.params.x),1);
+  }
+  // Debug view: square root, so the few percent of sky under a skylight shows.
+  if (frame.skyParams.z > 0.5) { float s = sqrt(skySeen); return float4(s, s, s, 1.0); }
+
+  float3 sky = lerp(frame.ground.rgb, frame.skyTop.rgb, n.y * 0.5 + 0.5);
+  // The probe sky already includes AO. Limit it with near-field surface
+  // accessibility instead of multiplying two occlusion factors.
+  float cappedSky = max(frame.skyParams.x,min(skySeen,surfaceLight.accessibility));
+  float3 light = sky * frame.params.y * lerp(skySeen,cappedSky,surfaceLight.coverage);
+  surface.base=base;
+  n=surface.normal;
+  float3 viewDir=normalize(frame.cameraPos.xyz-i.worldPos);
+  float ndotl = saturate(dot(n, frame.sunDir.xyz));
+  bool mapped = false;
+  float pcss = 0;
+  bool blocked=surfaceOwner.y!=0u;
+  if (!blocked && surfaceOwner.z!=0u && ndotl>0 && frame.shadow.w<1.5)
+    blocked=Contained(i.worldPos,frame.sunDir.xyz,frame.sunFilter.w);
+  if ((!blocked && ndotl > 0) || frame.shadow.w > 1.5)
+    pcss = SunVisibility(i.worldPos, pageNormal, mapped);
+  if (frame.shadow.w > 2.5) return float4(vol.sun.xxx,1);
+  if (frame.shadow.w > 1.5) return mapped ? float4(pcss.xxx,1) : float4(1,0,1,1);
+  // Carver can prove an entire chunk has no path to exterior air.
+  // Keep raw PCSS available in debug. Local lights still reach the interior.
+  float sun = blocked ? 0.0 : ndotl * pcss;
+  if (frame.shadow.w > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
+  float3 direct = SunTint(i.worldPos) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
+  // The bake applies ambient occlusion to sky and reflected sunlight only.
+  float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
+  light += lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
+
+  uint count = (uint)frame.params.z;
+  for (uint li = 0; li < count; ++li) {
+    GpuLight L = lights[li];
+    float dynamicWeight = DynamicBounceWeight(surfaceLight.coverage,li,frame.transport.z,frame.transport.w);
+    if (dynamicWeight > 0) light += dynamicWeight * LocalBounce(L,vol,i.worldPos,receiverNormal);
+    float3 toLight = L.positionRange.xyz - i.worldPos;
+    float d = length(toLight);
+    float3 l = toLight / max(d, 1e-4);
+    float window = saturate(1.0 - pow(d / L.positionRange.w, 4.0));
+    float atten = window * window / (d * d + 1.0);
+    float spot = 1.0;
+    if (L.direction.w > -1.0) spot = smoothstep(L.direction.w, L.extra.x, dot(-l, L.direction.xyz));
+    float cosine = saturate(dot(n, l));
+    if (cosine <= 0 || atten <= 0 || spot <= 0) continue;
+    float visibility = LocalVisibility(L, i.worldPos, receiverNormal, saturate(dot(receiverNormal, l)));
+    direct += L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
+  }
+
+  float3 color = direct + base * (1-surface.metal) * surface.ao * light + surface.emission;
+  float dist = length(frame.cameraPos.xyz - i.worldPos);
+  color = Fogged(color,-viewDir,dist,i.pos.xy);
+  return float4(ToDisplay(color, frame.params.x), saturate(matTint.a));
+}

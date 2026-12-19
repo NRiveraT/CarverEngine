@@ -1,0 +1,30 @@
+// Full-screen sky: gradient + sun disk, from the view ray of each pixel.
+#include "common.hlsli"
+
+[[vk::binding(0, 3)]] cbuffer Frame : register(b0, space3) { FrameUniforms frame; };
+
+[[vk::combinedImageSampler]][[vk::binding(0,2)]] Texture3D<float4> fogField : register(t0,space2);
+[[vk::combinedImageSampler]][[vk::binding(0,2)]] SamplerState fogSampler : register(s0,space2);
+#include "fog_read.hlsli"
+struct VSOut {
+  float4 pos : SV_Position;
+  float2 ndc : TEXCOORD0;
+};
+
+VSOut VSMain(uint id : SV_VertexID)
+{
+  float2 p = float2((id << 1) & 2, id & 2) * 2.0 - 1.0;  // (-1,-1) (3,-1) (-1,3)
+  VSOut o;
+  o.pos = float4(p, 0.0, 1.0);
+  o.ndc = p;
+  return o;
+}
+
+float4 PSMain(VSOut i) : SV_Target0
+{
+  float4 world = mul(frame.invViewProj, float4(i.ndc, 0.5, 1.0));
+  float3 dir = normalize(world.xyz / world.w - frame.cameraPos.xyz);
+  float d=frame.fogHeight.w;
+  float3 color=Fogged(SkyColor(dir,frame),dir,d>0 ? d : frame.fogVolume.x,i.pos.xy);
+  return float4(ToDisplay(color,frame.params.x),1.0);
+}

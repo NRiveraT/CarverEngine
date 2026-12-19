@@ -1,0 +1,495 @@
+{
+  "actors": [
+    {
+      "asset": "Door",
+      "enabled": true,
+      "id": 16,
+      "name": "Door 16",
+      "transform": {
+        "position": [
+          21.809940338134766,
+          2.2518105506896973,
+          -0.8117303848266602
+        ],
+        "rotationDeg": [
+          -0.0,
+          15.856035232543945,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.6913162469863892
+        ]
+      }
+    }
+  ],
+  "lights": [
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.0356363020837307,
+          0.08855200558900833,
+          0.11214953660964966
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 7,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Torch",
+      "position": [
+        -5.690857410430908,
+        2.0680391788482666,
+        3.2476859092712402
+      ],
+      "range": 10.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.8500000238418579,
+          0.6000000238418579
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 9,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        37.27842330932617,
+        3.3231539726257324,
+        -7.629318714141846
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.8500000238418579,
+          0.6000000238418579
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 10,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        9.869210243225098,
+        3.11350679397583,
+        -21.268102645874023
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.8500000238418579,
+          0.6000000238418579
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 12,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Spot",
+      "position": [
+        2.8657801151275635,
+        1.649999976158142,
+        3.770678997039795
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Spot"
+    }
+  ],
+  "materials": {
+    "entries": [],
+    "rock": ""
+  },
+  "models": [],
+  "nextId": 20,
+  "objects": [
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.5,
+          0.4000000059604645
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 2,
+      "material": "",
+      "model": "",
+      "name": "Step 0.3m",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -3.0,
+          0.15000000596046448,
+          0.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.5,
+          0.30000001192092896,
+          1.5
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.4000000059604645,
+          0.4000000059604645
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 3,
+      "material": "",
+      "model": "",
+      "name": "Step 0.6m",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -3.0,
+          0.30000001192092896,
+          -2.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.5,
+          0.6000000238418579,
+          1.5
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.4000000059604645,
+          0.5,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 4,
+      "material": "",
+      "model": "",
+      "name": "Ramp 30deg",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          3.0,
+          0.5,
+          -2.0
+        ],
+        "rotationDeg": [
+          30.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          2.0,
+          0.20000000298023224,
+          4.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.5,
+          0.5,
+          0.550000011920929
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 5,
+      "material": "",
+      "model": "",
+      "name": "Pillar",
+      "overrides": [],
+      "shape": "Cylinder",
+      "transform": {
+        "position": [
+          0.0,
+          1.5,
+          -6.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          3.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 8,
+      "material": "",
+      "model": "",
+      "name": "Sphere",
+      "overrides": [],
+      "shape": "Sphere",
+      "transform": {
+        "position": [
+          38.898895263671875,
+          0.03561258316040039,
+          -4.625295639038086
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.625303745269775,
+          4.625303745269775,
+          4.625303745269775
+        ]
+      }
+    }
+  ],
+  "playerStart": [
+    2.8657801151275635,
+    0.0,
+    3.770678997039795
+  ],
+  "render": {
+    "adaptiveLighting": true,
+    "ambient": 0.30000001192092896,
+    "bounceSmoothing": 1.0,
+    "exposure": 0.800000011920929,
+    "firstBounce": 1.0,
+    "flashlightShafts": 0.5,
+    "fogBaseHeight": 1.6571580171585083,
+    "fogColor": {
+      "rgb": [
+        0.11999999731779099,
+        0.1599999964237213,
+        0.1899999976158142
+      ]
+    },
+    "fogDensity": 0.015403270721435547,
+    "fogFalloff": 0.0,
+    "fogLampAnisotropy": 0.30000001192092896,
+    "fogReach": 60.0,
+    "fogSkyDistance": 0.0,
+    "fogStart": 2.0,
+    "fogSunAnisotropy": 0.6000000238418579,
+    "fogZones": [
+      {
+        "density": 0.23999999463558197,
+        "enabled": true,
+        "feather": 0.15000000596046448,
+        "followFloor": true,
+        "frequency": 0.5,
+        "height": 1.0,
+        "id": 19,
+        "name": "Mist 19",
+        "noise": 0.550000011920929,
+        "tint": {
+          "rgb": [
+            0.41999998688697815,
+            0.5199999809265137,
+            0.6200000047683716
+          ]
+        },
+        "transform": {
+          "position": [
+            35.109832763671875,
+            4.187520980834961,
+            -4.706569194793701
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            18.4525089263916,
+            17.2835693359375,
+            20.069965362548828
+          ]
+        },
+        "wind": [
+          0.1599999964237213,
+          0.0,
+          0.05999999865889549
+        ]
+      }
+    ],
+    "fovDeg": 75.0,
+    "hybridLighting": true,
+    "indirectIntensity": 1.0,
+    "localShafts": 0.5,
+    "refinementLevel": 1,
+    "screenSpaceFog": true,
+    "secondBounce": 1.0,
+    "shadowBias": 0.3100000023841858,
+    "shadowNormalBias": 1.0,
+    "shadowPush": 3.0,
+    "skyAmbientFloor": 0.0,
+    "skyBounce": 1.0,
+    "skyOcclusion": true,
+    "sun": {
+      "azimuthDeg": -179.31845092773438,
+      "elevationDeg": 84.68046569824219,
+      "ground": {
+        "rgb": [
+          0.08878505229949951,
+          0.08634228259325027,
+          0.07011529803276062
+        ]
+      },
+      "skyHorizon": {
+        "rgb": [
+          0.3209887444972992,
+          0.4672897458076477,
+          0.4426783323287964
+        ]
+      },
+      "skyTop": {
+        "rgb": [
+          0.24071970582008362,
+          0.3811107575893402,
+          0.4953271150588989
+        ]
+      },
+      "sunColor": {
+        "rgb": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ]
+      },
+      "sunIntensity": 1.0
+    },
+    "sunAngularDiameter": 0.5299999713897705,
+    "sunContainment": true,
+    "sunShadows": true,
+    "sunShafts": 0.6000000238418579,
+    "surfaceLayout": 3,
+    "surfelSpacing": 0.05000000074505806,
+    "volumetricFog": true
+  },
+  "rockPaint": []
+}

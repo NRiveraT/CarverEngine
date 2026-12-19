@@ -1,0 +1,35 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace cave {
+
+// DXGI reports the calling process, not adapter-wide usage. On UMA the
+// local segment is system RAM. Do not label it dedicated VRAM.
+class MemoryBudget {
+public:
+  struct Segment { uint64_t used = 0, budget = 0; };
+  static constexpr uint64_t MiB = 1024ull * 1024;
+  bool Init(const char* deviceName, bool automated);
+  bool Sample(bool force = false);
+  bool Allow(uint64_t bytes);
+  bool Available() const { return available_; }
+  const std::string& Failure() const { return failure_; }
+  Segment local, shared;
+  std::array<float, 120> localHistory{}, sharedHistory{};
+  int cursor = 0;
+  unsigned liveBuffers = 0;
+  uint64_t buffersCreated = 0;
+private:
+  struct Adapter;
+  std::shared_ptr<Adapter> adapter_;
+  bool automated_ = false, available_ = false;
+  uint64_t nextSample_ = 0, initial_ = 0, reserved_ = 0;
+  bool baseline_ = false;
+  std::string failure_;
+  bool Stop(const char* message);
+};
+
+}  // namespace cave

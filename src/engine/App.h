@@ -1,0 +1,349 @@
+#pragma once
+// The engine's main loop. Owns the window, GPU, renderer, physics and the
+// scene. Tools (live editor, Carver) plug in through ToolLayer and are compiled
+// out of a shipping build; without tools the app is always in Play mode.
+
+#include <engine/UndoOrder.h>
+#include <engine/ViewOptions.h>
+#include <engine/gpu/Gpu.h>
+#include <engine/gpu/Renderer.h>
+#include <engine/physics/Physics.h>
+#include <engine/scene/Scene.h>
+#include <game/ActorAsset.h>
+#include <game/Gameplay.h>
+#include <game/Player.h>
+
+#include <SDL3/SDL_events.h>
+
+#include <map>
+#include <array>
+#include <bitset>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cave {
+
+class App;
+
+enum class Mode { Edit, Play };
+
+struct FrameInput {
+  glm::vec2 mousePixels{0.0f};   // cursor in swapchain pixels
+  glm::vec2 mouseDelta{0.0f};    // relative motion this frame (pixels)
+  float wheel = 0.0f;
+  std::bitset<SDL_SCANCODE_COUNT> pressed;  // went down this frame
+  std::bitset<8> mousePressed;               // mouse buttons (SDL_BUTTON_*) that went down this frame
+  std::bitset<SDL_SCANCODE_COUNT> forced;    // held down by --play-keys (automated Play runs)
+  bool KeyDown(SDL_Scancode sc) const;
+  bool Pressed(SDL_Scancode sc) const { return pressed[sc]; }
+};
+
+// The Outliner as the tool layers see it: folders and rows (the live editor
+// draws them as a tree, filtered by its search box).
+class OutlinerBuilder {
+public:
+  virtual ~OutlinerBuilder() = default;
+  // True when open: add rows, then call EndFolder.
+  virtual bool BeginFolder(const char* icon, const char* name, int count) = 0;
+  virtual void EndFolder() = 0;
+  // True when clicked this frame.
+  virtual bool Row(const char* icon, const std::string& name, const char* type, bool selected, bool dim = false, uint32_t objectId = 0) = 0;
+};
+
+// Something the editor can add to the level (Place panel, Shift+A, tool
+// palette). Ids are owned by one layer ("cave.*" Carver, "scene.*" the live editor).
+struct PlaceItem {
+  std::string id;
+  std::string category;  // "Cave", "Shapes", "Lights", "Primitives"
+  std::string label;
+  int pictogram = -1;    // a drawn icon (live/EditorUi.h ui::Pictogram)
+  std::string tooltip;
+};
+
+class ToolLayer {
+public:
+  virtual ~ToolLayer() = default;
+  virtual void OnEvent(App&, const SDL_Event&) {}
+  // Called every frame inside the ImGui and im3d frames, in both modes:
+  // BeginFrame for every layer first (frame-wide UI such as the dock space,
+  // which must exist before the windows docked in it), then Update.
+  virtual void BeginFrame(App&) {}
+  virtual void Update(App&, float dt) = 0;
+  // Extra things to draw (e.g. Carver's cave chunks).
+  virtual void AddDrawItems(App&, std::vector<DrawItem>&) {}
+  // Extra static collision (e.g. the cave mesh), added on entering Play.
+  virtual void AddStaticMeshes(App&, std::vector<StaticMesh>&) {}
+  // Extra lights for this frame only, not part of the scene (e.g. previews).
+  virtual void AddLights(App&, std::vector<Light>&) {}
+  // Once, after ImGui is created and before DPI scaling: style and fonts.
+  virtual void SetupImGui(App&) {}
+  // One step of this layer's own history, called by the app in the shared
+  // undo order (App::undo). False: nothing to undo or redo.
+  virtual bool Undo(App&) { return false; }
+  virtual bool Redo(App&) { return false; }
+  // Editor panels owned by the live editor, filled in by each layer:
+  // Outliner rows; the Details of this layer's selection (only when it has
+  // the focus: return true when drawn); World Settings categories; File menu items.
+  virtual void OutlinerItems(App&, OutlinerBuilder&) {}
+  virtual bool DetailsPanel(App&) { return false; }
+  virtual void WorldSettings(App&) {}
+  virtual void FileMenuItems(App&) {}
+  virtual void WindowMenuItems(App&) {}
+  // What this layer can place; it places App::placing when it owns the id.
+  virtual void PlaceItems(App&, std::vector<PlaceItem>&) {}
+  // The nearest surface along a ray among this layer's geometry (the cave).
+  virtual bool RaycastSurface(App&, const glm::vec3&, const glm::vec3&, float&) { return false; }
+  // A short status for the status bar (e.g. "Regenerating cave..."), or empty.
+  virtual std::string Status(App&) { return {}; }
+};
+
+// Runs several tool layers in order (earlier layers see clicks first).
+class ToolStack : public ToolLayer {
+public:
+  void Add(std::unique_ptr<ToolLayer> layer) { layers_.push_back(std::move(layer)); }
+  void OnEvent(App& app, const SDL_Event& e) override
+  {
+    for (auto& l : layers_) l->OnEvent(app, e);
+  }
+  void BeginFrame(App& app) override
+  {
+    for (auto& l : layers_) l->BeginFrame(app);
+  }
+  void Update(App& app, float dt) override
+  {
+    for (auto& l : layers_) l->Update(app, dt);
+  }
+  void SetupImGui(App& app) override
+  {
+    for (auto& l : layers_) l->SetupImGui(app);
+  }
+  void OutlinerItems(App& app, OutlinerBuilder& out) override
+  {
+    for (auto& l : layers_) l->OutlinerItems(app, out);
+  }
+  bool DetailsPanel(App& app) override
+  {
+    for (auto& l : layers_)
+      if (l->DetailsPanel(app)) return true;
+    return false;
+  }
+  void WorldSettings(App& app) override
+  {
+    for (auto& l : layers_) l->WorldSettings(app);
+  }
+  void FileMenuItems(App& app) override
+  {
+    for (auto& l : layers_) l->FileMenuItems(app);
+  }
+  void WindowMenuItems(App& app) override
+  {
+    for (auto& l : layers_) l->WindowMenuItems(app);
+  }
+  void PlaceItems(App& app, std::vector<PlaceItem>& items) override
+  {
+    for (auto& l : layers_) l->PlaceItems(app, items);
+  }
+  bool RaycastSurface(App& app, const glm::vec3& ro, const glm::vec3& rd, float& t) override
+  {
+    bool hit = false;
+    float best = 1e30f, tl = 0.0f;
+    for (auto& l : layers_)
+      if (l->RaycastSurface(app, ro, rd, tl) && tl < best) {
+        best = tl;
+        hit = true;
+      }
+    if (hit) t = best;
+    return hit;
+  }
+  std::string Status(App& app) override
+  {
+    std::string s;
+    for (auto& l : layers_) {
+      const std::string m = l->Status(app);
+      if (!m.empty()) s += (s.empty() ? "" : "   ") + m;
+    }
+    return s;
+  }
+  void AddDrawItems(App& app, std::vector<DrawItem>& items) override
+  {
+    for (auto& l : layers_) l->AddDrawItems(app, items);
+  }
+  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes) override
+  {
+    for (auto& l : layers_) l->AddStaticMeshes(app, meshes);
+  }
+  void AddLights(App& app, std::vector<Light>& lights) override
+  {
+    for (auto& l : layers_) l->AddLights(app, lights);
+  }
+
+private:
+  std::vector<std::unique_ptr<ToolLayer>> layers_;
+};
+
+struct AppOptions {
+
+  std::string scenePath = "levels/main.scene.json";  // absolute after main(): see engine/Paths.h
+  std::string carverPath;  // derived from scenePath: <name>.carver.json
+  std::string playerPath = "assets/player.actor.json";  // the player actor, shared by every level (absolute after main())
+  std::string iniPath;     // ImGui layout file (project root), empty: ImGui's default
+  bool noVsync = false;
+  static constexpr int MaxAutomationFps = 30;
+  int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
+  bool startInPlay = false;
+  bool gpuDebug = false;
+  std::string screenshotPath;  // with exitAfterFrames: save the last frame here (.bmp)
+  std::string selectName;      // tools: select the object or light with this name at start
+  std::string carverDebug;     // Carver debug view at start: comma list of bounds,tint,wire,raw,locked,bricks,selwall
+  std::string playKeys;        // --play-keys "W,Left Shift": keys held down in Play (automated runs; logs the player)
+  int carverDragBench = 0;    // > 0: Carver drags a footprint point for N frames, logs timings, quits
+  bool offscreen = false;      // hidden window, no swapchain, no input: automated runs never touch the desktop
+  bool hideUi = false;       // draw no ImGui panels (screenshots); 3D overlays stay
+  bool hasCamera = false;      // start camera: position + yaw/pitch (degrees)
+  glm::vec3 cameraPos{0.0f};
+  glm::vec2 cameraYawPitch{0.0f};
+};
+
+class App {
+public:
+  bool Init(const AppOptions& options, std::unique_ptr<ToolLayer> tools);
+  void Run();
+  void Shutdown();
+
+  void EnterPlay();
+  void EnterEdit();
+  Mode CurrentMode() const { return mode_; }
+
+  // Call after any edit that changes collision (objects, cave). Physics is
+  // rebuilt on the next EnterPlay.
+  void MarkCollisionDirty() { collisionDirty_ = collisionWireDirty_ = true; }
+
+  // All tool layers (the live editor calls the panel hooks through it).
+  ToolLayer* Tools() { return tools_.get(); }
+
+  const GpuMesh& PrimitiveMesh(PrimitiveShape shape) const { return primitives_[static_cast<size_t>(shape)]; }
+  MeshData PrimitiveMeshData(PrimitiveShape shape) const;
+
+  // The 3D view: a rectangle of the window in pixels (x, y, w, h). The whole
+  // window in Play mode; in Edit mode the editor's central dock area.
+  glm::vec4 viewRect{0.0f};
+  void SetViewRect(const glm::vec4& rect) { viewRect = rect; }
+  // Cursor ray in world space from the current camera.
+  void CursorRay(glm::vec3& origin, glm::vec3& dir) const;
+  void RayAtPixels(const glm::vec2& pixels, glm::vec3& origin, glm::vec3& dir) const;
+  // Where placement aims: the Shift+A spot while its menu placed something, else the cursor.
+  void PlacementRay(glm::vec3& origin, glm::vec3& dir) const;
+  glm::vec2 ViewportPixels() const;  // size of the 3D view
+  glm::mat4 ViewProjection() const;
+  // A world point in window pixels (inside the view rectangle); false behind the camera.
+  bool WorldToPixels(const glm::vec3& p, glm::vec2& out) const;
+  bool CursorInView() const;
+
+  // Editor commands from buttons (toolbar, menus), seen by every tool layer
+  // during the next frame.
+  enum Command : uint32_t { kCmdSave = 1, kCmdUndo = 2, kCmdRedo = 4, kCmdPlay = 8 };
+  void Request(Command c) { pendingCommands_ |= c; }
+  bool Requested(Command c) const { return (commands_ & c) != 0; }
+
+  SDL_Window* window = nullptr;
+  Gpu gpu;
+  Renderer renderer;
+  Physics physics;
+  Scene scene;
+  // The player actor (assets/player.actor.json), edited in the Player window.
+  ActorAsset playerAsset;
+  std::string playerLoadFailure;
+  bool playerAssetLoaded = false;  // false: made at start (from the level's old player block or defaults), not saved yet
+  PlayerDims Dims() const { return PlayerDimsOf(playerAsset); }
+  // Object actors (assets/<name>.actor.json next to the player's), placed in
+  // levels as Scene::actors. In Play they run in actorWorld, which works on
+  // copies: leaving Play drops them and the level is as it was authored.
+  std::vector<ActorAsset> actorAssets;
+  // Preserve each asset's original filename, including hand-authored files.
+  std::map<std::string,std::string> actorPaths;
+  ActorWorld actorWorld;
+  std::vector<glm::mat4> actorBoxes_;
+  std::string ActorPath(const std::string& actorName) const;
+  Camera camera;
+  FrameInput input;
+  AppOptions options;
+  int fpsLimit = 0;
+  std::array<float, 240> frameHistory{};
+  int historyIndex = 0;
+  float brushMs = 0;
+  float frameMs = 0.0f;
+  // Editor handles and overlay lines: their pixel sizes are multiplied by
+  // this (the user's "Handle size") and the display scale; see Px().
+  float handleSize = 1.25f;
+  static inline float handlePxScale = 1.0f;  // handleSize x display scale, this frame
+  float toolsMs = 0.0f, renderMs = 0.0f;  // CPU time of the last frame's tool update and render submission
+  bool quit = false;
+
+  // Shared between tool layers, per frame: a layer that used this frame's
+  // click sets clickConsumed so later layers don't also pick. focusOwner is the
+  // layer whose selection (and gizmo) is active.
+  bool clickConsumed = false;
+  const void* focusOwner = nullptr;
+  bool actorEditorFocused=false;
+  // Viewport toolbar state: view mode, Show flags, snapping (Edit mode).
+  bool pointerMode = true;
+  ViewportSettings view;
+  bool gameView = false;  // temporary edit-mode overlay mask, never serialized
+  // Placing (Place panel, Shift+A, palette): the armed PlaceItem id, or empty.
+  // The owning layer places it on the next click in the view; placeNow
+  // places it at once (a tile dropped on the view, a Shift+A pick), at
+  // placeAtPixels when that is set (>= 0).
+  std::string placing;
+  bool placeNow = false;
+  glm::vec2 placeAtPixels{-1.0f};
+  // Sky light in the cave (made by the cave tools; null: everything sees the sky).
+  std::shared_ptr<const SkyVolume> skyVolume;
+  std::shared_ptr<const SkyVolume> surfelPreview;
+  float indirectGain = 1.f;
+  int surfaceDiagnostic = 0;
+  bool includeProbeSky = true;
+  // A tool window to open and bring forward on the next frame, by its title
+  // ("Player"); the layer that owns it clears it.
+  std::string showWindow;
+  // Which tool made each undo step, in order (kCmdUndo / kCmdRedo use it).
+  UndoOrder undo;
+  // Set at start when a stray levels/ folder sits next to the executable
+  // (saved there by an older build run from build/<cfg>/bin).
+  std::string strayLevels;
+
+private:
+  void BeginIm3dFrame(float dt);
+  void RebuildPhysics();
+  void CollectStaticMeshes(std::vector<StaticMesh>& meshes);
+  // Edit-mode view mode and Show flags applied to this frame's draw list and render settings.
+  void ApplyView(std::vector<DrawItem>& items, RenderDebug& debug);
+  void UpdatePlay(float dt);
+  void LoadActorAssets();
+  // Placed actors as runtime draw items: probe-lit, outside the static surface cache.
+  void AddActorDrawItems(std::vector<DrawItem>& items);
+
+  std::vector<ActorDraw> actorDraws_;  // reused each frame
+  std::unique_ptr<ToolLayer> tools_;
+  Mode mode_ = Mode::Play;
+  bool collisionDirty_ = true;
+  bool collisionWireDirty_ = true;
+  GpuMesh collisionWire_;  // Show > Collision: all static collision as one line mesh
+  std::shared_ptr<const WorldGeometry> uploadedGeometry_;
+  std::map<uint32_t, GpuMesh> brushMeshes_;
+  void SyncBrushMeshes();
+  std::map<std::string,GpuMesh> modelMeshes_;
+  void SyncModels();
+  void ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model,const Object* placed=nullptr);
+  std::array<GpuMesh, 4> primitives_{};
+  float playYaw_ = 0.0f, playPitch_ = 0.0f;
+  bool hasCharacter_ = false;
+  Player player_;
+  glm::vec3 editStartCamera_{0.0f};
+  uint32_t commands_ = 0, pendingCommands_ = 0;
+};
+
+// A handle/overlay size in pixels, scaled for the display and the user's handle size.
+inline float Px(float px) { return px * App::handlePxScale; }
+
+}  // namespace cave

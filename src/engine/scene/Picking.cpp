@@ -1,0 +1,60 @@
+#include "Picking.h"
+#include "MeshData.h"
+#include <glm/gtx/intersect.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace cave {
+
+bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction,
+                    float& tHit, uint32_t& id, size_t* firstIndex)
+{
+  const auto geometry = scene.Geometry();
+  float best = 1e30f;
+  for (const Object& object : scene.objects) {
+    const bool standalone = object.brushType == BrushType::Standalone;
+    if (!standalone && !geometry->surfaces.contains(object.id)) continue;
+    const auto inverse = standalone ? glm::inverse(ToMatrix(object.transform)) : glm::mat4(1);
+    const glm::vec3 ro(inverse * glm::vec4(origin, 1)), rd(inverse * glm::vec4(direction, 0));
+    const auto* asset=FindModel(scene,object.model);
+    const auto* mesh = !standalone ? geometry->surfaces.at(object.id).get() :
+        object.model.empty() ? &UnitMesh(object.shape) : asset ? asset->Geometry() : nullptr;
+    if (!mesh) continue;
+    for (size_t i = 0; i < mesh->indices.size(); i += 3) {
+      auto point = [&](size_t j) { return mesh->vertices[mesh->indices[i + j]].position; };
+      glm::vec2 uv;
+      float t;
+      if (glm::intersectRayTriangle(ro, rd, point(0), point(1), point(2), uv, t) && t > 0 && t < best) {
+        best = t;
+        id = object.id;
+        if (firstIndex) *firstIndex=i;
+      }
+    }
+  }
+  tHit = best;
+  return best < 1e30f;
+}
+
+bool RayHitsSphere(const glm::vec3& center, float radius, const glm::vec3& ro, const glm::vec3& rd, float& tHit)
+{
+  const glm::vec3 oc = ro - center;
+  const float b = glm::dot(oc, rd), c = glm::dot(oc, oc) - radius * radius;
+  const float disc = b * b - c;
+  if (disc < 0.0f) return false;
+  tHit = -b - std::sqrt(disc);
+  return tHit > 0.0f;
+}
+
+bool RaycastScene(const Scene& scene, const glm::vec3& ro, const glm::vec3& rd, float& tHit)
+{
+  float best = 1e30f, t = 0.0f;
+  for (const Light& l : scene.lights)
+    if (RayHitsSphere(l.position, kLightPickRadius, ro, rd, t)) best = std::min(best, t);
+  uint32_t id;
+  if (RaycastObjects(scene, ro, rd, t, id)) best = std::min(best, t);
+  tHit = best;
+  return best < 1e30f;
+}
+
+}  // namespace cave

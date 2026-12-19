@@ -1,0 +1,12 @@
+build/
+.cache/
+*.partial
+imgui.ini
+.idea/
+*.pre18.bak
+*.recovery-*.json
+*.lighting
+assets/mips/
+assets/imported/
+assets/textures/imported/
+assets/catalog/*.asset

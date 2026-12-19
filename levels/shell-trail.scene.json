@@ -1,0 +1,8 @@
+{
+  "playerStart": [0, 0.1, 2],
+  "lights": [
+    {"id":1,"name":"Trail lamp","position":[1,3,-4],"range":12,"intensity":24,"color":{"rgb":[1,0.76,0.5]}},
+    {"id":2,"name":"Return lamp","position":[-1,3,-25],"range":12,"intensity":28,"color":{"rgb":[0.7,0.85,1]}}
+  ],
+  "nextId": 3
+}

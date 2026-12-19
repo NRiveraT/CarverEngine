@@ -1,0 +1,21 @@
+{
+  "version":2, "nextId":7,
+  "chambers":[
+    {"id":1,"name":"Trailhead","pos":[0,0,0],"radius":6,"height":5,"autoDomeStart":false,"domeStart":3,
+     "shell":{"mode":"Exposed","wall":2,"ceiling":2,"floor":2,"variation":0.5,"blend":1}},
+    {"id":2,"name":"Return","pos":[0,0,-30],"radius":6,"height":6,"autoDomeStart":false,"domeStart":3,
+     "shell":{"mode":"Exposed","wall":2,"ceiling":3,"floor":2,"variation":0.5,"blend":1}},
+    {"id":3,"name":"Under the ridge","pos":[27,0,-30],"height":6,"radius":6}
+  ],
+  "passages":[{"id":4,"name":"Ridge tunnel","from":2,"to":3,
+    "points":[{"pos":[0,0,-30],"width":4,"height":4},{"pos":[27,0,-30],"width":4,"height":4}],
+    "shell":{"mode":"Exposed","wall":2,"ceiling":2,"floor":2}}],
+  "shapes":[
+    {"id":5,"name":"Side exit","floorCut":false,"pos":[0,2,-7],"blend":0.2,
+     "primitives":[{"kind":"Cylinder","rotationDeg":[90,0,0],"size":[2.05,4,0]}]},
+    {"id":6,"name":"Return path","floorCut":false,"pathRadius":2.05,"blend":0.2,
+     "pathPoints":[[0,2,-18],[0.4,2,-22],[0,2,-26]]}
+  ],
+  "params":{"voxelSize":0.25,"noiseAmp":0.0},
+  "exterior":{"useBaseHeight":true,"baseHeight":0,"noiseAmp":0,"meshRadius":15}
+}

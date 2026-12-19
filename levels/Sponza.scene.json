@@ -1,0 +1,2068 @@
+{
+  "actors": [],
+  "lights": [
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.05607473850250244,
+          0.05607473850250244
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 4,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        35.3370361328125,
+        4.282317161560059,
+        -11.555344581604004
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    }
+  ],
+  "materials": {
+    "entries": [
+      {
+        "assetId": "",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "imported/3769201835185672206.jpg",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emissionMap": "imported/8668586674543233272.jpg",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "DamagedHelmet / Material_MR",
+        "normalMap": "imported/5908027799072083025.jpg",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/7304030164020287861.jpg",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_0",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/2522226748361787903.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_0",
+        "normalMap": "imported/8750796233510822284.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/8200878803855461415.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_4",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/10758674405236182701.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_4",
+        "normalMap": "imported/943256633913648450.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/156197183765570189.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_1",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/14175989522071949646.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_1",
+        "normalMap": "imported/17519601208760444684.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/4578277642385301329.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_5",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/1712165495450909454.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_5",
+        "normalMap": "imported/14375075783031368986.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/6682582773343890994.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_6",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/14879738652248340236.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_6",
+        "normalMap": "imported/9812958699200744763.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/3659216014523317411.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_7",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/13244443580642343859.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_7",
+        "normalMap": "imported/13758864740860557963.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/14941222407185693827.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_8",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/218942828792787527.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_8",
+        "normalMap": "imported/14092821660534726812.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/6858388895722188021.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_9",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/8093250759240227559.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_9",
+        "normalMap": "imported/3534061748695691820.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/15718102247708466771.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_10",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/2292681675976827991.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_10",
+        "normalMap": "imported/17029528155988010363.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/11134957783115993822.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_11",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/463399593432299315.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_11",
+        "normalMap": "imported/14502004716476567994.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/12452707710615248506.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_12",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/16468934947024829782.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_12",
+        "normalMap": "imported/7747702083646106878.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/5545901829405264749.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_13",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/11913982564653808348.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_13",
+        "normalMap": "imported/17134899317378771331.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/10146665900841845236.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_2",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "Sponza / Material_2",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_14",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/16687402549153046370.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_14",
+        "normalMap": "imported/9660562675602928272.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/6970321428836836839.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_15",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/12561589275671153310.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_15",
+        "normalMap": "imported/14076484172736821406.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/10561257131105472159.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_16",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/11067520864624880770.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_16",
+        "normalMap": "imported/14076484172736821406.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/10561257131105472159.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_17",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/9297256875120537126.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_17",
+        "normalMap": "imported/14076484172736821406.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/10561257131105472159.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_18",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/10394269190258050424.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_18",
+        "normalMap": "imported/7183602746739197527.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/14686789872577113330.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_19",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/5788750962366304258.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_19",
+        "normalMap": "imported/7183602746739197527.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/14686789872577113330.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_20",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/9554391826382501576.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_20",
+        "normalMap": "imported/7183602746739197527.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/14686789872577113330.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_21",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/17342019608287262634.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_21",
+        "normalMap": "imported/14348505654722948826.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/17346676972077496516.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_22",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/13937279190912267732.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_22",
+        "normalMap": "imported/8118455596541903727.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/13327055815931489607.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_23",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/10015586238241050636.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_23",
+        "normalMap": "imported/17943344030461106640.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/7357162793945673852.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_24",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/1111621100913686533.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_24",
+        "normalMap": "imported/12688399249433403356.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/5230343986990539939.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "9659548630860323999/Material_25",
+        "baseColor": {
+          "rgb": [
+            0.5879999995231628,
+            0.5879999995231628,
+            0.5879999995231628
+          ]
+        },
+        "baseMap": "imported/12758335106235530205.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "Sponza / Material_25",
+        "normalMap": "imported/16254419349708966730.png",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/5626323767947860786.png",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      },
+      {
+        "assetId": "4678954813721740773",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "M_Chrome",
+        "normalMap": "",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 1.0
+      }
+    ],
+    "rock": ""
+  },
+  "models": [
+    {
+      "assetId": "",
+      "completeMaps": false,
+      "name": "DamagedHelmet",
+      "revision": "14139676370089012834",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 46356,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_MR",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "DamagedHelmet / Material_MR"
+        }
+      ],
+      "source": "C:\\Dev\\GameEngine\\assets\\models\\DamagedHelmet.glb"
+    },
+    {
+      "assetId": "9659548630860323999",
+      "completeMaps": true,
+      "name": "Sponza",
+      "revision": "3821856597810978653",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 94308,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_0",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_0"
+        },
+        {
+          "count": 10416,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_4",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_4"
+        },
+        {
+          "count": 53064,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_1",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_1"
+        },
+        {
+          "count": 12258,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_5",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_5"
+        },
+        {
+          "count": 2388,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_6",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_6"
+        },
+        {
+          "count": 30504,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_7",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_7"
+        },
+        {
+          "count": 17628,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_8",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_8"
+        },
+        {
+          "count": 8448,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_9",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_9"
+        },
+        {
+          "count": 63,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_10",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_10"
+        },
+        {
+          "count": 21264,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_11",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_11"
+        },
+        {
+          "count": 2640,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_12",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_12"
+        },
+        {
+          "count": 69621,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_13",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_13"
+        },
+        {
+          "count": 54,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_2",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_2"
+        },
+        {
+          "count": 49488,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_14",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_14"
+        },
+        {
+          "count": 49536,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_15",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_15"
+        },
+        {
+          "count": 49536,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_16",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_16"
+        },
+        {
+          "count": 33024,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_17",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_17"
+        },
+        {
+          "count": 43008,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_18",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_18"
+        },
+        {
+          "count": 56832,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_19",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_19"
+        },
+        {
+          "count": 43008,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_20",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_20"
+        },
+        {
+          "count": 96,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_21",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_21"
+        },
+        {
+          "count": 59484,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_22",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_22"
+        },
+        {
+          "count": 27552,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_23",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_23"
+        },
+        {
+          "count": 9126,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_24",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_24"
+        },
+        {
+          "count": 43452,
+          "hi": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": "Material_25",
+          "lo": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "material": "Sponza / Material_25"
+        }
+      ],
+      "source": "C:\\Dev\\GameEngine\\assets\\models\\Sponza\\Sponza\\sponza.glb"
+    }
+  ],
+  "nextId": 6,
+  "objects": [
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Standalone",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 2,
+      "material": "",
+      "model": "Sponza",
+      "name": "Sponza",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -1.8375846147537231,
+          -0.7855749130249023,
+          -1.1424894332885742
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 5,
+      "material": "M_Chrome",
+      "model": "",
+      "name": "Sphere",
+      "overrides": [],
+      "shape": "Sphere",
+      "transform": {
+        "position": [
+          31.823610305786133,
+          0.633162796497345,
+          -8.60875415802002
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "playerStart": [
+    0.0,
+    0.10000000149011612,
+    4.0
+  ],
+  "render": {
+    "adaptiveLighting": true,
+    "ambient": 1.0,
+    "bounceSmoothing": 1.0,
+    "exposure": 0.800000011920929,
+    "firstBounce": 1.0,
+    "flashlightShafts": 0.5,
+    "fogBaseHeight": 0.1853189468383789,
+    "fogColor": {
+      "rgb": [
+        0.11999999731779099,
+        0.1599999964237213,
+        0.1899999976158142
+      ]
+    },
+    "fogDensity": 0.015403270721435547,
+    "fogFalloff": 0.0,
+    "fogLampAnisotropy": 0.30000001192092896,
+    "fogReach": 150.0,
+    "fogSkyDistance": 0.0,
+    "fogStart": 2.0,
+    "fogSunAnisotropy": 0.6000000238418579,
+    "fogZones": [
+      {
+        "density": 0.23999999463558197,
+        "enabled": true,
+        "feather": 0.15000000596046448,
+        "followFloor": true,
+        "frequency": 2.127659559249878,
+        "height": 0.3606737554073334,
+        "id": 3,
+        "name": "Mist 3",
+        "noise": 0.550000011920929,
+        "tint": {
+          "rgb": [
+            0.41999998688697815,
+            0.5199999809265137,
+            0.6200000047683716
+          ]
+        },
+        "transform": {
+          "position": [
+            25.94609260559082,
+            0.5377321243286133,
+            -1.2097644805908203
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            4.0,
+            10.0
+          ]
+        },
+        "wind": [
+          0.1599999964237213,
+          0.0,
+          0.05999999865889549
+        ]
+      }
+    ],
+    "fovDeg": 75.0,
+    "hybridLighting": true,
+    "indirectIntensity": 1.0,
+    "localShafts": 0.5,
+    "refinementLevel": 1,
+    "screenSpaceFog": true,
+    "secondBounce": 1.0,
+    "shadowBias": 0.009999999776482582,
+    "shadowNormalBias": 0.5,
+    "shadowPush": 1.0,
+    "skyAmbientFloor": 0.0,
+    "skyBounce": 1.0,
+    "skyOcclusion": true,
+    "sun": {
+      "azimuthDeg": 76.27228546142578,
+      "elevationDeg": 63.108306884765625,
+      "ground": {
+        "rgb": [
+          0.15000000596046448,
+          0.12999999523162842,
+          0.11999999731779099
+        ]
+      },
+      "skyHorizon": {
+        "rgb": [
+          0.75,
+          0.8199999928474426,
+          0.8999999761581421
+        ]
+      },
+      "skyTop": {
+        "rgb": [
+          0.25,
+          0.44999998807907104,
+          0.8500000238418579
+        ]
+      },
+      "sunColor": {
+        "rgb": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ]
+      },
+      "sunIntensity": 1.600000023841858
+    },
+    "sunAngularDiameter": 0.5299999713897705,
+    "sunContainment": true,
+    "sunShadows": true,
+    "sunShafts": 0.6000000238418579,
+    "surfaceLayout": 3,
+    "surfelSpacing": 0.20000000298023224,
+    "volumetricFog": true
+  },
+  "rockPaint": []
+}

@@ -1,0 +1,211 @@
+// Placing cave elements from the Place panel, Shift+A and the tool palette
+// (live/PlacePanel.cpp arms App::placing; this layer owns the "cave.*" ids):
+// a ghost follows the cave surface under the cursor, a click places it, Shift
+// keeps placing, Esc stops (the live editor clears App::placing).
+#include "CarverEditor.h"
+
+#include <carver/Sdf.h>
+#include <live/EditorUi.h>
+
+#include <im3d.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace cave {
+
+using namespace carver;
+
+namespace {
+
+Im3d::Vec3 I3(const glm::vec3& v) { return Im3d::Vec3(v.x, v.y, v.z); }
+
+const Im3d::Color kGhost(1.0f, 0.85f, 0.3f, 0.9f);
+const Im3d::Color kNoTarget(1.0f, 0.3f, 0.25f, 1.0f);
+
+// Under the cursor is nothing this tool can go on.
+void NoTarget(bool hit, const glm::vec3& at)
+{
+  if (!hit) return;
+  Im3d::BeginPoints();
+  Im3d::Vertex(I3(at), Px(10.0f), kNoTarget);
+  Im3d::End();
+}
+
+// A closed outline on a chamber's floor plane.
+void DrawOutline(const Chamber& c, const std::vector<glm::vec2>& outline)
+{
+  if (outline.size() < 2) return;
+  Im3d::BeginLineLoop();
+  for (const glm::vec2& q : outline) Im3d::Vertex(I3(FootprintToWorld(c, q)));
+  Im3d::End();
+}
+
+}  // namespace
+
+void CarverEditor::PlaceItems(App&, std::vector<PlaceItem>& items)
+{
+  items.push_back({"cave.chamber", "Cave", "Chamber", ui::kPicChamber, "A chamber standing on the floor where you click"});
+  items.push_back({"cave.passage", "Cave", "Passage", ui::kPicPassage,
+                   "Click a chamber, then another chamber (or a passage, to branch off it): a passage is routed between them"});
+  items.push_back({"cave.wallpath", "Cave", "Wall Path", ui::kPicWallPath,
+                   "Click a chamber's wall: a wall path there (shape its profile in Details)"});
+  items.push_back({"cave.passagewall", "Cave", "Passage Wall", ui::kPicPassageWall,
+                   "Click a passage's wall or ceiling: a wall path there (shape its profile in Details)"});
+  ShapePlaceItems(items);
+}
+
+bool CarverEditor::RaycastSurface(App&, const glm::vec3& ro, const glm::vec3& rd, float& t)
+{
+  const auto sdf = mesher_.LastSdf();
+  return sdf && sdf->Raycast(ro, rd, 500.0f, t);
+}
+
+std::string CarverEditor::Status(App&)
+{
+  if (mesher_.Busy() || layoutRevision_ != requestedRevision_) return "Regenerating cave...";
+  return {};
+}
+
+bool CarverEditor::PlaceUpdate(App& app)
+{
+  if (app.placing != "cave.passage") connectFrom_ = 0;
+  if (app.placing.rfind("cave.", 0) != 0) return !app.placing.empty();
+
+  const ImGuiIO& io = ImGui::GetIO();
+  const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.WantCaptureMouse && !app.clickConsumed && app.CursorInView();
+  const bool now = click || app.placeNow;
+  glm::vec3 ro, rd;
+  app.PlacementRay(ro, rd);
+  const auto sdf = mesher_.LastSdf();
+  float t = 0.0f;
+  const bool hit = sdf && sdf->Raycast(ro, rd, 500.0f, t);
+  const glm::vec3 at = hit ? ro + rd * t : ro + rd * 20.0f;
+  const glm::vec3 mark = at - rd * 0.2f;  // points just off the surface (not lost in it)
+  // The element whose space the hit is in (a step back towards the camera, off the surface).
+  const uint32_t element = hit ? sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f)) : 0;
+  Chamber* overChamber = layout_.FindChamber(element);
+  const Passage* overPassage = layout_.FindPassage(element);
+
+  bool placed = false;
+  bool keep = false;  // a step of a multi-click tool (the passage's first chamber)
+  Im3d::PushColor(kGhost);
+  Im3d::PushSize(Px(2.0f));
+  const std::string id = app.placing;
+  ShapePreset preset = ShapePreset::Empty;
+  if (id == "cave.chamber") {
+    Chamber c;
+    if (hit) {
+      float down = 0.0f;
+      const glm::vec3 from = at - rd * 0.3f;
+      c.pos = sdf->Raycast(from, glm::vec3(0, -1, 0), 100.0f, down) ? from - glm::vec3(0, down, 0) : at;
+    } else {
+      c.pos = at;
+      c.pos.y = std::floor(app.camera.position.y - app.Dims().eyeHeight);
+    }
+    DrawOutline(c, ChamberOutline(c));
+    Im3d::DrawLine(I3(c.pos), I3(c.pos + glm::normalize(c.up) * c.height), Px(2.0f), kGhost);
+    if (now) {
+      c.id = layout_.NewId();
+      c.name = "Chamber " + std::to_string(c.id);
+      layout_.chambers.push_back(c);
+      SelectShape(0);
+      SelectPassage(0);
+      SelectChamber(c.id);
+      footprintPoint_ = -1;
+      placed = true;
+    }
+  } else if (id == "cave.passage") {
+    const Chamber* from = layout_.FindChamber(connectFrom_);
+    if (!from) connectFrom_ = 0;
+    // The chamber or passage under the cursor is the candidate end.
+    if (overChamber && (!from || overChamber->id != from->id)) DrawOutline(*overChamber, ChamberOutline(*overChamber));
+    else if (!(from && overPassage)) NoTarget(hit, mark);
+    if (from) {
+      Im3d::PushColor(Im3d::Color(0.4f, 1.0f, 0.5f, 1.0f));
+      DrawOutline(*from, ChamberOutline(*from));
+      Im3d::PopColor();
+      const glm::vec3 lift = glm::normalize(from->up) * 1.0f;
+      Im3d::DrawLine(I3(from->pos + lift), I3(at), Px(3.0f), kGhost);
+    }
+    if (now) {
+      if (!from) {
+        if (overChamber) {
+          connectFrom_ = overChamber->id;
+          SelectPassage(0);
+          SelectChamber(overChamber->id);
+        }
+        keep = true;
+      } else if (overChamber && overChamber->id != from->id) {
+        Connect(app, from->id, AttachKind::Chamber, overChamber->id);
+        placed = true;
+      } else if (overPassage) {
+        Connect(app, from->id, AttachKind::Passage, overPassage->id);
+        placed = true;
+      } else {
+        keep = true;  // missed: still waiting for the second end
+      }
+      if (placed) connectFrom_ = 0;
+    }
+  } else if (id == "cave.wallpath") {
+    if (overChamber) {
+      const std::vector<glm::vec2> outline = ChamberOutline(*overChamber);
+      const float s = OutlineParam(outline, WorldToFootprint(*overChamber, at));
+      glm::vec2 q, outward;
+      OutlineAt(outline, s, q, outward);
+      const glm::vec3 base = FootprintToWorld(*overChamber, q);
+      Im3d::DrawLine(I3(base), I3(base + glm::normalize(overChamber->up) * overChamber->height), Px(3.0f), kGhost);
+      if (now) {
+        SelectShape(0);
+        SelectPassage(0);
+        SelectChamber(overChamber->id);
+        AddWallPathAt(*overChamber, s);
+        placed = true;
+      }
+    } else {
+      NoTarget(hit, mark);
+      keep = now;  // only on a chamber
+    }
+  } else if (id == "cave.passagewall") {
+    if (overPassage) {
+      Im3d::BeginPoints();
+      Im3d::Vertex(I3(mark), Px(14.0f), kGhost);
+      Im3d::End();
+      if (now) {
+        SelectPassage(overPassage->id);
+        glm::vec2 px;
+        if (!app.WorldToPixels(at, px)) px = app.input.mousePixels;
+        placed = AddPassageWallAtCursor(app, px);
+        keep = !placed;
+      }
+    } else {
+      NoTarget(hit, mark);
+      keep = now;  // only on a passage
+    }
+  } else if (ShapePresetFromId(id, preset)) {
+    const Shape s = ShapeAtRay(app, preset, ro, rd);
+    DrawShapeGhost(s);
+    if (now) {
+      AddShape(app, s);
+      placed = true;
+    }
+  }
+  Im3d::PopSize();
+  Im3d::PopColor();
+
+  if (!now) return true;
+  if (click) app.clickConsumed = true;
+  if (placed) {
+    app.focusOwner = this;
+    if (!(click && io.KeyShift)) app.placing.clear();
+  } else if (!keep) {
+    app.placing.clear();
+  }
+  app.placeNow = false;
+  app.placeAtPixels = glm::vec2(-1.0f);
+  return true;
+}
+
+}  // namespace cave

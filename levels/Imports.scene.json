@@ -1,0 +1,184 @@
+{
+  "actors": [],
+  "lights": [],
+  "materials": {
+    "entries": [
+      {
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "imported/3769201835185672206.jpg",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emissionMap": "imported/8668586674543233272.jpg",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "DamagedHelmet / Material_MR",
+        "normalMap": "imported/5908027799072083025.jpg",
+        "normalStrength": 1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "imported/7304030164020287861.jpg",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "tilesPerMeter": 1.0
+      }
+    ],
+    "rock": ""
+  },
+  "models": [
+    {
+      "name": "DamagedHelmet",
+      "revision": "14139676370089012834",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 46356,
+          "key": "Material_MR",
+          "material": "DamagedHelmet / Material_MR"
+        }
+      ],
+      "source": "C:\\Dev\\GameEngine\\assets\\models\\DamagedHelmet.glb"
+    }
+  ],
+  "nextId": 2,
+  "objects": [
+    {
+      "albedo": {
+        "rgb": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "brushType": "Standalone",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 1,
+      "material": "DamagedHelmet / Material_MR",
+      "model": "DamagedHelmet",
+      "name": "DamagedHelmet",
+      "shape": "Box",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "playerStart": [
+    0.0,
+    0.10000000149011612,
+    4.0
+  ],
+  "render": {
+    "adaptiveLighting": false,
+    "ambient": 0.30000001192092896,
+    "bounceSmoothing": 1.0,
+    "exposure": 0.800000011920929,
+    "firstBounce": 1.0,
+    "fogColor": {
+      "rgb": [
+        0.05000000074505806,
+        0.05999999865889549,
+        0.07000000029802322
+      ]
+    },
+    "fogDensity": 0.0,
+    "fovDeg": 75.0,
+    "hybridLighting": true,
+    "indirectIntensity": 1.0,
+    "refinementLevel": 1,
+    "secondBounce": 1.0,
+    "shadowBias": 0.009999999776482582,
+    "shadowNormalBias": 0.5,
+    "shadowPush": 1.0,
+    "skyAmbientFloor": 0.0,
+    "skyBounce": 0.5,
+    "skyOcclusion": true,
+    "sun": {
+      "azimuthDeg": 35.0,
+      "elevationDeg": 40.0,
+      "ground": {
+        "rgb": [
+          0.15000000596046448,
+          0.12999999523162842,
+          0.11999999731779099
+        ]
+      },
+      "skyHorizon": {
+        "rgb": [
+          0.75,
+          0.8199999928474426,
+          0.8999999761581421
+        ]
+      },
+      "skyTop": {
+        "rgb": [
+          0.25,
+          0.44999998807907104,
+          0.8500000238418579
+        ]
+      },
+      "sunColor": {
+        "rgb": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ]
+      },
+      "sunIntensity": 1.600000023841858
+    },
+    "sunAngularDiameter": 0.5299999713897705,
+    "sunShadows": true,
+    "surfaceLayout": 0,
+    "surfelSpacing": 0.20000000298023224
+  }
+}

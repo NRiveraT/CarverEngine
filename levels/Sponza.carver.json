@@ -1,0 +1,31 @@
+{
+  "chambers": [],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 1.5,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 6.0,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 1,
+  "params": {
+    "blend": 0.5,
+    "domeClearance": 0.5,
+    "floorFillet": 0.4000000059604645,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 1234,
+    "simplify": true,
+    "simplifyError": 0.5,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.25
+  },
+  "passages": [],
+  "shapes": [],
+  "version": 2
+}

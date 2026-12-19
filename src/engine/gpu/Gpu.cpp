@@ -1,0 +1,209 @@
+#include "Gpu.h"
+
+#include <engine/core/Files.h>
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cstring>
+
+namespace cave {
+
+bool Gpu::SetVSync(bool vsync)
+{
+  SDL_GPUPresentMode present = SDL_GPU_PRESENTMODE_VSYNC;
+  if (!vsync) {  // for measuring frame cost
+    if (SDL_WindowSupportsGPUPresentMode(device_, window_, SDL_GPU_PRESENTMODE_IMMEDIATE)) present = SDL_GPU_PRESENTMODE_IMMEDIATE;
+    else if (SDL_WindowSupportsGPUPresentMode(device_, window_, SDL_GPU_PRESENTMODE_MAILBOX)) present = SDL_GPU_PRESENTMODE_MAILBOX;
+  }
+  if (!vsync && present == SDL_GPU_PRESENTMODE_VSYNC) return false;
+  return SDL_SetGPUSwapchainParameters(device_, window_, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, present);
+}
+
+bool Gpu::Init(SDL_Window* window, bool debug, bool vsync)
+{
+  window_ = window;
+  device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, debug, nullptr);
+  if (!device_) {
+    SDL_Log("SDL_CreateGPUDevice failed: %s", SDL_GetError());
+    return false;
+  }
+  SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(device_));
+  if (!SDL_ClaimWindowForGPUDevice(device_, window_)) {
+    SDL_Log("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
+    SDL_DestroyGPUDevice(device_);
+    device_ = nullptr;
+    return false;
+  }
+  SetVSync(vsync);
+  swapchainFormat_ = SDL_GetGPUSwapchainTextureFormat(device_, window_);
+
+  depthFormat_ = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+  if (!SDL_GPUTextureSupportsFormat(device_, depthFormat_, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+    depthFormat_ = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+  if (!SDL_GPUTextureSupportsFormat(device_, depthFormat_, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+    return SDL_SetError("No supported scene depth format");
+
+  shaderDir_ = std::string(SDL_GetBasePath()) + "shaders/";
+  return true;
+}
+
+void Gpu::Shutdown()
+{
+  if (device_) {
+    SDL_WaitForGPUIdle(device_);
+    SDL_ReleaseWindowFromGPUDevice(device_, window_);
+    SDL_DestroyGPUDevice(device_);
+  }
+  device_ = nullptr;
+}
+
+SDL_GPUShader* Gpu::LoadShader(const std::string& name, SDL_GPUShaderStage stage, const ShaderResources& res)
+{
+  if (res.samplers>16 || res.storageTextures>8 || res.storageBuffers>8 || res.uniformBuffers>4) {
+    SDL_Log("Shader exceeds SDL stage binding limits: %s",name.c_str());
+    return nullptr;
+  }
+  const bool vertex = stage == SDL_GPU_SHADERSTAGE_VERTEX;
+  const std::string path = shaderDir_ + name + (vertex ? ".vert.spv" : ".frag.spv");
+  auto code = ReadBinaryFile(path);
+  if (!code) {
+    SDL_Log("Shader not found: %s", path.c_str());
+    return nullptr;
+  }
+  SDL_GPUShaderCreateInfo info{};
+  info.code = code->data();
+  info.code_size = code->size();
+  info.entrypoint = vertex ? "VSMain" : "PSMain";
+  info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+  info.stage = stage;
+  info.num_samplers = res.samplers;
+  info.num_storage_textures = res.storageTextures;
+  info.num_storage_buffers = res.storageBuffers;
+  info.num_uniform_buffers = res.uniformBuffers;
+  SDL_GPUShader* shader = SDL_CreateGPUShader(device_, &info);
+  if (!shader) SDL_Log("SDL_CreateGPUShader(%s) failed: %s", path.c_str(), SDL_GetError());
+  return shader;
+}
+
+SDL_GPUBuffer* Gpu::CreateBuffer(SDL_GPUBufferUsageFlags usage, uint32_t size)
+{
+  SDL_GPUBufferCreateInfo info{};
+  info.usage = usage;
+  info.size = std::max<uint32_t>(size, 16);
+  if (!memory.Allow(info.size)) return nullptr;
+  auto* buffer = SDL_CreateGPUBuffer(device_, &info);
+  if (buffer) {
+    ++memory.liveBuffers;
+    ++memory.buffersCreated;
+  }
+  return buffer;
+}
+
+void Gpu::ReleaseBuffer(SDL_GPUBuffer* buffer)
+{
+  if (!buffer) return;
+  SDL_ReleaseGPUBuffer(device_, buffer);
+  --memory.liveBuffers;
+}
+
+GpuMesh Gpu::CreateMesh(const MeshData& mesh)
+{
+  return CreateMeshes({&mesh}).front();
+}
+std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes)
+{
+  std::vector<GpuMesh> out(meshes.size());
+  if (uploadFailed_) return out;
+  uint32_t total = 0;
+  for (const auto* mesh : meshes) {
+    const auto bytes = mesh->vertices.size() * sizeof(Vertex) + mesh->indices.size() * sizeof(uint32_t);
+    if (bytes > UINT32_MAX - total) {
+      SDL_SetError("Mesh upload exceeds the transfer buffer size limit");
+      uploadFailed_ = true;
+      return out;
+    }
+    total += static_cast<uint32_t>(bytes);
+  }
+  if (total == 0) return out;
+
+  SDL_GPUTransferBufferCreateInfo tinfo{};
+  tinfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+  tinfo.size = total;
+  if (!memory.Allow(total)) {
+    uploadFailed_ = true;
+    return out;
+  }
+  SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device_, &tinfo);
+  auto fail = [&] {
+    uploadFailed_ = true;
+    if (transfer) SDL_ReleaseGPUTransferBuffer(device_, transfer);
+    for (auto& mesh : out) DestroyMesh(mesh);
+    return std::move(out);
+  };
+  if (!transfer) return fail();
+  // Copy every mesh into the transfer buffer, then record the uploads.
+  auto* mapped = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device_, transfer, false));
+  if (!mapped) return fail();
+  std::vector<uint32_t> offsets(meshes.size(), 0);
+  uint32_t offset = 0;
+  for (size_t i = 0; i < meshes.size(); ++i) {
+    const MeshData& mesh = *meshes[i];
+    if (mesh.indices.empty()) continue;
+    const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
+    const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
+    std::memcpy(mapped + offset, mesh.vertices.data(), vbytes);
+    std::memcpy(mapped + offset + vbytes, mesh.indices.data(), ibytes);
+    offsets[i] = offset;
+    offset += vbytes + ibytes;
+  }
+  SDL_UnmapGPUTransferBuffer(device_, transfer);
+
+  SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device_);
+  if (!cmd) return fail();
+  SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+  if (!copy) {
+    SDL_CancelGPUCommandBuffer(cmd);
+    return fail();
+  }
+  for (size_t i = 0; i < meshes.size(); ++i) {
+    const MeshData& mesh = *meshes[i];
+    if (mesh.indices.empty()) continue;
+    GpuMesh& m = out[i];
+    const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
+    const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
+    m.vertexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, vbytes);
+    m.indexBuffer = CreateBuffer(SDL_GPU_BUFFERUSAGE_INDEX, ibytes);
+    if (!m.vertexBuffer || !m.indexBuffer) {
+      SDL_EndGPUCopyPass(copy);
+      SDL_CancelGPUCommandBuffer(cmd);
+      return fail();
+    }
+    static uint64_t revision=0; // uploads run on the render thread
+    m.shadowRevision=++revision;
+    m.indexCount = static_cast<uint32_t>(mesh.indices.size());
+    SDL_GPUTransferBufferLocation vsrc{transfer, offsets[i]}, isrc{transfer, offsets[i] + vbytes};
+    SDL_GPUBufferRegion vdst{m.vertexBuffer, 0, vbytes}, idst{m.indexBuffer, 0, ibytes};
+    SDL_UploadToGPUBuffer(copy, &vsrc, &vdst, false);
+    SDL_UploadToGPUBuffer(copy, &isrc, &idst, false);
+    m.boundsMin = glm::vec3(1e30f);
+    m.boundsMax = glm::vec3(-1e30f);
+    for (const Vertex& v : mesh.vertices) {
+      m.boundsMin = glm::min(m.boundsMin, v.position);
+      m.boundsMax = glm::max(m.boundsMax, v.position);
+    }
+  }
+  SDL_EndGPUCopyPass(copy);
+  if (!SDL_SubmitGPUCommandBuffer(cmd)) return fail();
+  SDL_ReleaseGPUTransferBuffer(device_, transfer);
+  return out;
+}
+
+void Gpu::DestroyMesh(GpuMesh& mesh)
+{
+  if (mesh.vertexBuffer) ReleaseBuffer(mesh.vertexBuffer);
+  if (mesh.indexBuffer) ReleaseBuffer(mesh.indexBuffer);
+  mesh = {};
+}
+
+}  // namespace cave

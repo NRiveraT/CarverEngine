@@ -1,0 +1,130 @@
+{
+  "components": [
+    {
+      "capsule": {
+        "height": 1.7999999523162842,
+        "maxSlopeDeg": 35.0,
+        "radius": 0.3499999940395355,
+        "stepHeight": 0.4000000059604645
+      },
+      "crouch": {
+        "action": "Crouch",
+        "blendSeconds": 0.15000000596046448,
+        "enabled": true,
+        "eyeHeight": 0.949999988079071,
+        "height": 1.100000023841858,
+        "speed": 1.2999999523162842,
+        "toggle": true
+      },
+      "jump": {
+        "action": "Jump",
+        "enabled": true,
+        "height": 1.0
+      },
+      "name": "Movement",
+      "sprint": {
+        "action": "Sprint",
+        "enabled": true,
+        "fovKickDeg": 6.0,
+        "speed": 4.5
+      },
+      "stamina": {
+        "drainPerSecond": 20.0,
+        "enabled": false,
+        "max": 100.0,
+        "minToSprint": 25.0,
+        "regenDelay": 1.0,
+        "regenPerSecond": 15.0,
+        "showBar": true
+      },
+      "type": "CharacterMovement",
+      "walk": {
+        "airControl": 1.0,
+        "back": "MoveBack",
+        "forward": "MoveForward",
+        "left": "MoveLeft",
+        "right": "MoveRight",
+        "speed": 2.5
+      }
+    },
+    {
+      "eyeHeight": 1.649999976158142,
+      "fovDeg": 75.0,
+      "invertY": false,
+      "mouseSensitivity": 0.11999999731779099,
+      "name": "Camera",
+      "type": "PlayerCamera"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.5327102541923523,
+          0.0
+        ]
+      },
+      "emitterRadius": 0.6000000238418579,
+      "intensity": 10.0,
+      "lightType": "Point",
+      "name": "Light",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "range": 15.0,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 85.0,
+      "spotSoftness": 2.0,
+      "startEnabled": false,
+      "toggleAction": "",
+      "type": "PlayerLight"
+    }
+  ],
+  "input": {
+    "bindings": [
+      {
+        "action": "MoveForward",
+        "key": "W"
+      },
+      {
+        "action": "MoveBack",
+        "key": "S"
+      },
+      {
+        "action": "MoveLeft",
+        "key": "A"
+      },
+      {
+        "action": "MoveRight",
+        "key": "D"
+      },
+      {
+        "action": "Jump",
+        "key": "Space"
+      },
+      {
+        "action": "Sprint",
+        "key": "Left Shift"
+      },
+      {
+        "action": "Crouch",
+        "key": "Left Ctrl"
+      },
+      {
+        "action": "ToggleLight",
+        "key": "F"
+      }
+    ]
+  },
+  "kind": "Player",
+  "logic": {
+    "rules": []
+  },
+  "name": "Player"
+}

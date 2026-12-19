@@ -1,0 +1,947 @@
+{
+  "actors": [
+    {
+      "asset": "MovingActor",
+      "enabled": true,
+      "id": 21,
+      "name": "MovingActor 21",
+      "transform": {
+        "position": [
+          -6.639519691467285,
+          0.5970101356506348,
+          -5.561342716217041
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "asset": "Security Light",
+      "enabled": true,
+      "id": 22,
+      "name": "Security Light 22",
+      "transform": {
+        "position": [
+          -20.480195999145508,
+          1.9138942956924438,
+          -18.47945213317871
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "asset": "Door",
+      "enabled": true,
+      "id": 23,
+      "name": "Door 23",
+      "transform": {
+        "position": [
+          -1.3514385223388672,
+          1.7000000476837158,
+          -29.92926597595215
+        ],
+        "rotationDeg": [
+          -0.0,
+          21.69805908203125,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.25,
+          2.0
+        ]
+      }
+    },
+    {
+      "asset": "MovingActor",
+      "enabled": true,
+      "id": 26,
+      "name": "MovingActor 26",
+      "transform": {
+        "position": [
+          -15.842196464538574,
+          0.0980072021484375,
+          -24.59935188293457
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "lights": [
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.0,
+          1.0,
+          0.07476615905761719
+        ]
+      },
+      "emitterRadius": 2.390000104904175,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 11,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        -9.747674942016602,
+        1.3296583890914917,
+        -28.278133392333984
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.8500000238418579,
+          0.6000000238418579
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 13,
+      "intensity": 61.400001525878906,
+      "lightsFog": true,
+      "name": "Spot",
+      "position": [
+        -21.96430206298828,
+        6.607504367828369,
+        -29.540258407592773
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        5.008956122765085e-06,
+        5.008956122765085e-06
+      ],
+      "spotAngleDeg": 139.5,
+      "spotSoftness": 1.659999966621399,
+      "type": "Spot"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          1.0,
+          0.8500000238418579,
+          0.6000000238418579
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 18,
+      "intensity": 20.0,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        26.630826950073242,
+        1.0610662698745728,
+        -50.93439865112305
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.2757009267807007,
+          0.6953883171081543,
+          1.0
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 24,
+      "intensity": 52.099998474121094,
+      "lightsFog": true,
+      "name": "Spot",
+      "position": [
+        12.909175872802734,
+        3.626999855041504,
+        -36.713226318359375
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        180.0,
+        180.0
+      ],
+      "spotAngleDeg": 121.0,
+      "spotSoftness": 2.119999885559082,
+      "type": "Spot"
+    },
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.2757009267807007,
+          0.6953883171081543,
+          1.0
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 25,
+      "intensity": 52.099998474121094,
+      "lightsFog": true,
+      "name": "Spot",
+      "position": [
+        2.926361322402954,
+        3.6269984245300293,
+        -33.763248443603516
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        -5.008956122765085e-06,
+        -5.008956122765085e-06
+      ],
+      "spotAngleDeg": 121.0,
+      "spotSoftness": 2.119999885559082,
+      "type": "Spot"
+    }
+  ],
+  "materials": {
+    "entries": [
+      {
+        "assetId": "",
+        "baseColor": {
+          "rgb": [
+            0.29129186272621155,
+            0.677570104598999,
+            0.0
+          ]
+        },
+        "baseMap": "slate_base.png",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.14000000059604645,
+        "metallic": 0.0,
+        "name": "Slate 1",
+        "normalMap": "slate_normal.png",
+        "normalStrength": 0.75,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "slate_orm.png",
+        "parentId": "",
+        "projection": "Triplanar",
+        "rotationDeg": 0.0,
+        "roughness": 1.0,
+        "shaderId": "builtin/standard",
+        "tilesPerMeter": 0.5
+      }
+    ],
+    "rock": ""
+  },
+  "models": [],
+  "nextId": 28,
+  "objects": [
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 1,
+      "material": "",
+      "model": "",
+      "name": "Block 1",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -1.8596649169921875e-05,
+          -0.4581294059753418,
+          3.6468331813812256
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          20.0,
+          1.0,
+          20.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 2,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -2.0,
+          1.5,
+          4.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          3.0,
+          3.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 16,
+      "material": "",
+      "model": "",
+      "name": "Sphere",
+      "overrides": [],
+      "shape": "Sphere",
+      "transform": {
+        "position": [
+          -3.0,
+          1.5,
+          4.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          2.75,
+          2.75,
+          2.75
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Subtractive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 6,
+      "material": "",
+      "model": "",
+      "name": "Cylinder",
+      "overrides": [],
+      "shape": "Cylinder",
+      "transform": {
+        "position": [
+          -2.945812702178955,
+          1.5,
+          4.0
+        ],
+        "rotationDeg": [
+          -0.0,
+          0.0,
+          -90.0
+        ],
+        "scale": [
+          1.0,
+          3.891625165939331,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 7,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          3.5,
+          2.5,
+          4.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          5.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 8,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          2.0,
+          4.75,
+          4.0
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          2.0,
+          0.5,
+          8.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 9,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -9.300000190734863,
+          -0.20000000298023224,
+          -7.900000095367432
+        ],
+        "rotationDeg": [
+          -0.0,
+          30.000001907348633,
+          0.0
+        ],
+        "scale": [
+          5.0,
+          0.5,
+          8.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 14,
+      "material": "",
+      "model": "",
+      "name": "Sphere",
+      "overrides": [],
+      "shape": "Sphere",
+      "transform": {
+        "position": [
+          -22.045469284057617,
+          -0.13966727256774902,
+          -29.420209884643555
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "Slate 1",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 15,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -9.5,
+          1.5,
+          11.5
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          3.0,
+          3.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 17,
+      "material": "",
+      "model": "",
+      "name": "Box",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -9.404047012329102,
+          0.7020792961120605,
+          -31.36529541015625
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          5.334109306335449,
+          2.682466983795166,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 19,
+      "material": "",
+      "model": "",
+      "name": "Block 2",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -2.0,
+          0.75,
+          1.100000023841858
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.5,
+          3.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.0,
+          0.6728973388671875
+        ]
+      },
+      "brushType": "Additive",
+      "collides": true,
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 20,
+      "material": "",
+      "model": "",
+      "name": "Box",
+      "overrides": [],
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -20.492473602294922,
+          -0.1384873390197754,
+          -29.5
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          5.0
+        ]
+      }
+    }
+  ],
+  "playerStart": [
+    0.0,
+    0.10000000149011612,
+    4.0
+  ],
+  "render": {
+    "adaptiveFog": false,
+    "adaptiveLighting": true,
+    "ambient": 0.30000001192092896,
+    "bounceSmoothing": 1.0,
+    "exposure": 0.800000011920929,
+    "firstBounce": 1.0,
+    "flashlightShafts": 1.0,
+    "fogBaseHeight": 1.7000000476837158,
+    "fogColor": {
+      "rgb": [
+        0.4575534760951996,
+        0.682317316532135,
+        0.9070796370506287
+      ]
+    },
+    "fogDensity": 0.10000000149011612,
+    "fogFalloff": 0.2310490608215332,
+    "fogHistoryWeight": 0.75,
+    "fogLampAnisotropy": 0.30000001192092896,
+    "fogReach": 128.0,
+    "fogSkyDistance": 50.0,
+    "fogStart": 2.0,
+    "fogSteps": 8,
+    "fogSunAnisotropy": 0.6000000238418579,
+    "fogZones": [
+      {
+        "density": 0.00034657359356060624,
+        "enabled": true,
+        "feather": 0.0,
+        "followFloor": true,
+        "frequency": 1.6129032373428345,
+        "height": 1.0,
+        "id": 27,
+        "name": "Mist 27",
+        "noise": 0.8659999966621399,
+        "tint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "transform": {
+          "position": [
+            30.64777374267578,
+            0.10855400562286377,
+            -42.23826599121094
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            28.773008346557617,
+            4.0,
+            47.20110321044922
+          ]
+        },
+        "wind": [
+          0.1599999964237213,
+          0.0,
+          0.05999999865889549
+        ]
+      }
+    ],
+    "fovDeg": 75.0,
+    "hybridLighting": true,
+    "indirectIntensity": 1.0,
+    "localShafts": 1.0,
+    "nearSunShadows": true,
+    "normalizedFog": true,
+    "refinementLevel": 2,
+    "screenSpaceFog": true,
+    "secondBounce": 1.0,
+    "shadowBias": 0.009999999776482582,
+    "shadowNormalBias": 1.0,
+    "shadowPush": 3.0,
+    "skyAmbientFloor": 0.0,
+    "skyBounce": 0.5,
+    "skyOcclusion": true,
+    "sun": {
+      "azimuthDeg": 35.0,
+      "elevationDeg": 40.0,
+      "ground": {
+        "rgb": [
+          0.15000000596046448,
+          0.12999999523162842,
+          0.11999999731779099
+        ]
+      },
+      "skyHorizon": {
+        "rgb": [
+          0.75,
+          0.8199999928474426,
+          0.8999999761581421
+        ]
+      },
+      "skyTop": {
+        "rgb": [
+          0.25,
+          0.44999998807907104,
+          0.8500000238418579
+        ]
+      },
+      "sunColor": {
+        "rgb": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ]
+      },
+      "sunIntensity": 1.600000023841858
+    },
+    "sunAngularDiameter": 0.5299999713897705,
+    "sunContainment": true,
+    "sunShadows": true,
+    "sunShafts": 1.0,
+    "surfaceLayout": 3,
+    "surfelSpacing": 0.05000000074505806,
+    "volumetricFog": true
+  },
+  "rockPaint": []
+}

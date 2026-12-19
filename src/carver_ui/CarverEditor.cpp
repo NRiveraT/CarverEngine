@@ -1,0 +1,1095 @@
+#include "CarverEditor.h"
+
+#include <live/Icons.h>
+
+#include <live/EditorUi.h>
+
+#include <carver/PassageGeometry.h>
+#include <carver/Sdf.h>
+#include <engine/scene/Picking.h>
+#include <engine/scene/ActorPick.h>
+#include <engine/gpu/Frustum.h>
+#include <live/Inspector.h>
+
+#include <SDL3/SDL.h>
+#include <im3d.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+
+namespace cave {
+
+using namespace carver;
+
+namespace {
+
+Im3d::Vec3 I3(const glm::vec3& v) { return Im3d::Vec3(v.x, v.y, v.z); }
+
+bool ToScreen(const App& app, const glm::vec3& p, glm::vec2& out) { return app.WorldToPixels(p, out); }
+
+// ImGui draws in window points; the swapchain is in pixels.
+ImVec2 ToImGui(const glm::vec2& pixels)
+{
+  const float s = ImGui::GetIO().DisplayFramebufferScale.x > 0 ? ImGui::GetIO().DisplayFramebufferScale.x : 1.0f;
+  return ImVec2(pixels.x / s, pixels.y / s);
+}
+
+// A stable, distinct colour per chunk.
+glm::vec3 ChunkColor(const ChunkKey& k)
+{
+  const uint32_t h = static_cast<uint32_t>(ChunkKeyHash{}(k) * 2654435761u);
+  const float hue = static_cast<float>(h % 360) / 60.0f;
+  const float x = 1.0f - std::abs(std::fmod(hue, 2.0f) - 1.0f);
+  glm::vec3 rgb = hue < 1 ? glm::vec3(1, x, 0) : hue < 2 ? glm::vec3(x, 1, 0) : hue < 3 ? glm::vec3(0, 1, x)
+                : hue < 4 ? glm::vec3(0, x, 1) : hue < 5 ? glm::vec3(x, 0, 1) : glm::vec3(1, 0, x);
+  return glm::mix(glm::vec3(0.35f), rgb, 0.55f);
+}
+
+glm::mat3 ChamberFrame(const Chamber& c)
+{
+  glm::vec3 x, z;
+  ChamberBasis(c, x, z);
+  return glm::mat3(x, glm::normalize(c.up), z);
+}
+
+// The points the user can grab: the footprint's, or for a circle the 12 it
+// becomes on the first edit (it stays an exact circle until then).
+std::vector<glm::vec2> EditablePoints(const Chamber& c)
+{
+  if (!c.footprint.empty()) return c.footprint;
+  Chamber copy = c;
+  FootprintToPoints(copy, 12);
+  return copy.footprint;
+}
+
+}  // namespace
+
+CarverEditor::~CarverEditor()
+{
+  if (checkJob_) {
+    checkJob_->cancel->store(true);
+    checkJob_->result.wait();
+  }
+  if (surfelCancel_) surfelCancel_->store(true);
+  if (skyJob_) {
+    skyJob_->cancel->store(true);
+    skyJob_->result.wait();
+  }
+  if (!gpu_) return;
+  for (auto& [k, m] : gpuChunks_) gpu_->DestroyMesh(m);
+  for (auto& [k, m] : gpuRaw_) gpu_->DestroyMesh(m);
+}
+
+void CarverEditor::Load(App& app)
+{
+  loaded_ = true;
+  gpu_ = &app.gpu;
+  path_ = app.options.carverPath;
+  std::string error;
+  if (std::filesystem::exists(path_) && LoadLayout(path_, layout_, &error)) {
+    status_ = "Loaded " + path_;
+    savedState_ = json(layout_).dump();
+  } else {
+    layout_ = MakeSpikeLayout();
+    status_ = error.empty() ? "New layout (spike)" : "Load failed: " + error;
+    savedState_.clear();
+  }
+  history_.Reset(json(layout_));
+  app.undo.Forget(this);  // a reloaded layout: earlier cave steps are gone
+  requestedRevision_ = 0;
+
+  // --select <name> also finds chambers, passages and shapes.
+  const std::string& want = app.options.selectName;
+  if (!want.empty()) {
+    for (const Chamber& c : layout_.chambers)
+      if (c.name == want) SelectElement(c.id), app.focusOwner = this;
+    for (const Passage& p : layout_.passages)
+      if (p.name == want) SelectElement(p.id), app.focusOwner = this;
+    for (const Shape& sh : layout_.shapes)
+      if (sh.name == want) SelectElement(sh.id), app.focusOwner = this;
+  }
+
+  // Debug view from the command line (automated screenshots).
+  const std::string& d = app.options.carverDebug;
+  if (!d.empty()) {
+    auto has = [&](const char* w) { return d.find(w) != std::string::npos; };
+    // The viewport's view mode and Show flags (normally set from its toolbar).
+    ViewportShow& show = app.view.show;
+    show.chunkBounds = has("bounds");
+    if (has("tint")) app.view.mode = ViewMode::ChunkColors;
+    if (has("wire")) app.view.mode = ViewMode::LitWireframe;
+    if (has("view:unlit")) app.view.mode = ViewMode::Unlit;
+    if (has("view:wireonly")) app.view.mode = ViewMode::Wireframe;
+    if (has("view:sun")) app.view.mode = ViewMode::SunVisibility;
+    if (has("view:sky")) app.view.mode = ViewMode::SkyVisibility;
+    if (has("collision")) show.collision = true;
+    if (has("lightranges")) show.lightRanges = true;
+    show.rawWire = has("raw");
+    show.lockedVertices = has("locked");
+    show.bricks = has("bricks");
+    if (has("nooverlay")) show.chambers = show.passages = show.wallPaths = show.passageWalls = show.shapes = false;
+    goToFirstIssue_ = has("goissue");
+    if (show.bricks) {  // show bricks for the chunk at chamber A's floor centre
+      debug_.hasSelected = true;
+      debug_.selected = {0, 0, 0};
+    }
+    if (has("selpwall") && !layout_.passages.empty() && !layout_.passages[0].wallPaths.empty()) {
+      passage_ = layout_.passages[0].id;
+      passageWall_ = 0;
+      passageWallPoint_ = 1;
+      app.focusOwner = this;
+    }
+    if (has("reroute"))
+      for (Passage& p : layout_.passages) Route(app, p);  // in file order, so branches route after their hosts
+    if ((has("selshape") || has("selprim")) && !layout_.shapes.empty()) {
+      SelectShape(layout_.shapes[0].id);
+      if (has("selprim") && !layout_.shapes[0].primitives.empty()) primitive_ = 0;
+      scrollToShape_ = true;
+      app.focusOwner = this;
+    }
+    if (has("selwall") && !layout_.chambers.empty() && !layout_.chambers[0].wallPaths.empty()) {
+      SelectChamber(layout_.chambers[0].id);
+      wallPath_ = 0;
+      wallPoint_ = 1;
+      scrollToWallPath_ = true;
+      app.focusOwner = this;
+    }
+  }
+}
+
+// --carver-drag-bench N: drags chamber A's first footprint point every frame
+// for N frames, then logs the editor's frame time and how long the mesh lags
+// behind the edit (build latency).
+void CarverEditor::DragBench(App& app, float dt)
+{
+  const int n = app.options.carverDragBench;
+  ++bench_.frame;
+  if (layout_.chambers.empty()) return;
+  Chamber& a = layout_.chambers[0];
+  if (bench_.frame == 10) {
+    FootprintToPoints(a, 12);
+    bench_.base = a.footprint[0];
+  }
+  if (bench_.frame <= 30) return;
+  const int k = bench_.frame - 30;
+  if (k <= n) {
+    a.footprint[0] = bench_.base + glm::vec2(1.5f * std::sin(0.15f * k), 0.0f);
+    bench_.changedAt = Clock::now();
+    if (k > 1) {
+      bench_.frameMs.push_back(dt * 1000.0);
+      // The previous frame's sections (this frame's are still running).
+      sectionMs_[kTools] = app.toolsMs;
+      sectionMs_[kRender] = app.renderMs;
+      for (int i = 0; i < kSections; ++i) {
+        bench_.sectionSum[i] += sectionMs_[i];
+        bench_.sectionMax[i] = std::max(bench_.sectionMax[i], sectionMs_[i]);
+      }
+    }
+  } else if (k == n + 1) {
+    std::sort(bench_.frameMs.begin(), bench_.frameMs.end());
+    std::sort(bench_.latencyMs.begin(), bench_.latencyMs.end());
+    auto avg = [](const std::vector<double>& v) {
+      double s = 0;
+      for (double x : v) s += x;
+      return v.empty() ? 0.0 : s / v.size();
+    };
+    auto pct = [](const std::vector<double>& v, double p) { return v.empty() ? 0.0 : v[std::min(v.size() - 1, size_t(p * v.size()))]; };
+    SDL_Log("Drag bench (%d frames): frame avg %.1f ms, p95 %.1f ms, max %.1f ms | mesh latency avg %.1f ms, p95 %.1f ms, %zu builds applied",
+            n, avg(bench_.frameMs), pct(bench_.frameMs, 0.95), bench_.frameMs.empty() ? 0.0 : bench_.frameMs.back(),
+            avg(bench_.latencyMs), pct(bench_.latencyMs, 0.95), bench_.latencyMs.size());
+    static const char* names[kSections] = {"apply", "state", "panel", "overlay", "pick", "handles", "tools total", "render"};
+    for (int i = 0; i < kSections; ++i)
+      SDL_Log("  %-12s avg %6.2f ms  max %6.2f ms", names[i], bench_.sectionSum[i] / std::max<size_t>(bench_.frameMs.size(), 1),
+              bench_.sectionMax[i]);
+    app.quit = true;
+  }
+}
+
+void CarverEditor::Update(App& app, float dt)
+{
+  if (!loaded_) Load(app);
+  if (app.options.carverDragBench > 0) DragBench(app, dt);
+
+  // Background regeneration: apply a finished build, then start the next one
+  // if the layout moved on. At most one build runs; the latest state wins.
+  auto t = Clock::now();
+  auto lap = [&](Section s) {
+    const auto now = Clock::now();
+    sectionMs_[s] = std::chrono::duration<double, std::milli>(now - t).count();
+    t = now;
+  };
+  sectionMs_[kApply] = 0.0;
+  if (mesher_.Poll()) ApplyBuild(app);
+  lap(kApply);
+  const auto ticks = SDL_GetTicks();
+  if (!layoutRevision_ || !inspect::Same(layout_, observedLayout_)) {
+    observedLayout_ = layout_;
+    pendingCommit_ = true;
+    if (layoutRevision_) settleAt_ = ticks + 120;
+    ++layoutRevision_;
+  }
+  // Keep full-resolution seams. Coalesce rapid input when previews are expensive.
+  const bool dragging = ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid;
+  if (layoutRevision_ != requestedRevision_ && !mesher_.Busy() &&
+      (!dragging || ticks >= nextPreview_ || !requestedRevision_)) {
+    nextPreview_ = ticks + uint64_t(std::clamp(double(stats_.wallMs) * 1.5, 16.0, 100.0));
+    mesher_.SetKeepDebug(debug_.data);
+    mesher_.Begin(layout_);
+    buildingLayout_ = layout_;
+    requestedRevision_ = layoutRevision_;
+    bench_.jobChangedAt = bench_.changedAt;
+  }
+  UpdateChecks(app);
+  UpdateSkyVolume(app);
+  lap(kState);
+
+  if (app.CurrentMode() != Mode::Edit) return;
+  SyncDebugView(app);
+  RefreshShapes();
+  StatsPanel(app);
+  ChecksPanel(app);
+  lap(kPanel);
+  if (app.gameView) {
+    Shortcuts(app);
+    CommitIfSettled(app);
+    return;
+  }
+  if (painting && app.placing.empty()) {
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) painting=false;
+    auto sdf=mesher_.LastSdf();
+    if (sdf && !ImGui::GetIO().WantCaptureMouse && !ImGui::IsMouseDown(1)) {
+      glm::vec3 ro,rd;
+      app.CursorRay(ro,rd);
+      float t=0,other=0;
+      if (sdf->Raycast(ro,rd,500.f,t) && !(RaycastScene(app.scene,ro,rd,other) && other<t)) {
+        auto p=ro+rd*t;
+        auto n=-sdf->Gradient(p,.03f);
+        if (glm::length(n)>.0001f) {
+          n=glm::normalize(n);
+          Im3d::DrawCircle(I3(p+n*.02f),I3(n),brush.radius,48);
+          if (ImGui::IsMouseClicked(0) && !brush.materialId.empty()) {
+            app.clickConsumed=true;
+            auto stamp=brush;
+            stamp.center=p;
+            stamp.normal=n;
+            for (auto& m:app.scene.materials.entries)
+              if (m.name==stamp.materialId && !m.assetId.empty()) stamp.materialId="asset://"+m.assetId;
+            PaintField field;
+            for (auto& s:app.scene.rockPaint) field.Add(s);
+            if (field.Add(stamp)) app.scene.rockPaint.push_back(stamp);
+          }
+        }
+      }
+    }
+    return;
+  }
+  HoverHint(app);
+  Overlay(app);
+  PassageOverlay(app);
+  ShapeOverlay(app);
+  PassageWallOverlay(app);
+  WallPathOverlay(app);
+  DebugOverlay(app);
+  ChecksOverlay(app);
+  lap(kOverlay);
+  // Placing (Place panel, Shift+A, palette) replaces click-to-select.
+  if (!PlaceUpdate(app)) ClickPick(app);
+  lap(kPick);
+  Handles(app);
+  Shortcuts(app);
+  CommitIfSettled(app);
+  lap(kHandles);
+}
+
+void CarverEditor::ApplyBuild(App& app)
+{
+  stats_ = mesher_.LastStats();
+  builtLayout_ = buildingLayout_;
+  ++buildCount_;
+  const auto t0 = Clock::now();
+  std::vector<ChunkKey> present;
+  std::vector<const MeshData*> finals, raws;
+  std::vector<ChunkKey> rawKeys;
+  for (const ChunkKey& k : mesher_.Changed()) {
+    for (auto* map : {&gpuChunks_, &gpuRaw_}) {
+      auto old = map->find(k);
+      if (old != map->end()) {
+        app.gpu.DestroyMesh(old->second);
+        map->erase(old);
+      }
+    }
+    auto it = mesher_.Chunks().find(k);
+    if (it == mesher_.Chunks().end()) continue;
+    present.push_back(k);
+    finals.push_back(&it->second.mesh);
+    if (!it->second.raw.indices.empty()) {
+      rawKeys.push_back(k);
+      raws.push_back(&it->second.raw);
+    }
+    rebuiltAt_[k] = t0;
+  }
+  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals);
+  for (size_t i = 0; i < present.size(); ++i) gpuChunks_[present[i]] = meshes[i];
+  std::vector<GpuMesh> rawMeshes = app.gpu.CreateMeshes(raws);
+  for (size_t i = 0; i < rawKeys.size(); ++i) gpuRaw_[rawKeys[i]] = rawMeshes[i];
+  uploadMs_ = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+  app.MarkCollisionDirty();
+
+  if (app.options.carverDragBench > 0) {
+    if (bench_.frame > 31 && bench_.jobChangedAt != Clock::time_point{})
+      bench_.latencyMs.push_back(std::chrono::duration<double, std::milli>(Clock::now() - bench_.jobChangedAt).count());
+    return;
+  }
+  SDL_Log("Carver build: %.1f ms (sdf %.1f, extract %.1f, simplify %.1f ms CPU), upload %.1f ms, %d/%d chunks, %llu -> %llu tris",
+          stats_.wallMs, stats_.sdfMs, stats_.extractMs, stats_.simplifyMs, uploadMs_, stats_.chunksRebuilt, stats_.chunksTotal,
+          static_cast<unsigned long long>(stats_.rawTriangles), static_cast<unsigned long long>(stats_.finalTriangles));
+}
+
+void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
+{
+  // Show > Raw mesh: the shaded surface is the raw mesh too, so its lines lie
+  // on it (the simplified surface is up to half a voxel off).
+  const bool edit = app.CurrentMode() == Mode::Edit && !app.gameView;
+  const bool raw = edit && app.view.show.rawWire && !gpuRaw_.empty();
+  const bool tint = edit && app.view.mode == ViewMode::ChunkColors;
+  const auto sdf = mesher_.LastSdf();
+  for (const auto& [k, m] : raw ? gpuRaw_ : gpuChunks_) {
+    DrawItem item;
+    item.mesh = &m;
+    item.albedo = tint ? ChunkColor(k) : glm::vec3(0.42f, 0.40f, 0.37f);
+    if (!tint && !raw) item.materialName = app.scene.materials.rock;
+    item.projection = Projection::Triplanar;
+    item.staticSurface = !raw;
+    item.sealedRock = sdf && sdf->SealedRock({m.boundsMin,m.boundsMax});
+    if (sdf && sdf->Cover().grid.w>0)
+      item.cover=std::shared_ptr<const SunCover>(sdf,&sdf->Cover());
+    item.solidBehind = true;  // rock behind every cave surface
+    auto runs=paintRuns_.find(k);
+    if (!raw && !tint && runs!=paintRuns_.end()) {
+      for (auto& run:runs->second) {
+        item.materialName=run.slot.empty()?app.scene.materials.rock:run.slot;
+        item.firstIndex=run.first;
+        item.rangeCount=run.count;
+        items.push_back(item);
+      }
+    } else items.push_back(item);
+  }
+  if (!raw) return;
+  for (const auto& [k, m] : gpuRaw_) {
+    DrawItem item;
+    item.mesh = &m;
+    item.wireframe = true;
+    item.unlit = true;
+    item.grid = false;
+    item.albedo = glm::vec3(1.0f, 0.55f, 0.15f);
+    items.push_back(item);
+  }
+}
+
+// The cave debug views follow the viewport's Show flags; the raw mesh, border
+// vertices and bricks need the mesher's debug data (a full rebuild to switch).
+void CarverEditor::SyncDebugView(App& app)
+{
+  const ViewportShow& show = app.view.show;
+  debug_.bounds = show.chunkBounds;
+  debug_.locked = show.lockedVertices;
+  debug_.bricks = show.bricks;
+  debug_.data = show.rawWire || show.lockedVertices || show.bricks;
+  if (debug_.data != mesher_.KeepDebug()) {
+    mesher_.SetKeepDebug(debug_.data);
+    requestedRevision_ = 0;
+  }
+}
+
+void CarverEditor::AddStaticMeshes(App&, std::vector<StaticMesh>& meshes)
+{
+  for (const auto& [k, chunk] : mesher_.Chunks()) {
+    StaticMesh s;
+    for (const Vertex& v : chunk.mesh.vertices) s.positions.push_back(v.position);
+    s.indices = chunk.mesh.indices;
+    meshes.push_back(std::move(s));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Undo, save, shortcuts
+// ---------------------------------------------------------------------------
+void CarverEditor::CommitIfSettled(App& app)
+{
+  if (ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid) return;
+  if (!pendingCommit_ || !inspect::Same(layout_, observedLayout_)) return;
+  pendingCommit_ = false;
+  if (history_.Commit(json(layout_))) app.undo.Record(this, "Cave edit");
+}
+
+bool CarverEditor::Undo(App&)
+{
+  if (!history_.CanUndo()) return false;
+  ApplyLayout(history_.Undo());
+  return true;
+}
+
+bool CarverEditor::Redo(App&)
+{
+  if (!history_.CanRedo()) return false;
+  ApplyLayout(history_.Redo());
+  return true;
+}
+
+// Undo/redo: the state is the history's current one already.
+void CarverEditor::ApplyLayout(const json& state)
+{
+  Layout l;
+  state.get_to(l);
+  layout_ = std::move(l);
+  if (!SelectedChamber()) {
+    chamber_ = 0;
+    footprintPoint_ = -1;
+  }
+  if (!SelectedPassage()) {
+    passage_ = 0;
+    passagePoint_ = -1;
+  }
+  if (!SelectedWallPath()) wallPath_ = wallPoint_ = -1;
+  if (Chamber* c = SelectedChamber()) {
+    lastChamber_ = *c;  // a restored pose is not a move: don't drag passages along
+    if (footprintPoint_ >= static_cast<int>(c->footprint.size())) footprintPoint_ = -1;
+  }
+}
+
+void CarverEditor::Save()
+{
+  std::string error;
+  if (SaveLayout(path_, layout_, &error)) {
+    savedState_ = json(layout_).dump();
+    status_ = "Saved " + path_;
+  } else {
+    status_ = "Save failed: " + error;
+  }
+}
+
+void CarverEditor::Shortcuts(App& app)
+{
+  // Toolbar and menu commands.
+  if (app.Requested(App::kCmdSave)) Save();  // Ctrl+S requests it (live editor)
+
+  const ImGuiIO& io = ImGui::GetIO();
+  if (io.WantTextInput || app.gameView || app.actorEditorFocused) return;
+  if (app.focusOwner != this) return;  // undo/redo keys: the shared order (App::undo, live editor)
+  if (!io.KeyCtrl && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F, false)) FocusSelection(app);
+
+  // Ctrl+D duplicates the selected primitive.
+  if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
+    if (Shape* s = SelectedShape(); s && primitive_ >= 0) {
+      Primitive copy = s->primitives[primitive_];
+      copy.pos += glm::vec3(0.5f, 0.0f, 0.0f);
+      s->primitives.insert(s->primitives.begin() + primitive_ + 1, copy);
+      ++primitive_;
+    }
+  // Del removes the selected point (or primitive).
+  if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+    if (Shape* s = SelectedShape(); s && primitive_ >= 0) {
+      s->primitives.erase(s->primitives.begin() + primitive_);
+      primitive_ = -1;
+    } else if (PassageWallPath* pw = SelectedPassageWall(); pw && passageWallPoint_ >= 0 && pw->profile.size() > 2) {
+      pw->profile.erase(pw->profile.begin() + passageWallPoint_);
+      passageWallPoint_ = -1;
+    } else if (WallPath* wp = SelectedWallPath(); wp && wallPoint_ >= 0 && wp->profile.size() > 2) {
+      wp->profile.erase(wp->profile.begin() + wallPoint_);
+      wallPoint_ = -1;
+    } else if (Chamber* c = SelectedChamber(); c && footprintPoint_ >= 0 && (c->footprint.empty() || c->footprint.size() > 3)) {
+      if (c->footprint.empty()) FootprintToPoints(*c, 12);  // a circle becomes points first
+      c->footprint.erase(c->footprint.begin() + footprintPoint_);
+      footprintPoint_ = -1;
+    } else if (Passage* p = SelectedPassage(); p && passagePoint_ >= 0 && p->points.size() > 2) {
+      p->points.erase(p->points.begin() + passagePoint_);
+      passagePoint_ = -1;
+    }
+  }
+  // PageUp / PageDown raise and lower the selection: 0.5 m, Shift 0.1 m.
+  const float step = io.KeyShift ? 0.1f : 0.5f;
+  float dy = 0.0f;
+  if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true)) dy += step;
+  if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true)) dy -= step;
+  if (dy != 0.0f) {
+    if (Shape* s = SelectedShape(); s && primitive_ >= 0) s->primitives[primitive_].pos.y += dy;
+    else if (s) s->pos.y += dy;
+    else if (Chamber* c = SelectedChamber()) c->pos.y += dy;
+    else if (Passage* p = SelectedPassage(); p && passagePoint_ >= 0) p->points[passagePoint_].pos.y += dy;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------------
+Chamber* CarverEditor::SelectedChamber() { return layout_.FindChamber(chamber_); }
+
+Passage* CarverEditor::SelectedPassage()
+{
+  for (Passage& p : layout_.passages)
+    if (p.id == passage_) return &p;
+  return nullptr;
+}
+
+// Details of the selected chamber.
+void CarverEditor::ChamberSection(App& app)
+{
+  Chamber* c = SelectedChamber();
+  if (!c) return;
+  ImGui::SeparatorText((std::string(ICON_LC_CIRCLE_DOT "  ") + c->name).c_str());
+  ImGui::PushID("chamber");
+  inspect::Inspect("name", c->name);
+  inspect::Inspect("pos", c->pos);
+  ImGui::DragFloat(ui::Label("floor height"), &c->pos.y, 0.05f);
+  const Chamber& d = inspect::Defaults<Chamber>();
+  inspect::Inspect("up", c->up, d.up);
+  inspect::Inspect("yawDeg", c->yawDeg, d.yawDeg);
+  inspect::Inspect("radius", c->radius, d.radius);
+  inspect::Inspect("height", c->height, d.height);
+  ShellSection(c->shell);
+  ImGui::Checkbox(ui::Label("auto dome start"), &c->autoDomeStart);
+  inspect::Reset(c->autoDomeStart, d.autoDomeStart);
+  if (c->autoDomeStart) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("%.2f m (above the highest opening)", EffectiveDomeStart(layout_, *c));
+  } else {
+    inspect::Inspect("domeStart", c->domeStart, d.domeStart);
+  }
+  c->radius = std::max(c->radius, 0.5f);
+  c->height = std::max(c->height, 0.5f);
+  if (glm::length(c->up) < 1e-3f) c->up = glm::vec3(0, 1, 0);
+  ImGui::TextDisabled("W move / E rotate | PageUp/Down raise/lower (Shift: fine)");
+
+  if (c->footprint.empty()) {
+    ImGui::TextDisabled("Footprint: circle. Drag any white point on its outline to reshape it");
+    ImGui::TextDisabled("(it becomes 12 editable points), or Shift+click the outline to add one.");
+    if (ImGui::Button("Convert to 12 points")) FootprintToPoints(*c, 12);
+  } else {
+    ImGui::Text("Footprint: %zu points", c->footprint.size());
+    ImGui::TextDisabled("Click a point to move it | Shift+click the outline to add | Del removes");
+    if (footprintPoint_ >= 0 && footprintPoint_ < static_cast<int>(c->footprint.size())) {
+      ImGui::DragFloat2(ui::Label("point (x, z)"), &c->footprint[footprintPoint_].x, 0.05f);
+      if (c->footprint.size() > 3 && ImGui::Button("Delete point")) {
+        c->footprint.erase(c->footprint.begin() + footprintPoint_);
+        footprintPoint_ = -1;
+      }
+    }
+    if (ImGui::Button("Back to circle")) {
+      c->footprint.clear();
+      footprintPoint_ = -1;
+    }
+  }
+
+  WallPathSection(*c);
+
+  ConnectSection(app, *c);
+  if (ImGui::Button("Delete chamber")) {
+    const uint32_t id = c->id;
+    auto attached = [&](const Attach& a) { return a.kind == AttachKind::Chamber && a.id == id; };
+    std::erase_if(layout_.passages, [&](const Passage& p) { return p.from == id || p.to == id || attached(p.fromAttach) || attached(p.toAttach); });
+    std::erase_if(layout_.chambers, [&](const Chamber& x) { return x.id == id; });
+    chamber_ = 0;
+    footprintPoint_ = -1;
+  }
+  ImGui::PopID();
+}
+
+// ---------------------------------------------------------------------------
+// Debug view: how the cave is chunked and what meshoptimizer did to it.
+// ---------------------------------------------------------------------------
+void CarverEditor::StatsPanel(App& app)
+{
+  debug_.hasHovered = false;
+  if (!ImGui::Begin("Cave Stats")) {
+    ImGui::End();
+    return;
+  }
+  const bool pending = mesher_.Busy() || layoutRevision_ != requestedRevision_;
+  if (pending) ImGui::TextColored(ui::kWarning, "Regenerating...");
+  else ImGui::TextColored(ui::kGood, "Up to date");
+  ImGui::SameLine(0.0f, 20.0f);
+  ImGui::Text("Last build %.1f ms: %d of %d chunks  |  CPU sdf %.0f, extract %.0f, simplify %.0f ms  |  upload %.1f ms  |  %.2f M samples",
+              stats_.wallMs, stats_.chunksRebuilt, stats_.chunksTotal, stats_.sdfMs, stats_.extractMs, stats_.simplifyMs, uploadMs_,
+              stats_.samplesEvaluated / 1e6);
+  ImGui::TextDisabled("Editor frame: panel %.1f  overlays %.1f  pick %.1f  handles %.1f  state %.1f  render %.1f ms",
+                      sectionMs_[kPanel], sectionMs_[kOverlay], sectionMs_[kPick], sectionMs_[kHandles], sectionMs_[kState],
+                      app.renderMs);
+  ImGui::TextDisabled("World lighting: %s%zu triangles, %d / %d cells traced, %d reused, %.0f ms",
+                      skyJob_ ? "baking...  " : skyStats_.diskHit ? "cached  " : "",
+                      skyStats_.triangles, skyStats_.traced, skyStats_.cells, skyStats_.reused, skyStats_.ms);
+
+  // Per-chunk table. Hover a row to highlight the chunk; click to select it.
+  std::vector<ChunkKey> keys;
+  for (const auto& [k, c] : mesher_.Chunks()) keys.push_back(k);
+  std::sort(keys.begin(), keys.end(), [](const ChunkKey& a, const ChunkKey& b) {
+    return std::tie(a.y, a.z, a.x) < std::tie(b.y, b.z, b.x);
+  });
+  uint64_t raw = 0, fin = 0;
+  for (const auto& [k, c] : mesher_.Chunks()) {
+    raw += c.rawTriangles;
+    fin += c.mesh.indices.size() / 3;
+  }
+  ImGui::Text("%zu chunks of %d^3 cells (%.0f m), %llu -> %llu triangles (%.0f%% removed)", keys.size(), kChunkCells,
+              kChunkCells * layout_.params.voxelSize, static_cast<unsigned long long>(raw), static_cast<unsigned long long>(fin),
+              raw ? 100.0 * (1.0 - static_cast<double>(fin) / raw) : 0.0);
+  const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;
+  const Frustum frustum = Frustum::FromViewProjection(app.ViewProjection());
+  size_t inView = 0;
+  for (const auto& [k, m] : gpuChunks_)
+    if (frustum.Intersects(m.boundsMin, m.boundsMax)) ++inView;
+  ImGui::Text("In view: %zu of %zu chunks (the rest are frustum-culled)", inView, gpuChunks_.size());
+  ImGui::TextDisabled("Hover a row to highlight its chunk; click to select it (Show > Bricks draws its bricks).");
+  if (ImGui::BeginTable("chunks", 6, flags)) {
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("chunk");
+    ImGui::TableSetupColumn("tris raw > final");
+    ImGui::TableSetupColumn("verts");
+    ImGui::TableSetupColumn("ms");
+    ImGui::TableSetupColumn("bricks eval/skip");
+    ImGui::TableSetupColumn("in view");
+    ImGui::TableHeadersRow();
+    for (const ChunkKey& k : keys) {
+      const ChunkMesh& c = mesher_.Chunks().at(k);
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      char label[48];
+      std::snprintf(label, sizeof(label), "%d,%d,%d", k.x, k.y, k.z);
+      const bool selected = debug_.hasSelected && debug_.selected == k;
+      if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns)) {
+        debug_.selected = k;
+        debug_.hasSelected = !selected;
+      }
+      if (ImGui::IsItemHovered()) {
+        debug_.hovered = k;
+        debug_.hasHovered = true;
+      }
+      ImGui::TableNextColumn();
+      ImGui::Text("%u > %zu", c.rawTriangles, c.mesh.indices.size() / 3);
+      ImGui::TableNextColumn();
+      ImGui::Text("%zu", c.mesh.vertices.size());
+      ImGui::TableNextColumn();
+      ImGui::Text("%.1f", c.buildMs);
+      ImGui::TableNextColumn();
+      ImGui::Text("%u / %u", c.bricksEvaluated, c.bricksSkipped);
+      ImGui::TableNextColumn();
+      auto g = gpuChunks_.find(k);
+      ImGui::TextUnformatted(g != gpuChunks_.end() && frustum.Intersects(g->second.boundsMin, g->second.boundsMax) ? "yes" : "-");
+    }
+    ImGui::EndTable();
+  }
+  ImGui::End();
+}
+
+void CarverEditor::DebugOverlay(App& app)
+{
+  const float v = layout_.params.voxelSize;
+  const auto now = Clock::now();
+  ImDrawList* fg = ImGui::GetBackgroundDrawList();
+  auto label = [&](const ChunkKey& k, const ChunkMesh& c) {
+    const Aabb b = ChunkBounds(k, v);
+    glm::vec2 s;
+    if (!ToScreen(app, (b.min + b.max) * 0.5f, s)) return;
+    char text[96];
+    std::snprintf(text, sizeof(text), "%d,%d,%d\n%u > %zu tris", k.x, k.y, k.z, c.rawTriangles, c.mesh.indices.size() / 3);
+    fg->AddText(ToImGui(s), IM_COL32(255, 230, 120, 255), text);
+  };
+
+  for (const auto& [k, c] : mesher_.Chunks()) {
+    const bool selected = debug_.hasSelected && debug_.selected == k;
+    const bool hovered = debug_.hasHovered && debug_.hovered == k;
+    auto it = rebuiltAt_.find(k);
+    const float age = it == rebuiltAt_.end() ? 99.0f : std::chrono::duration<float>(now - it->second).count();
+    if (debug_.bounds || selected || hovered) {
+      const Aabb b = ChunkBounds(k, v);
+      if (selected || hovered) Im3d::PushColor(Im3d::Color(1.0f, 0.9f, 0.2f, 1.0f));
+      else if (age < 1.0f) Im3d::PushColor(Im3d::Color(1.0f, 0.5f, 0.1f, 1.0f - 0.6f * age));  // just rebuilt
+      else Im3d::PushColor(Im3d::Color(0.4f, 0.65f, 1.0f, 0.35f));
+      Im3d::PushSize(Px(selected || hovered || age < 1.0f ? 3.0f : 1.5f));
+      Im3d::DrawAlignedBox(I3(b.min), I3(b.max));
+      Im3d::PopSize();
+      Im3d::PopColor();
+    }
+    if (selected || hovered) label(k, c);
+    if (debug_.locked && !c.lockedVertices.empty()) {
+      Im3d::BeginPoints();
+      for (const glm::vec3& p : c.lockedVertices) Im3d::Vertex(I3(p), Px(5.0f), Im3d::Color(1.0f, 0.2f, 0.9f, 1.0f));
+      Im3d::End();
+    }
+    if (debug_.bricks && selected) {
+      Im3d::PushColor(Im3d::Color(0.2f, 1.0f, 1.0f, 0.5f));
+      for (const Aabb& b : c.evaluatedBricks) Im3d::DrawAlignedBox(I3(b.min), I3(b.max));
+      Im3d::PopColor();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// In the 3D view: footprints, passage centrelines and control points.
+// ---------------------------------------------------------------------------
+void CarverEditor::Overlay(App& app)
+{
+  for (const Chamber& c : layout_.chambers) {
+    const bool selected = c.id == chamber_;
+    if (!selected && !app.view.show.chambers) continue;
+    const bool hovered =
+        hover_.id == c.id && (hover_.pick == Pick::Chamber || hover_.pick == Pick::ChamberOutline || hover_.pick == Pick::Surface);
+    Im3d::PushSize(Px(selected || hovered ? 3.5f : 2.0f));
+    Im3d::PushColor(selected  ? Im3d::Color(1.0f, 0.75f, 0.2f, 1.0f)
+                    : hovered ? Im3d::Color(0.75f, 0.95f, 1.0f, 1.0f)
+                              : Im3d::Color(0.3f, 0.8f, 1.0f, 0.8f));
+    std::vector<glm::vec2> outline;
+    if (c.footprint.size() >= 3) {
+      outline = SampleClosedCurve(c.footprint, 8);
+    } else {
+      for (int i = 0; i < 64; ++i) {
+        const float a = 6.28318530718f * i / 64.0f;
+        outline.push_back(glm::vec2(std::cos(a), std::sin(a)) * c.radius);
+      }
+    }
+    Im3d::BeginLineLoop();
+    for (const glm::vec2& f : outline) Im3d::Vertex(I3(FootprintToWorld(c, f) + c.up * 0.02f));
+    Im3d::End();
+    Im3d::BeginPoints();
+    Im3d::Vertex(I3(c.pos + c.up * 0.02f), Px(hovered ? 18.0f : 14.0f), Im3d::GetColor());
+    Im3d::End();
+    if (selected) {
+      const std::vector<glm::vec2> points = EditablePoints(c);
+      Im3d::BeginPoints();
+      for (int i = 0; i < static_cast<int>(points.size()); ++i)
+        Im3d::Vertex(I3(FootprintToWorld(c, points[i])), i == footprintPoint_ ? Px(14.0f) : Px(10.0f),
+                     i == footprintPoint_ ? Im3d::Color(1, 1, 0, 1) : Im3d::Color(1, 1, 1, 1));
+      Im3d::End();
+    }
+    Im3d::PopColor();
+    Im3d::PopSize();
+  }
+}
+
+// What a click here would select. Handles (points) win over lines; among
+// lines, the nearest passage centre line or chamber outline on screen.
+CarverEditor::PickHit CarverEditor::PickAt(App& app)
+{
+  const glm::vec2 mouse = app.input.mousePixels;
+  const float radius = Px(14.0f);
+  float best = radius;
+  Pick pick = Pick::None;
+  uint32_t id = 0;
+  int index = -1;
+  auto test = [&](const glm::vec3& world, Pick kind, uint32_t elementId, int i) {
+    glm::vec2 s;
+    if (!ToScreen(app, world, s)) return;
+    const float d = glm::distance(s, mouse);
+    if (d < best) {
+      best = d;
+      pick = kind;
+      id = elementId;
+      index = i;
+    }
+  };
+  // Only what is shown can be picked (Show flags); the selection always can.
+  const ViewportShow& show = app.view.show;
+  for (const Chamber& c : layout_.chambers) {
+    if (c.id != chamber_ && !show.chambers) continue;
+    test(c.pos, Pick::Chamber, c.id, -1);
+    if (c.id != chamber_) continue;
+    const std::vector<glm::vec2> points = EditablePoints(c);
+    for (int i = 0; i < static_cast<int>(points.size()); ++i) test(FootprintToWorld(c, points[i]), Pick::FootprintPoint, c.id, i);
+    // Wall path bases, and the selected wall path's profile points.
+    const std::vector<glm::vec2> outline = c.wallPaths.empty() ? std::vector<glm::vec2>{} : ChamberOutline(c);
+    for (int i = 0; i < static_cast<int>(c.wallPaths.size()); ++i) {
+      glm::vec2 at, outward;
+      OutlineAt(outline, c.wallPaths[i].s, at, outward);
+      glm::vec3 x, z;
+      ChamberBasis(c, x, z);
+      const glm::vec3 base = FootprintToWorld(c, at);
+      const glm::vec3 inward = -glm::normalize(x * outward.x + z * outward.y);
+      if (show.wallPaths || i == wallPath_) test(base, Pick::WallBase, c.id, i);
+      if (i == wallPath_)
+        for (int k = 0; k < static_cast<int>(c.wallPaths[i].profile.size()); ++k) {
+          const glm::vec2 hp = c.wallPaths[i].profile[k];
+          test(base + inward * hp.y + glm::normalize(c.up) * hp.x, Pick::WallPoint, c.id, k);
+        }
+    }
+  }
+  ShapePicks(app, test);
+  for (const Passage& p : layout_.passages) {
+    if (p.id != passage_ && !show.passages) continue;
+    for (int i = 0; i < static_cast<int>(p.points.size()); ++i) test(p.points[i].pos, Pick::PassagePoint, p.id, i);
+    if (p.id != passage_) continue;
+    for (int end = 0; end < 2; ++end)
+      if ((end == 0 ? p.fromAttach : p.toAttach).kind != AttachKind::None) test(EndMouth(p, end), Pick::PassageEnd, p.id, end);
+    for (int w = 0; w < static_cast<int>(p.wallPaths.size()); ++w) {
+      if (show.passageWalls || w == passageWall_)
+        test(PassageWallPointWorld(p, p.wallPaths[w], {0.5f, 0.0f}), Pick::PassageWallBase, p.id, w);
+      if (w == passageWall_)
+        for (int k = 0; k < static_cast<int>(p.wallPaths[w].profile.size()); ++k)
+          test(PassageWallPointWorld(p, p.wallPaths[w], p.wallPaths[w].profile[k]), Pick::PassageWallPoint, p.id, k);
+    }
+    glm::vec3 side, up;
+    if (passagePoint_ >= 0 && PointFrame(p, passagePoint_, side, up)) {
+      const PassagePoint& pt = p.points[passagePoint_];
+      test(pt.pos + side * (0.5f * pt.width), Pick::PointWidth, p.id, passagePoint_);
+      test(pt.pos + up * pt.height, Pick::PointHeight, p.id, passagePoint_);
+    }
+  }
+
+  if (pick == Pick::None) {
+    const float lineRadius = Px(9.0f);
+    best = lineRadius;
+    auto testSegment = [&](const glm::vec3& a, const glm::vec3& b, Pick kind, uint32_t elementId) {
+      glm::vec2 sa, sb;
+      if (!ToScreen(app, a, sa) || !ToScreen(app, b, sb)) return;
+      const glm::vec2 ab = sb - sa;
+      const float len2 = glm::dot(ab, ab);
+      const float t = len2 > 1e-6f ? glm::clamp(glm::dot(mouse - sa, ab) / len2, 0.0f, 1.0f) : 0.0f;
+      const float d = glm::distance(mouse, sa + ab * t);
+      if (d < best) {
+        best = d;
+        pick = kind;
+        id = elementId;
+        index = -1;
+      }
+    };
+    for (const Passage& p : layout_.passages) {
+      if (p.id != passage_ && !show.passages) continue;
+      const auto& line = PathOf(p).line;
+      for (size_t i = 0; i + 1 < line.size(); ++i)
+        testSegment(line[i].p + line[i].n * 0.05f, line[i + 1].p + line[i + 1].n * 0.05f, Pick::PassageLine, p.id);
+    }
+    for (const Chamber& c : layout_.chambers) {
+      if (c.id != chamber_ && !show.chambers) continue;
+      const std::vector<glm::vec2> outline = ChamberOutline(c);
+      for (size_t i = 0; i < outline.size(); ++i)
+        testSegment(FootprintToWorld(c, outline[i]) + c.up * 0.02f, FootprintToWorld(c, outline[(i + 1) % outline.size()]) + c.up * 0.02f,
+                    Pick::ChamberOutline, c.id);
+    }
+  }
+  if (pick == Pick::None) {
+    // The cave surface, like clicking an object's mesh: the element whose
+    // own shape holds the point just in front of the hit.
+    if (const auto sdf = mesher_.LastSdf()) {
+      glm::vec3 ro, rd;
+      app.CursorRay(ro, rd);
+      float t = 0.0f, tScene = 0.0f;
+      uint32_t actorId=0;
+      if (sdf->Raycast(ro, rd, 500.0f, t) && !(RaycastScene(app.scene, ro, rd, tScene) && tScene < t) &&
+          !(ImGui::IsMouseClicked(0) && PickActor(app.scene,app.actorAssets,ro,rd,t,actorId))) {
+        const uint32_t element = sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f));
+        if (element != 0) {
+          pick = Pick::Surface;
+          id = element;
+          index = -1;
+        }
+      }
+    }
+  }
+  return {pick, id, index};
+}
+
+// Under the cursor: a hand cursor and the element's name, so it is clear
+// what a click would select.
+void CarverEditor::HoverHint(App& app)
+{
+  hover_ = {};
+  if (ImGui::GetIO().WantCaptureMouse || Im3d::GetActiveId() != Im3d::Id_Invalid || Im3d::GetHotId() != Im3d::Id_Invalid) return;
+  hover_ = PickAt(app);
+  if (hover_.pick == Pick::None || hover_.pick == Pick::Surface) return;  // surface: highlight only
+  ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+  std::string label;
+  switch (hover_.pick) {
+    case Pick::Chamber:
+    case Pick::ChamberOutline:
+      if (const Chamber* c = layout_.FindChamber(hover_.id)) label = (hover_.id == chamber_ ? "Chamber " : "Click: select chamber ") + c->name;
+      break;
+    case Pick::PassageLine:
+    case Pick::PassagePoint:
+      if (const Passage* p = layout_.FindPassage(hover_.id))
+        label = (hover_.id == passage_ ? "Passage " : "Click: select passage ") + p->name +
+                (hover_.pick == Pick::PassagePoint ? " (point " + std::to_string(hover_.index + 1) + ")" : "");
+      break;
+    case Pick::FootprintPoint: label = "Footprint point (drag to move, Del to remove)"; break;
+    case Pick::PassageEnd: label = "Passage end (drag along the wall)"; break;
+    case Pick::WallBase:
+    case Pick::PassageWallBase: label = "Wall path"; break;
+    case Pick::WallPoint:
+    case Pick::PassageWallPoint: label = "Wall path point"; break;
+    case Pick::ShapeOrigin:
+      if (const Shape* s = layout_.FindShape(hover_.id))
+        label = hover_.id == shape_ ? "Shape " + s->name + " (W move, E turn)" : "Click: select shape " + s->name;
+      break;
+    case Pick::PathPoint: label = "Path point (W move)"; break;
+    case Pick::ShapePrimitive:
+      if (const Shape* s = layout_.FindShape(hover_.id); s && hover_.index < static_cast<int>(s->primitives.size()))
+        label = std::string(boost::describe::enum_to_string(s->primitives[hover_.index].kind, "?")) +
+                " (W move, E turn, R size; Del removes)";
+      break;
+    case Pick::PointWidth: label = "Width"; break;
+    case Pick::PointHeight: label = "Height"; break;
+    default: break;
+  }
+  if (!label.empty()) ImGui::SetTooltip("%s", label.c_str());
+}
+
+// Click a handle, a passage line or a chamber outline to select it (see
+// PickAt). Shift+click on the selected chamber's outline inserts a footprint
+// point there.
+void CarverEditor::ClickPick(App& app)
+{
+  if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::GetIO().WantCaptureMouse || app.clickConsumed ||
+      Im3d::GetHotId() != Im3d::Id_Invalid || Im3d::GetActiveId() != Im3d::Id_Invalid)
+    return;
+
+  if (ImGui::GetIO().KeyAlt) {
+    if (SelectedPassage()) {
+      if (AddPassageWallAtCursor(app, app.input.mousePixels)) {
+        app.clickConsumed = true;
+        app.focusOwner = this;
+      }
+      return;
+    }
+    Chamber* c = SelectedChamber();
+    if (!c) return;
+    glm::vec3 ro, rd;
+    app.CursorRay(ro, rd);
+    const glm::vec3 up = glm::normalize(c->up);
+    const float denom = glm::dot(rd, up);
+    if (std::abs(denom) < 1e-4f) return;
+    const float t = glm::dot(c->pos - ro, up) / denom;
+    if (t <= 0.0f) return;
+    const glm::vec2 q = WorldToFootprint(*c, ro + rd * t);
+    const std::vector<glm::vec2> outline = ChamberOutline(*c);
+    glm::vec2 at, outward;
+    const float s = OutlineParam(outline, q);
+    OutlineAt(outline, s, at, outward);
+    if (glm::distance(at, q) > 1.5f) return;  // not near the outline
+    AddWallPathAt(*c, s);
+    app.clickConsumed = true;
+    app.focusOwner = this;
+    return;
+  }
+
+  if (ImGui::GetIO().KeyShift) {
+    if (SelectedPassage()) {
+      if (InsertPassagePointAtCursor(app)) {
+        app.clickConsumed = true;
+        app.focusOwner = this;
+      }
+      return;
+    }
+    Chamber* c = SelectedChamber();
+    if (!c) return;
+    if (c->footprint.size() < 3) FootprintToPoints(*c, 12);
+    glm::vec3 ro, rd;
+    app.CursorRay(ro, rd);
+    const glm::vec3 up = glm::normalize(c->up);
+    const float denom = glm::dot(rd, up);
+    if (std::abs(denom) < 1e-4f) return;
+    const float t = glm::dot(c->pos - ro, up) / denom;
+    if (t <= 0.0f) return;
+    const glm::vec2 q = WorldToFootprint(*c, ro + rd * t);
+    constexpr int kPerSpan = 8;
+    const std::vector<glm::vec2> outline = SampleClosedCurve(c->footprint, kPerSpan);
+    int best = -1;
+    float bestD = 1.5f;  // metres from the outline
+    for (int i = 0; i < static_cast<int>(outline.size()); ++i) {
+      const float d = glm::distance(outline[i], q);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best < 0) return;
+    const int at = best / kPerSpan + 1;
+    c->footprint.insert(c->footprint.begin() + at, q);
+    footprintPoint_ = at;
+    app.clickConsumed = true;
+    app.focusOwner = this;
+    return;
+  }
+
+  PickHit hit = PickAt(app);
+  if (hit.pick == Pick::Surface)
+    hit.pick = layout_.FindChamber(hit.id) ? Pick::ChamberOutline : layout_.FindShape(hit.id) ? Pick::ShapeOrigin : Pick::PassageLine;
+  const Pick pick = hit.pick;
+  const uint32_t id = hit.id;
+  const int index = hit.index;
+  if (pick == Pick::None) return;
+  app.clickConsumed = true;
+  app.focusOwner = this;
+  if (pick == Pick::ShapeOrigin || pick == Pick::ShapePrimitive || pick == Pick::PathPoint) {
+    SelectShape(id);
+    primitive_ = pick == Pick::ShapePrimitive ? index : -1;
+    pathPoint_ = pick == Pick::PathPoint ? index : -1;
+    scrollToShape_ = true;
+    return;
+  }
+  SelectShape(0);
+  if (pick == Pick::PassageWallBase || pick == Pick::PassageWallPoint) {
+    if (pick == Pick::PassageWallBase) passageWall_ = index;
+    passageWallPoint_ = pick == Pick::PassageWallBase ? kWallBase : index;
+    passagePoint_ = passageEnd_ = -1;
+    passageSize_ = 0;
+  } else if (pick == Pick::PassagePoint || pick == Pick::PassageEnd || pick == Pick::PointWidth || pick == Pick::PointHeight ||
+             pick == Pick::PassageLine) {
+    if (id != passage_) passageWall_ = -1;
+    passageWallPoint_ = -1;
+    passage_ = id;
+    passagePoint_ = pick == Pick::PassageEnd || pick == Pick::PassageLine ? -1 : index;
+    passageEnd_ = pick == Pick::PassageEnd ? index : -1;
+    passageSize_ = pick == Pick::PointWidth ? 1 : pick == Pick::PointHeight ? 2 : 0;
+    chamber_ = 0;
+    footprintPoint_ = -1;
+    wallPath_ = wallPoint_ = -1;
+  } else if (pick == Pick::WallBase) {
+    wallPath_ = index;
+    wallPoint_ = kWallBase;
+    footprintPoint_ = -1;
+    scrollToWallPath_ = true;
+  } else if (pick == Pick::WallPoint) {
+    wallPoint_ = index;
+    footprintPoint_ = -1;
+    scrollToWallPath_ = true;
+  } else {
+    SelectChamber(id);
+    footprintPoint_ = pick == Pick::FootprintPoint ? index : -1;
+    if (pick == Pick::FootprintPoint || pick == Pick::Chamber) wallPoint_ = -1;
+    passage_ = 0;
+    passagePoint_ = -1;
+  }
+}
+
+// Gizmos: a footprint point moves in its chamber's floor plane; a chamber
+// moves (W) or turns (E) as a whole; a passage point moves freely.
+void CarverEditor::Handles(App& app)
+{
+  if (app.pointerMode) return;
+  if (app.focusOwner != this) return;
+  if (Shape* s = SelectedShape()) {
+    ShapeHandles(*s);
+  } else if (Chamber* c = SelectedChamber()) {
+    const std::vector<glm::vec2> points = EditablePoints(*c);
+    if (footprintPoint_ >= 0 && footprintPoint_ < static_cast<int>(points.size())) {
+      glm::vec3 w = FootprintToWorld(*c, points[footprintPoint_]);
+      if (Im3d::GizmoTranslation("carver_footprint", &w.x)) {
+        if (c->footprint.empty()) FootprintToPoints(*c, 12);  // a circle becomes points on its first edit
+        c->footprint[footprintPoint_] = WorldToFootprint(*c, w);
+      }
+    } else if (SelectedWallPath() && wallPoint_ != -1) {
+      WallPathHandles(*c);
+    } else {
+      glm::mat3 frame = ChamberFrame(*c);
+      if (Im3d::Gizmo("carver_chamber", &c->pos.x, &frame[0][0], nullptr)) {
+        c->up = glm::normalize(frame[1]);
+        glm::vec3 x0, z0;
+        ChamberBasis(c->up, 0.0f, x0, z0);
+        c->yawDeg = glm::degrees(std::atan2(glm::dot(frame[0], z0), glm::dot(frame[0], x0)));
+      }
+    }
+  } else if (Passage* p = SelectedPassage()) {
+    PassageHandles(*p);
+  }
+}
+
+}  // namespace cave

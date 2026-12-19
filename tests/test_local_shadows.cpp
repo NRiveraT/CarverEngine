@@ -1,0 +1,368 @@
+#include <doctest/doctest.h>
+#include <engine/gpu/LocalShadows.h>
+#include <engine/gpu/FogGrid.h>
+#include <engine/gpu/SunLayout.h>
+#include <engine/scene/RenderSettings.h>
+
+TEST_CASE("Sun tiles stay aligned through camera motion and within the laptop budget") {
+  using namespace cave::sun;
+  CHECK(depthBytes==36ull*1024*1024);
+  CHECK(tintBytes==6ull*1024*1024);
+  for (float eye:{-53.13f,0.f,12.3f,101.75f}) {
+    const float origin=Snap(eye,inner);
+    const float coarse=Snap(eye,middle);
+    CHECK(std::abs(origin-eye)<=inner/tile);
+    CHECK(Snap(origin+.9f*inner/tile,inner)==origin);
+    for (float x:{eye-15,eye,eye+15}) {
+      float fine=(x-origin)/inner;
+      float remap=fine*(inner/middle)+(origin-coarse)/middle;
+      CHECK(remap==doctest::Approx((x-coarse)/middle).epsilon(.00001));
+      CHECK(std::abs(remap)<.84f);
+    }
+  }
+}
+
+TEST_CASE("Glass transmission is opt in on existing levels") {
+  cave::RenderSettings s;
+  CHECK_FALSE(s.coloredSun);
+  s.coloredSun=true;
+  auto data=nlohmann::json(s);
+  CHECK(data.get<cave::RenderSettings>().coloredSun);
+  data.erase("coloredSun");
+  CHECK_FALSE(data.get<cave::RenderSettings>().coloredSun);
+}
+TEST_CASE("Fog cell light indices are local, bounded and preserve priority") {
+  cave::FogGrid grid{};
+  grid.Insert({-2,-2,-2},.5f,42);
+  CHECK(grid.cells.front().x==0);
+  for (unsigned i=0;i<20;++i) grid.Insert({.5f,.5f,.5f},.25f,i);
+  CHECK(grid.cells.front().x==12);
+  CHECK(grid.cells.front().y==0x03020100u);
+  CHECK(grid.cells.front().w==0x0b0a0908u);
+  grid.Insert({15.5f,15.5f,15.5f},.25f,255);
+  CHECK(grid.cells.back().x==1);
+  CHECK(grid.cells.back().y==255);
+  CHECK(grid.cells[1].x==0);
+}
+#include <engine/gpu/Frustum.h>
+#include <game/Player.h>
+#include <carver/WorldLighting.h>
+#include <cmath>
+#include <algorithm>
+#include <glm/gtc/matrix_access.hpp>
+
+namespace shadow_math { // Shared shader functions compiled on CPU.
+using std::clamp;
+using std::max;
+using std::min;
+#include "../shaders/shadow_math.hlsli"
+}
+
+namespace fog_test {
+using float3=glm::vec3;
+using std::abs;
+using std::exp;
+using std::sqrt;
+using std::min;
+using std::max;
+using std::clamp;
+#include "../shaders/atmosphere.hlsli"
+}
+
+using namespace cave;
+
+namespace {
+glm::vec3 Project(const LocalShadows::Face& face, glm::vec3 p)
+{
+  const auto clip = face.projection * glm::vec4(p, 1);
+  REQUIRE(clip.w > 0);
+  return glm::vec3(clip) / clip.w;
+}
+}
+
+TEST_CASE("Point light faces cover the sphere and overlap across seams")
+{
+  LocalShadows atlas;
+  Light point;
+  point.position = {4, -3, 9};
+  const int first = atlas.Add(point) - 1;
+  REQUIRE(first == 4);
+  REQUIRE(atlas.Count() == 6);
+  const glm::vec3 dirs[] = {{1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}};
+  for (int i = 0; i < 6; ++i) {
+    const auto& face = atlas.faces[first + i];
+    const auto p = point.position + dirs[i];
+    const auto center = Project(face, p);
+    CHECK(glm::length(glm::vec2(center)) < 0.0001f);
+    CHECK(center.z > 0);
+    CHECK(center.z < Project(face, point.position + dirs[i] * 3.f).z);
+    const auto frustum = Frustum::FromViewProjection(face.projection);
+    CHECK(frustum.Intersects(p - .1f, p + .1f));
+    const auto back = point.position - dirs[i];
+    CHECK_FALSE(frustum.Intersects(back - .1f, back + .1f));
+    for (auto d : dirs) {
+      if (glm::dot(d, dirs[i]) != 0) continue;
+      const auto edge = Project(face, p + d);
+      const float margin = (1 - std::max(std::abs(edge.x), std::abs(edge.y))) * face.tile.z * .5f;
+      CHECK(margin >= 1.5f);
+    }
+  }
+}
+
+TEST_CASE("Player flashlight follows the camera and honors the shadow switch")
+{
+  PlayerLight lamp;
+  lamp.rotationDeg = {0,0,0};
+  lamp.spotAngleDeg = 40;
+  auto light = CameraLight(lamp, {4,5,6}, 90, 0);
+  REQUIRE(light.castShadows);
+  REQUIRE(light.type == LightType::Spot);
+  LocalShadows atlas;
+  REQUIRE(atlas.Add(light) == 1);
+  const auto& face = atlas.faces.front();
+  CHECK(face.tile.z == 512);
+  const auto center = Project(face, light.position + glm::vec3(-1,0,0));
+  CHECK(glm::length(glm::vec2(center)) < .0001f);
+  const auto edge = Project(face, light.position + glm::vec3(-1, std::tan(glm::radians(20.f)), 0));
+  CHECK(edge.y < 1);
+  CHECK(edge.y > .97f);
+  lamp.castShadows = false;
+  ActorAsset asset;
+  asset.components.push_back(lamp);
+  auto loaded = json(asset).get<ActorAsset>();
+  REQUIRE(Find<PlayerLight>(loaded));
+  light = CameraLight(*Find<PlayerLight>(loaded), {}, 0, 0);
+  CHECK_FALSE(light.castShadows);
+  CHECK(atlas.Add(light) == 0);
+  CHECK_FALSE(json(light).get<Light>().castShadows);
+  auto legacy = json(light);
+  legacy.erase("castShadows");
+  CHECK(legacy.get<Light>().castShadows);
+}
+
+TEST_CASE("Shadow budget is bounded and point lights never receive partial maps")
+{
+  LocalShadows atlas;
+  Light point, spot;
+  spot.type = LightType::Spot;
+  spot.enabled = false;
+  CHECK(atlas.Add(spot) == 0);
+  spot.enabled = true;
+  for (int i = 0; i < 5; ++i) CHECK(atlas.Add(spot) == i + 1);
+  for (int i = 0; i < 7; ++i) CHECK(atlas.Add(point) > 0);
+  CHECK(atlas.Add(point) == 0);
+  CHECK(atlas.skipped == 1);
+  for (int i = 0; i < 5; ++i) CHECK(atlas.Add(spot) > 0);
+  CHECK(atlas.Add(spot) == 0);
+  CHECK(atlas.Count() == LocalShadows::Capacity);
+  bool used[8][8]{};
+  for (const auto& face : atlas.faces) {
+    const auto t = face.tile;
+    REQUIRE(t.z >= 256);
+    REQUIRE(t.x >= 0);
+    REQUIRE(t.y >= 0);
+    REQUIRE(t.x + t.z <= LocalShadows::Size);
+    REQUIRE(t.y + t.z <= LocalShadows::Size);
+    for (int y = int(t.y); y < t.y + t.z; y += 256)
+      for (int x = int(t.x); x < t.x + t.z; x += 256) {
+        CHECK_FALSE(used[y / 256][x / 256]);
+        used[y / 256][x / 256] = true;
+      }
+  }
+}
+
+TEST_CASE("Local depth inversion and texel rays agree with the actual atlas projections")
+{
+  using namespace shadow_math;
+  LocalShadows maps;
+  Light point;
+  point.position = {12, 3, -2};
+  point.range = 25;
+  Light spot = point;
+  spot.type = LightType::Spot;
+  spot.spotAngleDeg = 47;
+  spot.rotationDeg = {-37, 62, 15};
+  REQUIRE(maps.Add(spot) == 1);
+  REQUIRE(maps.Add(point) == 5);
+  const float nearZ = LocalNear(point.range);
+  for (const auto& face : maps.faces) {
+    if (!face.tile.z) continue;
+    const auto& matrix = face.projection;
+    const auto forward = glm::vec3(glm::row(matrix, 3));
+    const auto right = glm::vec3(glm::row(matrix, 0));
+    const auto up = glm::vec3(glm::row(matrix, 1));
+    const float slope = face.tile.z * face.tile.w * 0.5f;
+    for (glm::vec2 ndc : {glm::vec2(0), glm::vec2(.98f,-.94f), glm::vec2(-.8f,.5f)}) {
+      const auto ray = glm::normalize(forward + slope * slope * (right * ndc.x + up * ndc.y));
+      const auto projected = Project(face, point.position + ray * 8.f);
+      CHECK(glm::length(glm::vec2(projected) - ndc) < .00001f);
+      const float axial = glm::dot(forward, ray) * 8.f;
+      CHECK(std::abs(ShadowDepth(axial, nearZ, point.range) - projected.z) < .00001f);
+      CHECK(std::abs(ShadowDistance(projected.z, nearZ, point.range) - axial) < .002f);
+    }
+  }
+}
+
+TEST_CASE("Receiver depth follows tilted walls and rejects unsafe grazing taps")
+{
+  using namespace shadow_math;
+  const float rd = 5.f;
+  const float angle = .01f;
+  const float onPlane = ReceiverDistance(-2.5f, -.508f, rd, angle);
+  CHECK(onPlane == doctest::Approx(2.5f / .508f));
+  CHECK(onPlane < rd);
+  CHECK(ReceiverDistance(-.05f, -.02f, rd, angle) < 0);
+  CHECK(ReceiverDistance(-.05f, 0, rd, angle) == doctest::Approx(5.2f));
+  CHECK(ReceiverDistance(1.f, -.1f, rd, angle) == rd);
+  const float nearZ = LocalNear(20.f);
+  const float stored = ShadowDepth(onPlane, nearZ, 20.f);
+  CHECK(ShadowDepth(rd, nearZ, 20.f) > stored);
+  CHECK(ShadowDepth(onPlane * (1.f - 1.f/256), nearZ, 20.f) < stored);
+}
+
+TEST_CASE("Physical radius controls contact hardening and survives authoring")
+{
+  using namespace shadow_math;
+  const float texel = 2.f / 256;
+  const float cap = 28.f * 2 / 1024;
+  const float contact = PenumbraAngle(.05f, 4.99f, 5, texel, cap);
+  const float separated = PenumbraAngle(.05f, 2, 5, texel, cap);
+  CHECK(contact == 1.5f * texel);
+  CHECK(separated > contact);
+  CHECK(PenumbraAngle(.1f, 2, 5, texel, cap) > separated);
+  CHECK(PenumbraAngle(.5f, .01f, 5, texel, cap) == cap);
+  CHECK(PenumbraAngle(0, .01f, 5, texel, cap) == contact);
+  PlayerLight lamp;
+  lamp.emitterRadius = .12f;
+  ActorAsset asset;
+  asset.components.push_back(lamp);
+  const auto loaded = json(asset).get<ActorAsset>();
+  REQUIRE(Find<PlayerLight>(loaded));
+  const Light light = CameraLight(*Find<PlayerLight>(loaded), {}, 0, 0);
+  CHECK(light.emitterRadius == .12f);
+  CHECK(json(light).get<Light>().emitterRadius == .12f);
+  auto legacy = json(light);
+  legacy.erase("emitterRadius");
+  CHECK(legacy.get<Light>().emitterRadius == .05f);
+}
+
+TEST_CASE("Sun receiver plane follows the sampled texel in light space")
+{
+  using shadow_math::SunPlaneOffset;
+  CHECK(SunPlaneOffset(0.25f, 0.5f, 0, 0, 1) == 0);
+  CHECK(SunPlaneOffset(0.25f, 0, 0.6f, 0, 0.8f) == doctest::Approx(0.1875));
+  CHECK(SunPlaneOffset(0, 0.5f, 0, 0.6f, 0.8f) == doctest::Approx(-0.375));
+  CHECK(std::isfinite(SunPlaneOffset(1, 0, 1, 0, 0)));
+}
+
+TEST_CASE("Sun penumbra scales with blocker separation across rectangular fits")
+{
+  using shadow_math::SunRadius;
+  CHECK(SunRadius(0, 0.005f, 0.02f) == 1.5f);
+  CHECK(SunRadius(100, 0, 0.02f) == 1.5f);
+  CHECK(SunRadius(20, 0.005f, 0.02f) == doctest::Approx(5));
+  CHECK(SunRadius(20, 0.005f, 0.04f) == doctest::Approx(2.5));
+  CHECK(SunRadius(100, 0.005f, 0.02f) == 10);
+}
+
+TEST_CASE("Moving flashlight cone gates indirect light and point lights stay omnidirectional")
+{
+  using namespace shadow_math;
+  CHECK(BounceCone(-1, -2, 0) == 1);
+  CHECK(BounceCone(1, 0.8f, 0.95f) == 1);
+  CHECK(BounceCone(0.7f, 0.8f, 0.95f) == 0);
+  CHECK(BounceCone(0.9f, 0.9f, 0.9f) == 1);
+  CHECK(BounceCone(0.875f, 0.8f, 0.95f) == doctest::Approx(0.5));
+  CHECK(BounceAttenuation(5, 5, 1) == 0);
+  CHECK(BounceAttenuation(2, 5, 1) > BounceAttenuation(2, 5, 2));
+}
+
+TEST_CASE("Sun filter rejects unsupported taps without brightening sealed rock")
+{
+  using namespace shadow_math;
+  // 10 cm blocker, 20 m depth span, 5 mm depth bias.
+  const float bias = 0.005f/20;
+  CHECK(SunTapGap(0.5f,0.495f,20,0,0.04f,bias) > 0);
+  CHECK(SunTapGap(0.5f,0.495f,20,-0.2f,0.04f,bias) < 0);
+  CHECK(SunTapGap(0.5f,1,20,0,0.04f,bias) < 0);
+  CHECK(SunTapGap(0.5f,0.501f,20,0.02f,0.04f,bias) == 0);
+  CHECK(FilteredSun(0,0) == 0);
+  CHECK(FilteredSun(0,8) == 0);
+  CHECK(FilteredSun(3,8) == 0.375f);
+  CHECK(FilteredSun(8,8) == 1);
+}
+
+TEST_CASE("Sun depth alone separates a sealed Carver chamber, a CSG opening and a standalone lid")
+{
+  using namespace cave::carver;
+  using namespace shadow_math;
+  Layout layout;
+  Chamber room;
+  room.id = layout.NewId();
+  room.pos = {-12,0,0};
+  room.radius = 4;
+  room.height = 5;
+  room.shell.mode = RockMode::Buried;
+  layout.chambers.push_back(room);
+  CaveMesher mesher;
+  mesher.Update(layout);
+  REQUIRE_FALSE(mesher.Chunks().empty());
+  Scene scene;
+  auto box = [&](BrushType type, float y, glm::vec3 scale) {
+    Object o;
+    o.id = scene.NewId();
+    o.brushType = type;
+    o.transform.position = {0,y,0};
+    o.transform.scale = scale;
+    scene.objects.push_back(o);
+  };
+  box(BrushType::Standalone,-0.5f,{8,1,8});
+  box(BrushType::Additive,4,{8,1,8});
+  box(BrushType::Subtractive,4,{2,2,2});
+  for (bool covered : {false,true}) {
+    if (covered) box(BrushType::Standalone,5,{3,0.1f,3});
+    WorldLighting world(scene,mesher.Chunks());
+    // Build the triangle BVH. No sky probes are generated or read.
+    REQUIRE(world.SolveSurfels(1.f,SurfelLighting{}));
+    for (float x : {-12.f,0.f,2.f}) {
+      float lit = 0, weight = 0;
+      for (int i = -2; i <= 2; ++i)
+        for (int j = -2; j <= 2; ++j) {
+          // First intersection from the sun, just like a depth texel.
+          const glm::vec3 start(x+0.02f*i+0.003f,10.f,0.02f*j+0.007f);
+          float distance = 20;
+          glm::vec3 normal{}, color{};
+          REQUIRE(world.ClosestSurface(start,{0,-1,0},distance,normal,color));
+          const float gap = SunTapGap(0.5f,distance/20,20,0,0.08f,0.005f/20);
+          // Sample the air one metre above the floor under the same map.
+          // The cut admits sunlight until the standalone lid covers it.
+          if (x>=0) {
+            float air=fog_test::FogVisibility(9.f/20,distance/20,.005f/20);
+            CHECK(air==(x==0 && !covered ? 1.f : 0.f));
+            CHECK(air==(gap==0 ? 1.f : 0.f));
+          }
+          if (gap < 0) continue;
+          if (gap == 0) ++lit;
+          ++weight;
+        }
+      REQUIRE(weight == 25);
+      const float expected = x == 0 && !covered ? 1.f : 0.f;
+      CHECK(FilteredSun(lit,weight) == expected);
+    }
+  }
+}
+
+TEST_CASE("Hybrid lighting crossfades placed emitters while preserving flashlight bounce")
+{
+  using namespace shadow_math;
+  CHECK(SurfaceWeight(0) == 0);
+  CHECK(SurfaceWeight(1) == 1);
+  const float partial = SurfaceWeight(0.13f);
+  CHECK(partial == doctest::Approx(0.5));
+  for (const auto coverage : {0.f,partial,1.f}) {
+    CHECK(DynamicBounceWeight(coverage,0,1,3) == 1);
+    CHECK(DynamicBounceWeight(coverage,1,1,3) + coverage == doctest::Approx(1));
+    CHECK(DynamicBounceWeight(coverage,2,1,3) + coverage == doctest::Approx(1));
+    CHECK(DynamicBounceWeight(coverage,3,1,3) == 1);
+  }
+}
