@@ -336,7 +336,9 @@ private:
     bool valid=false;
   } farCache_,detailCache_,localCache_;
   LocalShadows cachedLocalViews_{};
-  bool CollectCasters(const std::vector<DrawItem>&,float,std::vector<ShadowKey>&) const;
+  DynamicShadowBounds cachedDynamicBounds_{};
+  bool CollectCasters(const std::vector<DrawItem>&,float,std::vector<ShadowKey>&,
+                      DynamicShadowBounds* dynamicBounds=nullptr) const;
   SDL_GPUTextureFormat sunFormat_{};
   SDL_GPUTexture* nearMap_=nullptr;
   SDL_GPUBuffer* fogLightsBuffer_=nullptr;

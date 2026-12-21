@@ -12,3 +12,7 @@ assets/textures/imported/
 assets/catalog/*.asset
 *.lighttiles
 *.lighttiles.resume
+*.probegi
+*.probegi.partial
+*.probegi.reflections
+*.probegi.reflections.partial

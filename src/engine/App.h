@@ -191,8 +191,16 @@ struct AppOptions {
   bool noVsync = false;
   static constexpr int MaxAutomationFps = 30;
   bool tileClusters=false;
-  bool staticProbeGI=false; // session-only, never persisted into the level
-  int probeRays=96, probeBounces=1, probeSpacingCm=0; // zero keeps automatic spacing
+  bool staticProbeGI=false; // Explicit launch override for the initial level
+  int probeRays=-1, probeBounces=-1, probeSpacingCm=-1; // Unspecified values use level settings
+  void ApplyProbeOverrides(RenderSettings& r) const {
+    if(staticProbeGI) r.lightingMode=LightingMode::StaticProbes;
+    else if(tileCheck>=0) r.lightingMode=LightingMode::PathTraced; // Explicit reference comparison
+    if(probeRays>=0) r.probeRays=probeRays;
+    if(probeBounces>=0) r.probeBounces=probeBounces;
+    if(probeSpacingCm>=0) r.probeSpacingCm=probeSpacingCm;
+  }
+  bool probeCache=false; // opt in to sidecars for isolated offscreen checks
   std::string compareCost; // paired offscreen measurements only
   int tileCheck=-1; // opt-in, guarded, offscreen comparisons only
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
@@ -312,6 +320,7 @@ public:
   std::shared_ptr<const SkyVolume> skyVolume;
   std::shared_ptr<const SkyVolume> surfelPreview;
   float indirectGain = 1.f;
+  std::string probeCacheReport;
   bool tileCheckReady=false, tileCheckFailed=false;
   int tileViewMode=0;
   std::shared_ptr<const SkyVolume> tileView;

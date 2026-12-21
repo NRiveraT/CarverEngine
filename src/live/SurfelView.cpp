@@ -15,13 +15,13 @@ void LiveEditor::DrawIndirectView(App& app)
   const auto rect = viewRectPoints_;
   ImGui::SetNextWindowPos({rect.x + paletteWidth_ + 12, rect.y + toolbarHeight_ + 70}, ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Indirect Lighting", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-    if (ImGui::RadioButton(app.options.staticProbeGI?"Static probe bounce":"Surfels", surface)) app.view.mode = ViewMode::SurfelLighting;
+    if (ImGui::RadioButton(app.scene.render.StaticProbes()?"Static probe bounce":"Surfels", surface)) app.view.mode = ViewMode::SurfelLighting;
     ImGui::SameLine();
     if (ImGui::RadioButton("Volume probes", !surface)) app.view.mode = ViewMode::ProbeLighting;
     ImGui::SliderFloat("Gain", &app.indirectGain, 0.1f, 32.f, "%.2fx",
                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     if (surface) {
-      if(app.options.staticProbeGI) {
+      if(app.scene.render.StaticProbes()) {
         if(app.options.tileCheck!=9) app.surfaceDiagnostic=0;
         ImGui::TextDisabled("Use Static Probe Coverage in Lit to check for gaps.");
       } else if(data && data->layout==SurfaceLayout::BakedTiles) {
@@ -41,7 +41,7 @@ void LiveEditor::DrawIndirectView(App& app)
     }
     if (!surface) ImGui::Checkbox("Include ambient sky", &app.includeProbeSky);
     if (data) {
-      ImGui::Text("%s   %.3f m cells",surface ? (app.options.staticProbeGI?"Static bounce":"First + second bounce") : "Probe lighting",data->cell);
+      ImGui::Text("%s   %.3f m cells",surface ? (app.scene.render.StaticProbes()?"Static bounce":"First + second bounce") : "Probe lighting",data->cell);
       if (!surface || !app.surfaceDiagnostic) ImGui::TextDisabled("Neutral material. Magenta = missing data.");
       if (surface) {
         if (const auto* s = carver_.Surfels(); s && s->tiles) {

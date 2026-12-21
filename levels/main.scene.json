@@ -6,7 +6,7 @@
       "castShadows": true,
       "enabled": true,
       "id": 16,
-      "mobility": "Stationary",
+      "mobility": "Movable",
       "name": "Door 16",
       "transform": {
         "position": [
@@ -2683,7 +2683,12 @@
       "model": "sphere",
       "modelId": "8134701158329385308",
       "name": "sphere",
-      "overrides": [],
+      "overrides": [
+        {
+          "key": "Material",
+          "material": "Mannequin / M_UEFN_Mannequin"
+        }
+      ],
       "playback": {
         "blend": 0.0,
         "blendClip": "",
@@ -2730,6 +2735,7 @@
     "adaptiveFog": true,
     "adaptiveLighting": true,
     "ambient": 0.30000001192092896,
+    "autoBakeProbes": false,
     "autoReflections": true,
     "bounceSmoothing": 1.0,
     "coloredSun": false,
@@ -2755,15 +2761,15 @@
     "fogSunAnisotropy": 0.6000000238418579,
     "fogZones": [
       {
-        "density": 0.23999999463558197,
+        "density": 0.042524367570877075,
         "enabled": true,
-        "feather": 0.15000000596046448,
+        "feather": 0.5,
         "followFloor": true,
-        "frequency": 0.5,
+        "frequency": 1.6129032373428345,
         "height": 1.0,
         "id": 19,
         "name": "Mist 19",
-        "noise": 0.550000011920929,
+        "noise": 1.0,
         "tint": {
           "rgb": [
             0.41999998688697815,
@@ -2807,7 +2813,7 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
-    "lightingMode": "PathTraced",
+    "lightingMode": "StaticProbes",
     "localShafts": 0.5,
     "nearSunShadows": true,
     "normalizedFog": false,
@@ -2817,6 +2823,10 @@
       "smoothing": 1.0,
       "spacingCm": 128
     },
+    "probeBounces": 4,
+    "probeFireflyClamp": 0.25,
+    "probeRays": 192,
+    "probeSpacingCm": 25,
     "refinementLevel": 0,
     "reflectionProbes": [
       {
@@ -2870,7 +2880,7 @@
     "shadowBias": 0.3100000023841858,
     "shadowNormalBias": 1.0,
     "shadowPush": 3.0,
-    "skyAmbientFloor": 0.0,
+    "skyAmbientFloor": 0.009999999776482582,
     "skyBounce": 0.5,
     "skyOcclusion": true,
     "sun": {

@@ -75,11 +75,13 @@ int main(int argc, char** argv)
     else if (!std::strcmp(argv[i], "--check-laptop")) checkLaptop=true;
     else if (!std::strcmp(argv[i], "--check-local-fog")) checkLocalFog=true;
     else if (!std::strcmp(argv[i], "--static-probe-gi")) options.staticProbeGI=true;
+    else if (!std::strcmp(argv[i],"--probe-cache")) options.probeCache=true;
     else if (!std::strcmp(argv[i],"--compare-cost")) {
       if(++i>=argc) return 2;
       options.compareCost=argv[i];
       const auto& feature=options.compareCost;
-      if(feature!="gather" && feature!="local" && feature!="fog" && feature!="hiz" && feature!="lod") return 2;
+      if(feature!="gather" && feature!="local" && feature!="fog" && feature!="hiz" &&
+         feature!="lod" && feature!="surface-lights" && feature!="fog-lights") return 2;
     }
     else if (!std::strcmp(argv[i],"--probe-rays") || !std::strcmp(argv[i],"--probe-bounces") ||
              !std::strcmp(argv[i],"--probe-spacing-cm")) {
@@ -129,6 +131,7 @@ int main(int argc, char** argv)
     else options.scenePath = argv[i];
   }
 
+  if(options.probeCache && (!options.staticProbeGI || options.tileCheck<0)) return 2;
   if(!options.compareCost.empty() && (!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters)) return 2;
   if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
      options.tileCheck!=7 && options.tileCheck!=8 && options.tileCheck!=9 && options.tileCheck!=12 && options.tileCheck!=17) return 2;
@@ -192,7 +195,7 @@ int main(int argc, char** argv)
     return 1;
   }
   // Use the same preset and Lit inspection as the editor. Only available
-  // to finite, supervised offscreen checks with read-only lighting.
+  // to finite, supervised offscreen checks. Probe cache writes are opt-in.
   if(checkLaptop) app.renderer.quality=cave::RenderQuality::Laptop();
   if(checkLocalFog) app.view.mode=cave::ViewMode::FogLocal;
   app.Run();

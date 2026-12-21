@@ -62,25 +62,47 @@ struct StaticTiles {
   }
 };
 
+// Skinning overwrites the mesh bounds in place. Keep local bounds from the
+// last successful atlas update, in dynamic caster order (including masks).
+// Excess casters remain renderable and force a refresh on revision changes.
+struct DynamicShadowBounds {
+  struct Box { glm::vec3 lo{},hi{}; };
+  std::array<Box,128> boxes{};
+  size_t count=0;
+  void Capture(glm::vec3 lo,glm::vec3 hi) {
+    if(count<boxes.size()) boxes[count++]={lo,hi};
+  }
+};
+
 // One conservative world-space union, independent of the number of lights.
 // Both the vacated and occupied regions can change a cached tile.
 struct ShadowChanges {
   glm::vec3 lo{},hi{};
   bool changed=false,unknown=false;
+  static bool Valid(glm::vec3 a,glm::vec3 b) {
+    return glm::all(glm::lessThanEqual(a,b)) &&
+           glm::all(glm::lessThan(glm::abs(a),glm::vec3(1e20f))) &&
+           glm::all(glm::lessThan(glm::abs(b),glm::vec3(1e20f)));
+  }
+  void IncludeBox(glm::vec3 a,glm::vec3 b,const glm::mat4& matrix) {
+    if (!Valid(a,b)) { unknown=true; return; }
+    glm::vec3 l,h;
+    TransformAabb(matrix,a,b,l,h);
+    if (!Valid(l,h)) { unknown=true; return; }
+    lo=changed ? glm::min(lo,l) : l;
+    hi=changed ? glm::max(hi,h) : h;
+    changed=true;
+  }
   void Include(glm::vec3 a,glm::vec3 b,const glm::mat4& previous,const glm::mat4& current) {
-    for (const auto& matrix:{previous,current}) {
-      glm::vec3 l,h;
-      TransformAabb(matrix,a,b,l,h);
-      if (!glm::all(glm::lessThanEqual(l,h)) ||
-          !glm::all(glm::lessThan(glm::abs(l),glm::vec3(1e20f))) ||
-          !glm::all(glm::lessThan(glm::abs(h),glm::vec3(1e20f)))) {
-        unknown=true;
-        return;
-      }
-      lo=changed ? glm::min(lo,l) : l;
-      hi=changed ? glm::max(hi,h) : h;
-      changed=true;
-    }
+    IncludeBox(a,b,previous);
+    IncludeBox(a,b,current);
+  }
+  void IncludeRevision(const DynamicShadowBounds& prior,size_t slot,bool fixed,
+                       glm::vec3 a,glm::vec3 b,const glm::mat4& previous,const glm::mat4& current) {
+    if (fixed || slot>=prior.count) { unknown=true; return; }
+    const auto& old=prior.boxes[slot];
+    IncludeBox(old.lo,old.hi,previous);
+    IncludeBox(a,b,current);
   }
   bool Touches(const glm::mat4& projection) const {
     return unknown || (changed && Frustum::FromViewProjection(projection).Intersects(lo-.001f,hi+.001f));

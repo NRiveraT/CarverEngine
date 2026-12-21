@@ -677,17 +677,14 @@ float3 LocalBounce(GpuLight light, Indirect probe, float2 geometry)
   if (cosine <= 0) return 0;
   if (light.extra.y >= 1) {
     Receiver r = (Receiver)0;
-    uint w, h;
-    localAtlas.GetDimensions(w, h);
-    r.inverseAtlas = 1.0 / float2(w,h);
     r.first = (uint)light.extra.y - 1;
-    r.cube = light.direction.w < -1;
+    r.centerFace = ReadFace(r.first + (light.direction.w < -1 ? PointFace(dir) : 0));
     r.precisionUnit = light.extra.z;
     r.nearZ = LocalNear(light.positionRange.w);
     r.farZ = light.positionRange.w;
     r.direction = dir;
     r.distanceToLight = max(d - 0.025, 0.001);
-    if (BlockerAt(r, dir) != 0) return 0;
+    if (BlockerAt(r, dir, false) != 0) return 0;
   }
   float attenuation = BounceAttenuation(d, light.positionRange.w, separation);
   return light.colorIntensity.rgb * light.colorIntensity.w * probe.tint * cosine * facing * attenuation;
@@ -1091,10 +1088,17 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
                            lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;
-  float2 geometry=BounceGeometry(vol,i.worldPos,receiverNormal);
-  bool bounceEnabled=!staticGI && !frame.localDebug.y && geometry.y>0;
-  int cell=Cluster(i.worldPos);
-  int donor=bounceEnabled ? Cluster(vol.position) : cell;
+  float2 geometry=0;
+  [branch] if(count && !staticGI && !frame.localDebug.y)
+    geometry=BounceGeometry(vol,i.worldPos,receiverNormal);
+  bool bounceEnabled=geometry.y>0;
+  // The two-light path has no cluster buffers. Avoid building unused
+  // receiver and donor grid coordinates for those frames.
+  int cell=-1,donor=-1;
+  [branch] if(count>2) {
+    cell=Cluster(i.worldPos);
+    donor=bounceEnabled ? Cluster(vol.position) : cell;
+  }
   uint overlap=0,litCount=0,shadowCount=0,occupancy=0;
   // Visit each index once. A donor-only bit cannot trigger direct PCSS.
   [loop] for(uint word=0;word*32<count;++word) {

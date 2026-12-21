@@ -461,13 +461,14 @@ if(env.automatic && field->count<Field::limit && !samples.empty()) {
 }
 
 field->data.reserve(Field::header+size_t(field->count)*Field::stride);
+const float giIntensity=std::clamp(env.reflectionGIIntensity,0.f,4.f);
 // World-axis cubemaps. This ordering matches ReflectionUV in mesh.hlsl.
 for(unsigned k=0;k<field->count;++k) {
   if(stopped()) return {};
   const V p(field->data[k*4]);
   // Orientation and extent affect projection only. Reuse world-axis rays
   // for identical centres when the lighting and geometry are unchanged.
-  if(refresh && !env.forceCaptures && previous->reflections && previous->reflections->Valid()) {
+  if(refresh && !captureGI && !env.forceCaptures && previous->reflections && previous->reflections->Valid()) {
     const auto& old=*previous->reflections;
     unsigned match=0;
     while(match<old.count && (V(old.data[4*match])!=p ||
@@ -500,17 +501,28 @@ for(unsigned k=0;k<field->count;++k) {
         float t=reach;
         V n(0),radiance(0);
         uint32_t batch=0;
-        if(!Trace(0,p,d,1.f/d,t,&n,nullptr,nullptr,&batch,exclude.empty()?nullptr:exclude.data())) {
+        SurfaceSample material{};
+        if(!Trace(0,p,d,1.f/d,t,&n,nullptr,nullptr,&batch,exclude.empty()?nullptr:exclude.data(),
+                  captureGI ? &material : nullptr)) {
           radiance=d.y>=0 ? glm::mix(env.skyHorizon,env.skyTop,std::sqrt(d.y))
                           : glm::mix(env.skyHorizon,env.ground,std::min(1.f,-6*d.y));
           t=60000.f;
-        } else if(n!=V(0) && batch<result->batches.size() && !result->batches[batch]->samples.empty()) {
+        } else if(n!=V(0) && batch<result->batches.size()) {
           if(result->batches[batch]->owner.source==SurfelSource::Carver) ++field->carverHits[k];
-          const auto j=index.Find(batch,p+d*t,n);
-          if(j!=miss) {
-            const auto& hit=samples[j];
-            const auto& l=*hit.light;
-            radiance=hit.surface->emission+hit.surface->diffuse*(l.direct+l.first+l.second);
+          const V point=p+d*t;
+          if(captureGI) {
+            // The probe field is already cosine-convolved. Apply receiver
+            // albedo once, with no donor lookup or recursive reflections.
+            V indirect(0);
+            if(giIntensity>0) ReadStaticProbeGI(*captureGI,point,n,indirect);
+            radiance=material.emission+material.diffuse*(captureDirect(point+bias*n,n)+giIntensity*indirect);
+          } else {
+            const auto j=index.Find(batch,point,n);
+            if(j!=miss) {
+              const auto& hit=samples[j];
+              const auto& l=*hit.light;
+              radiance=hit.surface->emission+hit.surface->diffuse*(l.direct+l.first+l.second);
+            }
           }
         }
         field->data.emplace_back(glm::clamp(radiance,V(0),V(60000)),std::min(t,60000.f));

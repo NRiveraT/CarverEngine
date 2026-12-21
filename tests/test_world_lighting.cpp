@@ -2534,6 +2534,102 @@ TEST_CASE("Baked reflection fields retain manual priority, geometry distances an
   CHECK_FALSE(WorldLighting(scene,chunks).SolveSurfels(.35f,env,nullptr,&cancel));
 }
 
+TEST_CASE("Static GI reflection captures include the final bounce exactly once") {
+  Scene scene;
+  ChunkMap chunks;
+  auto& m=scene.materials.entries.emplace_back();
+  m.baseColor.rgb=glm::vec3(.5f);
+  m.emission.rgb={0,.125f,0};
+  scene.objects={Box(1,BrushType::Standalone,{0,-1.1f,0},{6,.2f,6}),
+                 Box(2,BrushType::Standalone,{-2,1,0},{.2f,4,6})};
+  for(auto& o:scene.objects) o.material=m.name;
+  SurfelLighting env;
+  env.sunlight={1,0,0};
+  env.skyTop=env.skyHorizon={.25f,0,0};
+  env.captures.emplace_back().transform.position={0,0,0};
+  WorldLighting world(scene,chunks);
+  auto center=[](const SurfelSet& set,unsigned face) {
+    constexpr auto side=ReflectionField::side;
+    return set.reflections->data[ReflectionField::header+face*ReflectionField::faceSize+side/2*(side+1)];
+  };
+  auto fresh=world.SolveStaticLighting(env);
+  REQUIRE(fresh);
+  REQUIRE(fresh->preview);
+  REQUIRE(fresh->reflections);
+  REQUIRE(fresh->reflections->Valid());
+  // The emissive side wall bounces green onto the floor in the first bake.
+  CHECK(center(*fresh,3).g>.125f);
+  CHECK(center(*fresh,3).w==doctest::Approx(1.f).epsilon(.01));
+
+  // Change only the +Y GI lobe seen by the floor. Use one accepted probe
+  // at half a cell above the receiver. A rejected one may never leak.
+  env.capturesOnly=true;
+  for(bool compact:{false,true}) {
+    CAPTURE(compact);
+    auto grid=std::make_shared<SkyVolume>();
+    grid->layout=SurfaceLayout::StaticProbes;
+    grid->cell=1;
+    grid->origin={0,-.5f,0};
+    grid->occupiedCells=1;
+    grid->dims=compact?glm::ivec3(256,256,1):glm::ivec3(8,8,2);
+    grid->texels.resize(4*grid->dims.x*grid->dims.y*grid->dims.z);
+    if(compact) {
+      grid->probeGrid=glm::ivec3(2);
+      grid->texels[0]=1;
+      grid->texels[2]=255;
+    }
+    auto pixel=[&](int i) {return grid->texels.data()+4*(compact?8+i:i%4+8*(i/4));};
+    for(int i=0;i<6;++i) pixel(i)[3]=255;
+    for(int i=6;i<(compact?22:15);++i) std::fill_n(pixel(i),4,255);
+    if(!compact) pixel(14)[3]=0;
+    REQUIRE(ValidSurfaceVolume(*grid));
+    auto refresh=[&](float gain) {
+      SurfelSet input=*fresh;
+      input.preview=grid;
+      env.reflectionGIIntensity=gain;
+      auto result=world.SolveStaticLighting(env,&input);
+      REQUIRE(result);
+      REQUIRE(result->preview==grid);
+      REQUIRE(result->reflections);
+      REQUIRE(result->reflections->Valid());
+      CHECK(center(*result,2)==glm::vec4(.25f,0,0,60000));
+      auto hit=center(*result,3);
+      CHECK(hit.r==doctest::Approx(.625f));
+      return hit;
+    };
+    const float bounce=(std::exp2(16.f*128/255)-1)/256;
+    pixel(2)[1]=128;
+    const auto green=refresh(1);
+    CHECK(green.g==doctest::Approx(.125f+.5f*bounce));
+    CHECK(green.b==0);
+    pixel(2)[1]=0;
+    pixel(2)[2]=128;
+    const auto blue=refresh(2);
+    CHECK(blue.g==doctest::Approx(.125f));
+    CHECK(blue.b==doctest::Approx(bounce));
+    CHECK(refresh(0).b==0);
+    // -Y clearance is now shorter than the distance to the receiver.
+    pixel(2)[3]=pixel(3)[3]=1;
+    CHECK(refresh(1).b==0);
+  }
+}
+
+TEST_CASE("Reflection refresh follows static GI gain and ignores unrelated preview changes") {
+  ProbeUpdates updates;
+  RenderSettings settings;
+  REQUIRE(updates.Observe(settings,1,true));
+  updates.Begin();
+  settings.indirectIntensity=2;
+  REQUIRE(updates.Observe(settings,2,true));
+  CHECK_FALSE(updates.Publish());
+  updates.Begin();
+  CHECK(updates.Publish());
+  CHECK_FALSE(updates.Observe(settings,3,true));
+  updates.Observe(settings,4,false);
+  settings.indirectIntensity=3;
+  CHECK_FALSE(updates.Observe(settings,5,false));
+}
+
 TEST_CASE("35W sparse Carver chunks get repeatable spherical captures beyond twelve") {
   Scene scene;
   ChunkMap chunks;

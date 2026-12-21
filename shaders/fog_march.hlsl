@@ -2,6 +2,57 @@
 [[vk::combinedImageSampler]][[vk::binding(2,0)]] Texture2D<float> sceneDepth : register(t2,space0);
 [[vk::combinedImageSampler]][[vk::binding(2,0)]] SamplerState depthFilter : register(s2,space0);
 
+// A screen ray can miss every local volume even in a scene with mist.
+// Cull against the whole segment in box space before entering the march.
+// Pad for cancellation in large world coordinates. Per-step clipping and
+// the authored zone count used by the sampling policy remain unchanged.
+uint RayZones(float3 origin,float3 ray)
+{
+  uint mask=0;
+  [loop] for(uint i=0;i<uint(settings.x);++i) {
+    float4x4 box=zones[i].inverseBox;
+    float3 p=mul(box,float4(origin,1)).xyz;
+    float3 d=mul(box,float4(ray,0)).xyz;
+    float3 pad=1e-5*(1+mul(abs(box),float4(abs(origin)+abs(ray),1)).xyz);
+    if(all(abs(p+.5*d)<=.5+.5*abs(d)+pad)) mask|=1u<<i;
+  }
+  return mask;
+}
+
+// For short light lists, project the range spheres once. Segments
+// outside this conservative span cannot touch a lamp. Within it keep
+// the original grid splits, cell priority, cone clipping and jitter.
+float2 RayLampSpan(float3 dir,float start,float end,out bool canRefine)
+{
+  canRefine=true;
+  // settings.y counts active lamps. The actual upload includes disabled
+  // slots, and frame.params.z counts those too.
+  uint lamps=uint(frame.params.z);
+  if(lamps>4) return float2(start,end);
+  float2 span=float2(1e30,-1e30);
+  canRefine=false;
+  [loop] for(uint i=0;i<lamps;++i) {
+    float4 sphere=asfloat(gridData[i*4]);
+    float power=asfloat(gridData[i*4+1].w);
+    if(power<=0) continue;
+    // Clip by closest approach as in ClipLamp. A distant lamp beside
+    // the ray must not stretch the active interval across the hallway.
+    float3 delta=frame.cameraPos.xyz-sphere.xyz;
+    float t=-dot(delta,dir);
+    float pad=1e-5*(1+abs(t)+sphere.w+end);
+    float range=sphere.w+pad;
+    if(t+range<start || t-range>end) continue;
+    float3 radial=delta+t*dir;
+    float chord2=range*range-dot(radial,radial);
+    if(chord2<=0) continue;
+    float extent=sqrt(chord2)+pad;
+    span.x=min(span.x,t-extent);
+    span.y=max(span.y,t+extent);
+    if(power*frame.params.x*frame.fogTuning.z>4) canRefine=true;
+  }
+  return span;
+}
+
 // Distance is kept separately from transmittance for history and edge tests.
 // Metadata stores endpoint, packed winning pixel, scattering distance and sky flag.
 [numthreads(8,8,1)]
@@ -53,7 +104,11 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     float3 samplePos=eye+dir*MarchDistance(start,end,(i+jitter)/4.);
     sky[i]=AmbientSky(samplePos);
   }
-  if(frame.fogTuning.y>0 && !refine) refine=BrightLampOnRay(dir,start,end);
+  uint zoneMask=RayZones(eye+dir*start,dir*(end-start));
+  bool canRefine=false;
+  float2 lampSpan=float2(1e30,-1e30);
+  if(settings.y>0) lampSpan=RayLampSpan(dir,start,end,canRefine);
+  if(frame.fogTuning.y>0 && !refine && canRefine) refine=BrightLampOnRay(dir,start,end);
   uint steps=FogRaySteps(int(frame.fogTuning.x),int(enclosure.y),end-start,
                          frame.fogTuning.y>0,refine,settings.x>0);
   // The sun visibility budget is independent of local lamp quadrature.
@@ -70,7 +125,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     float anchor;
     FogSupport support;
     float4 m=SegmentMedium(eye+dir*begin,dir*dt,
-                           saturate((next-frame.fogHeight.z)/max(dt,1e-6)),anchor,support);
+                           saturate((next-frame.fogHeight.z)/max(dt,1e-6)),zoneMask,anchor,support);
     float sampleDistance=begin+dt*anchor;
     begin=next;
     if(m.a<=1e-6) continue;
@@ -106,7 +161,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       }
     }
     float4 local=0;
-    if(mode!=2 && mode!=4)
+    [branch] if(mode!=2 && mode!=4 && next>=lampSpan.x && next-dt<=lampSpan.y)
       local=SegmentLamps(dir,next-dt,dt,m.a,support,mode==0 ? frac(rotation+.618033989*k) : .5);
     // Use the actual centroid of the intercepted light. The mist itself
     // contributes a separate depth moment when there is no bright shaft.

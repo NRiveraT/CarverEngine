@@ -75,6 +75,8 @@ public:
     ++skyRevision_;
     skyCache_.reset();
     forceBake_=true;
+    forceStaticBake_=probeMode_;
+    probeSchedule_.FinishRestore(); // Supersede a pending read-only restore.
     skyError_.clear();
     surfelError_.clear();
     surfelRepack_=false;
@@ -94,7 +96,7 @@ public:
   std::string Status(App& app) override;
   const carver::Layout& LayoutData() const { return layout_; }
   bool Unsaved() const { return json(layout_).dump() != savedState_; }
-  void SwitchLayout(App& app, const carver::Layout& layout) {
+  void ResetLevelLighting(App& app) {
     CancelFinal();
     missingTiles_.clear();
     restoreAttempt_=0;
@@ -108,10 +110,18 @@ public:
     app.surfelPreview.reset();
     app.renderer.SetReflections(nullptr);
     probeUpdates_={};
+    probeSchedule_={};
+    forceBake_=forceStaticBake_=false;
+    publishedGeometry_=0;
+    skyError_.clear();
+    surfelError_.clear();
     publishedPreview_=false;
     skyCache_.reset();
     skyScene_.clear();
     skyKey_ = 0;
+  }
+  void SwitchLayout(App& app, const carver::Layout& layout) {
+    ResetLevelLighting(app);
     path_ = app.options.carverPath;
     SelectChamber(0);
     SelectShape(0);
@@ -318,7 +328,7 @@ private:
   uint64_t floorSettleAt_=0;
   std::shared_ptr<const carver::SkyCache> skyCache_;
   std::shared_ptr<std::atomic<unsigned>> traceProgress_;
-  bool forceBake_=false, tracingPreview_=false;
+  bool forceBake_=false, forceStaticBake_=false, tracingPreview_=false;
   size_t previewRevision_=0;
   std::string skyError_;
   std::vector<carver::PaintStamp> skyPaint_;
@@ -337,6 +347,7 @@ private:
     std::future<std::shared_ptr<SkyVolume>> result;
     std::shared_ptr<std::atomic<bool>> cancel;
     size_t key = 0;
+    bool cacheOnly=false;
     std::shared_ptr<carver::SkyVisibilityStats> stats;
   };
   std::unique_ptr<SkyJob> skyJob_;
@@ -358,6 +369,7 @@ private:
   uint64_t lightingRevision_=0, pendingLight_=0;
   carver::SurfelLighting surfelInput_;
   carver::ProbeUpdates probeUpdates_;
+  carver::ProbeBakeSchedule probeSchedule_;
   bool refreshingProbes_=false, publishedPreview_=false, repacking_=false;
   SurfaceLayout surfelLayout_ = SurfaceLayout::Dense;
   float surfelSpacing_ = 0.20f;

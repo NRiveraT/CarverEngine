@@ -57,7 +57,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float anchor;
   FogSupport support;
   float4 m=SegmentMedium(frame.cameraPos.xyz+dir*begin,dir*(end-begin),
-                         saturate((end-frame.fogHeight.z)/(end-begin)),anchor,support);
+                         saturate((end-frame.fogHeight.z)/(end-begin)),(1u<<uint(settings.x))-1u,anchor,support);
   float3 lampPoint=frame.cameraPos.xyz+dir*lerp(begin,end,anchor);
   if(m.a<=1e-6) { lighting[id]=0; return; }
   float3 tint=m.rgb/m.a;

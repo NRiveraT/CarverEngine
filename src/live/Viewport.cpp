@@ -172,10 +172,10 @@ void LiveEditor::ViewportToolbar(App& app)
     ImGui::SameLine();
 
     auto viewTitle=[&](ViewMode m) {
-      if(app.options.staticProbeGI && m==ViewMode::Surfels) return "Static Probe Placement";
-      if(app.options.staticProbeGI && m==ViewMode::LightingProbes) return "Sky Probe Placement";
-      if(app.options.staticProbeGI && m==ViewMode::BakeReconstruction) return "Static Probe Coverage";
-      if(app.options.staticProbeGI && m==ViewMode::SurfelLighting) return "Static Probe Bounce";
+      if(app.scene.render.StaticProbes() && m==ViewMode::Surfels) return "Static Probe Placement";
+      if(app.scene.render.StaticProbes() && m==ViewMode::LightingProbes) return "Sky Probe Placement";
+      if(app.scene.render.StaticProbes() && m==ViewMode::BakeReconstruction) return "Static Probe Coverage";
+      if(app.scene.render.StaticProbes() && m==ViewMode::SurfelLighting) return "Static Probe Bounce";
       return ModeName(m);
     };
     char label[96];
@@ -188,9 +188,9 @@ void LiveEditor::ViewportToolbar(App& app)
         const char* title=viewTitle(m);
         std::snprintf(label, sizeof(label), "%s  %s", ModeIcon(m), title);
         if (ImGui::MenuItem(label, nullptr, v.mode == m)) v.mode = m;
-        if(app.options.staticProbeGI && m==ViewMode::Surfels)
+        if(app.scene.render.StaticProbes() && m==ViewMode::Surfels)
           ImGui::SetItemTooltip("Inspect static GI probes in 3D, including rejected locations.");
-        if(app.options.staticProbeGI && m==ViewMode::SurfelLighting)
+        if(app.scene.render.StaticProbes() && m==ViewMode::SurfelLighting)
           ImGui::SetItemTooltip("Show indirect light from the static probes alone.");
         if (m == ViewMode::ChunkColors) ImGui::SetItemTooltip("Show terrain sections in different colors.");
         if (m == ViewMode::SunContact) ImGui::SetItemTooltip("Check unfiltered sunlight. White is lit, black is blocked.\nAmber is rejected, blue faces away, magenta has no data.");
@@ -207,9 +207,9 @@ void LiveEditor::ViewportToolbar(App& app)
         if(!ImGui::BeginMenu(name)) return;
         for(auto m:modes) item(m);
         for(const auto& d:diagnosticViews) if(std::strcmp(d.category,name)==0) {
-          if(app.options.staticProbeGI && (d.mode==ViewMode::BakePrecision || d.mode==ViewMode::BakeLoss)) continue;
+          if(app.scene.render.StaticProbes() && (d.mode==ViewMode::BakePrecision || d.mode==ViewMode::BakeLoss)) continue;
           item(d.mode);
-          ImGui::SetItemTooltip("%s",app.options.staticProbeGI && d.mode==ViewMode::BakeReconstruction ?
+          ImGui::SetItemTooltip("%s",app.scene.render.StaticProbes() && d.mode==ViewMode::BakeReconstruction ?
             "Green has support. Red has weak support. Pink has none." : d.hint);
         }
         ImGui::EndMenu();

@@ -36,6 +36,11 @@ public:
   // Static diffuse GI only. No surface mapping or serialized tile state.
   std::shared_ptr<SurfelSet> BakeStaticProbes(const SurfelLighting& input,
       const std::atomic<bool>* cancel=nullptr, std::atomic<unsigned>* progress=nullptr);
+  // Capture reflections from the finished field. A captures-only request
+  // requires the caller's already published, same-revision diffuse result.
+  std::shared_ptr<const SurfelSet> SolveStaticLighting(SurfelLighting input,
+      const SurfelSet* previous=nullptr, const std::atomic<bool>* cancel=nullptr,
+      std::atomic<unsigned>* progress=nullptr, const std::string& path={}, bool force=false, bool cacheOnly=false);
   // A separate coarse pass for large continuous fields. Never mix its
   // sample locations or transport history into the final solve.
   float PreviewSpacing(float requested) const;
@@ -92,6 +97,12 @@ private:
   std::shared_ptr<const TexturePages> pages_;
   void Add(const MeshData& mesh, const glm::mat4& transform, const MaterialInstance& material, Surface surface, SurfelOwner owner,
            const std::array<MaterialInstance,6>* faces=nullptr,size_t offset=0,size_t count=0);
+  // Separate keys keep changes to reflection volumes out of the diffuse bake.
+  std::shared_ptr<SurfelSet> CachedStaticProbes(const SurfelLighting&,const std::string&,bool force,
+      const std::atomic<bool>*,std::atomic<unsigned>*,bool cacheOnly);
+  uint64_t ReflectionKey(const SurfelSet&,const SurfelLighting&) const;
+  bool RestoreProbeReflections(SurfelSet&,const SurfelLighting&,const std::string&,const std::atomic<bool>*) const;
+  void SaveProbeReflections(SurfelSet&,const SurfelLighting&,const std::string&,const std::atomic<bool>*) const;
   struct SunGuide;
   std::shared_ptr<const SunGuide> BuildSunGuide(const SurfelLighting& input,const std::atomic<bool>* cancel) const;
   bool TraceDiffuse(SurfelSet& set,const SurfelLighting& input,const std::atomic<bool>* cancel,

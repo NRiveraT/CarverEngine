@@ -107,7 +107,11 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
                          int(header.depth),render.bounceSmoothing};
       }
     }
-    if(!render.PathTraced()) render.lightingMode=LightingMode::Approximate;
+    if(!render.PathTraced() && !render.StaticProbes()) render.lightingMode=LightingMode::Approximate;
+    render.probeRays=std::clamp(render.probeRays,32,192);
+    render.probeBounces=std::clamp(render.probeBounces,1,4);
+    render.probeFireflyClamp=std::clamp(render.probeFireflyClamp,0.f,256.f);
+    if(render.probeSpacingCm!=0) render.probeSpacingCm=std::clamp(render.probeSpacingCm,25,500);
     auto& settings=render.pathBake;
     settings.spacingCm=std::clamp(settings.spacingCm,5,1000);
     settings.samples=std::clamp(settings.samples,1,4096);

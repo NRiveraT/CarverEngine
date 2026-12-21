@@ -432,6 +432,46 @@ TEST_CASE("Local shadows track vacated and occupied space independently of camer
   CHECK(changes.Touches(remote));
 }
 
+TEST_CASE("A skinned mesh revision invalidates both poses but preserves unrelated local shadows") {
+  cave::DynamicShadowBounds previous;
+  previous.Capture({-100,-100,-100},{100,100,100}); // unchanged dynamic caster
+  previous.Capture({-4.1f,-.1f,.3f},{-3.9f,.1f,.7f});
+  glm::mat4 oldModel(1),newModel(1),origin(1),destination(1),remote(1);
+  oldModel[3].x=4;
+  newModel[3].x=8;
+  destination[3].x=-10;
+  remote[3].y=20;
+  cave::ShadowChanges changes;
+  changes.IncludeRevision(previous,1,false,{1.9f,-.1f,.3f},{2.1f,.1f,.7f},oldModel,newModel);
+  CHECK(changes.Touches(origin));
+  CHECK(changes.Touches(destination));
+  CHECK_FALSE(changes.Touches(remote));
+  CHECK_FALSE(changes.unknown);
+}
+
+TEST_CASE("Static revisions, missing pose history and unsafe bounds invalidate every local shadow") {
+  cave::DynamicShadowBounds previous;
+  const glm::vec3 lo(-.1f),hi(.1f);
+  const glm::mat4 model(1);
+  for (size_t i=0;i<=previous.boxes.size();++i) previous.Capture(lo,hi);
+  CHECK(previous.count==previous.boxes.size());
+
+  cave::ShadowChanges fixed,missing,badOld,badNew,transform;
+  fixed.IncludeRevision(previous,0,true,lo,hi,model,model);
+  missing.IncludeRevision(previous,previous.count,false,lo,hi,model,model);
+  badNew.IncludeRevision(previous,0,false,hi,lo,model,model);
+  previous.boxes[0].lo.x=-1e30f;
+  badOld.IncludeRevision(previous,0,false,lo,hi,model,model);
+  CHECK(fixed.unknown);
+  CHECK(missing.unknown);
+  CHECK(badOld.unknown);
+  CHECK(badNew.unknown);
+  // Unchanged revisions still permit transform-only updates beyond the cap.
+  transform.Include(lo,hi,model,model);
+  CHECK_FALSE(transform.unknown);
+  CHECK(transform.changed);
+}
+
 TEST_CASE("Conservative opaque visibility respects silhouettes, winding, slots and reverse depth") {
   using namespace cave;
   MeshData wall;

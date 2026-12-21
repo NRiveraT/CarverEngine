@@ -94,6 +94,7 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
   } else {
     scene = MakeDefaultScene();
   }
+  options.ApplyProbeOverrides(scene.render);
   SDL_Log("Player: %s", options.playerPath.c_str());
   if (std::filesystem::exists(options.playerPath)) {
     playerAssetLoaded = LoadActor(options.playerPath, playerAsset, &error);
@@ -788,6 +789,8 @@ void App::Run()
   int readyFrames=0;
   uint64_t peakLocal=0, peakShared=0;
   std::vector<double> tileTimes, featureDisabled;
+  uint64_t shadowFaces=0,reusedFaces=0,staticHits=0,staticFills=0,shadowDraws=0;
+  uint32_t peakDroppedLampCells=0;
   while (!quit) {
     if (!gpu.memory.Sample()) break;
     // Input.
@@ -1015,7 +1018,7 @@ void App::Run()
           if(item.terrainVolume==surfelPreview.get()) item.terrainVolume=lighting.get();
       } else debug.surfaceDiagnostic=0;
     }
-    renderer.SetSurfaceVolume(options.staticProbeGI || scene.render.UsesSurfaces() || debug.surfelLighting || options.tileCheck>0 ? lighting : nullptr);
+    renderer.SetSurfaceVolume(scene.render.StaticProbes() || scene.render.UsesSurfaces() || debug.surfelLighting || options.tileCheck>0 ? lighting : nullptr);
     if (gpu.UploadFailed()) {
       if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("GPU mesh upload failed: %s", SDL_GetError());
@@ -1028,8 +1031,11 @@ void App::Run()
       Motion().ApplyFog(*movingFog);
       settings=&*movingFog;
     }
+    const auto savedOptions=renderer.driven.options;
     if(omitFeature) {
       if(compare=="local") renderer.driven.options.isolateLocal=true;
+      else if(compare=="surface-lights") renderer.driven.options.skipDirect=true;
+      else if(compare=="fog-lights") renderer.driven.options.isolateFog=true;
       else if(compare=="hiz") renderer.driven.options.hiz=false;
       else if(compare=="lod") renderer.driven.options.lod=false;
       else {
@@ -1042,11 +1048,7 @@ void App::Run()
     renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
-    if(omitFeature) {
-      if(compare=="local") renderer.driven.options.isolateLocal=false;
-      if(compare=="hiz") renderer.driven.options.hiz=true;
-      if(compare=="lod") renderer.driven.options.lod=true;
-    }
+    if(omitFeature) renderer.driven.options=savedOptions;
     if (renderer.SubmissionFailed()) {
       if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("Stopping after GPU failure: %s", SDL_GetError());
@@ -1062,7 +1064,18 @@ void App::Run()
       const double elapsed=(SDL_GetPerformanceCounter()-renderStart)*tickMs;
       peakLocal=std::max(peakLocal,gpu.memory.local.used);
       peakShared=std::max(peakShared,gpu.memory.shared.used);
-      if(++readyFrames>8 && frame+1<options.exitAfterFrames) (omitFeature ? featureDisabled : tileTimes).push_back(elapsed);
+      if(++readyFrames>8 && frame+1<options.exitAfterFrames) {
+        (omitFeature ? featureDisabled : tileTimes).push_back(elapsed);
+        if(!omitFeature) {
+          const auto& stats=renderer.Stats();
+          shadowFaces+=stats.localViews;
+          reusedFaces+=stats.reusedViews;
+          staticHits+=stats.staticHits;
+          staticFills+=stats.staticFills;
+          shadowDraws+=stats.shadowDrawCalls;
+          peakDroppedLampCells=std::max(peakDroppedLampCells,stats.droppedFogLights);
+        }
+      }
     }
     ++frame;
     if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit = true;
@@ -1074,7 +1087,7 @@ void App::Run()
     if(options.tileClusters && (!stats.clusters || !stats.cameraActive || !stats.hiz || stats.overflow))
       tileCheckFailed=true;
     if(!tileCheckReady || tileTimes.empty()) {
-      if(!options.screenshotPath.empty() && ((options.tileClusters && !options.staticProbeGI) || !tileCheckFailed))
+      if(!options.screenshotPath.empty() && ((options.tileClusters && !scene.render.StaticProbes()) || !tileCheckFailed))
         std::ofstream(options.screenshotPath+".timing.txt")<<"No measured frames. Ready frames "<<readyFrames
             <<" "<<stats.status<<"\n";
       tileCheckFailed=true;
@@ -1097,7 +1110,10 @@ void App::Run()
               <<" fog "<<(!renderer.fogDispatched ? "off" : renderer.screenFogActive ? "screen" : "froxel")
               <<" fog view "<<renderer.fogView<<" ray divisor "<<renderer.quality.divisor
               <<" step cap "<<renderer.quality.maxSteps<<" lamps "<<renderer.fogLampCount<<" zones "<<renderer.fogZoneCount<<"\n";
-        if(options.staticProbeGI && surfelPreview) {
+        report<<"Enabled frames local shadow faces "<<shadowFaces<<" reused "<<reusedFaces
+              <<" static hits "<<staticHits<<" fills "<<staticFills<<" total shadow draws "<<shadowDraws
+              <<" peak dropped fog light-cell pairs "<<peakDroppedLampCells<<"\n";
+        if(scene.render.StaticProbes() && surfelPreview) {
           if(!options.compareCost.empty()) {
             if(featureDisabled.empty()) tileCheckFailed=true;
             else {
@@ -1107,7 +1123,8 @@ void App::Run()
                 (featureDisabled[n/2]+featureDisabled[(n-1)/2])*.5<<"\n";
             }
           }
-          report<<"Rays "<<options.probeRays<<" bounces "<<options.probeBounces<<"\n";
+          if(!probeCacheReport.empty()) report<<probeCacheReport<<"\n";
+          report<<"Rays "<<scene.render.probeRays<<" bounces "<<scene.render.probeBounces<<"\n";
           report<<"Static probes "<<surfelPreview->occupiedCells<<" active, "<<surfelPreview->texels.size()
                 <<" bytes, spacing "<<surfelPreview->cell<<" m\n";
         }

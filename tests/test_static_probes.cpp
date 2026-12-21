@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include <carver/WorldLighting.h>
 #include <engine/scene/Content.h>
+#include <engine/scene/LevelMotion.h>
 #include <engine/gpu/Renderer.h>
 #include <engine/gpu/StaticProbeDebug.h>
 #include <game/Gameplay.h>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <chrono>
 #include <cstdlib>
+#include <limits>
 
 using namespace cave;
 using namespace cave::carver;
@@ -377,5 +379,244 @@ TEST_CASE("Static probe GI staged thin wall controls") {
                              "build/Release/"+tag+".lighting"));
       REQUIRE_FALSE(stats.writeFailed);
     }
+  }
+}
+
+TEST_CASE("Static probe GI keeps weak visible corners continuous across cell edges") {
+  // One valid upper corner at (1,1,0). Pass a few millionths of a cell
+  // inside its Z support, then cross X=1 in both storage formats.
+  for(bool compact:{false,true}) {
+    CAPTURE(compact);
+    SkyVolume v;
+    v.layout=SurfaceLayout::StaticProbes;
+    v.occupiedCells=1;
+    v.dims=compact?glm::ivec3(256,256,1):glm::ivec3(12,8,2);
+    v.texels.resize(size_t(v.dims.x)*v.dims.y*v.dims.z*4);
+    if(compact) {
+      v.probeGrid={3,2,2};
+      v.texels[4*4]=1;
+      v.texels[4*4+2]=255;
+    }
+    auto pixel=[&](int i){return v.texels.data()+4*(compact ? 12+i : 4+i%4+12*(4+i/4));};
+    for(int i=0;i<6;++i) pixel(i)[3]=255;
+    pixel(2)[0]=128;
+    for(int i=6;i<(compact?22:15);++i) std::fill_n(pixel(i),4,255);
+    if(!compact) pixel(14)[3]=0;
+    REQUIRE(ValidSurfaceVolume(v));
+    const glm::vec3 n(0,1,0);
+    glm::vec3 rgb;
+    const float expected=(std::exp2(16.f*128/255)-1)/256;
+    for(float dx:{-.0001f,0.f,.0001f}) {
+      REQUIRE(ReadStaticProbeGI(v,{1+dx,.5f,.999996f},n,rgb));
+      CHECK(rgb.x==doctest::Approx(expected));
+    }
+    // A weak valid corner and a blocked corner must remain distinct.
+    pixel(2)[3]=pixel(3)[3]=1;
+    CHECK_FALSE(ReadStaticProbeGI(v,{1,.5f,.999996f},n,rgb));
+    CHECK(rgb==glm::vec3(0));
+    pixel(2)[3]=pixel(3)[3]=255;
+    for(int i=6;i<(compact?22:14);++i) {
+      pixel(i)[0]=pixel(i)[1]=0;
+      if(!compact) pixel(i)[2]=pixel(i)[3]=0;
+    }
+    CHECK_FALSE(ReadStaticProbeGI(v,{1,.5f,0},n,rgb));
+    CHECK(rgb==glm::vec3(0));
+  }
+}
+
+TEST_CASE("Static probe GI covers standing receivers over an open floor without baking them") {
+  for(bool compact:{false,true}) {
+    CAPTURE(compact);
+    Scene scene;
+    Box(scene,{0,-.1f,0},{8,.2f,8});
+    if(compact) Box(scene,{20,20,20},{1,1,1});
+    SurfelLighting env;
+    env.probeRays=32;
+    env.probeSpacingCm=50;
+    env.sunlight=glm::vec3(2);
+    auto set=WorldLighting(scene,{}).BakeStaticProbes(env);
+    REQUIRE(set);
+    REQUIRE(set->preview);
+    const auto& v=*set->preview;
+    CHECK((v.probeGrid.x!=0)==compact);
+    CHECK(v.cell==doctest::Approx(.5f));
+    CHECK(v.texels.size()<=4u*1024*1024);
+    // Deliberately no receiver geometry in the bake. Both sides of a
+    // moving door and the top of a character should have a valid gather.
+    for(int h=5;h<=20;++h) {
+      const glm::vec3 p(.15f,h*.1f,.25f);
+      glm::vec3 rgb;
+      for(float side:{-1.f,1.f}) {
+        REQUIRE(ReadStaticProbeGI(v,p,{0,0,side},rgb));
+        CHECK(rgb.x>0);
+      }
+      CHECK(ReadStaticProbeGI(v,p,{0,1,0},rgb));
+    }
+  }
+}
+
+TEST_CASE("Static probe firefly limiting scales bright paths before averaging and preserves chroma") {
+  Scene scene;
+  Box(scene,{0,-.1f,0},{6,.2f,6});
+  auto& m=scene.materials.entries.emplace_back();
+  m.baseColor.rgb=glm::vec3(0);
+  m.emission.rgb={64,16,4};
+  scene.objects.back().material=m.name;
+  WorldLighting world(scene,{});
+  SurfelLighting env;
+  env.probeRays=32;
+  CHECK(env.probeFireflyClamp==0);
+  const auto unbounded=world.BakeStaticProbes(env);
+  REQUIRE(unbounded);
+  REQUIRE(unbounded->preview);
+  const auto& original=*unbounded->preview;
+  for(float value:{0.f,-1.f,std::numeric_limits<float>::quiet_NaN(),256.f}) {
+    env.probeFireflyClamp=value;
+    const auto same=world.BakeStaticProbes(env);
+    REQUIRE(same);
+    REQUIRE(same->preview);
+    CHECK(same->preview->texels==original.texels);
+  }
+
+  // Every floor hit has the same RGB, while other rays miss. Even lobes
+  // whose *average* is below the cap must scale by the same per-hit ratio.
+  env.probeFireflyClamp=2.5f;
+  const auto limited=world.BakeStaticProbes(env);
+  REQUIRE(limited);
+  REQUIRE(limited->preview);
+  const auto& field=*limited->preview;
+  REQUIRE(field.occupiedCells==original.occupiedCells);
+  REQUIRE(field.dims==original.dims);
+  const glm::vec3 luma(.2126f,.7152f,.0722f);
+  const float scale=env.probeFireflyClamp/glm::dot(m.emission.rgb,luma);
+  const auto d=StaticProbeDebug::Grid(field);
+  unsigned weak=0,strong=0;
+  float error=0;
+  for(int z=0;z<d.z;++z) for(int y=0;y<d.y;++y) for(int x=0;x<d.x;++x) {
+    const auto a=StaticProbeDebug::Read(original,{x,y,z});
+    const auto b=StaticProbeDebug::Read(field,{x,y,z});
+    REQUIRE(a.valid==b.valid);
+    REQUIRE(a.hits==b.hits);
+    if(!a.valid) continue;
+    for(int k=0;k<6;++k) {
+      const auto value=glm::dot(a.lobes[k],luma);
+      if(value<.1f) continue;
+      if(value<env.probeFireflyClamp) ++weak;
+      if(value>4*env.probeFireflyClamp) ++strong;
+      const auto expected=scale*a.lobes[k];
+      for(int c=0;c<3;++c) error=std::max(error,std::abs(b.lobes[k][c]-expected[c])/(expected[c]+.004f));
+    }
+  }
+  CHECK(weak>0);
+  CHECK(strong>0);
+  CHECK(error<.05f); // Two independent half-steps of the log encoding.
+}
+
+TEST_CASE("Static probe GI staged Main terrain receiver sweep") {
+  const auto* selected=std::getenv("CARVER_STATIC_PROBE_SWEEP");
+  if(!selected || !*selected) return;
+  std::string stem=selected;
+  if(stem=="1") stem="build/Release/LightingChecks/Latest";
+  if(stem.ends_with(".scene.json")) stem.resize(stem.size()-11);
+  Scene scene;
+  Layout layout;
+  REQUIRE(LoadScene(stem+".scene.json",scene));
+  REQUIRE(LoadLayout(stem+".carver.json",layout));
+  CaveMesher mesher;
+  mesher.Update(layout);
+  REQUIRE(mesher.Error().empty());
+  ActorAsset player;
+  REQUIRE(LoadActor("assets/player.actor.json",player));
+  std::vector<ActorAsset> assets;
+  for(const auto& file:std::filesystem::directory_iterator("assets")) {
+    if(!file.path().string().ends_with(".actor.json")) continue;
+    ActorAsset asset;
+    if(LoadActor(file.path().string(),asset) && asset.kind==ActorKind::Object) assets.push_back(std::move(asset));
+  }
+  REQUIRE(ModelDependencies::Resolve(scene,player,assets).empty());
+  std::vector<ActorDraw> draws;
+  AppendBakeDraws(scene.actors,assets,draws);
+  WorldLighting world(scene,mesher.Chunks(),draws);
+  SurfelLighting env;
+  const auto& r=scene.render;
+  env.sunDirection=SunDirection(r.sun);
+  env.sunlight=r.sun.sunColor.rgb*r.sun.sunIntensity;
+  env.skyTop=r.sun.skyTop.rgb*r.ambient;
+  env.skyHorizon=r.sun.skyHorizon.rgb*r.ambient;
+  env.ground=r.sun.ground.rgb*r.ambient;
+  env.probeSpacingCm=r.probeSpacingCm;
+  env.probeRays=r.probeRays;
+  env.probeBounces=r.probeBounces;
+  env.probeFireflyClamp=r.probeFireflyClamp;
+  LevelMotion motion;
+  motion.Build(scene);
+  motion.AppendLights(scene.lights,env.lights,false);
+  // Bypass the disk cache. This must measure the current placement algorithm.
+  const auto set=world.BakeStaticProbes(env);
+  REQUIRE(set);
+  REQUIRE(set->preview);
+  const auto& field=*set->preview;
+  REQUIRE(ValidSurfaceVolume(field));
+  CHECK(field.texels.size()<=4u*1024*1024);
+  MESSAGE(stem<<" requested "<<env.probeSpacingCm<<" cm, actual "<<field.cell<<" m, rays "<<env.probeRays
+          <<", bounces "<<env.probeBounces<<", clamp "<<env.probeFireflyClamp
+          <<", active "<<field.occupiedCells<<", bytes "<<field.texels.size());
+
+  struct Stats {
+    unsigned samples=0,black=0,missing=0,behind=0,rejected=0;
+    std::array<unsigned,StaticProbeDebug::Error+1> states{};
+    glm::vec3 first{};
+  };
+  std::array<Stats,4> stats{};
+  auto inspect=[&](glm::vec3 p,glm::vec3 n,int centroid) {
+    if(p.x<3 || p.x>16 || p.z< -28 || p.z> -16 || p.y<-.25f || p.y>4) return;
+    if(glm::dot(n,n)<1.e-10f) return;
+    n=glm::normalize(n);
+    // Include the entire low band, then the rising and curved walls above it.
+    if(p.y>1 && std::abs(n.y)>.99f) return;
+    auto& s=stats[centroid+(p.y>1 ? 2:0)];
+    ++s.samples;
+    glm::vec3 light;
+    if(ReadStaticProbeGI(field,p,n,light)) {
+      if(light==glm::vec3(0)) ++s.black;
+      return;
+    }
+    if(!(s.missing+s.behind+s.rejected)) s.first=p;
+    const auto q=(p-field.origin)*(1.f/field.cell)+.5f*n;
+    const glm::ivec3 base(glm::floor(q));
+    bool present=false,facing=false;
+    for(int k=0;k<8;++k) {
+      const auto ijk=base+glm::ivec3(k&1,(k>>1)&1,k>>2);
+      const auto probe=StaticProbeDebug::Read(field,ijk);
+      ++s.states[probe.state];
+      if(!probe.valid) continue;
+      present=true;
+      if(glm::dot(probe.position-p,n)>0) facing=true;
+    }
+    if(!present) ++s.missing;
+    else if(!facing) ++s.behind;
+    else ++s.rejected; // moments, slabs or zero interpolation weight
+  };
+  for(const auto& [key,chunk]:mesher.Chunks()) {
+    const auto& mesh=chunk.mesh;
+    for(const auto& v:mesh.vertices) inspect(v.position,v.normal,0);
+    for(size_t j=0;j+2<mesh.indices.size();j+=3) {
+      const auto& a=mesh.vertices.at(mesh.indices[j]);
+      const auto& b=mesh.vertices.at(mesh.indices[j+1]);
+      const auto& c=mesh.vertices.at(mesh.indices[j+2]);
+      inspect((a.position+b.position+c.position)/3.f,a.normal+b.normal+c.normal,1);
+    }
+  }
+  for(unsigned i=0;i<stats.size();++i) {
+    const auto& s=stats[i];
+    const auto& c=s.states;
+    MESSAGE((i<2?"Low band ":"Walls ")<<(i&1?"centroids":"vertices")<<": "<<s.samples<<" tested, "
+            <<s.missing+s.behind+s.rejected<<" unsupported (missing "<<s.missing<<", facing "<<s.behind
+            <<", visibility/weight "<<s.rejected<<"), valid black "<<s.black
+            <<", unsupported corner states (skipped "<<c[StaticProbeDebug::Skipped]<<", rock "<<c[StaticProbeDebug::Rock]
+            <<", solid "<<c[StaticProbeDebug::Solid]<<", close "<<c[StaticProbeDebug::TooClose]
+            <<", active "<<c[StaticProbeDebug::Active]<<"), first gap ("<<s.first.x<<","<<s.first.y<<","<<s.first.z<<")");
+    CHECK(s.samples>0);
+    CHECK(c[StaticProbeDebug::Error]==0);
   }
 }

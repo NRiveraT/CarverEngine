@@ -649,6 +649,45 @@ bool Renderer::UploadMaterials(SDL_GPUCommandBuffer* cmd)
   return true;
 }
 
+// Keep the persisted records and the CPU inspector in their native order.
+// Arrange distance moments for one hardware-filtered lookup at upload time.
+// Write directly to the existing mapped buffer, with no extra volume.
+static void PackProbeSampler(const SkyVolume& v, uint8_t* out) {
+  const auto* src=v.texels.data();
+  const auto g=v.probeGrid;
+  if(g.x) {
+    // One 4x4 tile per slot, growing backwards. Swizzle the forward
+    // address/lobe stream through that same tile order, including its tail.
+    const size_t points=size_t(g.x)*g.y*g.z, pixels=v.texels.size()/4;
+    auto put=[&](size_t i,const uint8_t* p) {
+      const size_t t=i/16;
+      const size_t at=(t/64)*1024+(t%64)*4+(i%16/4)*256+i%4;
+      std::memcpy(out+4*at,p,4);
+    };
+    for(size_t i=0;i<points;++i) put(i,src+4*i);
+    for(size_t i=0;i<(pixels-points)/24;++i) {
+      const auto* record=src+4*(points+i*24);
+      for(int k=0;k<6;++k) put(points+i*8+k,record+4*k);
+      for(int k=0;k<16;++k) put(pixels-16*(i+1)+k,record+4*(6+k));
+    }
+    return;
+  }
+  // Dense 4x4 tiles use two RGBA rows for four RG moment rows.
+  // RG stores rows 0,1 and BA stores rows 3,2 in reverse order.
+  const size_t width=v.dims.x;
+  for(size_t start=0;start<v.texels.size()/4;start+=4*width)
+    for(size_t x=0;x<width;x+=4) {
+      auto at=[&](int k){return 4*(start+x+k%4+(k/4)*width);};
+      for(int k=0;k<6;++k) std::memcpy(out+at(k),src+at(k),4);
+      std::memcpy(out+at(6),src+at(14),4);
+      for(int b=0;b<16;++b) {
+        const int y=b/4;
+        std::memcpy(out+at(8+(y<2?y:3-y)*4+b%4)+(y<2?0:2),
+                    src+at(6+b/2)+2*(b%2),2);
+      }
+    }
+}
+
 void Renderer::UploadVolume(SDL_GPUCommandBuffer* cmd, std::shared_ptr<const SkyVolume> held,
                             std::shared_ptr<const SkyVolume>& uploaded, SDL_GPUTexture*& texture, bool surface)
 {
@@ -710,7 +749,10 @@ void Renderer::UploadVolume(SDL_GPUCommandBuffer* cmd, std::shared_ptr<const Sky
     submissionFailed_ = true;
     return;
   }
-  std::memcpy(mapped, data, bytes);
+  if(surface && v && v->layout==SurfaceLayout::StaticProbes) {
+    std::memset(mapped,0,bytes);
+    PackProbeSampler(*v,static_cast<uint8_t*>(mapped));
+  } else std::memcpy(mapped, data, bytes);
   SDL_UnmapGPUTransferBuffer(dev, tb);
   SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
   if (!copy) {
@@ -794,13 +836,15 @@ void Renderer::BindDepth(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,const
   SDL_PushGPUFragmentUniformData(cmd,0,&m,sizeof(m));
 }
 
-bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std::vector<ShadowKey>& keys) const
+bool Renderer::CollectCasters(const std::vector<DrawItem>& items,float push,std::vector<ShadowKey>& keys,
+                              DynamicShadowBounds* dynamicBounds) const
 {
   for (auto& i:items) {
     if (!i.IndexCount() || i.wireframe || i.unlit || !i.castShadows || GlassTint(i).a<1) continue;
     if (!i.mesh->shadowRevision || keys.size()>=16384) return false;
     keys.push_back({i.mesh->shadowRevision,i.firstIndex,i.IndexCount(),i.model,i.solidBehind ? push : 0});
     keys.back().fixed=i.staticSurface;
+    if (dynamicBounds && !i.staticSurface) dynamicBounds->Capture(i.mesh->boundsMin,i.mesh->boundsMax);
     if (auto it=masks_.find(&i);it!=masks_.end()) {
       const auto& p=it->second.params;
       auto& key=keys.back().coverage;
@@ -891,27 +935,33 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   if (!shadows.Count()) return;
 
   std::vector<ShadowKey> keys;
-  const bool reusable=CollectCasters(items,0,keys);
+  DynamicShadowBounds dynamicBounds;
+  const bool reusable=CollectCasters(items,0,keys,&dynamicBounds);
   const auto& previous=localCache_.keys;
   ShadowChanges changes;
   changes.unknown=!reusable || !localCache_.valid || keys.size()!=previous.size();
   bool staticChanged=changes.unknown;
   if (!changes.unknown && keys!=previous) {
-    // Match CollectCasters in submission order. Only identical mesh revisions
-    // and ranges can use current mesh bounds for the previous transform.
-    size_t index=0;
+    // Count all previous dynamic keys, even unchanged ones. The current
+    // frame may have changed mobility or replaced a caster in this slot.
+    size_t index=0,oldDynamic=0;
     for (const auto& item:items) {
       if (!item.IndexCount() || item.wireframe || item.unlit || !item.castShadows || GlassTint(item).a<1) continue;
       if (index>=keys.size()) { changes.unknown=true; break; }
       const auto& old=previous[index];
       const auto& now=keys[index++];
+      const size_t slot=oldDynamic;
+      if (!old.fixed) ++oldDynamic;
       if (old==now) continue;
-      if(old.fixed || now.fixed) staticChanged=true;
+      const bool fixed=old.fixed || now.fixed;
+      if (fixed) staticChanged=true;
       if (old.revision!=now.revision || old.first!=now.first || old.count!=now.count) {
-        changes.unknown=true;
-        break;
+        changes.IncludeRevision(cachedDynamicBounds_,slot,fixed,item.mesh->boundsMin,
+                                item.mesh->boundsMax,old.model,now.model);
+        if (changes.unknown) break;
+      } else {
+        changes.Include(item.mesh->boundsMin,item.mesh->boundsMax,old.model,now.model);
       }
-      changes.Include(item.mesh->boundsMin,item.mesh->boundsMax,old.model,now.model);
     }
     if (index!=keys.size()) changes.unknown=true;
   }
@@ -932,6 +982,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
   }
   if (stats_.reusedViews==shadows.Count()) {
     localCache_.keys=std::move(keys);
+    cachedDynamicBounds_=dynamicBounds;
     cachedLocalViews_=shadows;
     return;
   }
@@ -1070,6 +1121,7 @@ void Renderer::LocalShadowPass(SDL_GPUCommandBuffer* cmd, const LocalShadows& sh
     SDL_EndGPUComputePass(reduce);
   }
   localCache_.keys=std::move(keys);
+  cachedDynamicBounds_=dynamicBounds;
   cachedLocalViews_=shadows;
   localCache_.valid=reusable;
 }

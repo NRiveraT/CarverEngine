@@ -52,27 +52,26 @@ struct Receiver {
   float nearZ;
   float farZ;
   float precisionUnit;
-  float2 inverseAtlas;
+  LocalFace centerFace;
   uint first;
-  bool cube;
+  bool crossesFace;
 };
 
-// Return a radial blocker distance, zero for clear, negative for unusable.
-// Search and filtering use the same test, including the slope rejection.
-// The face is chosen per tap so a point-light filter can cross a cube seam.
+// Zero is clear, negative is unusable. Only the search needs the radial
+// blocker distance. Filtering still uses the exact same receiver test.
 static uint shadowSamples=0, boundsHits=0;
-float BlockerAt(Receiver r, float3 direction)
+float BlockerAt(Receiver r, float3 direction, bool measure)
 {
-  uint index = r.first;
-  if (r.cube) index += PointFace(direction);
-  LocalFace face = ReadFace(index);
+  LocalFace face = r.centerFace;
+  [branch] if (r.crossesFace) face = ReadFace(r.first + PointFace(direction));
   float4 tile = face.tile;
   float4 projected = mul(face.projection, float4(direction, 0));
   if (projected.w <= 0 || any(abs(projected.xy) > projected.w)) return -1;
   float2 uv = projected.xy / projected.w * float2(0.5, -0.5) + 0.5;
-  float2 center = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0) + 0.5;
+  float2 pixel = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0);
   ++shadowSamples;
-  float stored = localAtlas.SampleLevel(localSampler, (tile.xy + center) * r.inverseAtlas, 0);
+  float stored = localAtlas.Load(int3(int2(tile.xy + pixel), 0));
+  float2 center = pixel + 0.5;
   // Reconstruct the actual texel ray, not the continuous disc direction.
   // Projection rows 0/1 are right/up divided by tan(halfFov), row 3 is forward.
   float2 ndc = (center / tile.z - 0.5) * float2(2, -2);
@@ -86,7 +85,7 @@ float BlockerAt(Receiver r, float3 direction)
   float axial = t * axis;
   float reference = ShadowDepth(axial * (1.0 - 0.5 * tile.w), r.nearZ, r.farZ);
   if (stored + r.precisionUnit >= reference) return 0;
-  return ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5);
+  return measure ? ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5) : 1;
 }
 
 float CenterVisibility(Receiver r)
@@ -94,19 +93,16 @@ float CenterVisibility(Receiver r)
   // At a silhouette the receiver plane may be unreliable for the entire
   // disc. Fall back to a single comparison at the receiver distance.
   r.facing = 0;
-  return BlockerAt(r, r.direction) > 0 ? 0 : 1;
+  r.crossesFace = false;
+  return BlockerAt(r, r.direction, false) > 0 ? 0 : 1;
 }
 
 // Return -1 for uncertainty. No sparse tap voting. Bound every possible
 // search/filter ray and its snapped texel, including receiver-plane bias.
-float UniformVisibility(Receiver r, float radius)
+float UniformVisibility(Receiver r, float4 p, float e, float slope)
 {
-  LocalFace f=ReadFace(r.first+(r.cube?PointFace(r.direction):0));
-  float4 p=mul(f.projection,float4(r.direction,0));
-  float e=radius*1.23+.00002;
-  float slope=f.tile.w*f.tile.z*.5;
-  if(p.w<=e+f.tile.w || slope<=0) return -1;
-  if(r.cube && p.w-max(abs(p.x),abs(p.y))*slope<=2*e+.0001) return -1;
+  LocalFace f=r.centerFace;
+  if(r.crossesFace || p.w<=e+f.tile.w || slope<=0) return -1;
   float2 ndc=p.xy/p.w;
   float2 extent=e*(1.001/slope+abs(ndc))/(p.w-e)+.0001;
   if(any(abs(ndc)+extent>=1)) return -1;
@@ -138,16 +134,13 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
 {
   if (light.extra.y < 1) return 1;
   Receiver r;
-  uint width, height;
-  localAtlas.GetDimensions(width, height);
-  r.inverseAtlas = 1.0 / float2(width, height);
   r.first = (uint)light.extra.y - 1;
-  r.cube = light.direction.w < -1;
+  bool cube = light.direction.w < -1;
   r.precisionUnit = light.extra.z;
   r.farZ = light.positionRange.w;
   r.nearZ = LocalNear(r.farZ);
   float3 relative = p - light.positionRange.xyz;
-  LocalFace face = ReadFace(r.first + (r.cube ? PointFace(relative) : 0));
+  LocalFace face = ReadFace(r.first + (cube ? PointFace(relative) : 0));
   float axial = dot(face.projection[3].xyz, relative);
   if (axial <= r.nearZ) return 1;
   float texelAngle = face.tile.w;
@@ -158,10 +151,6 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   r.direction = relative / r.distanceToLight;
   r.normal = normal;
   r.facing = dot(relative, normal);
-  float3 up = abs(r.direction.y) < 0.999 ? float3(0,1,0) : float3(1,0,0);
-  float3 right = normalize(cross(up, r.direction));
-  float3 vertical = cross(r.direction, right);
-
   // Same angular limit as GameEngine, capped at ten texels on narrow spots.
   float cap = max(1.5 * texelAngle, min(28.0 * 2.0 / 1024.0, 10.0 * texelAngle));
   float emitter = light.extra.w;
@@ -169,10 +158,22 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   // Bound the full diagonal excursion for the conservative early-out.
   const float jitterLimit = .42;
   float radius = 1.5 * texelAngle;
+  // Pick the face after the normal offset, which can change the major
+  // axis. Each component moves by at most e before ray normalization.
+  // Only a gap <= 2e can change the winning axis, so the same seam test
+  // guards both the bounds lookup and face reuse in the two PCSS loops.
+  r.centerFace=ReadFace(r.first+(cube?PointFace(r.direction):0));
+  float4 centerClip=mul(r.centerFace.projection,float4(r.direction,0));
+  float slope=r.centerFace.tile.w*r.centerFace.tile.z*.5;
+  float e=((emitter>0?cap:radius)+jitterLimit*texelAngle)*1.23+.00002;
+  r.crossesFace=cube && centerClip.w-max(abs(centerClip.x),abs(centerClip.y))*slope<=2*e+.0001;
   [branch] if(frame.lightAudit.y>0) {
-    float result=UniformVisibility(r,(emitter>0?cap:radius)+jitterLimit*texelAngle);
+    float result=UniformVisibility(r,centerClip,e,slope);
     if(result>=0) {++boundsHits; return result;}
   }
+  float3 up = abs(r.direction.y) < 0.999 ? float3(0,1,0) : float3(1,0,0);
+  float3 right = normalize(cross(up, r.direction));
+  float3 vertical = cross(r.direction, right);
   const float reach = 1.2247;
   bool compact=frame.localDebug.w>0;
   int search=compact?8:16;
@@ -190,7 +191,7 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
         delta = disc[i - search].xy * texelAngle;
       }
       float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
-      float blocker = BlockerAt(r, ray);
+      float blocker = BlockerAt(r, ray, true);
       usable = usable || blocker >= 0;
       if (blocker > 0) {
         sum += min(blocker, r.distanceToLight);
@@ -225,7 +226,7 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
     float u = saturate(tap.z / (prefix * prefix));
     float2 delta = jitter + RotateShadowTap(tap.xy,rotationPCSS) * (sqrt(u) * radius * reach);
     float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
-    float blocker = BlockerAt(r, ray);
+    float blocker = BlockerAt(r, ray, false);
     if (blocker < 0) continue;
     weight += 1 - u;
     if (blocker == 0) visible += 1 - u;

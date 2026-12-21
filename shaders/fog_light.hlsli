@@ -95,18 +95,26 @@ struct FogSupport {
   float4 zoneStart,zoneScale,zoneMass,zoneSlope;
 };
 
-float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor,out FogSupport support)
+float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,uint zoneMask,
+                     out float anchor,out FogSupport support)
 {
   support=(FogSupport)0;
   support.hazeStart=1-hazeFraction;
   support.hazeSlope=ray.y*hazeFraction*frame.fogHeight.y;
-  float lowY=start.y+min(ray.y*support.hazeStart,ray.y);
-  float density=hazeFraction*frame.fog.a*exp(clamp((frame.fogHeight.x-lowY)*frame.fogHeight.y,-20.,20.))
-                *MistAverage(0,abs(support.hazeSlope));
+  float density=hazeFraction*frame.fog.a;
+  [branch] if(frame.fogHeight.y!=0) {
+    float lowY=start.y+min(ray.y*support.hazeStart,ray.y);
+    density=density*exp(clamp((frame.fogHeight.x-lowY)*frame.fogHeight.y,-20.,20.))
+            *MistAverage(0,abs(support.hazeSlope));
+  }
   support.bounds=density>0 ? float2(support.hazeStart,1) : float2(1,0);
   float4 medium=float4(frame.fog.rgb,1)*density;
   float moment=(1-.5*hazeFraction)*density;
-  [loop] for(uint i=0;i<(uint)settings.x;++i) {
+  // Keep floor indices and accumulation order even when the ray misses
+  // an earlier zone. Each froxel passes all enabled zones.
+  [loop] while(zoneMask!=0) {
+    uint i=firstbitlow(zoneMask);
+    zoneMask&=zoneMask-1;
     float3 origin=mul(zones[i].inverseBox,float4(start,1)).xyz+.5;
     float3 delta=mul(zones[i].inverseBox,float4(ray,0)).xyz;
     if(any(abs(origin+.5*delta-.5)>.5+.5*abs(delta))) continue;
@@ -249,20 +257,20 @@ float4 IntegrateLamp(Lamp light,Beam beam,float3 ray,float begin,float dt,
   // stratification on the shoulders even for sub-cell spotlights.
   bool covered=!spot || (inner.x<=phi.x && inner.y>=phi.y && inner.y>inner.x);
   int taps=covered && phi.y-phi.x<.035 && beam.limits.y-beam.limits.x<.1*light.positionRange.w ? 1 : 4;
+  // Consecutive strata share the exact same endpoint, including the
+  // zero-width shoulders. Evaluate each optical column only once.
+  float edge=beam.limits.x;
+  float column=ColumnFraction(support,(edge+(beam.centre-begin))/dt);
   [loop] for(int i=0;i<taps;++i) {
     float2 ends=taps==1 ? phi : FogBeamAngles(phi,inner,i);
     if(ends.y<=ends.x) continue;
-    float2 interval=beam.limits;
-    if(taps>1) {
-      // Keep the clipped endpoints exact. atan/tan can lose most of a
-      // short interval far from the closest point on the ray.
-      float2 projected=clamp(tan(ends)/invScale,beam.limits.x,beam.limits.y);
-      if(ends.x>phi.x) interval.x=projected.x;
-      if(ends.y<phi.y) interval.y=projected.y;
-    }
-    float2 rel=(interval+(beam.centre-begin))/dt;
-    float a=ColumnFraction(support,rel.x);
-    float b=ColumnFraction(support,rel.y);
+    float2 interval=float2(edge,beam.limits.y);
+    if(ends.y<phi.y)
+      interval.y=clamp(tan(ends.y)/invScale,beam.limits.x,beam.limits.y);
+    float a=column;
+    float b=ColumnFraction(support,(interval.y+(beam.centre-begin))/dt);
+    edge=interval.y;
+    column=b;
     float weight=FogBeamWeight(a,b,density*dt,1);
     if(weight<=0) continue;
     float x=taps==1 ? .5*(interval.x+interval.y) :

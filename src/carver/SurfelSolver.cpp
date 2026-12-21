@@ -341,21 +341,26 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
   const Lookup index(samples,*result);
   const auto lights = Emitters(env);
   const float farDistance = glm::length(bounds_.max-bounds_.min)+1.f;
+  // Probe GI stores indirect light only. Use the standalone capture's
+  // direct and visible sky terms once, at the same hit as the GI gather.
+  const auto* captureGI=env.standalone ? env.reflectionGI.get() : nullptr;
+  auto captureDirect=[&](V origin,V normal) {
+    V direct=bake::Incident(*this,origin,normal,env,lights,farDistance);
+    float reach=farDistance;
+    if (normal.y>0 && !Occluded(origin,normal,reach))
+      direct+=glm::mix(env.skyHorizon,env.skyTop,normal.y);
+    return direct;
+  };
   auto capture=[&]() -> std::shared_ptr<const ReflectionField> {
     if(!env.automatic && env.captures.empty()) return {};
     #include "ReflectionBake.inl"
   };
   // Standalone probes need surface radiance, but no transport cache,
   // indirect passes or packed surface atlas. Reuse unchanged captures.
-  if (env.standalone && !refresh) {
+  if (env.standalone && !refresh && !captureGI) {
     for (const auto& sample:samples) {
       if (stopped()) return {};
-      auto& light=*sample.light;
-      light.direct=Direct(*this,sample,env,lights,farDistance);
-      float reach=farDistance;
-      auto n=sample.surface->normal;
-      if (n.y>0 && !Occluded(sample.Origin(),n,reach))
-        light.direct+=glm::mix(env.skyHorizon,env.skyTop,n.y);
+      sample.light->direct=captureDirect(sample.Origin(),sample.surface->normal);
     }
     result->completedPasses=1;
   }

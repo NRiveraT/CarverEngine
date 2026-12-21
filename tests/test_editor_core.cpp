@@ -6,6 +6,7 @@
 #include <engine/UndoOrder.h>
 #include <live/History.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -92,6 +93,82 @@ TEST_CASE("Undo order: a reloaded tool's steps are forgotten, a step that can't 
   cave.history.Reset(nlohmann::json(5));
   Undo(app);
   CHECK(scene.value == 0);
+}
+
+TEST_CASE("Static probe level settings survive saves, switches and explicit launch overrides")
+{
+  const auto id=std::chrono::steady_clock::now().time_since_epoch().count();
+  const auto path=(fs::temp_directory_path() / ("carver_static_probe_"+std::to_string(id)+".scene.json")).string();
+  REQUIRE_FALSE(fs::exists(path));
+  struct Cleanup {
+    std::string path;
+    ~Cleanup() {std::error_code ec; fs::remove(path,ec);}
+  } cleanup{path};
+  Scene level;
+  auto& r=level.render;
+  r.lightingMode=LightingMode::StaticProbes;
+  r.probeRays=128;
+  r.probeBounces=3;
+  r.probeSpacingCm=75;
+  r.autoBakeProbes=false;
+  r.probeFireflyClamp=4.25f;
+  r.pathBake={50,256,2,.35f};
+  REQUIRE(SaveScene(path,level));
+  Scene loaded;
+  REQUIRE(LoadScene(path,loaded));
+  auto& current=loaded.render;
+  AppOptions options;
+  options.ApplyProbeOverrides(current);
+  CHECK(current.StaticProbes());
+  CHECK_FALSE(current.PathTraced());
+  CHECK(current.probeRays==128);
+  CHECK(current.probeBounces==3);
+  CHECK(current.probeSpacingCm==75);
+  CHECK_FALSE(current.autoBakeProbes);
+  CHECK(current.probeFireflyClamp==4.25f);
+  CHECK(current.pathBake==r.pathBake);
+
+  options.probeRays=96;
+  options.probeBounces=1;
+  options.ApplyProbeOverrides(current);
+  CHECK(current.probeRays==96);
+  CHECK(current.probeBounces==1);
+  CHECK(current.probeSpacingCm==75);
+  options.tileCheck=1;
+  options.ApplyProbeOverrides(current);
+  CHECK(current.PathTraced());
+  options.staticProbeGI=true;
+  options.ApplyProbeOverrides(current);
+  CHECK(current.StaticProbes());
+
+  // Opening a legacy level replaces all settings, including any overrides.
+  auto legacy=nlohmann::json(level);
+  for(auto field:{"lightingMode","probeRays","probeBounces","probeSpacingCm","autoBakeProbes","probeFireflyClamp"})
+    legacy["render"].erase(field);
+  std::ofstream(path)<<legacy.dump();
+  REQUIRE(LoadScene(path,loaded));
+  CHECK(current.lightingMode==LightingMode::Approximate);
+  CHECK(current.probeRays==96);
+  CHECK(current.probeBounces==1);
+  CHECK(current.probeSpacingCm==0);
+  CHECK(current.autoBakeProbes);
+  CHECK(current.probeFireflyClamp==0.f);
+
+  r.probeRays=100000;
+  r.probeBounces=-1;
+  r.probeSpacingCm=100000;
+  r.probeFireflyClamp=100000.f;
+  REQUIRE(SaveScene(path,level));
+  REQUIRE(LoadScene(path,loaded));
+  CHECK(current.StaticProbes());
+  CHECK(current.probeRays==192);
+  CHECK(current.probeBounces==1);
+  CHECK(current.probeSpacingCm==500);
+  CHECK(current.probeFireflyClamp==256.f);
+  r.probeFireflyClamp=-1.f;
+  REQUIRE(SaveScene(path,level));
+  REQUIRE(LoadScene(path,loaded));
+  CHECK(current.probeFireflyClamp==0.f);
 }
 
 TEST_CASE("Level paths: relative ones come from the project root, not the current directory")

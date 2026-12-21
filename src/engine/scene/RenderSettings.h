@@ -52,8 +52,8 @@ struct ColorGrade {
 };
 BOOST_DESCRIBE_STRUCT(ColorGrade, (), (contrast,saturation,warmth,bloom,threshold,strength,radius))
 
-enum class LightingMode { Approximate, PathTraced };
-BOOST_DESCRIBE_ENUM(LightingMode, Approximate, PathTraced)
+enum class LightingMode { Approximate, PathTraced, StaticProbes };
+BOOST_DESCRIBE_ENUM(LightingMode, Approximate, PathTraced, StaticProbes)
 
 struct PathBakeSettings {
   int spacingCm=25, samples=64, bounces=4;
@@ -96,9 +96,13 @@ struct RenderSettings {
   float skyAmbientFloor = 0.0f;  // the least ambient kept where no sky is seen (0..1)
   LightingMode lightingMode = LightingMode::Approximate;
   PathBakeSettings pathBake;
+  int probeRays=96, probeBounces=1, probeSpacingCm=0; // 0 cm selects automatic spacing
+  bool autoBakeProbes=true;
+  float probeFireflyClamp=0.f; // Zero keeps the original, unlimited bounce samples.
+  bool StaticProbes() const { return lightingMode==LightingMode::StaticProbes; }
   bool hybridLighting = true; // Approximate mode only. Old probe-only levels keep their setting.
   bool PathTraced() const { return lightingMode==LightingMode::PathTraced; }
-  bool UsesSurfaces() const { return PathTraced() || hybridLighting; }
+  bool UsesSurfaces() const { return PathTraced() || (!StaticProbes() && hybridLighting); }
   int surfaceLayout = 0; // Dense, sparse bricks, projected virtual surface lightmaps, continuous sparse
   float surfelSpacing = 0.20f;
   float bounceSmoothing = 1.f;
@@ -110,7 +114,7 @@ struct RenderSettings {
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
 BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
-                                           shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake))
+                                           shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake, probeRays, probeBounces, probeSpacingCm, autoBakeProbes, probeFireflyClamp))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and
 // Show menu. Not scene data: never saved.

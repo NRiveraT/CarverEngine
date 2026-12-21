@@ -2,6 +2,7 @@
 #include <engine/gpu/StaticProbeDebug.h>
 #include <array>
 #include <exception>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -49,14 +50,28 @@ std::vector<Direction> Directions(unsigned rays) {
   return table;
 }
 
+// Limit the completed path, never the individual emitters or filtered lobe.
+// Scaling all channels together preserves the colour of very bright paths.
+V ProbePathRadiance(V c,float limit) {
+  if(!std::isfinite(c.r) || !std::isfinite(c.g) || !std::isfinite(c.b)) return V(0);
+  c=glm::max(c,V(0));
+  if(limit>0) {
+    const double luminance=.2126*c.r+.7152*c.g+.0722*c.b;
+    if(luminance>limit) return V(glm::dvec3(c)*(limit/luminance));
+  }
+  // Leave headroom for the 192-ray sum and the x256 log encoding even
+  // with extreme finite inputs. This is far above the texture's range.
+  return glm::min(c,V(std::numeric_limits<float>::max()/1024.f));
+}
+
 uint8_t Byte(float x) {
   return uint8_t(std::lround(std::clamp(x,0.f,1.f)*255.f));
 }
 
 // Keep an air sample beyond the outer surfaces. Fit all three dimensions
 // together. A distant object can reduce detail but cannot truncate a room.
-template<class Classify,class Stopped>
-std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,Stopped stopped) {
+template<class Classify,class AirLayer,class Stopped>
+std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,AirLayer airLayer,Stopped stopped) {
   const V size=box.max-box.min;
   if(!glm::all(glm::greaterThanEqual(size,V(0))) || !std::isfinite(glm::length(size)))
     throw std::runtime_error("Invalid bounds for probe lighting.");
@@ -96,6 +111,32 @@ std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,St
         data[4*id+1]=uint8_t(slots>>8);
       }
       if(slots>capacity || !slots) continue;
+      // A surface shell alone leaves movable receivers in an empty band.
+      // Use the address table's unused alpha byte as scratch. Admit whole
+      // layers above floors, nearest first, without evicting surface probes,
+      // changing spacing or favouring one end of the world in scan order.
+      std::array<unsigned,16> layers{};
+      for(unsigned id=0;id<count;++id) {
+        if((id&63)==0 && stopped()) return {};
+        if(data[4*id+2]!=StaticProbeDebug::Skipped) continue;
+        const V p=volume->origin+V(id%d.x,(id/d.x)%d.y,id/(d.x*d.y))*cell;
+        const auto layer=airLayer(p,cell);
+        data[4*id+3]=layer;
+        ++layers[layer];
+      }
+      unsigned remaining=unsigned(capacity)-slots,last=0;
+      while(last+1<layers.size() && layers[last+1]<=remaining) remaining-=layers[++last];
+      for(unsigned id=0;id<count;++id) {
+        auto* address=data.data()+4*id;
+        const auto layer=address[3];
+        if(!layer) continue;
+        address[3]=0;
+        if(layer>last) continue;
+        ++slots;
+        address[0]=uint8_t(slots);
+        address[1]=uint8_t(slots>>8);
+        address[2]=0;
+      }
       const auto slices=(count+24*slots+slice-1)/slice;
       volume->dims={256,256,int(slices)};
       data.resize(4*slices*slice);
@@ -109,6 +150,102 @@ std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,St
 }
 } // namespace
 
+// CPU counterpart of StaticDiffuse in shaders/static_probes.hlsli. Read the
+// quantized, filtered lobes directly so captures see the same field as Lit.
+bool ReadStaticProbeGI(const SkyVolume& field,V point,V n,V& indirect) {
+  indirect=V(0);
+  const auto grid=StaticProbeDebug::Grid(field);
+  const float n2=glm::dot(n,n);
+  if(!grid.x || !(n2>0) || !std::isfinite(n2)) return false;
+  n/=std::sqrt(n2);
+  const V pos=(point-field.origin)*(1.f/field.cell);
+  const V q=pos+.5f*n;
+  if(!glm::all(glm::greaterThan(q,V(-1))) || !glm::all(glm::lessThan(q,V(grid)))) return false;
+  const glm::ivec3 base(glm::floor(q));
+  const V f=q-V(base);
+  const bool compact=field.probeGrid.x!=0;
+  const auto* data=field.texels.data();
+  // Byte decoding is independent of the field. Avoid exponentials inside
+  // the eight-corner gather for every cubemap ray.
+  static const auto linear=[] {
+    std::array<float,256> table{};
+    for(unsigned i=0;i<256;++i) table[i]=(std::exp2(16.f*i/255.f)-1.f)/256.f;
+    return table;
+  }();
+  V sum(0);
+  float total=0;
+  for(int k=0;k<8;++k) {
+    const glm::ivec3 bit(k&1,(k>>1)&1,k>>2);
+    const auto p=base+bit;
+    if(glm::any(glm::lessThan(p,glm::ivec3(0))) || glm::any(glm::greaterThanEqual(p,grid))) continue;
+    const auto width=field.dims.x;
+    const uint8_t* header;
+    const uint8_t* tile;
+    if(compact) {
+      header=data+4*((p.z*grid.y+p.y)*grid.x+p.x);
+      const unsigned slot=header[0]+256u*header[1];
+      if(!slot) continue;
+      const size_t start=size_t(grid.x)*grid.y*grid.z+24*(slot-1);
+      if(start+24>field.texels.size()/4) continue;
+      tile=data+4*start;
+    } else {
+      tile=data+4*((p.z*field.dims.y+4*p.y)*width+4*p.x);
+      header=tile+4*(3*width+2);
+    }
+    auto pixel=[&](int i) {return tile+4*(compact?i:i/4*width+i%4);};
+    if(!tile[3] || header[3]>240) continue;
+    const V delta=V(p)-pos+StaticProbeDebug::Offset(header[3]);
+    const V dir=.16f*n-delta;
+    const auto a=glm::abs(dir);
+    glm::vec2 oct=glm::vec2(dir)/std::max(a.x+a.y+a.z,1.e-6f);
+    if(dir.z<0) oct=glm::vec2((1-std::abs(oct.y))*(oct.x<0?-1:1),
+                              (1-std::abs(oct.x))*(oct.y<0?-1:1));
+    // Match StaticDepthUV and the hardware bilinear footprint in Lit.
+    // Interpolate both moments before taking their difference. The four
+    // directional taps always belong to this one probe.
+    const auto uv=glm::clamp(oct*2.f+1.5f,0.f,3.f);
+    const glm::ivec2 lo(uv),hi=glm::min(lo+1,glm::ivec2(3));
+    const glm::vec2 t=uv-glm::vec2(lo);
+    auto at=[&](int x,int y) {
+      const int b=x+4*y;
+      const auto* d=compact?pixel(6+b):pixel(6+b/2)+2*(b&1);
+      return glm::vec2(d[0],d[1])*(1.f/255.f);
+    };
+    const auto moments=glm::mix(glm::mix(at(lo.x,lo.y),at(hi.x,lo.y),t.x),
+                                glm::mix(at(lo.x,hi.y),at(hi.x,hi.y),t.x),t.y);
+    const float distanceToPoint=glm::length(dir)*.57735027f;
+    if(moments.x==0 && moments.y==0 && distanceToPoint>0) continue;
+    const float variance=std::abs(moments.y-moments.x*moments.x);
+    const float gap=std::max(0.f,distanceToPoint-moments.x);
+    const float vis=gap>0?variance/std::max(variance+gap*gap,1.e-12f):1.f;
+    const float wrap=.5f+.5f*glm::dot(delta,n)/std::sqrt(std::max(glm::dot(delta,delta),1.e-12f));
+    const float weight=(wrap*wrap+.2f)*std::max(.05f,vis*vis*vis);
+    const float scale=std::min(1.f,weight/.2f);
+    const V tri=glm::max(glm::mix(1.f-f,f,V(bit)),V(.001f));
+    const float w=weight*scale*scale*tri.x*tri.y*tri.z;
+    // All compact distance entries repeat the same two axial clearances.
+    const V limits=compact ? V(pixel(6)[2],header[2],pixel(6)[3]) : V(header[0],header[1],header[2]);
+    V light(0);
+    bool visible=true;
+    for(int axis=0;axis<3;++axis) {
+      const auto* lobe=pixel(2*axis+(n[axis]<0));
+      const auto negative=lobe[3];
+      if(!negative || (negative<255 && delta[axis]>1.5f*(negative/255.f)+.004f) ||
+         (limits[axis]<255 && -delta[axis]>1.5f*(limits[axis]/255.f)+.004f)) {
+        visible=false;
+        break;
+      }
+      light+=n[axis]*n[axis]*V(linear[lobe[0]],linear[lobe[1]],linear[lobe[2]]);
+    }
+    if(!visible) continue;
+    sum+=w*light;
+    total+=w;
+  }
+  if(total<=0) return false;
+  indirect=sum/total;
+  return true;
+}
+
 std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting& env,
     const std::atomic<bool>* cancel,std::atomic<unsigned>* progress) {
   auto stopped=[&] {return cancel && cancel->load();};
@@ -118,7 +255,20 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
     if(InRock(p,std::sqrt(3.f)*cell)) return StaticProbeDebug::Rock;
     return StaticProbeDebug::Active;
   };
-  auto field=ProbeGrid(bounds_,env.probeSpacingCm,classify,stopped);
+  // Cover standing receivers independently of movable objects. The normal
+  // offset and upper interpolation corner reach up to 1.5 cells above them.
+  // Test the first surface only, never populate through a floor or ceiling.
+  constexpr float standingHeight=2.f;
+  auto airLayer=[&](V p,float cell)->uint8_t {
+    float distance=standingHeight+1.5f*cell;
+    const V down(0,-1,0);
+    V normal(0);
+    if(!Trace(0,p,down,down,distance,&normal) || normal.y<.5f) return 0;
+    return uint8_t(std::min(15,1+int(distance/cell)));
+  };
+  auto box=bounds_;
+  box.max.y=std::max(box.max.y,box.min.y+standingHeight);
+  auto field=ProbeGrid(box,env.probeSpacingCm,classify,airLayer,stopped);
   if(!field) return {};
   const bool compact=field->probeGrid.x!=0;
   const auto d=compact?field->probeGrid:field->dims/glm::ivec3(4,4,1);
@@ -126,6 +276,8 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
   const auto lights=bake::Emitters(env);
   const unsigned rays=std::clamp(env.probeRays,32,192);
   const int bounces=std::clamp(env.probeBounces,1,4);
+  const float fireflyClamp=std::isfinite(env.probeFireflyClamp)
+                            ? std::clamp(env.probeFireflyClamp,0.f,256.f) : 0.f;
   const bool emissive=std::any_of(materials_.begin(),materials_.end(),[](const auto& m){
     return glm::any(glm::greaterThan(V(m.params.emission),V(0)));
   });
@@ -168,7 +320,8 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
     };
     if(!compact) {
       const auto state=classify(p,cell);
-      if(state!=StaticProbeDebug::Active) return reject(state);
+      if(state!=StaticProbeDebug::Active &&
+         (state!=StaticProbeDebug::Skipped || !airLayer(p,cell))) return reject(state);
     }
     // A regular lattice can put the only possible contributor inside a
     // solid. Seek a nearby air gap across its closest exit, then trace
@@ -263,6 +416,7 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
           }
         }
       }
+      incoming=ProbePathRadiance(incoming,fireflyClamp);
       for(unsigned axis=0;axis<3;++axis)
         irradiance[axis*2+(dir[axis]<0)]+=glm::vec4(incoming,1)*std::abs(dir[axis]);
       const float r=std::min(1.f,t/diagonal);
@@ -360,5 +514,43 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
   result->completedPasses=1;
   if(progress) progress->store(100);
   return result;
+}
+
+std::shared_ptr<const SurfelSet> WorldLighting::SolveStaticLighting(SurfelLighting input,
+    const SurfelSet* previous,const std::atomic<bool>* cancel,std::atomic<unsigned>* progress,
+    const std::string& path,bool force,bool cacheOnly) {
+  auto stopped=[&] {return cancel && cancel->load();};
+  if(stopped()) return {};
+  std::shared_ptr<SurfelSet> field;
+  if(input.capturesOnly) {
+    if(!previous || !previous->preview || previous->preview->layout!=SurfaceLayout::StaticProbes ||
+       !ValidSurfaceVolume(*previous->preview))
+      throw std::runtime_error("Wait for static lighting to finish before refreshing reflections.");
+    // Share only the immutable diffuse result. Old cubemaps can have the
+    // same centres but a different field or brightness.
+    field=std::make_shared<SurfelSet>(*previous);
+    field->reflections.reset();
+    field->reflectionCacheState=ProbeCacheState::Memory;
+  } else {
+    field=CachedStaticProbes(input,path,force,cancel,progress,cacheOnly);
+    if(!field || stopped()) return {};
+  }
+  if(input.automatic || std::any_of(input.captures.begin(),input.captures.end(),
+                                  [](const auto& probe){return probe.enabled;})) {
+    // BakeStaticProbes has finished neighbourhood filtering and packing.
+    // Read exactly the volume published with this set, including on refresh.
+    input.reflectionGI=field->preview;
+    input.standalone=true;
+    input.capturesOnly=false;
+    if(!input.forceCaptures && !force && RestoreProbeReflections(*field,input,path,cancel))
+      return stopped() ? nullptr : field;
+    if(stopped()) return {};
+    if(cacheOnly) return field;
+    const auto captures=SolveSurfels(.5f,input,nullptr,cancel);
+    if(!captures || stopped()) return {};
+    field->reflections=captures->reflections;
+    SaveProbeReflections(*field,input,path,cancel);
+  }
+  return stopped() ? nullptr : field;
 }
 } // namespace cave::carver

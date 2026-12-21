@@ -69,9 +69,20 @@ struct SurfelLighting {
   std::shared_ptr<const TileRequest> tiles;
   int probeRays=96, probeBounces=1, probeSpacingCm=0;
   bool forceCaptures=false;
+  // Capture input only. This is the final immutable RGBA8 field used by Lit.
+  std::shared_ptr<const SkyVolume> reflectionGI;
+  float reflectionGIIntensity=1.f;
+  float probeFireflyClamp=0.f; // Maximum linear luminance per GI path. Zero disables limiting.
 };
+// StaticDiffuse before the scene's indirect intensity. Unsupported points
+// return false and zero, including points occluded by a thin wall.
+bool ReadStaticProbeGI(const SkyVolume& field,glm::vec3 point,glm::vec3 normal,glm::vec3& indirect);
 struct TransportCache;
+enum class ProbeCacheState { Memory, Saved, Loaded, WriteFailed };
 struct SurfelSet {
+  uint64_t probeCacheKey=0;
+  ProbeCacheState probeCacheState=ProbeCacheState::Memory;
+  ProbeCacheState reflectionCacheState=ProbeCacheState::Memory;
   std::shared_ptr<const TileViews> tiles;
   std::shared_ptr<const ReflectionField> reflections;
   unsigned probePageMisses=0;
