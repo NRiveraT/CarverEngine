@@ -73,7 +73,7 @@ public:
   // Extra things to draw (e.g. Carver's cave chunks).
   virtual void AddDrawItems(App&, std::vector<DrawItem>&) {}
   // Extra static collision (e.g. the cave mesh), added on entering Play.
-  virtual void AddStaticMeshes(App&, std::vector<StaticMesh>&) {}
+  virtual void AddStaticMeshes(App&, std::vector<StaticMesh>&, bool) {}
   // Extra lights for this frame only, not part of the scene (e.g. previews).
   virtual void AddLights(App&, std::vector<Light>&) {}
   // Once, after ImGui is created and before DPI scaling: style and fonts.
@@ -169,9 +169,9 @@ public:
   {
     for (auto& l : layers_) l->AddDrawItems(app, items);
   }
-  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes) override
+  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bool reuse) override
   {
-    for (auto& l : layers_) l->AddStaticMeshes(app, meshes);
+    for (auto& l : layers_) l->AddStaticMeshes(app, meshes, reuse);
   }
   void AddLights(App& app, std::vector<Light>& lights) override
   {
@@ -190,6 +190,9 @@ struct AppOptions {
   std::string iniPath;     // ImGui layout file (project root), empty: ImGui's default
   bool noVsync = false;
   static constexpr int MaxAutomationFps = 30;
+  bool tileClusters=false;
+  bool staticProbeGI=false; // session-only, never persisted into the level
+  int tileCheck=-1; // opt-in, guarded, offscreen comparisons only
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
   bool startInPlay = false;
   bool gpuDebug = false;
@@ -217,7 +220,7 @@ public:
 
   // Call after any edit that changes collision (objects, cave). Physics is
   // rebuilt on the next EnterPlay.
-  void MarkCollisionDirty() { collisionDirty_ = collisionWireDirty_ = true; }
+  void MarkCollisionDirty() { motionDirty_=true; collisionDirty_ = collisionWireDirty_ = true; }
 
   // All tool layers (the live editor calls the panel hooks through it).
   ToolLayer* Tools() { return tools_.get(); }
@@ -251,6 +254,9 @@ public:
   Renderer renderer;
   Physics physics;
   Scene scene;
+  std::string dependencyIssue, previewAsset;
+  size_t dependencyKey=0;
+  void ResolveModels(bool reload=false);
   // The player actor (assets/player.actor.json), edited in the Player window.
   ActorAsset playerAsset;
   std::string playerLoadFailure;
@@ -263,7 +269,10 @@ public:
   // Preserve each asset's original filename, including hand-authored files.
   std::map<std::string,std::string> actorPaths;
   ActorWorld actorWorld;
-  std::vector<glm::mat4> actorBoxes_;
+  const LevelMotion& Motion();
+  void UpdatePlay(float dt);  // CPU simulation only, shared with the Play smoke test
+  void CollectLights(std::vector<Light>& out,RenderDebug& debug);
+
   std::string ActorPath(const std::string& actorName) const;
   Camera camera;
   FrameInput input;
@@ -301,6 +310,9 @@ public:
   std::shared_ptr<const SkyVolume> skyVolume;
   std::shared_ptr<const SkyVolume> surfelPreview;
   float indirectGain = 1.f;
+  bool tileCheckReady=false, tileCheckFailed=false;
+  int tileViewMode=0;
+  std::shared_ptr<const SkyVolume> tileView;
   int surfaceDiagnostic = 0;
   bool includeProbeSky = true;
   // A tool window to open and bring forward on the next frame, by its title
@@ -315,10 +327,9 @@ public:
 private:
   void BeginIm3dFrame(float dt);
   void RebuildPhysics();
-  void CollectStaticMeshes(std::vector<StaticMesh>& meshes);
+  void CollectStaticMeshes(std::vector<StaticMesh>& meshes, bool reuse=false);
   // Edit-mode view mode and Show flags applied to this frame's draw list and render settings.
   void ApplyView(std::vector<DrawItem>& items, RenderDebug& debug);
-  void UpdatePlay(float dt);
   void LoadActorAssets();
   // Placed actors as runtime draw items: probe-lit, outside the static surface cache.
   void AddActorDrawItems(std::vector<DrawItem>& items);
@@ -326,15 +337,32 @@ private:
   std::vector<ActorDraw> actorDraws_;  // reused each frame
   std::unique_ptr<ToolLayer> tools_;
   Mode mode_ = Mode::Play;
+  LevelMotion editMotion_;
+  bool motionDirty_=true;
   bool collisionDirty_ = true;
   bool collisionWireDirty_ = true;
   GpuMesh collisionWire_;  // Show > Collision: all static collision as one line mesh
   std::shared_ptr<const WorldGeometry> uploadedGeometry_;
   std::map<uint32_t, GpuMesh> brushMeshes_;
+  struct BakedBrush {
+    std::shared_ptr<const MeshData> surface;
+    GpuMesh mesh;
+    bool used=false;
+  };
+  std::map<uint32_t, BakedBrush> bakedBrushes_;
   void SyncBrushMeshes();
   std::map<std::string,GpuMesh> modelMeshes_;
+  float animationTime_=0;
+  struct PosedModel {
+    GpuMesh mesh;
+    bool used=false;
+    size_t bytes=0;
+    float sampledAt=0;
+    JointPose lastPose;
+  };
+  std::map<std::string,PosedModel> poses_;
   void SyncModels();
-  void ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model,const Object* placed=nullptr);
+  void ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model,const Object* placed=nullptr,const JointPose* pose=nullptr);
   std::array<GpuMesh, 4> primitives_{};
   float playYaw_ = 0.0f, playPitch_ = 0.0f;
   bool hasCharacter_ = false;

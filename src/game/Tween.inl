@@ -112,12 +112,15 @@ static const ActorState* TriggerSource(const ActorState& self,const BehaviorNode
     if (pins.actorIndex<0 || pins.actorIndex>=int(context.actors->size())) return nullptr;
     source=&(*context.actors)[pins.actorIndex];
   }
-  if (pins.component<0) return nullptr;
+  if (!source->alive || pins.component<0 || pins.component>=int(source->asset.components.size())) return nullptr;
   const auto& parts=source->asset.components;
   auto* box=std::get_if<MeshPart>(&parts[pins.component]);
   if (!box || !box->triggerBox) return nullptr;
   auto root=source->Pose();
-  if (source->asset.kind==ActorKind::Player) root.position=context.playerPosition;
+  if (source->asset.kind==ActorKind::Player) {
+    if (context.playerFrames) root=UsesBodyRoot(parts,pins.component)?context.playerBody:context.playerView;
+    else root.position=context.playerPosition;
+  }
   world=ToMatrix(root)*PartTransform(parts,pins.component);
   return source;
 }
@@ -154,6 +157,7 @@ static void SnapshotOverlaps(ActorState& self,const LogicContext& context,std::v
       bodies.push_back({0,glm::mat4(1)});
       for (int j=0;j<int(context.actors->size()) && j<int(ActorWorld::kMaxActors);++j) {
         auto& actor=(*context.actors)[j];
+        if (!actor.alive || !actor.collisionEnabled || (actor.holder!=-2 && actor.parentComponent<0)) continue;
         const auto& parts=actor.asset.components;
         for (int k=0;k<int(parts.size()) && bodies.size()<=1024;++k) {
           const auto* m=std::get_if<MeshPart>(&parts[k]);

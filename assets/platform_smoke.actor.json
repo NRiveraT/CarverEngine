@@ -1,0 +1,193 @@
+{
+  "components": [
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.07999999821186066,
+          0.27000001072883606,
+          0.3100000023841858
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": true,
+      "componentId": 350101,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Static",
+      "model": "",
+      "modelId": "",
+      "name": "Deck",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        3.0,
+        0.4000000059604645,
+        3.0
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.2199999988079071,
+          0.23999999463558197,
+          0.28999999165534973
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 350102,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Static",
+      "model": "",
+      "modelId": "",
+      "name": "Post",
+      "offset": [
+        1.0,
+        1.649999976158142,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.07999999821186066,
+        3.0,
+        0.07999999821186066
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "componentId": 350103,
+      "mode": "PingPong",
+      "name": "Shuttle",
+      "seconds": 2.0,
+      "smooth": false,
+      "spinDegPerSecond": [
+        0.0,
+        30.0,
+        0.0
+      ],
+      "startMoving": true,
+      "travel": [
+        6.0,
+        0.0,
+        0.0
+      ],
+      "type": "Mover"
+    }
+  ],
+  "input": {
+    "bindings": []
+  },
+  "kind": "Object",
+  "logic": {
+    "behaviors": [],
+    "rules": [],
+    "slots": [],
+    "variables": []
+  },
+  "name": "Test Platform",
+  "version": 1
+}

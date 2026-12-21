@@ -3,8 +3,8 @@
 #include <engine/physics/Physics.h>
 
 namespace cave {
-// Account for expanded placements as well as unique uploads. WorldLighting
-// stores triangles in world space, so sharing GPU buffers alone isn't enough.
+// Keep the separate scene admission limit. ModelCollision still expands each
+// placement even when the lighting snapshot shares its local geometry.
 inline bool ModelPlacementsFit(const Scene& scene,const ModelAsset* replacement=nullptr,
                                const Object* extra=nullptr)
 {

@@ -52,13 +52,13 @@ float FogEdgeCoverage(float a,float b,float low,float high) {
 float ShaftPhase(int frameIndex) {
   return (float((39*frameIndex)&63)+.5f)/64.f;
 }
-// Preserve the full authored effort for noisy/local media, bright lamps
-// and long sightlines. Short uniform segments still get four strata.
+// Continue the distance ramp until it reaches the requested sample count.
+// Ending it at a fixed distance makes high settings jump by dozens of steps.
 int FogRaySteps(int requested,int cap,float metres,bool adaptive,bool bright,bool zones) {
   int steps=clamp(requested,4,64);
   if (adaptive && bright) steps*=2;
-  else if (adaptive && !zones && metres<16.f)
-    steps=min(steps,4+int(metres*.75f));
+  else if (adaptive && !zones)
+    steps=min(steps,4+int(clamp(metres,0.f,80.f)*.75f));
   return min(steps,clamp(cap,4,64));
 }
 int ShaftSamples(float metres,int remaining) {

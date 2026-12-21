@@ -93,12 +93,13 @@ Transform Player::AttachmentRoot(const App& app) const
 
 void Player::AddLights(const App& app, std::vector<Light>& lights) const
 {
-  if (logic_.State().visible) AppendActorLights(logic_.Running() ? logic_.State().asset : app.playerAsset,AttachmentRoot(app),&logic_.Lights(),lights);
+  if (logic_.State().visible) AppendActorLights(logic_.Running() ? logic_.State().asset : app.playerAsset,AttachmentRoot(app),&logic_.Lights(),lights,&bodyRoot_);
 }
 
 void Player::Reset(const glm::vec3& feet)
 {
   accumulator_ = 0.0f;
+  actualSpeed_=0;
   logic_.End();  // the next Update begins it from the authored state
   prevFeet_ = feet;
   jumpQueued_ = false;
@@ -120,12 +121,30 @@ void Player::Update(App& app, float dt)
   context.targets = &app.actorWorld.RuntimeTargets();
   context.objects = &app.scene.objects;
   context.hasPlayer = true;
+  context.scene=&app.scene;
+  context.world=&app.actorWorld;
+  context.eye=app.camera.position;
+  context.forward=app.camera.Forward();
+  context.playerState=&logic_.MutableState();
+  context.terrain=[&](glm::vec3 p,glm::vec3 dir,float length){
+    RayHit hit;
+    if (app.physics.Raycast(p,dir,length,hit,true))
+      return QueryHit{true,-1,-1,hit.distance,hit.position,hit.normal};
+    return QueryHit{};
+  };
+  context.falling=!app.physics.CharacterOnGround();
+  context.groundSpeed=actualSpeed_;
   context.playerPosition = app.physics.CharacterFeet();
   context.height=app.physics.CharacterHeight();
   context.radius=app.Dims().radius;
   context.interactPressed=ActionPressed(app,app.playerAsset.input,"Interact");
   context.interactReleased=!ActionDown(app,app.playerAsset.input,"Interact");
+  context.down = [&app](const ActorAsset& a,const std::string& key){return ActionDown(app,a.input,key);};
   context.pressed = [&app](const ActorAsset& a, const std::string& action) { return ActionPressed(app, a.input, action); };
+  context.playerFrames=true;
+  context.playerView=AttachmentRoot(app);
+  context.playerBody.position=context.playerPosition;
+  context.playerBody.rotationDeg.y=app.camera.yawDeg;
   logic_.Step(actor, dt, context);
   const auto& runtime = logic_.State().asset;
   const PlayerDims dims = PlayerDimsOf(runtime);
@@ -159,6 +178,16 @@ void Player::Update(App& app, float dt)
   if (moving) dir = glm::normalize(dir);
   const float airControl = mv ? mv->walk.airControl : 1.0f;
 
+  glm::vec3 rootVelocity{};
+  bool drive=false;
+  for (const auto& c:runtime.components) if (auto* part=std::get_if<MeshPart>(&c);
+      part && dt>0 && glm::length(part->rootDelta)>1e-7f) {
+    auto d=part->rootDelta;
+    float strike=glm::length(glm::vec2(d.x,d.z))/std::min(dt,ActorWorld::kMaxStep);
+    drive=moving && std::isfinite(strike) && strike>.01f && strike<50.f;
+    rootVelocity=dir*strike;
+    break;
+  }
   accumulator_ += dt;
   while (accumulator_ >= kStep) {
     // Crouch: a shorter capsule; standing up waits for room above.
@@ -171,12 +200,16 @@ void Player::Update(App& app, float dt)
     const float speed = !mv ? 0.0f : crouched_ ? mv->crouch.speed : sprinting_ ? mv->sprint.speed : mv->walk.speed;
 
     prevFeet_ = app.physics.CharacterFeet();
-    app.physics.UpdateCharacter(kStep, dir * speed, jumpQueued_, dims, airControl);
+    app.physics.UpdateCharacter(kStep, drive ? rootVelocity : dir * speed, jumpQueued_, dims, airControl);
+    const auto delta=app.physics.CharacterFeet()-prevFeet_;
+    actualSpeed_=glm::length(glm::vec2(delta.x,delta.z))/kStep;
     jumpQueued_ = false;
     accumulator_ -= kStep;
   }
   const glm::vec3 feet = glm::mix(prevFeet_, app.physics.CharacterFeet(), accumulator_ / kStep);
 
+  bodyRoot_.position=feet;
+  bodyRoot_.rotationDeg.y=app.camera.yawDeg;
   // Eye height eases between standing and crouched; the view widens while sprinting.
   const float blendTime = mv ? std::max(mv->crouch.blendSeconds, 0.01f) : 0.15f;
   crouchBlend_ = std::clamp(crouchBlend_ + (crouched_ ? dt : -dt) / blendTime, 0.0f, 1.0f);
@@ -184,6 +217,13 @@ void Player::Update(App& app, float dt)
   const float crouchEye = mv ? std::min(mv->crouch.eyeHeight, dims.crouchHeight - 0.05f) : dims.eyeHeight;
   const float eye = glm::mix(dims.eyeHeight, crouchEye, crouchBlend_);
   app.camera.position = feet + glm::vec3(0, eye, 0);
+  if (cam) {
+    for (int i=0;i<int(runtime.components.size());++i) if (std::get_if<PlayerCamera>(&runtime.components[i])==cam) {
+      const glm::vec3 p(PartTransform(runtime.components,i)[3]);
+      app.camera.position=feet+right*p.x-forward*p.z+glm::vec3(0,glm::mix(p.y,crouchEye,crouchBlend_),0);
+      break;
+    }
+  }
   if (cam) app.camera.fovDeg = cam->fovDeg + (mv ? mv->sprint.fovKickDeg : 0.0f) * sprintBlend_;
 
   // Automated runs holding keys (--play-keys) log what the player is doing.

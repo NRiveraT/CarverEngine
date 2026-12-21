@@ -72,7 +72,7 @@ void to_json(json& j, const Component& c)
         j = json(v);
         j["componentId"] = v.componentId;
         using Part=std::decay_t<decltype(v)>;
-        if constexpr (std::is_same_v<Part,MeshPart> || std::is_same_v<Part,LightComponent>) j["parentId"]=v.parentId;
+        if constexpr (std::is_same_v<Part,MeshPart> || std::is_same_v<Part,LightComponent> || std::is_same_v<Part,PlayerCamera>) j["parentId"]=v.parentId;
         j["type"] = std::decay_t<decltype(v)>::kType;
       },
       c);
@@ -90,7 +90,7 @@ bool ComponentFromJson(const json& j, Component& c)
     j.get_to(v);
     if (auto id = j.find("componentId"); id != j.end() && id->is_number_unsigned() && id->get<uint64_t>())
       v.componentId = id->get<uint64_t>();
-    if constexpr (std::is_same_v<T,MeshPart> || std::is_same_v<T,LightComponent>) v.parentId=j.value("parentId",uint64_t(0));
+    if constexpr (std::is_same_v<T,MeshPart> || std::is_same_v<T,LightComponent> || std::is_same_v<T,PlayerCamera>) v.parentId=j.value("parentId",uint64_t(0));
     c = std::move(v);
     found = true;
   });
@@ -185,6 +185,7 @@ void from_json(const json& j, ActorAsset& a)
       }
       else SDL_Log("Actor %s: skipped a component of unknown type %s", a.name.c_str(), cj.value("type", std::string("?")).c_str());
     }
+  if (a.kind==ActorKind::Player) if (auto* cam=Find<PlayerCamera>(a)) cam->viewAnchor=true;
   // Upgrade a legacy target only when the name identifies exactly one light.
   auto resolve = [&](const std::string& name) -> uint64_t {
     uint64_t found = 0;
@@ -237,6 +238,7 @@ ActorAsset MakeDefaultPlayer(const json& legacy)
   a.name = "Player";
   CharacterMovement move;
   PlayerCamera cam;
+  cam.viewAnchor=true;
   if (legacy.is_object()) {  // the old PlayerSettings block
     move.capsule.radius = legacy.value("capsuleRadius", move.capsule.radius);
     move.capsule.height = legacy.value("capsuleHeight", move.capsule.height);
@@ -298,7 +300,9 @@ std::vector<std::string> UsedActions(const ActorAsset& a)
   const auto add = [&](const std::string& name) {
     if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
   };
-  if (a.kind==ActorKind::Player) add("Interact");
+  for (const auto& graph:a.logic.behaviors) for (const auto& n:graph.nodes)
+    if (n.op==Operation::InputAction && !n.target.empty()) add(n.target);
+  if (a.kind==ActorKind::Player) add("Interact"); // retain legacy volume bindings
   for (const Component& c : a.components)
     std::visit([&](const auto& v) { ForEachAction(v, add); }, c);
   for (const LogicRule& rule : a.logic.rules)

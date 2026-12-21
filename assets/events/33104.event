@@ -1,0 +1,29 @@
+{
+  "name": "Item Released",
+  "fields": [
+    {
+      "name": "Item",
+      "type": "ActorRef",
+      "fallback": {
+        "number": 0.0,
+        "pose": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    }
+  ]
+}

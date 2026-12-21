@@ -177,21 +177,26 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
   for (const Chamber& c : L.chambers) carvers.push_back(c.id);
   for (const Passage& p : L.passages) carvers.push_back(p.id);
   for (const Shape& s : L.shapes)
-    if (s.mode == ShapeMode::Carve) carvers.push_back(s.id);
+    if (!s.IsTerrain() && s.mode == ShapeMode::Carve) carvers.push_back(s.id);
 
   // ---------------------------------------------------------------------
   // 1. The grid: the field at cell centres over the carving elements.
   // ---------------------------------------------------------------------
   const auto t0 = Clock::now();
+  const auto startCenter = in.playerStart + glm::vec3(0, pl.height * .5f, 0);
+  const bool startsOutside = (sdf.StandaloneSolids() || sdf.EmptyWorld()) && sdf.ExteriorAir(startCenter);
   Aabb box;
   for (const SdfElement& e : sdf.Elements()) {
     if (e.id & kExteriorIdBit) continue;
     const Shape* s = L.FindShape(e.id);
-    if (s && s->mode == ShapeMode::Fill) continue;
+    if (s && (s->mode == ShapeMode::Fill || (s->terrain.kind == TerrainKind::SurfacePath && s->terrain.solidPath))) continue;
     box.Expand(e.inflated);
   }
   if (!box.Valid()) {
-    issue(IssueKind::NoStart, Severity::Error, "The cave is empty.", {}, in.playerStart);
+    if (!(sdf.StandaloneSolids() || sdf.EmptyWorld()))
+      issue(IssueKind::NoStart, Severity::Error, "The cave is empty.", {}, in.playerStart);
+    else if (!startsOutside)
+      issue(IssueKind::NoStart, Severity::Error, "The player start is inside solid rock.", {}, in.playerStart);
     r.totalMs = Ms(tStart, Clock::now());
     return r;
   }
@@ -360,7 +365,12 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
     }
     if (main < 0 && !reachable.empty()) main = r.startComponent = *reachable.begin();
   }
-  if (main < 0) {
+  // Outside starts can be beyond the grid, which only covers the cuts.
+  if (startsOutside) {
+    reachable.insert(openToExterior.begin(), openToExterior.end());
+    if (main < 0 && !reachable.empty()) main = *reachable.begin();
+  }
+  if (main < 0 && !startsOutside) {
     issue(IssueKind::NoStart, Severity::Error, "The player start is not inside the cave.", {}, in.playerStart);
     // Judge the rest against the largest space instead.
     if (!componentCells.empty()) main = static_cast<int>(std::max_element(componentCells.begin(), componentCells.end()) - componentCells.begin());
@@ -384,6 +394,7 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
     if (p.toAttach.kind != AttachKind::None) link(p.id, p.toAttach.id);
   }
   for (const Shape& s : L.shapes) {
+    if (s.IsTerrain()) continue;
     if (s.attach.kind != AttachKind::None) link(s.id, s.attach.id);
     else freeShapes.insert(s.id);
   }
@@ -475,7 +486,7 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
   }
   // Attached carve shapes: open into what they are attached to.
   for (const Shape& s : L.shapes) {
-    if (s.mode != ShapeMode::Carve || s.attach.kind == AttachKind::None) continue;
+    if (s.IsTerrain() || s.mode != ShapeMode::Carve || s.attach.kind == AttachKind::None) continue;
     auto ps = pieces.find(s.id), ph = pieces.find(s.attach.id);
     if (ps == pieces.end() || ph == pieces.end()) continue;
     bool shared = false;
@@ -496,6 +507,7 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
     if (sdf.FindShape(s.id, info) && info.opens) ++r.openings;
   }
   for (const auto& [owner, at] : openingsBy) {
+    if ((sdf.StandaloneSolids() || sdf.EmptyWorld())) continue;  // intentional through-cuts need no exterior patch
     CaveSdf::ShapeInfo info;
     if (owner && sdf.FindShape(owner, info) && info.opens) continue;
     issue(IssueKind::UnplannedOpening, Severity::Warning, nameOf(owner) + " opens to the outside.", {owner}, at);

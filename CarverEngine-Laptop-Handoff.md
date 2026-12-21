@@ -1,8 +1,12 @@
 # CarverEngine laptop handoff
 
-Use this as context in a new local Codex thread. It summarizes the desktop work through HDR, GGX probes and automatic reflection updates on December 19, 2026. It contains no source files or chat transcript.
+## Static GI laptop check
 
-## Current priorities
+Pull main and run `scripts\build.cmd Release CarverEngine`. Use **World Settings → Indirect Lighting → Method → Static Probes (Preview)**. Check Main Chamber B, Test Chamber 9 and Beacon Crag at 1920 × 1080. Under **Lit → Indirect Lighting**, use **Static Probe Placement** to inspect sample positions and ray hits. Compare **Static Probe Coverage** and **Static Probe Bounce** at the same camera. See [the test guide](STATIC_PROBE_GI.md) for camera coordinates. Preview is session-only. Saved surface lighting stays intact.
+
+Phase 36 remains paused. Check [the roadmap](ROADMAP.md) for current gameplay, editor and rendering work. Keep local imports, including the mannequin, on the laptop. Git omits the import cache, source model catalog, generated lighting and build products. The earlier notes below are historical.
+
+## December 19 baseline
 
 Rebuild after pulling main. Use Lit > Reflections > Captured Faces to see each capture, mip, Carver hit count and lit texels. Probe Coverage shows cyan automatic origins and gold authored boxes. Adding or moving a probe should refresh its capture after editing stops and reuse the lighting solve. The Sponza CPU test reused 10 of 12 captures on add and 11 on move. The hardware path still needs verification.
 
@@ -32,7 +36,9 @@ Reconfigure and rebuild all targets together to include tile_restore. Performanc
 
 The optional 1024² base depth cache holds two 512² and eight 256² tiles, at most 4 MiB. It requires telemetry and spare budget. Static changes invalidate the base cache. Dirty views without slots still render this frame. Full PCSS and receiver-plane correction read the combined atlas. No resolution changes or deferred updates.
 
-Fog integrates the clipped part of each mist segment with an approximate linear floor, two density samples and filtered procedural detail. Local lighting uses the density anchor. Screen reprojection includes local scattering in the existing shared depth moment. Multiple overlapping layers can still disagree. Check moving lights and shallow views along the floor on both fog paths. Output is SDR with stable one-code-step peak-to-peak dither. Visual quality and timings still require hardware testing.
+Both the screen march and the froxel grid clip local illumination to range, forward cone, occupied media and light-grid cells. The renderer integrates up to four angular strata per intersecting lamp and cell interval. The clear distance, height falloff and localized mist affect the contribution. Screen history follows the scattering depth. One history depth still approximates multiple overlapping beams. The packed grid keeps twelve lights per cell and reports dropped entries in Performance. The output is SDR with stable display dithering.
+
+Use Lit > Fog > Local Scattering to inspect the current renderer. The dedicated depth comparison uses the froxel path. [Check the side-on spotlight](scripts/check_spot_fog.py) with the two Test cameras. Add --check-laptop to the supervised capture commands for the 480 x 270 preset, or --check-local-fog for the local scattering inspection alone. Inspect the timing file for the actual path, view number, ray divisor and step cap. Use the Lit captures for the numerical image check.
 
 ## Local light investigation
 
@@ -49,18 +55,18 @@ All presets including Laptop select full PCSS. Older compact preferences reset o
 - Lit > Local Lights displays per-fragment counts on lit meshes. Range overlap counts in-range grid candidates before facing and precise cone tests. Direct contributors pass those tests. Shadow evaluations count direct visibility calls. Atlas depth samples include bounce and exclude min/max reads. Surface cluster candidates counts the surface mask, including the all-lights fallback. Uniform exits counts successful bounds tests. Select Lit to return. Shadow atlas and fog cells shows CPU tile reuse and a slice through the packed fog lists without GPU readback.
 - Fixed depth bounds use 2,785,280 bytes. Forward masks use 256 KiB in the existing light buffer plus the optional compute output when enabled. The CPU path uploads those masks above two lights. Transfer cycling and driver allocations are additional. Bounds construction may cost more than it saves if many shadow maps change every frame. Check both static and moving lights. No laptop speedup is assumed.
 
-## GPU submission prototype
+## GPU submission
 
-Performance > GPU submission offers CPU reference and GPU defaults. Save device settings to retain overrides.
+GPU submission is enabled by default on supported devices. Performance > GPU submission retains a CPU reference. Device preferences can override the defaults.
 
-- Indirect opaque geometry adds a persistent slot table for transforms, material parameters, bounds and ranges. CPU visibility, state grouping, texture selection and fragment material binding remain. The GPU selects subranges, compacts surviving instance IDs within each group and writes fixed-count indexed commands. Zero instances suppress a draw. Slot order follows the scene list. Reordering can dirty a large contiguous span. Masked, blended, debug and coalesced ranges use direct draws.
-- Current-frame depth hierarchy requires indirect geometry and sampleable depth. It reuses High fog depth or adds a depth pass. It conservatively tests reverse-Z minima at 8 and 32 pixel scales. The first pass already draws geometry, so benefits depend on avoided fragment work.
-- Carver uses runs of up to 256 triangles from the existing locality-ordered mesh. These are not a recursive meshlet hierarchy. Cluster LOD and indirect geometry default on. Reopen the project after re-enabling LOD to generate alternate indices on chunk upload. The coarse level is retained only if at least 20 percent smaller. Selection uses projected simplification error and locked borders. Painted subranges, collision, bake and shadow silhouettes stay at original resolution. No temporal transition blending. Clusters without alternates keep full detail.
-- GPU shadow caster selection applies cluster frustum tests to up to eight uncached views. CPU shadow culling, caches and the original direct path handle the rest. GPU forward light grid moves the 8,192-cell forward mask construction to compute above two lamps. The CPU still builds fog lamp lists. Both forward grid implementations reject cells outside spotlight cones.
+- The CPU builds the draw list and computes bounds, coarse visibility, material groups, transparency order, texture demand, shadow cache reuse and fog light bins. The scene table compares each submitted record with its resident copy and uploads one range spanning the first through last changes.
+- Compute selects visible subranges and eligible cluster detail, compacts instance IDs within groups and writes indexed indirect commands. Masked and sorted glass draws can use a single indirect visibility command with their original pipelines. Unlit overlays, tiny paint ranges and other ineligible draws keep a direct path.
+- The current-frame reverse-Z hierarchy uses two scales, 8 and 32 pixels. Only the hierarchy has the 1920 x 1080 viewport limit. It reuses the High fog prepass or adds a depth pass. It can save expensive shading after the depth work.
+- Eligible Carver ranges and imported static slots have spatial leaves and up to two parent levels. A baked receiver without a verified alternate can still be culled while retaining its full visible geometry. Collision, picking and source mesh data keep their original indices. Lit > Geometry > Cluster LOD shows the actual selection.
+- The GPU can cull casters for up to eight uncached shadow views. The CPU handles additional views. Above two lights the forward mask grid can run on compute. The fog light list remains CPU-built.
+- The table holds 4,096 records. Under pressure a draw can fall back to a whole slot or CPU submission. Keep both fence-protected uploads, the fixed command regions, the separate 4 MiB pools for terrain and imported alternate indices, and the existing allocation guards. Guarded captures require --tile-clusters for GPU submission.
 
-At most 4,096 scene records, two fence-protected uploads and nine command regions including the camera. The fixed buffer payload is about 5.1 MiB plus up to 4 MiB of live alternate indices. Driver overhead, CPU staging and pre-existing renderer allocations are separate. Grid-only mode needs a 272 KiB output. No per-frame readback. Larger viewports and captures use the CPU submission path. Slot overflow returns geometry to CPU submission. Existing allocation and submission failure guards remain active.
-
-The prototype has CPU and offline shader checks only. Visual integrity and performance on laptop hardware remain unverified. No automatic GPU work or benchmarking is authorized.
+The 1080p Test checks exercised indirect camera drawing and Hi-Z on a desktop RTX 4070 SUPER. The Laptop preset on that adapter verifies the workload settings. Physical laptop frame time and memory remain to be measured. Keep future hardware checks opt-in and supervised.
 
 ## Current renderer
 

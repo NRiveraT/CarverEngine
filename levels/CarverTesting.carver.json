@@ -1,0 +1,665 @@
+{
+  "background": "Legacy",
+  "chambers": [],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 1.5,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 0.5,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 28,
+  "params": {
+    "blend": 0.5,
+    "domeClearance": 0.5,
+    "floorFillet": 0.4000000059604645,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 1234,
+    "simplify": true,
+    "simplifyError": 0.5,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.25
+  },
+  "passages": [],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 16,
+      "mode": "Fill",
+      "name": "Box 16",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            -16.414226531982422,
+            0.0,
+            -13.727428436279297
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            34.36164093017578,
+            0.5,
+            31.410133361816406
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 17,
+      "mode": "Fill",
+      "name": "Box 16 copy",
+      "pathPoints": [],
+      "pathRadius": 1.7094717025756836,
+      "pos": [
+        -26.665836334228516,
+        -1.4778661727905273,
+        -0.5222434997558594
+      ],
+      "primitives": [
+        {
+          "bevels": [
+            [
+              5,
+              7.610000133514404
+            ]
+          ],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            8.821269989013672,
+            2.807008743286133,
+            -1.225089192390442
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            10.354101181030273,
+            3.119603395462036,
+            14.716194152832031
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        2.7509329319000244,
+        0.0
+      ],
+      "terrain": {
+        "depth": 3.7511422634124756,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.1368393898010254,
+          "right": 2.1368393898010254,
+          "width": 4.273678779602051
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": true,
+      "id": 18,
+      "mode": "Carve",
+      "name": "Surface Path 18",
+      "pathPoints": [
+        [
+          9.5367431640625e-07,
+          4.668060302734375,
+          -29.25787353515625
+        ],
+        [
+          0.0,
+          -0.6014344692230225,
+          4.9670305252075195
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        1.5812726020812988,
+        1.0059318542480469,
+        -7.781974792480469
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.349999904632568,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": true
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 19,
+      "mode": "Fill",
+      "name": "Box 16 copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.2536602020263672,
+        0.0,
+        -31.13686752319336
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            8.134377479553223,
+            2.6497695446014404,
+            -17.794349670410156
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            9.813036918640137,
+            3.1497695446014404,
+            20.352664947509766
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 20,
+      "mode": "Fill",
+      "name": "Box 16 copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -14.923267364501953,
+        -0.000225067138671875,
+        -27.17888641357422
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            15.487775802612305,
+            2.6497695446014404,
+            -20.749980926513672
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            20.62087631225586,
+            3.1497695446014404,
+            21.557662963867188
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        27.23050308227539,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 21,
+      "mode": "Carve",
+      "name": "Box 21",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        2.071533679962158,
+        2.3700637817382813,
+        -31.479976654052734
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            6.420281410217285,
+            1.502854585647583,
+            5.950263023376465
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            11.259248733520508,
+            3.29746413230896,
+            4.263811111450195
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 25,
+      "mode": "Fill",
+      "name": "Box 16 copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.7094717025756836,
+      "pos": [
+        -42.68508529663086,
+        -2.417222261428833,
+        0.2474820613861084
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            11.019611358642578,
+            3.994868040084839,
+            -0.8748513460159302
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            8.350290298461914,
+            4.307464599609375,
+            14.36595630645752
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        2.7509329319000244,
+        0.0
+      ],
+      "terrain": {
+        "depth": 3.7511422634124756,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.1368393898010254,
+          "right": 2.1368393898010254,
+          "width": 4.273678779602051
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 26,
+      "mode": "Fill",
+      "name": "Box 16 copy copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.7094717025756836,
+      "pos": [
+        -48.21152877807617,
+        -2.417222261428833,
+        -23.62367057800293
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            15.656593322753906,
+            3.994868040084839,
+            -7.461278915405273
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            4.9058990478515625,
+            4.307464599609375,
+            8.04399585723877
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        -55.121551513671875,
+        -0.0
+      ],
+      "terrain": {
+        "depth": 3.7511422634124756,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.1368393898010254,
+          "right": 2.1368393898010254,
+          "width": 4.273678779602051
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 27,
+      "mode": "Fill",
+      "name": "Box 16 copy copy copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.7094717025756836,
+      "pos": [
+        -61.18678665161133,
+        -2.417222261428833,
+        -14.579263687133789
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            25.478313446044922,
+            3.994868040084839,
+            -5.3881425857543945
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            14.727618217468262,
+            4.307464599609375,
+            11.918371200561523
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        -55.121551513671875,
+        -0.0
+      ],
+      "terrain": {
+        "depth": 3.7511422634124756,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.1368393898010254,
+          "right": 2.1368393898010254,
+          "width": 4.273678779602051
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    }
+  ],
+  "version": 4
+}

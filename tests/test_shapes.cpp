@@ -8,6 +8,7 @@
 
 #include <meshoptimizer.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -295,6 +296,48 @@ TEST_CASE("A skylight shape opens from the chamber to the sky")
   CHECK(sdf.ElementAt(glm::vec3(0.0f, 10.0f, 0.0f)) == s.id);
 }
 
+TEST_CASE("Carver keeps the sampled bend where a skylight meets a dome")
+{
+  Layout l = OneChamber();
+  l.params.voxelSize = .25f;
+  l.params.simplifyError = .5f;
+  auto& cut = AddSkylight(l);
+  cut.blend = .25f;
+  cut.primitives.front().pos.x += .31f;  // off the grid, crossing chunk boundaries
+  CaveSdf field(l);
+  unsigned bends = 0, missing = 0, raw = 0, reduced = 0, borders = 0;
+  for (int y : {0, 1}) for (int z : {-1, 0}) for (int x : {-1, 0}) {
+    const auto chunk = BuildChunk(field, l.params, {x, y, z}, nullptr, true);
+    const auto& source = chunk.raw;
+    const auto& result = chunk.mesh;
+    raw += chunk.rawTriangles;
+    reduced += unsigned(result.indices.size()/3);
+    CHECK(chunk.CollisionIndices().size() <= 4096*3);
+    auto kept = [&](glm::vec3 p) {
+      return std::any_of(result.vertices.begin(), result.vertices.end(),
+                         [&](const Vertex& v){ return v.position == p; });
+    };
+    for (auto p : chunk.lockedVertices) {
+      ++borders;
+      REQUIRE(kept(p));
+    }
+    // A shallow chord can be position-correct but skip most of the
+    // shading transition. Require both endpoints of steep rim edges.
+    for (size_t i=0; i<source.indices.size(); i+=3) for (unsigned k=0; k<3; ++k) {
+      const auto& a = source.vertices[source.indices[i+k]];
+      const auto& b = source.vertices[source.indices[i+(k+1)%3]];
+      if (a.position.y < 7 || glm::distance(a.position, glm::vec3(0,8,0)) > 2.5f ||
+          glm::dot(a.normal,b.normal) >= .965f) continue;
+      ++bends;
+      if (!kept(a.position) || !kept(b.position)) ++missing;
+    }
+  }
+  CHECK(borders > 0);
+  CHECK(bends > 20);
+  CHECK(missing == 0);
+  CHECK(reduced < raw/2);
+}
+
 TEST_CASE("A side opening runs out of a wall; a buried shape doesn't open")
 {
   Layout l = OneChamber();
@@ -490,7 +533,7 @@ TEST_CASE("Version 1 holes load as capsule shapes")
   std::string error;
   REQUIRE(LoadLayout(path.string(), loaded, &error));
   std::filesystem::remove(path);
-  CHECK(loaded.version == 2);
+  CHECK(loaded.version == 3);
   REQUIRE(loaded.shapes.size() == 1);
   const Shape& s = loaded.shapes[0];
   CHECK(s.id == 7);

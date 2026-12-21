@@ -4,6 +4,7 @@
 #include <carver/Exterior.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <execution>
@@ -77,7 +78,8 @@ std::shared_ptr<SkyVolume> BakeSkyVisibility(const CaveSdf& sdf, const glm::vec3
     if (stats) *stats = st;
     return volume;
   };
-  if (openings.empty() && !sdf.HasShells()) return finish();  // sealed: no sky, no sun anywhere inside
+  const bool finite = sdf.HasShells() || sdf.StandaloneSolids();
+  if (openings.empty() && !finite) return finish();  // sealed: no sky, no sun anywhere inside
 
   // Trace every open cell near an opening. -1: rock.
   const std::vector<glm::vec3> dirs = SkyDirections(std::max(settings.rays, 1));
@@ -87,7 +89,7 @@ std::shared_ptr<SkyVolume> BakeSkyVisibility(const CaveSdf& sdf, const glm::vec3
   const SkyCache* old = update ? update->previous.get() : nullptr;
   if (old && (old->origin != volume->origin || old->dims != dims || old->cell != cell ||
               old->sunDir != sunDir || old->rays != settings.rays || old->reach != settings.reach ||
-              old->shells != sdf.HasShells() || old->openings != openings || old->samples.size() != n))
+              old->shells != finite || old->openings != openings || old->samples.size() != n))
     old = nullptr;
   if (update) {
     update->next = std::make_shared<SkyCache>();
@@ -98,7 +100,7 @@ std::shared_ptr<SkyVolume> BakeSkyVisibility(const CaveSdf& sdf, const glm::vec3
     cache.sunDir = sunDir;
     cache.rays = settings.rays;
     cache.reach = settings.reach;
-    cache.shells = sdf.HasShells();
+    cache.shells = finite;
     cache.openings = openings;
     cache.samples.resize(n);
   }
@@ -107,7 +109,7 @@ std::shared_ptr<SkyVolume> BakeSkyVisibility(const CaveSdf& sdf, const glm::vec3
     const bool hit = sdf.Raycast(q, d, maxT, t);
     bounds.Expand(q + d * (hit ? t : maxT));
     if (!hit) return true;
-    return !sdf.HasShells() && terrain && terrain->Air(q + d * t) < -0.25f;  // stopped in the air over the ground (the patch's limit)
+    return !finite && terrain && terrain->Air(q + d * t) < -0.25f;  // stopped in the air over the ground (the patch's limit)
   };
   std::vector<float> sky(n, 0.0f), sun(n, 0.0f);
   std::vector<int> slices(dims.z);
@@ -140,7 +142,7 @@ std::shared_ptr<SkyVolume> BakeSkyVisibility(const CaveSdf& sdf, const glm::vec3
         }
         float nearest = 1e30f;
         for (const glm::vec3& o : openings) nearest = std::min(nearest, glm::distance(o, q));
-        if (nearest > settings.reach && !sdf.HasShells()) continue;
+        if (nearest > settings.reach && !finite) continue;
         int seen = 0;
         for (const glm::vec3& d : dirs) seen += reachesSky(q, d, sample.rays) ? 1 : 0;
         sample.sky = sky[i] = static_cast<float>(seen) / dirs.size();
@@ -300,6 +302,18 @@ static void GatherIndirect(const WorldLighting& world, glm::vec3 p, glm::vec3 su
   sample.bounce = accessibility * bounce / directions.size();
 }
 
+// Rotate the sampling pattern in world space so neighboring probes do
+// not all miss the same narrow opening. Rebuilding a larger grid keeps
+// the ray pattern of every cell that stayed in place.
+static float SkyRotation(glm::ivec3 q)
+{
+  uint32_t h=uint32_t(q.x)*0x8da6b343u ^ uint32_t(q.y)*0xd8163841u ^ uint32_t(q.z)*0xcb1ab31fu;
+  h ^= h>>16;
+  h *= 0x7feb352du;
+  h ^= h>>15;
+  return float(h>>8)*(6.28318531f/16777216.f);
+}
+
 std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::shared_ptr<SkyVolume> grid,
     glm::vec3 sun, const SkyVisibilitySettings& settings, const std::atomic<bool>* cancel,
     SkyVisibilityStats& stats, SkyUpdate& update)
@@ -310,6 +324,13 @@ std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::sha
   const auto n = size_t(dims.x) * dims.y * dims.z;
   const auto cell = grid->cell;
   const auto dirs = SkyDirections(settings.rays);
+  // The cosine spiral leaves a gap near the horizon. Uniform elevation
+  // in y samples that region too. Weight by the cosine PDF ratio 2*y.
+  std::array<glm::vec3,32> horizon;
+  for(size_t i=0;i<horizon.size();++i) {
+    const float y=(i+.5f)/horizon.size(), r=std::sqrt(1-y*y), angle=2.39996323f*i+.71f;
+    horizon[i]={r*std::cos(angle),y,r*std::sin(angle)};
+  }
   const auto sunDir = glm::dot(sun, sun) > 0 ? glm::normalize(sun) : glm::vec3(0);
   auto* old = update.previous.get();
   if (old && (old->origin != grid->origin || old->dims != dims || old->cell != cell ||
@@ -331,7 +352,13 @@ std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::sha
   const auto tiles = (dims + 3) / 4;
   std::vector<int> jobs(tiles.x * tiles.y * tiles.z);
   std::iota(jobs.begin(), jobs.end(), 0);
-  std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](int id) {
+  // Spilled pages have one bounded cache. A sequential loop also propagates
+  // disk errors normally instead of terminating in a parallel algorithm.
+  auto dispatch=[&](auto visit) {
+    if(world.Paged()) std::for_each(jobs.begin(),jobs.end(),visit);
+    else std::for_each(std::execution::par,jobs.begin(),jobs.end(),visit);
+  };
+  dispatch([&](int id) {
     if (cancel && cancel->load()) return;
     const auto first = 4 * glm::ivec3(id % tiles.x, (id / tiles.x) % tiles.y, id / (tiles.x * tiles.y));
     const auto end = glm::min(first + 4, dims);
@@ -366,9 +393,19 @@ std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::sha
               sample.rays.Expand(p + d * distance);
               return !blocked;
             };
-            int seen = 0;
-            for (auto d : dirs) if (clear(d)) ++seen;
-            sample.sky = float(seen) / settings.rays;
+            const float phi=SkyRotation(glm::ivec3(glm::floor(p/cell)));
+            const float cs=std::cos(phi), sn=std::sin(phi);
+            auto visible=[&](glm::vec3 d) {
+              return clear({cs*d.x-sn*d.z,d.y,sn*d.x+cs*d.z});
+            };
+            float seen=0;
+            for(auto d:dirs) if(visible(d)) ++seen;
+            size_t rays=dirs.size();
+            if(seen<=2 && rays>=32) {
+              for(auto d:horizon) if(visible(d)) seen+=2*d.y;
+              rays+=horizon.size();
+            }
+            sample.sky=seen/rays;
             sample.sun = sunDir.y > 0 && clear(sunDir) ? 1.0f : 0.0f;
             GatherIndirect(world, p, sunDir, cell, far, sample);
             ++traced;
@@ -384,7 +421,7 @@ std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::sha
   grid->texels.assign(n * SkyVolume::worldStride, 0);
   grid->probes.resize(n);
   const glm::ivec3 steps[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-  std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](int id) {
+  dispatch([&](int id) {
     const auto first = 4 * glm::ivec3(id % tiles.x, (id / tiles.x) % tiles.y, id / (tiles.x * tiles.y));
     const auto end = glm::min(first + 4, dims);
     auto index = [&](glm::ivec3 q) { return (size_t(q.z) * dims.y + q.y) * dims.x + q.x; };
@@ -420,7 +457,11 @@ std::shared_ptr<SkyVolume> BakeWorldSamples(const WorldLighting& world, std::sha
           auto encode = [](float value) {
             return static_cast<uint8_t>(std::lround(std::clamp(value, 0.f, 1.f) * 255.f));
           };
-          rgba[0] = encode(sky / sum);
+          // Keep faint sky light through interpolation. The fourth slab
+          // already stores the reflector normal and has one free channel.
+          const auto sky16=uint16_t(std::lround(std::clamp(sky/sum,0.f,1.f)*65535.f));
+          rgba[0] = uint8_t(sky16 >> 8);
+          rgba[12*n+3] = uint8_t(sky16 & 255);
           rgba[1] = encode(a.sun);
           rgba[2] = encode(bounce / sum);
           for (int c = 0; c < 3; ++c) {

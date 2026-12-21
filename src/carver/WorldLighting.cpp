@@ -6,11 +6,12 @@
 #include <bit>
 #include <fstream>
 #include <tuple>
+#include <stdexcept>
 
 namespace cave::carver {
 namespace {
 // Stable across unordered chunk iteration. Bump the revision for sampling changes.
-constexpr uint64_t kRevision = 0x4341525645520009ull;
+constexpr uint64_t kRevision = 0x434152564552000aull;
 // Project along the dominant ray axis. Adjacent triangles evaluate a shared
 // edge with the same two projected endpoints, even with opposite winding.
 bool HitBothSides(glm::dvec3 origin, glm::dvec3 ray, glm::dvec3 a,
@@ -61,24 +62,26 @@ uint64_t Checksum(uint64_t signature, const SkyVolume& volume)
 }
 }  // namespace
 
-WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks)
+WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks, const std::vector<ActorDraw>& actors,BakeLimits limits)
 {
+  // Resolve the regular scene CSG cache once, before counting any bake data.
+  const auto geometry=scene.Geometry();
   pages_ = scene.materials.Pages();
   const auto rock = scene.materials.Resolve(scene.materials.rock,{.42f,.40f,.37f},Projection::Triplanar,0,glm::mat4(1),*pages_);
   PaintField paint;
   for (const auto& stamp:scene.rockPaint) if (!paint.Add(stamp)) break;
   for (const auto& [key, chunk] : chunks) {
-    auto runs=PaintRuns(chunk.mesh,paint);
+    auto runs=PaintRuns(chunk.mesh,paint,chunk.terrainSlots);
     if (runs.empty()) Add(chunk.mesh,glm::mat4(1),rock,Surface::Rock,{SurfelSource::Carver,0,key.x,key.y,key.z});
     for (const auto& run:runs) {
       auto mat=run.slot.empty()?rock:scene.materials.Resolve(run.slot,{.42f,.40f,.37f},Projection::Triplanar,0,glm::mat4(1),*pages_);
       Add(chunk.mesh,glm::mat4(1),mat,Surface::Rock,{SurfelSource::Carver,run.first,key.x,key.y,key.z},nullptr,run.first,run.count);
     }
   }
-  const auto geometry = scene.Geometry();
   // CSG vertices are already in world space. Cutters contribute only the
   // exposed cut faces returned by Manifold, never their original solids.
   for (const auto& object : scene.objects) {
+    if (!object.Baked() || !object.castShadows || IsSkinned(scene,object.model)) continue;
     const bool standalone = object.brushType == BrushType::Standalone;
     if (standalone && !object.model.empty()) {
       const auto* asset=FindModel(scene,object.model);
@@ -113,91 +116,205 @@ WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks)
       Add(*it->second,glm::mat4(1),material,Surface::Solid,{SurfelSource::CSG,object.id},custom ? &faces : nullptr);
     }
   }
+  int component=0;
+  for (const auto& draw:actors) {
+    if (draw.mobility==Mobility::Movable || !draw.castShadows || IsSkinned(scene,draw.modelAsset)) continue;
+    ++component;
+    SurfelOwner owner{SurfelSource::Standalone,draw.instance,0,component};
+    if (draw.modelAsset.empty()) {
+      auto mat=scene.materials.Resolve(draw.material,draw.albedo,Projection::Primitive,int(draw.shape),draw.model,*pages_);
+      Add(UnitMesh(draw.shape),draw.model,mat,draw.shape==PrimitiveShape::Plane ? Surface::Sheet : Surface::Solid,owner);
+    } else if (const auto* asset=FindModel(scene,draw.modelAsset); asset && asset->Geometry()) {
+      size_t offset=0;
+      int slotIndex=0;
+      for (const auto& slot:asset->slots) {
+        auto mat=scene.materials.Resolve(draw.material.empty()?slot.material:draw.material,draw.albedo,Projection::Authored,0,draw.model,*pages_);
+        Add(*asset->Geometry(),draw.model,mat,Surface::Solid,{SurfelSource::Standalone,draw.instance,slotIndex++,component},nullptr,offset,slot.count);
+        offset+=slot.count;
+      }
+    }
+  }
+  Freeze(limits);
 }
 void WorldLighting::Add(const MeshData& mesh, const glm::mat4& transform, const MaterialInstance& material, Surface surface, SurfelOwner owner,
                         const std::array<MaterialInstance,6>* faces,size_t offset,size_t count)
 {
-  const size_t first = triangles_.size();
-  double area = 0;
-  Aabb box;
-  uint64_t hash = Mix(kRevision,static_cast<uint64_t>(surface));
+  if(!count && offset) return;
+  if(offset>mesh.indices.size() || count>mesh.indices.size()-offset)
+    throw std::invalid_argument("Invalid bake material range");
+  if(!count) count=mesh.indices.size();
+  if(!count) return;
+  if(count%3 || offset%3 || offset>UINT32_MAX || count>24000000 || count/3>8000000-counts_.placed)
+    throw std::length_error("Bake placement work exceeds 8 million triangles or contains an invalid range");
+  if(pending_.size()>=32768 || materials_.size()+(faces?6:1)>65536)
+    throw std::length_error("Bake owner or material budget exceeded");
+  const auto determinant=glm::determinant(glm::mat3(transform));
+  if(!std::isfinite(determinant) || determinant==0)
+    throw std::invalid_argument("Singular bake transform. Check object scale.");
+  for(int i=0;i<4;++i) for(int j=0;j<4;++j)
+    if(!std::isfinite(transform[i][j])) throw std::invalid_argument("Non-finite bake transform");
   const auto index=uint32_t(materials_.size());
-  for (int f=0;f<(faces ? 6 : 1);++f) {
-    const auto& resolved=faces ? (*faces)[f] : material;
-    for (auto byte : std::bit_cast<std::array<unsigned char,sizeof(resolved.params)>>(resolved.params))
-      hash = Mix(hash,byte);
-    for (int i=0;i<4;++i) {
-      const int layer=resolved.params.layers[i];
-      if (layer>=0) hash=Mix(hash,pages_->hashes[layer]);
-      hash=MixPoint(hash,glm::vec3(resolved.inverseModel[i]));
-    }
-    materials_.push_back(resolved);
-    if (faces) hash=Mix(hash,mesh.faceCounts[f]);
-  }
-  int face=0;
-  size_t endFace=mesh.faceCounts[0];
-  const glm::mat3 linear(transform);
-  const auto normals = glm::determinant(linear) != 0.f
-      ? glm::transpose(glm::inverse(linear)) : glm::mat3(1);
-  auto point = [&](size_t i) {
-    return glm::vec3(transform * glm::vec4(mesh.vertices[mesh.indices[i]].position, 1));
-  };
-  const auto end=count ? offset+count : mesh.indices.size();
-  for (size_t i = offset; i + 2 < end; i += 3) {
-    Triangle t{point(i), point(i + 1), point(i + 2)};
-    // Identical faces must produce the same edge rounding and cache key
-    // under reversed winding. Preserve the air side via the vertex normals.
-    auto before = [](glm::vec3 a, glm::vec3 b) {
-      return std::tie(a.x, a.y, a.z) < std::tie(b.x, b.y, b.z);
-    };
-    if (before(t.b, t.a)) std::swap(t.a, t.b);
-    if (before(t.c, t.b)) std::swap(t.b, t.c);
-    if (before(t.b, t.a)) std::swap(t.a, t.b);
-    const auto normal = glm::cross(t.b - t.a, t.c - t.a);
-    if (!(glm::dot(normal, normal) > 1e-18f)) continue;
-    // Sorting for deterministic intersections destroys winding. Recover the
-    // outward side from the same transformed normals used by the mesh pass.
-    // Manifold already reverses the normals of exposed subtraction faces.
-    t.surface = surface;
-    const auto outward = normals * (mesh.vertices[mesh.indices[i]].normal +
-                                   mesh.vertices[mesh.indices[i+1]].normal +
-                                   mesh.vertices[mesh.indices[i+2]].normal);
-    t.airNormal = glm::normalize(normal);
-    if (glm::dot(outward, t.airNormal) < 0) t.airNormal = -t.airNormal;
-    hash = MixPoint(hash, t.airNormal);
-    area += 0.5 * glm::length(glm::dvec3(normal));
-    while (faces && face<5 && i>=endFace) endFace+=mesh.faceCounts[++face];
-    t.material = index+face;
-    if (count) {
-      std::array<glm::vec2,3> uv{};
-      for (int k=0;k<3;++k) {
-        const auto v=point(i+k);
-        auto value=glm::unpackHalf2x16(mesh.vertices[mesh.indices[i+k]].texcoord);
-        uv[v==t.a ? 0 : v==t.b ? 1 : 2]=value;
-        hash=Mix(hash,mesh.vertices[mesh.indices[i+k]].texcoord);
-      }
-      triangleUV_.push_back(uv);
-      t.uvIndex=uint32_t(triangleUV_.size());
-    }
-    triangles_.push_back(t);
-    for (auto v : {t.a, t.b, t.c}) {
-      box.Expand(v);
-      hash = MixPoint(hash, v);
-    }
-  }
-  if (box.Valid()) {
-    sources_[owner] = {hash, first, triangles_.size(), area};
-    parts_[hash] = box;
-    bounds_.Expand(box);
-  }
+  for(int i=0;i<(faces?6:1);++i) materials_.push_back(faces?(*faces)[i]:material);
+  pending_.push_back({&mesh,transform,owner,index,uint32_t(offset),uint32_t(count),0,surface,faces!=nullptr,false});
+  counts_.placed+=count/3;
+  if(owner.source==SurfelSource::Carver) counts_.terrain+=count/3;
+  else if(owner.source==SurfelSource::CSG) counts_.csg+=count/3;
+  else if(owner.y) counts_.actors+=count/3;
+  else counts_.models+=count/3;
+  if(!faces) {
+    if(material.params.variation.w>=1) counts_.masked+=count/3;
+  } else for(int i=0;i<6;++i)
+    if((*faces)[i].params.variation.w>=1) counts_.masked+=mesh.faceCounts[i]/3;
 }
 
-// Balanced, contiguous BVH. The left child immediately follows its parent.
+WorldLighting::Triangle WorldLighting::Place(const BakeFace& f,const Part& part)
+{
+  auto point=[&](glm::vec3 p){return part.identity?p:glm::vec3(part.model*glm::vec4(p,1));};
+  Triangle t{point(f.a),point(f.b),point(f.c),{},f.uv,part.material+f.face,part.surface};
+  // Canonical world endpoints, including the UV permutation, preserve the
+  // watertight shared-edge test across pages and mirrored placements.
+  auto sortPair=[&](glm::vec3& a,glm::vec3& b,int i,int j) {
+    if(std::tie(b.x,b.y,b.z)<std::tie(a.x,a.y,a.z)) {
+      std::swap(a,b);
+      std::swap(t.uv[i],t.uv[j]);
+    }
+  };
+  sortPair(t.a,t.b,0,1);
+  sortPair(t.b,t.c,1,2);
+  sortPair(t.a,t.b,0,1);
+  const auto n=glm::cross(t.b-t.a,t.c-t.a);
+  if(glm::dot(n,n)>1e-18f) {
+    t.airNormal=glm::normalize(n);
+    if(glm::dot(part.normals*f.outward,t.airNormal)<0) t.airNormal=-t.airNormal;
+  }
+  return t;
+}
+
+void WorldLighting::Freeze(BakeLimits limits)
+{
+  auto& plan=counts_;
+  // The source pointers live only during this editor-thread pass. No mesh or
+  // scene is borrowed by the worker. A slot's material is per placement.
+  using Key=std::tuple<const MeshData*,uint32_t,uint32_t,bool>;
+  std::map<Key,uint32_t> ranges;
+  constexpr auto capacity=BakePages::capacity;
+  for(auto& draw:pending_) {
+    auto [it,inserted]=ranges.try_emplace({draw.mesh,draw.offset,draw.count,draw.custom},uint32_t(plan.pages));
+    draw.first=it->second;
+    draw.unique=inserted;
+    const auto pages=(draw.count/3+capacity-1)/capacity;
+    plan.references+=pages;
+    if(inserted) {
+      plan.pages+=pages;
+      plan.unique+=draw.count/3;
+    }
+  }
+  // All products below use 64-bit counters bounded above by Add().
+  plan.ranges=pending_.size();
+  plan.materials=materials_.capacity()*sizeof(MaterialInstance);
+  plan.textures=pages_->pixels.capacity();
+  plan.acceleration=BakeTree::Bytes(plan.references)+BakeTree::LocalBytes(plan.unique);
+  plan.metadata=plan.materials+pending_.capacity()*sizeof(Pending)+plan.ranges*640+
+      plan.pages*224+plan.references*(sizeof(PlacedPage)+BakeTree::Bytes(1))+BakePages::Cost(capacity);
+  flat_=limits.flatReference;
+  storage_.Allocate(plan,limits);
+  placements_.reserve(plan.references);
+  for(const auto& draw:pending_) {
+    const auto& mesh=*draw.mesh;
+    Part part;
+    part.model=draw.model;
+    part.identity=draw.model==glm::mat4(1);
+    part.inverse=glm::inverse(draw.model);
+    part.normals=glm::transpose(glm::mat3(part.inverse));
+    part.material=draw.material;
+    part.surface=draw.surface;
+    part.first=draw.first;
+    part.end=draw.count/3;
+    uint64_t hash=Mix(kRevision,uint64_t(part.surface));
+    for(int f=0;f<(draw.custom?6:1);++f) {
+      const auto& mat=materials_[draw.material+f];
+      for(auto byte:std::bit_cast<std::array<unsigned char,sizeof(mat.params)>>(mat.params)) hash=Mix(hash,byte);
+      for(int i=0;i<4;++i) {
+        const int layer=mat.params.layers[i];
+        if(layer>=0) hash=Mix(hash,pages_->hashes.at(layer));
+        hash=MixPoint(hash,glm::vec3(mat.inverseModel[i]));
+      }
+      if(draw.custom) hash=Mix(hash,mesh.faceCounts[f]);
+    }
+    auto [it,inserted]=sources_.try_emplace(draw.owner);
+    if(!inserted) throw std::invalid_argument("Duplicate bake owner");
+    uint32_t face=0;
+    size_t endFace=mesh.faceCounts[0];
+    Aabb box;
+    for(uint32_t start=0;start<part.end;start+=capacity) {
+      const auto count=std::min(capacity,part.end-start);
+      BakePage data;
+      if(draw.unique) data.faces.reserve(count);
+      Aabb bounds;
+      for(uint32_t j=0;j<count;++j) {
+        const auto i=size_t(draw.offset)+size_t(start+j)*3;
+        while(draw.custom && face<5 && i>=endFace) endFace+=mesh.faceCounts[++face];
+        auto vertex=[&](size_t k)->const Vertex& {return mesh.vertices.at(mesh.indices[i+k]);};
+        const auto& a=vertex(0); const auto& b=vertex(1); const auto& c=vertex(2);
+        BakeFace f{a.position,b.position,c.position,a.normal+b.normal+c.normal,
+                   {a.texcoord,b.texcoord,c.texcoord},face};
+        const auto t=Place(f,part);
+        if(draw.unique) {
+          // Canonicalize identity pages once. Most bake queries traverse
+          // static terrain and only need to test whether a face blocks light.
+          if(part.identity) {
+            f.a=t.a; f.b=t.b; f.c=t.c;
+            f.uv=t.uv;
+          }
+          data.faces.push_back(f);
+        }
+        for(auto v:{t.a,t.b,t.c})
+          if(!glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e15f))))
+            throw std::invalid_argument("Unsafe bake vertex");
+        if(t.airNormal==glm::vec3(0)) continue;
+        ++triangleCount_;
+        hash=MixPoint(hash,t.airNormal);
+        for(auto uv:t.uv) hash=Mix(hash,uv);
+        for(auto v:{t.a,t.b,t.c}) { bounds.Expand(v); hash=MixPoint(hash,v); }
+        part.area+=.5*glm::length(glm::dvec3(glm::cross(t.b-t.a,t.c-t.a)));
+      }
+      if(draw.unique) storage_.Append(std::move(data));
+      if(!bounds.Valid()) continue;
+      box.Expand(bounds);
+      placements_.push_back({bounds,&it->second,part.first+start/capacity});
+    }
+    if(!box.Valid()) { sources_.erase(it); continue; }
+    part.signature=hash;
+    it->second=part;
+    parts_[hash]=box;
+    bounds_.Expand(box);
+  }
+  uint32_t batch=0;
+  for(auto& [key,part]:sources_) part.batch=batch++;
+  std::vector<Pending>().swap(pending_);
+}
+
+WorldLighting::Triangle WorldLighting::At(const Part& part,uint32_t i) const
+{
+  const auto& page=storage_.Get(part.first+i/BakePages::capacity);
+  return Place(page.faces[i%BakePages::capacity],part);
+}
+
+bool WorldLighting::Prepare(const std::atomic<bool>* cancel)
+{
+  if(cancel && cancel->load()) return false;
+  if(prepared_) return true;
+  if(!storage_.Prepare(cancel)) return false;
+  tree_.Build(uint32_t(placements_.size()),[&](auto i){return placements_[i].bounds;},1);
+  prepared_=true;
+  return !(cancel && cancel->load());
+}
+
 SurfaceSample WorldLighting::SampleMaterial(const Triangle& t,glm::vec3 point,glm::vec3 normal) const
 {
   glm::vec2 uv(0);
-  if (t.uvIndex) {
-    const auto& coords=triangleUV_[t.uvIndex-1];
+  if (t.uv[0] || t.uv[1] || t.uv[2]) {
+    const glm::vec2 coords[]={glm::unpackHalf2x16(t.uv[0]),glm::unpackHalf2x16(t.uv[1]),glm::unpackHalf2x16(t.uv[2])};
     const auto u=t.b-t.a, v=t.c-t.a, d=point-t.a, cross=glm::cross(u,v);
     const float inv=1.f/glm::dot(cross,cross);
     const float b=glm::dot(glm::cross(d,v),cross)*inv;
@@ -207,133 +324,114 @@ SurfaceSample WorldLighting::SampleMaterial(const Triangle& t,glm::vec3 point,gl
   return materials_[t.material].Evaluate(*pages_,point,normal,uv);
 }
 
-size_t WorldLighting::Build(size_t first, size_t end)
+bool WorldLighting::InRock(glm::vec3 p,float radius) const
 {
-  Node node;
-  for (size_t i = first; i < end; ++i) {
-    const auto& t = triangles_[i];
-    node.box.Expand(t.a);
-    node.box.Expand(t.b);
-    node.box.Expand(t.c);
-  }
-  const size_t index = nodes_.size();
-  nodes_.push_back(node);
-  if (end - first <= 6) {
-    nodes_[index].first = first;
-    nodes_[index].count = end - first;
-    return index;
-  }
-  const auto size = node.box.max - node.box.min;
-  int axis = size.x > size.y ? 0 : 1;
-  if (size.z > size[axis]) axis = 2;
-  auto center = [axis](const Triangle& t) { return t.a[axis] + t.b[axis] + t.c[axis]; };
-  const auto mid = first + (end - first) / 2;
-  std::nth_element(triangles_.begin() + first, triangles_.begin() + mid, triangles_.begin() + end,
-                   [&](const Triangle& a, const Triangle& b) { return center(a) < center(b); });
-  Build(first, mid);
-  const auto right = Build(mid, end);
-  nodes_[index].right = right;
-  return index;
-}
-
-// Only classify a narrow band behind the wall. Buried surfaces have no
-// outer shell, and extending them indefinitely would swallow nearby levels.
-bool WorldLighting::InRock(glm::vec3 point, float radius) const
-{
-  bool inside = false;
-  float best = radius * radius;
-  if (!nodes_.empty()) NearestRock(0, point, best, inside);
+  bool inside=false;
+  float best=radius*radius;
+  auto near=[&](const Aabb& box) {
+    const auto delta=p-glm::clamp(p,box.min,box.max);
+    return glm::dot(delta,delta)<=best;
+  };
+  tree_.Walk(near,[&](auto index){
+    const auto& placement=placements_[index];
+    if(placement.part->surface!=Surface::Rock) return false;
+    const auto& page=storage_.Get(placement.page);
+    return page.tree.Walk(near,[&](auto i){
+      const auto t=Place(page.faces[i],*placement.part);
+      if(t.airNormal==glm::vec3(0)) return false;
+      const auto n=glm::cross(t.b-t.a,t.c-t.a);
+      const float side=glm::dot(p-t.a,t.airNormal);
+      if(side*side>best) return false;
+      float distance2=side*side;
+      if(glm::dot(glm::cross(t.b-t.a,p-t.a),n)<0 ||
+         glm::dot(glm::cross(t.c-t.b,p-t.b),n)<0 ||
+         glm::dot(glm::cross(t.a-t.c,p-t.c),n)<0) {
+        auto edge=[p](glm::vec3 a,glm::vec3 b){
+          const auto ab=b-a;
+          const auto d=p-a-ab*glm::clamp(glm::dot(p-a,ab)/glm::dot(ab,ab),0.f,1.f);
+          return glm::dot(d,d);
+        };
+        distance2=std::min({edge(t.a,t.b),edge(t.b,t.c),edge(t.c,t.a)});
+      }
+      if(distance2<best) { best=distance2; inside=side<=0; }
+      else if(distance2==best && side<=0) inside=true;
+      return false;
+    });
+  });
   return inside;
-}
-
-void WorldLighting::NearestRock(size_t index, glm::vec3 p, float& best, bool& inside) const
-{
-  const auto& node = nodes_[index];
-  const auto delta = p - glm::clamp(p, node.box.min, node.box.max);
-  if (glm::dot(delta, delta) > best) return;
-  if (!node.count) {
-    NearestRock(index + 1, p, best, inside);
-    NearestRock(node.right, p, best, inside);
-    return;
-  }
-  for (size_t i = node.first; i < node.first + node.count; ++i) {
-    const auto& t = triangles_[i];
-    if (t.surface != Surface::Rock) continue;
-    const auto n = glm::cross(t.b - t.a, t.c - t.a);
-    const float side = glm::dot(p - t.a, t.airNormal);
-    if (side * side > best) continue;
-    // The projection is either on the face or nearest to one of its edges.
-    float distance2 = side * side;
-    if (glm::dot(glm::cross(t.b-t.a, p-t.a), n) < 0 ||
-        glm::dot(glm::cross(t.c-t.b, p-t.b), n) < 0 ||
-        glm::dot(glm::cross(t.a-t.c, p-t.c), n) < 0) {
-      auto edge = [p](glm::vec3 a, glm::vec3 b) {
-        const auto ab = b - a;
-        const auto d = p - a - ab * glm::clamp(glm::dot(p-a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
-        return glm::dot(d, d);
-      };
-      distance2 = std::min({edge(t.a,t.b), edge(t.b,t.c), edge(t.c,t.a)});
-    }
-    if (distance2 < best) {
-      best = distance2;
-      inside = side <= 0; // Positive points toward air.
-    } else if (distance2 == best && side <= 0) inside = true;
-  }
-}
-
-bool WorldLighting::Near(size_t index, const Aabb& box) const
-{
-  const auto& node = nodes_[index];
-  if (!node.box.Overlaps(box)) return false;
-  return node.count || Near(index + 1, box) || Near(node.right, box);
 }
 
 bool WorldLighting::NearSurface(const Aabb& box) const
 {
-  return !nodes_.empty() && Near(0, box);
+  auto overlaps=[&](const Aabb& b){return b.Overlaps(box);};
+  return tree_.Walk(overlaps,[&](auto i){
+    const auto& placed=placements_[i];
+    if(!placed.part->identity) return true; // world placement bounds already overlap
+    return storage_.Get(placed.page).tree.Walk(overlaps,[](auto){return true;});
+  });
 }
 
-bool WorldLighting::Trace(size_t index, glm::vec3 p, glm::vec3 d, glm::vec3 inv, float& distance, glm::vec3* normal, glm::vec3* color, bool* insideSolid, uint32_t* batch, const uint8_t* exclude) const
+namespace {
+bool Intersects(const Aabb& box,glm::vec3 p,glm::vec3 d,glm::vec3 inv,float distance,float padding=0)
 {
-  const auto& node = nodes_[index];
-  float enter = 0, exit = distance;
-  for (int axis = 0; axis < 3; ++axis) {
-    const float lo = node.box.min[axis] - p[axis], hi = node.box.max[axis] - p[axis];
-    if (d[axis] == 0) {
-      if (lo > 0 || hi < 0) return false;
+  float enter=0,exit=distance;
+  for(int axis=0;axis<3;++axis) {
+    const float lo=box.min[axis]-p[axis]-padding,hi=box.max[axis]-p[axis]+padding;
+    if(d[axis]==0) {
+      if(lo>0 || hi<0) return false;
       continue;
     }
-    enter = std::max(enter, (d[axis] > 0 ? lo : hi) * inv[axis]);
-    exit = std::min(exit, (d[axis] > 0 ? hi : lo) * inv[axis]);
-    // Leave room for float slab rounding on a shared edge. The triangle
-    // test still enforces the exact ray segment and aperture.
-    if (exit < enter - 1e-6f*std::max(1.f,enter)) return false;
+    enter=std::max(enter,(d[axis]>0?lo:hi)*inv[axis]);
+    exit=std::min(exit,(d[axis]>0?hi:lo)*inv[axis]);
+    if(exit<enter-1e-6f*std::max(1.f,enter)) return false;
   }
-  if (!node.count) {
-    const bool left = Trace(index + 1, p, d, inv, distance, normal, color, insideSolid, batch, exclude);
-    if (left && !normal) return true;  // Visibility only needs any hit.
-    return Trace(node.right, p, d, inv, distance, normal, color, insideSolid, batch, exclude) || left;
-  }
-  bool found = false;
-  for (size_t i = node.first; i < node.first + node.count; ++i) {
-    const auto& t = triangles_[i];
-    if (exclude && exclude[t.batch]) continue;
-    double hit;
-    if (HitBothSides(p,d,t.a,t.b,t.c,hit) && hit > 0.0001f && hit < distance) {
-      if (materials_[t.material].params.variation.w>=1 &&
-          !SampleMaterial(t,p+d*float(hit),t.airNormal).covered) continue;
-      distance = static_cast<float>(hit);
-      if (!normal) return true;
-      found = true;
-      if (batch) *batch = t.batch;
-      // Both sides stop a ray. Only an open sheet reflects on both sides.
-      const bool front = glm::dot(t.airNormal, d) < 0;
-      if (insideSolid) *insideSolid = !front && t.surface == Surface::Solid;
-      const bool reflects = front || t.surface == Surface::Sheet;
-      *normal = reflects ? (front ? t.airNormal : -t.airNormal) : glm::vec3(0);
-      if (color) *color = reflects ? SampleMaterial(t,p+d*distance,*normal).diffuse : glm::vec3(0);
+  return true;
+}
+}
+
+bool WorldLighting::Trace(size_t,glm::vec3 p,glm::vec3 d,glm::vec3 inv,float& distance,
+    glm::vec3* normal,glm::vec3* color,bool* insideSolid,uint32_t* batch,const uint8_t* exclude,SurfaceSample* hitMaterial) const
+{
+  bool found=false;
+  auto world=[&](const Aabb& b){return Intersects(b,p,d,inv,distance);};
+  tree_.Walk(world,[&](auto index){
+    const auto& placed=placements_[index];
+    const auto& part=*placed.part;
+    if(exclude && exclude[part.batch]) return false;
+    const auto& page=storage_.Get(placed.page);
+    // Only the bounds test uses local coordinates. Never normalize the
+    // transformed direction: t remains a distance in world ray units.
+    auto origin=p,dir=d,inverse=inv;
+    float pad=0;
+    if(!part.identity) {
+      origin=glm::vec3(part.inverse*glm::vec4(p,1));
+      dir=glm::mat3(part.inverse)*d;
+      for(int i=0;i<3;++i) if(dir[i]!=0) inverse[i]=1.f/dir[i];
+      pad=4e-6f*(1+glm::length(origin)+glm::length(p)*glm::length(glm::mat3(part.inverse)*glm::vec3(1)));
     }
-  }
+    auto local=[&](const Aabb& b){return Intersects(b,origin,dir,inverse,distance,pad);};
+    return page.tree.Walk(local,[&](auto i){
+      const auto& f=page.faces[i];
+      double hit;
+      if(part.identity && (!HitBothSides(p,d,f.a,f.b,f.c,hit) || hit<=.0001 || hit>=distance)) return false;
+      const auto t=Place(f,part);
+      if(t.airNormal==glm::vec3(0)) return false;
+      if(!part.identity && (!HitBothSides(p,d,t.a,t.b,t.c,hit) || hit<=.0001 || hit>=distance)) return false;
+      if(materials_[t.material].params.variation.w>=1 &&
+          !SampleMaterial(t,p+d*float(hit),t.airNormal).covered) return false;
+      distance=float(hit);
+      found=true;
+      if(!normal) return true;
+      if(batch) *batch=part.batch;
+      const bool front=glm::dot(t.airNormal,d)<0;
+      if(insideSolid) *insideSolid=!front && t.surface==Surface::Solid;
+      const bool reflects=front || t.surface==Surface::Sheet;
+      *normal=reflects?(front?t.airNormal:-t.airNormal):glm::vec3(0);
+      if(hitMaterial && reflects) *hitMaterial=SampleMaterial(t,p+d*distance,*normal);
+      if(color) *color=reflects?SampleMaterial(t,p+d*distance,*normal).diffuse:glm::vec3(0);
+      return false;
+    },flat_);
+  },flat_);
   return found;
 }
 
@@ -341,7 +439,7 @@ float WorldLighting::PreviewSpacing(float requested) const
 {
   double area=0;
   for (auto& [owner,part]:sources_)
-    area+=part.area*(triangles_[part.first].surface==Surface::Sheet ? 2 : 1);
+    area+=part.area*(part.surface==Surface::Sheet ? 2 : 1);
   if (area<65536.*requested*requested || sources_.size()>4096) return requested;
   return float(std::sqrt(area/8192.));
 }
@@ -350,35 +448,36 @@ bool WorldLighting::ClosestSurface(glm::vec3 p, glm::vec3 d, float& distance, gl
 {
   glm::vec3 inv(0);
   for (int i = 0; i < 3; ++i) if (d[i] != 0) inv[i] = 1.0f / d[i];
-  return !nodes_.empty() && Trace(0, p, d, inv, distance, &normal, &color, insideSolid);
+  return prepared_ && Trace(0, p, d, inv, distance, &normal, &color, insideSolid);
 }
 bool WorldLighting::Occluded(glm::vec3 p, glm::vec3 d, float& distance) const
 {
   glm::vec3 inv(0);
   for (int i = 0; i < 3; ++i) if (d[i] != 0) inv[i] = 1.0f / d[i];
-  return !nodes_.empty() && Trace(0, p, d, inv, distance);
+  return prepared_ && Trace(0, p, d, inv, distance);
 }
 
 std::shared_ptr<SkyVolume> WorldLighting::Bake(glm::vec3 sun, const SkyVisibilitySettings& settings,
                                                const std::atomic<bool>* cancel, SkyVisibilityStats& stats,
-                                               SkyUpdate& update, const std::string& path)
+                                               SkyUpdate& update, const std::string& path,bool cacheOnly,bool forceRefresh)
 {
   stats = {};
   update.next.reset();
-  if (triangles_.empty() || (cancel && cancel->load())) return {};
+  if (!triangleCount_ || (cancel && cancel->load())) return {};
   auto grid = WorldGrid(bounds_, settings);
   if (!grid) return {};
   const size_t cells = size_t(grid->dims.x) * grid->dims.y * grid->dims.z;
   stats.cells = int(cells);
-  stats.triangles = triangles_.size();
-  uint64_t signature = MixPoint(MixPoint(kRevision, sun), grid->origin);
+  stats.triangles = triangleCount_;
+  // Sky sampling and packing version. Surface lighting keys stay independent.
+  uint64_t signature = MixPoint(MixPoint(Mix(kRevision,2u), sun), grid->origin);
   signature = MixPoint(signature, glm::vec3(grid->dims));
   signature = Mix(signature, std::bit_cast<uint32_t>(grid->cell));
   signature = Mix(signature, settings.rays);
   for (const auto& [hash, box] : parts_) signature = Mix(signature, hash);
 
   // Derive dimensions locally. Never allocate based on a file header.
-  if (!path.empty()) {
+  if (!path.empty() && !forceRefresh) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (file && file.tellg() == std::streamoff(16 + (SkyVolume::worldStride + sizeof(ProbeRecord)) * cells)) {
       uint64_t header[2]{};
@@ -396,14 +495,14 @@ std::shared_ptr<SkyVolume> WorldLighting::Bake(glm::vec3 sun, const SkyVisibilit
       }
     }
   }
+  if(cacheOnly) return {};
   if (update.previous) {
     const auto& old = update.previous->parts;
     for (const auto& [id, box] : old) if (!parts_.contains(id)) update.dirty.push_back(box);
     for (const auto& [id, box] : parts_) if (!old.contains(id)) update.dirty.push_back(box);
     if (update.dirty.size() > 128) update.previous.reset();
   }
-  nodes_.clear();
-  Build(0, triangles_.size());
+  if(!Prepare(cancel)) return {};
   auto result = BakeWorldSamples(*this, std::move(grid), sun, settings, cancel, stats, update);
   if (!result || (cancel && cancel->load())) return {};
   update.next->parts = parts_;

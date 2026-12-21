@@ -57,7 +57,7 @@ bool DrivenScene::Init(Gpu& gpu) {
   constexpr auto write=SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE;
   scene=gpu.CreateBuffer(read|vertex,recordBytes);
   ids=gpu.CreateBuffer(write|vertex,idBytes);
-  commands=gpu.CreateBuffer(write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
+  commands=gpu.CreateBuffer(read|write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
   depth=gpu.CreateBuffer(write|read,pyramidBytes);
   if(!scene || !ids || !commands || !depth) return false;
   SDL_GPUTransferBufferCreateInfo t{};
@@ -111,6 +111,7 @@ void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned vi
   static_assert(sizeof(SDL_GPUIndexedIndirectDrawCommand)==20);
   if(!active || !table.used || view>=views || failed) return;
   struct Parameters {glm::mat4 vp;glm::uvec4 control;glm::vec4 screen;};
+  useDepth=useDepth && !view && stats.hiz && DrivenSettings::FitsPyramid(viewport.w,viewport.h);
   Parameters p{vp,{table.used,view,unsigned(useDepth),unsigned(options.lod)},
                   {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)}};
   SDL_GPUStorageBufferReadWriteBinding outputs[2]{};
@@ -127,7 +128,7 @@ void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned vi
 }
 
 int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp) {
-  if(!active || !options.shadows || !stats.clusters || nextView>=views || failed) return -1;
+  if(!active || !options.shadows || !table.used || nextView>=views || failed) return -1;
   unsigned view=nextView++;
   Cull(cmd,vp,view,{},0,false);
   return failed ? -1 : int(view);
@@ -135,7 +136,7 @@ int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp) {
 
 void DrivenScene::Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,
                           SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport) {
-  if(failed || viewport.w>1920 || viewport.h>1080) return;
+  if(failed || !DrivenSettings::FitsPyramid(viewport.w,viewport.h)) return;
   glm::uvec4 region(viewport.x,viewport.y,viewport.w,viewport.h);
   SDL_GPUStorageBufferReadWriteBinding output{};
   output.buffer=depth;

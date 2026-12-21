@@ -10,6 +10,7 @@
 #include <compare>
 #include <memory>
 #include <vector>
+#include <string>
 
 namespace cave::carver {
 
@@ -42,6 +43,16 @@ struct SurfelLight {
   float variance = 0;
   glm::vec3 rawIndirect{0};
 };
+struct TileViews;
+struct TileRequest {
+  std::string cache;
+  bool readOnly=false;
+  // Plan only for an explicit preflight. Jobs never auto-adjust the spacing.
+  bool planOnly=false;
+  bool matchSettings=false; // Restores in the editor must match the saved level settings.
+  unsigned maxWorkers=8; // Scheduling only. Does not change cache keys or sample order.
+  bool guideSun=true; // Disable only for a cosine-only transport reference.
+};
 struct SurfelLighting {
   glm::vec3 sunDirection{0,1,0}, sunlight{0}, skyTop{0}, skyHorizon{0};
   std::vector<Light> lights;
@@ -53,13 +64,19 @@ struct SurfelLighting {
   // The editor sets this only on a settled, unchanged lighting revision.
   bool capturesOnly=false;
   glm::vec3 ground{0};
+  bool standalone=false;
+  unsigned pathSamples=0, pathDepth=4; // zero retains the interactive preview
+  std::shared_ptr<const TileRequest> tiles;
 };
 struct TransportCache;
 struct SurfelSet {
+  std::shared_ptr<const TileViews> tiles;
   std::shared_ptr<const ReflectionField> reflections;
+  unsigned probePageMisses=0;
   std::shared_ptr<const TransportCache> transport;
   size_t reusedPaths = 0;
   size_t transportBytes = 0;
+  unsigned pathSamples=0, pathDepth=0;
   unsigned completedPasses = 0;  // 16 hemisphere rays per completed pass
   // Parallel to batches and their immutable samples. Never mutate a
   // previous snapshot when relighting unchanged geometry.
@@ -86,7 +103,14 @@ BrickFit MeasureBricks(const SurfelSet& set, int interior, const std::atomic<boo
 std::shared_ptr<const SkyVolume> ReconstructSurfels(const SurfelSet& set, const std::atomic<bool>* cancel = nullptr);
 std::shared_ptr<const SkyVolume> PackSurfacePages(const SurfelSet& set, SurfaceLayout layout,
                                                   const std::atomic<bool>* cancel = nullptr);
+// A receiver can have valid irradiance but only partial displayed weight.
+struct TileReconstruction {
+  float support=0,coverage=0,detail=0;
+  unsigned source=0;
+  bool rejected=false;
+};
 // CPU reference lookup for the same packed pages used by the fragment shader.
 bool ReadSurfacePage(const SkyVolume& field, glm::vec3 point, glm::vec3 normal,
-                     uint32_t objectId, SurfelLight& result);
+                     uint32_t objectId, SurfelLight& result, bool allowDetail=true,
+                     TileReconstruction* reconstruction=nullptr);
 }  // namespace cave::carver

@@ -1,6 +1,7 @@
 // The actor editor window (see PlayerEditor.h).
 #include "PlayerEditor.h"
 #include "LiveEditor.h"
+#include <game/Fragments.h>
 
 #include <engine/scene/Picking.h>
 #include <game/ActorAsset.h>
@@ -43,7 +44,7 @@ bool Inspect(const char* label, ActionRef& a)
     }
     ImGui::EndCombo();
   }
-  ImGui::SetItemTooltip("An input action; its keys are on the Input tab.");
+  ImGui::SetItemTooltip("Assign keys on the Input tab.");
   return changed;
 }
 
@@ -124,35 +125,65 @@ void LightDetails(PlayerLight& l)
   Field("toggleAction", l.toggleAction, def.toggleAction);
 }
 
-void MeshDetails(MeshPart& m)
+void MeshDetails(MeshPart& m,App& app)
 {
   const MeshPart def;
   NameField(m.name);
   ImGui::SeparatorText("Transform");
-  Field("offset", m.offset, def.offset);
-  Field("rotationDeg", m.rotationDeg, def.rotationDeg);
-  Field("scale", m.scale, def.scale);
-  ImGui::SeparatorText("Mesh");
-  Field("shape", m.shape, def.shape);
-  Field("albedo", m.albedo, def.albedo);
-  // The surface picker below resolves persistent references for display.
-  Field("visible", m.visible, def.visible);
-  ImGui::SeparatorText("Box volume");
+  Field("offset",m.offset,def.offset);
+  Field("rotationDeg",m.rotationDeg,def.rotationDeg);
+  Field("scale",m.scale,def.scale);
+  MobilityRow(m.mobility,IsSkinned(app.scene,m.model));
+  if (MeshSlot(app.scene,m.model,m.shape)) {
+    auto* selected=FindModel(app.scene,m.model);
+    m.modelId=selected ? selected->assetId : "";
+    m.pose={};
+    if (IsSkinned(app.scene,m.model)) m.mobility=Mobility::Movable;
+  }
+  ImGui::SeparatorText("Materials");
+  if (m.model.empty()) Field("albedo",m.albedo,def.albedo);
+  MaterialPicker(m.model.empty()?"Surface":"All slots",m.material,app.scene.materials,true,true);
+  ImGui::SeparatorText("Collision");
+
   ImGui::Checkbox("Trigger box",&m.triggerBox);
   ImGui::SetItemTooltip("Use this box as an event source on any actor's Logic Board.");
   ImGui::Checkbox("Overlap participant",&m.overlapBox);
-  ImGui::SetItemTooltip("Let this actor enter trigger boxes without blocking movement. Moving collision also participates.");
-  ImGui::Checkbox("Moving collision",&m.collisionBox);
-  ImGui::SetItemTooltip("Solid box in Play. Uses the component transform and XYZ scale as full dimensions.");
+  ImGui::SetItemTooltip("Detect overlaps without blocking movement.");
+  ImGui::Checkbox("Box collision",&m.collisionBox);
+  if (m.collisionBox && ImGui::TreeNode("Rigid body")) {
+    ImGui::TextWrapped("Movable actors use one compound body. The first collision box supplies these settings. Locks use world axes.");
+    ImGui::Checkbox("Simulate at start",&m.simulatePhysics);
+    ImGui::DragFloat("Mass (kg)",&m.massKg,.05f,.01f,10000.f);
+    ImGui::SliderFloat("Friction",&m.friction,0,1);
+    ImGui::SliderFloat("Restitution",&m.restitution,0,1);
+    ImGui::DragFloat("Gravity scale",&m.gravityFactor,.01f,-10,10);
+    ImGui::SliderFloat("Linear damping",&m.linearDamping,0,1);
+    ImGui::SliderFloat("Angular damping",&m.angularDamping,0,1);
+    ImGui::TextUnformatted("Lock position");
+    ImGui::Checkbox("X",&m.lockX); ImGui::SameLine();
+    ImGui::Checkbox("Y",&m.lockY); ImGui::SameLine();
+    ImGui::Checkbox("Z",&m.lockZ);
+    ImGui::Checkbox("Fixed rotation",&m.fixedRotation);
+    ImGui::BeginDisabled(m.fixedRotation);
+    ImGui::Checkbox("Pitch (X)",&m.lockPitch);
+    ImGui::Checkbox("Yaw (Y)",&m.lockYaw);
+    ImGui::Checkbox("Roll (Z)",&m.lockRoll);
+    ImGui::EndDisabled();
+    ImGui::TreePop();
+  }
+  ImGui::SetItemTooltip("Create a solid box in Play. Scale sets its size.");
   if (m.triggerBox || m.collisionBox || m.overlapBox)
     ImGui::TextWrapped("Box follows the component. Use a child box for a custom fit.");
+  ImGui::SeparatorText("Rendering");
+  Field("visible",m.visible,def.visible);
+  Field("castShadows",m.castShadows,def.castShadows);
 }
 
 // The settings of any component: lights and meshes grouped, the rest as declared.
-void ComponentFields(Component& c)
+void ComponentFields(Component& c,App& app)
 {
   if (PlayerLight* light = std::get_if<PlayerLight>(&c)) LightDetails(*light);
-  else if (MeshPart* mesh = std::get_if<MeshPart>(&c)) MeshDetails(*mesh);
+  else if (MeshPart* mesh = std::get_if<MeshPart>(&c)) MeshDetails(*mesh,app);
   else std::visit([&](auto& v) { inspect::Members(v); }, c);
 }
 
@@ -208,6 +239,158 @@ void PlayerEditor::SelectActor(int index)
   compiled_ = showDiagnostics_ = false;
 }
 
+void PlayerEditor::FragmentWindow(App& app)
+{
+  // A separate editor instance isolates selection, zoom and wire edits from the actor.
+  static PlayerEditor canvas(level_);
+  static ActorAsset draft;
+  static std::string id,message;
+  static bool visible=false;
+  static std::string eventId,eventStatus;
+  static EventDefinition definition;
+  static bool editEvent=false;
+  if (!level_.openEvent.empty()) {
+    eventId=std::exchange(level_.openEvent,{});
+    if (eventId=="new") {
+      eventId=std::to_string(NewComponentId());
+      definition={"New Event",{{"Value",Port::Number}}};
+    } else if (Events().entries.contains(eventId)) definition=Events().entries.at(eventId);
+    else return;
+    editEvent=true;eventStatus.clear();
+    ImGui::SetNextWindowFocus();
+  }
+  if (editEvent) {
+    ImGui::SetNextWindowSize({465,390},ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Event definition###EventEditor",&editEvent)) {
+      ImGui::InputText("Name",&definition.name);
+      ImGui::TextWrapped("Dispatch takes these inputs. On Event exposes the same outputs. Rename a field to keep its wires.");
+      for (int k=0;k<int(definition.fields.size());++k) {
+        ImGui::PushID(k);
+        auto& f=definition.fields[k];
+        ImGui::SetNextItemWidth(200);
+        ImGui::InputText("##field",&f.name);
+        ImGui::SameLine();
+        constexpr Port types[]={Port::Switch,Port::Number,Port::Vector,Port::Pose,Port::ActorRef,Port::ComponentRef};
+        const char* labels[]={"Bool","Float","Vector","Transform","Actor","Component"};
+        int choice=0;
+        for (int i=0;i<6;++i) if (f.type==types[i]) choice=i;
+        ImGui::SetNextItemWidth(125);
+        if (ImGui::Combo("##type",&choice,labels,k?6:5)) f.type=types[choice];
+        ImGui::PopID();
+      }
+      if (definition.fields.size()<7 && ImGui::Button("+ Field"))
+        definition.fields.push_back({"Field"+std::to_string(definition.fields.size()+1)});
+      if (definition.fields.size()>1 && ImGui::Button("Remove last field")) definition.fields.pop_back();
+      if (ImGui::Button("Save and update boards")) {
+        eventStatus=Events().Save(eventId,definition);
+        if (eventStatus.empty()) {
+          int issues=0;
+          auto sync=[&](ActorAsset& a){
+            Events().Sync(a);
+            for (auto& b:a.logic.behaviors) if (!CheckBehavior(b,a).empty()) ++issues;
+          };
+          sync(app.playerAsset);
+          for (auto& a:app.actorAssets) sync(a);
+          for (auto& [key,d]:Fragments().assets) sync(d);
+          if (visible) sync(draft);
+          eventStatus=issues?"Saved. Check incompatible pins on "+std::to_string(issues)+" graphs.":"Saved and synchronized";
+        }
+      }
+      ImGui::TextWrapped("%s",eventStatus.c_str());
+    }
+    ImGui::End();
+  }
+  if (!level_.openFragment.empty()) {
+    id=std::exchange(level_.openFragment,{});
+    if (id=="new") {
+      draft=ActorAsset{};
+      draft.name="New Fragment";
+      draft.kind=ActorKind::Object;
+      draft.logic.behaviors.emplace_back();
+      id=std::to_string(NewComponentId());
+    } else if (Fragments().assets.contains(id)) draft=Fragments().assets.at(id);
+    else return;
+    canvas.fragmentMode_=true;canvas.boardOwner_.clear();
+    visible=true;message.clear();ImGui::SetNextWindowFocus();
+  }
+  if (!visible) return;
+  ImGui::SetNextWindowSize({1050,680},ImGuiCond_FirstUseEver);
+  if (ImGui::Begin((draft.name+".fragment###FragmentEditor").c_str(),&visible)) {
+    ImGui::SetNextItemWidth(200);
+    ImGui::InputText("Name",&draft.name);
+    ImGui::SameLine();
+    if (ImGui::Button("Save")) {
+      IdentifyNodes(draft);
+      message=Fragments().Save(id,draft);
+      if (message.empty()) {
+        auto refresh=[&](ActorAsset& a) {
+          auto error=RefreshFragments(a,Fragments());
+          if (!error.empty()) message+=" "+error;
+        };
+        refresh(app.playerAsset);
+        for (auto& a:app.actorAssets) refresh(a);
+        message=message.empty()?"Saved and refreshed linked actors":"Saved. Refresh issues:"+message;
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Compile")) {
+      message=FragmentLibrary::Check(draft);
+      if (message.empty()) message="Valid";
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Requirements")) ImGui::OpenPopup("Requirements");
+    if (ImGui::BeginPopup("Requirements")) {
+      auto add=[&](const char* label,Component part) {
+        if (draft.components.size()<32 && ImGui::Button(label)) {
+          std::visit([&](auto& p){p.name=std::string(label)+" "+std::to_string(draft.components.size()+1);},part);
+          draft.components.push_back(std::move(part));
+        }
+      };
+      add("Mesh",MeshPart{});ImGui::SameLine();
+      MeshPart trigger;trigger.triggerBox=true;
+      add("Trigger",trigger);ImGui::SameLine();add("Light",PlayerLight{});
+      add("Mover",Mover{});ImGui::SameLine();add("Camera",PlayerCamera{});ImGui::SameLine();add("Movement",CharacterMovement{});
+      int remove=-1;
+      for(int i=0;i<int(draft.components.size());++i) {
+        ImGui::PushID(i);
+        std::visit([](auto& c){ImGui::InputText("##name",&c.name);},draft.components[i]);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) remove=i;
+        ImGui::PopID();
+      }
+      if (remove>=0) draft.components.erase(draft.components.begin()+remove);
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();ImGui::TextUnformatted(message.c_str());
+    canvas.deletePressed_=ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+      (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace));
+    ImGui::TextDisabled("Shared graph  /  Attach from Actor > Logic Board > + Fragment");
+    if (draft.logic.behaviors.size()==1 && draft.logic.behaviors.front().nodes.empty()) {
+      ImGui::TextWrapped("Right-click to add nodes or start with an event below. Attach keeps state. Inline calls reset it.");
+      if (ImGui::Button("Listen to event")) ImGui::OpenPopup("Choose event");
+      if (ImGui::BeginPopup("Choose event")) {
+        for (auto& [key,d]:Events().entries) if (ImGui::Selectable(d.name.c_str())) {
+          auto& n=draft.logic.behaviors.front().nodes.emplace_back();
+          n.op=Operation::Listen;
+          EventLibrary::Apply(n,key,d);
+          n.x=20;n.y=20;
+        }
+        ImGui::EndPopup();
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("New event")) level_.openEvent="new";
+      ImGui::SameLine();
+      if (ImGui::Button("Inline function")) {
+        auto& n=draft.logic.behaviors.front().nodes.emplace_back();
+        n.op=Operation::Entry;n.target=draft.name;n.x=20;n.y=20;
+      }
+      ImGui::NewLine();
+    }
+    canvas.BehaviorCanvas(draft,app);
+  }
+  ImGui::End();
+}
+
 void PlayerEditor::Update(App& app, float dt)
 {
   if (!started_) {
@@ -233,6 +416,7 @@ void PlayerEditor::Update(App& app, float dt)
         node_ = Node::Component;
       }
   }
+  if (app.CurrentMode()==Mode::Edit) FragmentWindow(app);
   if (level_.openActorIndex>=-1 && level_.openActorIndex<int(app.actorAssets.size())) {
     SelectActor(level_.openActorIndex);
     level_.openActorIndex=-2;
@@ -340,6 +524,7 @@ void PlayerEditor::Window(App& app)
     ImGui::SetNextWindowFocus();
     focus_ = false;
   }
+  app.previewAsset=Current(app).name;
   // The document: "Player.actor", starred while unsaved.
   const std::string title = Current(app).name + ".actor" + (Dirty(app) ? " *" : "") + "###" + kWindow;
   if (!ImGui::Begin(title.c_str(), &open_)) {
@@ -396,7 +581,7 @@ void PlayerEditor::Window(App& app)
 void PlayerEditor::Header(App& app)
 {
   const bool dirty = Dirty(app);
-  if (ui::IconButton(ICON_LC_SAVE "  Save", dirty ? "Write every changed actor to assets/*.actor.json.\nCtrl+S saves the level as well."
+  if (ui::IconButton(ICON_LC_SAVE "  Save", dirty ? "Save changed actors. Ctrl+S also saves the level."
                                                  : "Nothing to save.")) {
     if (dirty) Save(app);
     else status_ = "Nothing to save";
@@ -420,13 +605,12 @@ void PlayerEditor::Header(App& app)
   if (current) ImGui::PushStyleColor(ImGuiCol_Text, errors > 0 ? ui::kError : !diagnostics_.empty() ? ui::kWarning : ui::kGood);
   if (ImGui::Button("Compile")) Compile(app);
   if (current) ImGui::PopStyleColor();
-  ImGui::SetItemTooltip("Check this actor: its parts, keys and logic board. The results are listed above the footer.\n"
-                        "Nothing is written; Play always uses the asset as it is.");
+  ImGui::SetItemTooltip("Check components, input and logic for errors.");
 
   ImGui::SameLine();
   if (ui::IconButton(simulate_ ? ICON_LC_X "  Stop###simulate" : ICON_LC_GAMEPAD_2 "  Simulate###simulate",
-                     simulate_ ? "Stop: the Viewport goes back to the authored state."
-                               : "Run this actor in the Viewport: movers, timers and rules; its keys work while the cursor is over the view.",
+                     simulate_ ? "Stop and restore the original pose."
+                               : "Test this actor. Hover over the viewport to use its controls.",
                      simulate_)) {
     simulate_ = !simulate_;
     simulatePaused_ = false;
@@ -480,7 +664,7 @@ void PlayerEditor::ActorPicker(App& app)
   }
   ImGui::SetItemTooltip("The actor being edited.");
   ImGui::SameLine();
-  if (ui::IconButton(ICON_LC_PLUS "  New actor", "A new object actor: mesh parts, movers and a logic board.")) ImGui::OpenPopup("##newactor");
+  if (ui::IconButton(ICON_LC_PLUS "  New actor", "Create an actor with its own components and logic.")) ImGui::OpenPopup("##newactor");
   if (ImGui::BeginPopup("##newactor")) {
     ImGui::SetNextItemWidth(240.0f * dpi);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -804,7 +988,7 @@ void PlayerEditor::ComponentDetails(App& app)
     ImGui::TextColored(ui::kAccent, "%s  %s", ComponentIcon(c), ComponentName(c).c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("%s", ComponentLabel(c));
-    if (std::holds_alternative<PlayerLight>(c) || std::holds_alternative<MeshPart>(c)) {
+    if (std::holds_alternative<PlayerCamera>(c) || std::holds_alternative<PlayerLight>(c) || std::holds_alternative<MeshPart>(c)) {
       std::string parent=ParentId(c) ? "Missing parent" : "Actor root";
       for (int j=0;j<int(comps.size());++j) if (ComponentId(comps[j])==ParentId(c))
         parent=ComponentName(comps[j])+" #"+std::to_string(j+1);
@@ -821,12 +1005,33 @@ void PlayerEditor::ComponentDetails(App& app)
       ImGui::TextWrapped("Drag onto a parent or the actor root. Offsets stay local.");
     }
     if (auto* part=std::get_if<MeshPart>(&c)) {
-      if (ImGui::BeginCombo("Model",part->model.empty() ? "Primitive" : part->model.c_str())) {
-        if (ImGui::Selectable("Primitive",part->model.empty())) part->model.clear();
-        for(auto& asset:app.scene.models) if(ImGui::Selectable(asset.name.c_str(),asset.name==part->model)) part->model=asset.name;
-        ImGui::EndCombo();
+      MeshDetails(*part,app);
+      if (IsSkinned(app.scene,part->model)) {
+        const auto& rig=*FindModel(app.scene,part->model)->Geometry()->skin;
+        ImGui::SeparatorText("Skeletal mesh");
+        ImGui::TextDisabled("%u joint bindings   /   Movable lighting",unsigned(rig.joints.size()));
+        if (rig.clips.empty()) ImGui::TextWrapped("No clips. Double-click the mesh in the Content Browser to import animation.");
+        ImGui::DragFloat("Animation speed (m/s)",&part->animSpeed,.05f,0,100);
+        ImGui::DragFloat("State signal",&part->stateSignal,.05f);
+        ImGui::SliderFloat("Layer weight",&part->layerWeight,0,1);
+        ImGui::SliderFloat("Aim pitch",&part->aimPitch,-90,90);
+        ImGui::SliderFloat("IK weight",&part->ikWeight,0,1);
+        if (part->ikWeight>0) ImGui::DragFloat3("IK target",&part->ikTarget.x,.01f);
+        auto& pose=part->pose;
+        if (ImGui::BeginCombo("Pose joint",pose.joint.empty()?"No override":pose.joint.c_str())) {
+          if (ImGui::Selectable("No override",pose.joint.empty())) {pose.joint.clear();pose.rotationDeg={};}
+          for (const auto& n:rig.nodes)
+            if (ImGui::Selectable(n.name.c_str(),pose.joint==n.name) && n.name!=pose.joint) {pose.joint=n.name;pose.rotationDeg={};}
+          ImGui::EndCombo();
+        }
+        if (!pose.joint.empty()) {
+          if (std::none_of(rig.nodes.begin(),rig.nodes.end(),[&](const auto& n){return n.name==pose.joint;}))
+            ImGui::TextWrapped("Joint missing after reimport. Choose a joint or reset the pose.");
+          ImGui::DragFloat3("Joint rotation",&pose.rotationDeg.x,.25f,-180,180,"%.1f deg");
+          if (ImGui::Button("Reset joint")) {pose.joint.clear();pose.rotationDeg={};}
+        }
       }
-      MaterialPicker("Surface",part->material,app.scene.materials,true,true);
+
     }
     if (std::holds_alternative<PlayerCamera>(c))
       ImGui::TextWrapped(player ? "The controlled view. Attachments use camera space." : "A camera marker on this actor. It does not take control of the game view.");
@@ -836,9 +1041,7 @@ void PlayerEditor::ComponentDetails(App& app)
       ImGui::TextWrapped(player ? "Animates camera attachments without moving the physics capsule." :
                          "Travel is in local metres. Seconds is the one-way duration. "
                          "It is lit from the probe volume as it goes and never changes the level or the bake.");
-    if (std::holds_alternative<MeshPart>(c))
-      ImGui::TextWrapped("A runtime mesh: drawn apart from the static world, without collision.");
-    ComponentFields(c);
+    if (!std::holds_alternative<MeshPart>(c)) ComponentFields(c,app);
     ImGui::PopID();
   }
   ImGui::PopTextWrapPos();
@@ -869,7 +1072,7 @@ void PlayerEditor::ClassDefaultsTab(App& app)
     Component& c = comps[static_cast<size_t>(i)];
     ImGui::PushID(i);
     const std::string label = std::string(ComponentIcon(c)) + "  " + ComponentName(c) + "   (" + ComponentLabel(c) + ")###part";
-    if (ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) ComponentFields(c);
+    if (ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) ComponentFields(c,app);
     ImGui::PopID();
   }
   ImGui::PopTextWrapPos();
@@ -980,7 +1183,7 @@ void PlayerEditor::InputTab(App& app)
       else if (!hasKey) ImGui::TextColored(ui::kWarning, "%s", action.c_str());
       else ImGui::TextUnformatted(action.c_str());
       if (!isUsed) ImGui::SetItemTooltip("No component uses this action.");
-      else if (!hasKey) ImGui::SetItemTooltip("No key: this does nothing in Play.");
+      else if (!hasKey) ImGui::SetItemTooltip("Assign a key to use this in Play.");
       ImGui::TableNextColumn();
       for (int i = 0; i < static_cast<int>(binds.size()); ++i) {
         if (binds[i].action != action) continue;
@@ -1052,7 +1255,7 @@ void PlayerEditor::InputTab(App& app)
     newAction_.clear();
   }
   ImGui::EndDisabled();
-  ImGui::SetItemTooltip("An action components can use (pick it in a component's action field).");
+  ImGui::SetItemTooltip("Choose this action in a component's settings.");
   if (!conflicts.empty()) ImGui::TextColored(ui::kError, ICON_LC_TRIANGLE_ALERT "  %zu key(s) bound to more than one action.", conflicts.size());
 }
 

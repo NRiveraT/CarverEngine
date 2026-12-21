@@ -41,7 +41,7 @@ void MistDetails(FogZone& z)
   ImGui::ColorEdit3("Tint",&z.tint.rgb.x);
   FogContrast(z.density,0,z.tint.rgb);
   ImGui::SliderFloat("Edge fade",&z.feather,.001f,.5f,"%.2f");
-  ImGui::SetItemTooltip("Fraction of the box width on each edge.");
+  ImGui::SetItemTooltip("How far the mist fades at the edges.");
   ImGui::Checkbox("Follow floor",&z.followFloor);
   ImGui::SetItemTooltip("Hug the highest static surface in the box. Turn off to fill the entire volume.");
   float rise=z.height*halfLog;
@@ -113,10 +113,10 @@ void LiveEditor::FogControls(App& app)
       ImGui::DragFloat("Base elevation",&r.fogBaseHeight,.05f,-100000,100000,"%.2f m");
       float rise=halfLog/r.fogFalloff;
       if (FogDistance("Rise to half density",rise,.07f,500)) r.fogFalloff=halfLog/rise;
-      ImGui::SetItemTooltip("Rise above the base where density halves.");
+      ImGui::SetItemTooltip("Height above the base where fog is half as thick.");
     }
     FogDistance("Fog distance for sky pixels",r.fogSkyDistance,0,5000);
-    ImGui::SetItemTooltip("At zero, clear sky in basic mode or shaft range in volumetric mode.");
+    ImGui::SetItemTooltip("Zero keeps the sky clear unless volumetric fog is on.");
   }
   ImGui::SeparatorText("Light shafts and volumes");
   if (ImGui::Checkbox("Volumetric fog",&r.volumetricFog) && r.volumetricFog &&
@@ -139,40 +139,40 @@ void LiveEditor::FogControls(App& app)
     if (r.fogDensity<=0 && r.fogZones.empty()) ImGui::TextWrapped("Choose Cave haze or add a volume to see shafts.");
     if (app.renderer.FogUnsupported()) ImGui::TextWrapped("Volume format unavailable. Basic haze only.");
     ImGui::Checkbox("Screen-space scattering (High)",&r.screenSpaceFog);
-    ImGui::SetItemTooltip("Half-resolution rays, temporal filtering and depth-aware edges. Turn off for the lighter 64-slice volume.");
+    ImGui::SetItemTooltip("Improve light shafts at a higher rendering cost.");
     if (r.screenSpaceFog) {
-      if (ImGui::Button("GameEngine High settings")) {
+      if (ImGui::Button("Reset high quality fog")) {
         r.fogSteps=8; r.fogHistoryWeight=.75f; r.adaptiveFog=true;
         r.fogReach=128; r.normalizedFog=true; r.nearSunShadows=true;
         r.sunShafts=r.localShafts=r.flashlightShafts=1.f;
         r.fogSunAnisotropy=.6f; r.fogLampAnisotropy=.3f;
       }
-      ImGui::SetItemTooltip("Use GameEngine's integration defaults. Preserves level density, tint, and light intensities.");
+      ImGui::SetItemTooltip("Restore high quality defaults. Keep fog density, color and light brightness.");
       ImGui::SliderInt("Samples per ray",&r.fogSteps,4,64);
-      ImGui::SetItemTooltip("8 for laptops. More samples reduce noise but increase GPU work.");
+      ImGui::SetItemTooltip("More samples reduce noise and take longer to draw.");
     }
     ImGui::Checkbox("Refine shaft edges and bright lights",&r.adaptiveFog);
-    ImGui::SetItemTooltip("Resolve sun visibility changes inside volume slices. High also adds up to eight transition probes per ray.");
+    ImGui::SetItemTooltip("Smooth jagged edges around light shafts.");
     ImGui::SliderFloat("History weight",&r.fogHistoryWeight,0,.95f);
     ImGui::SetItemTooltip("Higher values smooth noise but can leave trails. Zero uses this frame only.");
     ImGui::Checkbox("Normalize scattered light",&r.normalizedFog);
-    ImGui::SetItemTooltip("GameEngine phase normalization. Reduces direct scattering by a factor of 4 pi.");
+    ImGui::SetItemTooltip("Dim the glow around bright lights.");
     ImGui::Checkbox("Cascaded sun shadows",&r.nearSunShadows);
-    ImGui::SetItemTooltip("Adds snapped near and middle maps when they improve on the scene map.");
+    ImGui::SetItemTooltip("Add detail to nearby sun shadows.");
     ImGui::Checkbox("Colored sunlight through glass",&r.coloredSun);
-    ImGui::SetItemTooltip("Tint direct sun and fog behind the first pane. Up to 6 MiB for the two shadow tiles.");
+    ImGui::SetItemTooltip("Tint sunlight and fog behind glass.");
     if (r.screenSpaceFog) ImGui::TextDisabled("%s",app.renderer.screenFogActive ?
       "High / depth-aware scattering" : "High inactive / check Lit mode, depth support and viewport size (max 1920 x 1080)");
     FogDistance("Volumetric render distance",r.fogReach,2,150);
-    ImGui::SetItemTooltip("%s",r.screenSpaceFog ? "Shorter range concentrates the ray samples nearby." : "Shorter range concentrates the 64 logarithmic depth slices nearby.");
+    ImGui::SetItemTooltip("Shorter distances give nearby fog more detail.");
     ImGui::SliderFloat("Sun shafts",&r.sunShafts,0,5);
     ImGui::SliderFloat("Flashlight shafts",&r.flashlightShafts,0,5);
     ImGui::SliderFloat("Local light shafts",&r.localShafts,0,5);
     ImGui::SliderFloat("Sun forward scattering",&r.fogSunAnisotropy,0,.85f);
     ImGui::SetItemTooltip("Zero scatters evenly. Increase for a brighter glow looking toward the sun.");
     ImGui::SliderFloat("Lamp forward scattering",&r.fogLampAnisotropy,0,.85f);
-    ImGui::SetItemTooltip("Higher values concentrate haze around lights facing you and dim beams pointing away.");
-    ImGui::TextWrapped("Shafts need haze or a volume. Up to 12 lights per fog cell, player first. Lights with shadows disabled also scatter.");
+    ImGui::SetItemTooltip("Increase to brighten lights pointing toward you.");
+    ImGui::TextWrapped("Shafts need haze or a volume. Lights can illuminate fog even with shadows off.");
   }
   ImGui::BeginDisabled(r.fogZones.size()>=FogZone::limit);
   if (ImGui::Button("+ Add fog volume")) AddFog(app);

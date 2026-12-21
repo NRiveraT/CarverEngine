@@ -33,7 +33,7 @@ struct ProbeDebug {
     p.face = v.probes[i].Face();
     const size_t slab = 4 * v.probes.size();
     auto rgb = [](const uint8_t* a) { return glm::vec3(a[0], a[1], a[2]) / 255.f; };
-    p.sky = t[0] / 255.f;
+    p.sky = (256u*t[0]+t[3*slab+3]) / 65535.f;
     p.sun = t[1] / 255.f;
     p.reflected = rgb(t + slab);
     p.tint = rgb(t + 2*slab);

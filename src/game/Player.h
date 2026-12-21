@@ -36,6 +36,8 @@ public:
   // Stamina bar and the like, over the view (Play only).
   void DrawHud(App& app) const;
   Transform AttachmentRoot(const App& app) const;
+  const Transform& BodyRoot() const {return bodyRoot_;}
+  ActorState& RuntimePlayer() {return logic_.MutableState();}
   const ActorState& Attachments() const { return logic_.State(); }
   void AddLights(const App& app, std::vector<Light>& lights) const;
 
@@ -46,8 +48,10 @@ public:
   const PlayerLogic& Logic() const { return logic_; }
 
 private:
+  Transform bodyRoot_;
   PlayerLogic logic_;  // the logic board, and which lights are on
   float accumulator_ = 0.0f;
+  float actualSpeed_=0;
   glm::vec3 prevFeet_{0.0f};
   bool jumpQueued_ = false;
   bool crouchToggled_ = false;

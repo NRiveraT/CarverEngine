@@ -93,18 +93,22 @@ struct PaintRun {
   uint32_t first,count;
   std::string slot;
 };
-inline std::vector<PaintRun> PaintRuns(const MeshData& mesh,const PaintField& field)
+inline std::vector<PaintRun> PaintRuns(const MeshData& mesh,const PaintField& field,
+                                       const std::vector<PaintRun>& base={})
 {
   std::vector<PaintRun> out;
-  if (field.Stamps().empty()) return out;
+  if (field.Stamps().empty()) return base;
+  size_t slot=0;
   for (uint32_t i=0;i+2<mesh.indices.size();i+=3) {
     auto& a=mesh.vertices[mesh.indices[i]];
     auto& b=mesh.vertices[mesh.indices[i+1]];
     auto& c=mesh.vertices[mesh.indices[i+2]];
-    auto weights=field.Sample((a.position+b.position+c.position)/3.f,a.normal+b.normal+c.normal,"");
+    while (slot<base.size() && i>=base[slot].first+base[slot].count) ++slot;
+    auto weights=field.Sample((a.position+b.position+c.position)/3.f,a.normal+b.normal+c.normal,
+                              slot<base.size()?base[slot].slot:"");
     auto best=std::max_element(weights.begin(),weights.end(),[](auto& l,auto& r){return l.second<r.second;});
     if (out.empty() || out.back().slot!=best->first) {
-      if (out.size()==128) return {};
+      if (out.size()==128) return base;
       out.push_back({i,0,best->first});
     }
     out.back().count+=3;

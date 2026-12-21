@@ -1,5 +1,5 @@
 #pragma once
-#include "MeshData.h"
+#include "Skeleton.h"
 #include <memory>
 #include <filesystem>
 

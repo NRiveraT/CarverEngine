@@ -64,6 +64,10 @@ private:
   void Footer(App& app);
   void InputTab(App& app);
   void LogicTab(App& app);
+  void FragmentWindow(App& app);
+  bool fragmentMode_=false;
+  std::string fragmentPick_,attachmentName_,fragmentMessage_;
+  std::vector<uint64_t> fragmentTargets_;
   void BehaviorCanvas(ActorAsset& actor, App& app);
   std::string nodeSearch_;
   bool contextSensitive_ = true, openNodeSearch_ = false;
@@ -125,6 +129,9 @@ private:
   std::string previewSource_;  // the asset the simulation was started from
   int gizmoMode_ = 1, dragAxis_ = -1;
   glm::vec2 dragDirection_{0};
+  float clipTime_=0;
+  bool clipPlaying_=false;
+  std::string previewClipKey_;
   float previewYawDeg_ = 35.0f, previewPitchDeg_ = 20.0f, previewDistance_ = 6.0f;
   glm::vec3 previewPan_{0.0f};  // the orbit centre, moved from the actor's middle
   bool simulate_ = false;

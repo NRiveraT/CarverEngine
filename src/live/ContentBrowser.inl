@@ -1,11 +1,17 @@
 // Model conversion owns no editor pointers. A completed job publishes on
 // the UI thread and only attaches to the level that initiated the request.
+#include "MeshPreview.inl"
+#include "AnimEditor.inl"
 struct ContentBrowser {
-  enum Kind { All, Mesh, Material, Texture, Actor, Level, Favorite };
+  MeshPreview preview;
+  std::string textureKey;
+  bool focusTexture=false,newFragment=false,newEvent=false;
+  enum Kind { All, Mesh, Material, Texture, Actor, Level, Board, Fragment, EventAsset, Favorite };
   struct Entry {
     Kind kind;
     std::string label,key;
     int index=-1;
+    bool skeletal=false;
   };
   std::vector<Entry> catalog;
   std::set<std::string> favorites;
@@ -14,7 +20,8 @@ struct ContentBrowser {
   float scale=1, size=104;
   int node=-1;
   bool advanced=false,analysis=false,initialized=false,ready=false,preserve=true;
-  bool pickQuick=false,meshTab=false;
+  bool pickQuick=false,focusEditor=false;
+  std::string animationTarget;
   Kind folder=All;
   ImGuiTextFilter filter;
   ImportProgress progress;
@@ -26,7 +33,13 @@ struct ContentBrowser {
     for (bool material:{false,true}) for (auto& key:ContentIndex(material)) {
       try {
         if (material) catalog.push_back({Material,ReadSurface(key).name,key});
-        else catalog.push_back({Mesh,ReadContent(key).label,key});
+        else {
+          auto a=ReadContent(key);
+          std::ifstream file(ProjectRoot()/"assets"/"imported"/(a.model.revision+".cmesh"),std::ios::binary);
+          uint32_t tag=0;
+          file.read(reinterpret_cast<char*>(&tag),sizeof(tag));
+          catalog.push_back({Mesh,a.label,key,-1,tag==0x324d5643});
+        }
       } catch (const std::exception& e) {status=e.what();}
     }
     std::error_code ec;
@@ -38,6 +51,7 @@ struct ContentBrowser {
     }
   }
   void Browse(bool quick) {
+    animationTarget.clear();
     pickQuick=quick;
     static const SDL_DialogFileFilter types[]={{"glTF 2.0","gltf;glb"}};
     {std::lock_guard lock(picker.mutex);picker.open=true;}
@@ -61,6 +75,20 @@ struct ContentBrowser {
   void Poll(App& app,std::string& status) {
     std::string picked;
     {std::lock_guard lock(picker.mutex);picked.swap(picker.picked);}
+    if (!picked.empty() && !animationTarget.empty()) {
+      auto key=std::exchange(animationTarget,{});
+      target=app.options.scenePath;
+      analysis=false;
+      preserve=true;
+      previousLabel.clear();
+      progress.cancel=false;
+      progress.percent=0;
+      status="Importing animation...";
+      try {
+        task=std::async(std::launch::async,AttachAnimation,std::filesystem::path(picked),key,std::ref(progress));
+      } catch (const std::exception& e) { status=e.what(); }
+      return;
+    }
     if (!picked.empty()) {
       source=picked;
       if (id.empty()) name=std::filesystem::path(source).stem().string();
@@ -92,6 +120,32 @@ struct ContentBrowser {
       if (analysis) {ready=true;return;}
       if (!previousLabel.empty()) report.label=previousLabel;
       bool same=target==app.options.scenePath;
+      // Only advance the pinned mesh revision. Keep level materials and collision intact.
+      if (!result.clipBaseRevision.empty()) {
+        auto& models=app.scene.models;
+        auto current=std::find_if(models.begin(),models.end(),[&](const auto& m){
+          return m.assetId==report.model.assetId;
+        });
+        bool pinned=same && current!=models.end() && current->revision==result.clipBaseRevision;
+        if (pinned) {
+          Scene check;
+          check.models=models;
+          check.objects=app.scene.objects;
+          check.materials=app.scene.materials;
+          if (!AttachContent(check,report,status,true)) {report={};return;}
+        }
+        if (!PublishContent(report,status)) {report={};return;}
+        if (pinned) {
+          current->revision=report.model.revision;
+          current->mesh=report.model.mesh;
+          current->attempted=report.model.attempted;
+        }
+        status=pinned ? "Animation imported. Save the level to retain the new clips." :
+          "Animation imported to project. Existing level revisions kept.";
+        report={};
+        Refresh(app,status);
+        return;
+      }
       // Validate the prospective level before replacing any manifest.
       Scene staged;
       if (same) {
@@ -121,6 +175,12 @@ struct ContentBrowser {
   void Toolbar(App& app,std::string& status,MaterialBrowser& editor) {
     bool busy;
     {std::lock_guard lock(picker.mutex);busy=picker.open;}
+    if (ImGui::Button("+ Event")) newEvent=true;
+    ImGui::SameLine();
+    if (ImGui::Button("+ Fragment")) newFragment=true;
+    ImGui::SameLine();
+    if (ImGui::Button("+ Anim Board")) BoardEditor().Open();
+    ImGui::SameLine();
     if (ImGui::Button("+ Material")) {
       auto& m=NewMaterial(app.scene.materials);
       selection=m.assetId;
@@ -130,7 +190,7 @@ struct ContentBrowser {
     ImGui::SameLine();
     ImGui::BeginDisabled(task.valid() || busy || ready);
     if (ImGui::Button("Import")) {Reset();Browse(true);}
-    ImGui::SetItemTooltip("Choose a GLB or glTF. Conversion, project save and level setup run automatically.");
+    ImGui::SetItemTooltip("Import a GLB or glTF into the project.");
     ImGui::SameLine();
     if (ImGui::Button("Options...")) {Reset();advanced=true;}
     ImGui::EndDisabled();
@@ -213,6 +273,9 @@ struct ContentBrowser {
       auto& a=app.actorAssets[j];
       list.push_back({Actor,a.name,"actor/"+a.name,j});
     }
+    for (auto& [id,e]:Events().entries) list.push_back({EventAsset,e.name,"event/"+id});
+    for (auto& [id,b]:Fragments().assets) list.push_back({Fragment,b.name,"fragment/"+id});
+    for (auto& [id,b]:Boards().entries) list.push_back({Board,b.name,"board/"+id});
     for(auto& level:levels) list.push_back({Level,level,"level/"+level});
     return list;
   }
@@ -352,7 +415,9 @@ struct ContentBrowser {
     Toolbar(app,status,editor);
     auto& scene=app.scene;
     auto entries=Entries(app);
-    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","Favorites"};
+    if (std::exchange(newEvent,false)) owner.openEvent="new";
+    if (std::exchange(newFragment,false)) owner.openFragment="new";
+    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","Anim Boards","Fragments","Events","Favorites"};
     if (!renameKey.empty()) {
       ImGui::InputText("##rename",&editName);
       ImGui::SameLine();
@@ -463,12 +528,14 @@ struct ContentBrowser {
         if (ImGui::IsItemVisible()) {
           auto* dl=ImGui::GetWindowDrawList();
           Thumbnail(scene,e,p,size);
+          const char* kind=e.kind==Mesh ? ((e.index>=0 ? IsSkinned(scene,scene.models[e.index].name) : e.skeletal)
+              ? "Skeletal mesh" : "Static mesh") : titles[e.kind];
           dl->PushClipRect(p,{p.x+size,p.y+height},true);
           dl->AddText({p.x+3,p.y+size+3},IM_COL32(225,233,240,255),e.label.c_str());
-          dl->AddText({p.x+3,p.y+size+4+ImGui::GetTextLineHeight()},IM_COL32(114,192,189,255),titles[e.kind]);
+          dl->AddText({p.x+3,p.y+size+4+ImGui::GetTextLineHeight()},IM_COL32(114,192,189,255),kind);
           dl->PopClipRect();
           if(selection==e.key || hovered) dl->AddRect(p,{p.x+size,p.y+height},selection==e.key?IM_COL32(82,220,195,255):IM_COL32(92,134,160,255),5);
-          if (hovered) ImGui::SetTooltip("%s\n%s",e.label.c_str(),e.kind==Texture?e.key.c_str():titles[e.kind]);
+          if (hovered) ImGui::SetTooltip("%s\n%s",e.label.c_str(),e.kind==Texture?e.key.c_str():kind);
         }
         if ((e.kind==Material || e.kind==Mesh || e.kind==Texture || e.kind==Actor) && ImGui::BeginDragDropSource()) {
           std::string value=e.key;
@@ -501,16 +568,19 @@ struct ContentBrowser {
           if(e.kind==Mesh) {
             if(e.index<0) {
               auto a=ReadContent(e.key);
-              if(AttachContent(scene,a,status)) {app.MarkCollisionDirty();meshTab=true;focusMesh=a.model.name;}
-            } else {meshTab=true;focusMesh=scene.models[e.index].name;}
+              if(AttachContent(scene,a,status)) {app.MarkCollisionDirty();focusEditor=true;focusMesh=a.model.name;}
+            } else {focusEditor=true;focusMesh=scene.models[e.index].name;}
           } else if(e.kind==Material) {
             if(e.index>=0 || UseSurface(scene.materials,e.key,status)) {
               editor.selected=e.index>=0?scene.materials.entries[e.index].name:scene.materials.entries.back().name;
               editor.filter.Clear();editor.open=true;
             }
           } else if(e.kind==Actor) owner.openActorIndex=e.index;
+          else if(e.kind==EventAsset) owner.openEvent=e.key.substr(6);
+          else if(e.kind==Fragment) owner.openFragment=e.key.substr(9);
+          else if(e.kind==Board) BoardEditor().Open(e.key.substr(6));
           else if(e.kind==Level) {owner.openLevel=e.label;openLevel=true;}
-          else {inspectTexture=e.index;details=e.label+"\n"+e.key.substr(2)+"\n128 px resident / 512 px streamed BC3 detail";}
+          else {textureKey=e.key;focusTexture=true;}
         } catch(const std::exception& ex) {status=ex.what();}
         ImGui::PopID();
       }
@@ -528,6 +598,127 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
 {
   auto& c=Content();
   c.Poll(app,status);
+  BoardEditor().Draw(app.scene,app.gpu);
+  if (!c.textureKey.empty()) {
+    bool open=true;
+    if (std::exchange(c.focusTexture,false)) ImGui::SetNextWindowFocus();
+    ImGui::SetNextWindowSize({450,490},ImGuiCond_FirstUseEver);
+    if (ImGui::Begin((c.textureKey.substr(2)+"###TexturePreview").c_str(),&open)) {
+      auto pages=app.scene.materials.Pages();
+      auto it=std::find(pages->names.begin(),pages->names.end(),c.textureKey);
+      if (it!=pages->names.end()) {
+        int layer=int(it-pages->names.begin());
+        auto* dl=ImGui::GetWindowDrawList();
+        auto origin=ImGui::GetCursorScreenPos();
+        float size=std::max(32.f,std::min(ImGui::GetContentRegionAvail().x,ImGui::GetContentRegionAvail().y-40));
+        float d=size/96;
+        for (int y=0;y<96;++y) for (int x=0;x<96;++x) {
+          auto rgb=pages->Sample(layer,{(x+.5f)/96,(y+.5f)/96});
+          if (c.textureKey.starts_with("s:")) rgb=glm::sqrt(rgb);
+          dl->AddRectFilled({origin.x+x*d,origin.y+y*d},{origin.x+(x+1)*d,origin.y+(y+1)*d},
+                            ImGui::GetColorU32(ImVec4(rgb.x,rgb.y,rgb.z,1)));
+        }
+        ImGui::Dummy({size,size});
+        ImGui::TextWrapped("%s",c.textureKey.substr(2).c_str());
+      } else ImGui::TextDisabled("Texture no longer resident");
+    }
+    ImGui::End();
+    if (!open) c.textureKey.clear();
+  }
+  if (!c.focusMesh.empty()) {
+    auto& scene=app.scene;
+    auto found=std::find_if(scene.models.begin(),scene.models.end(),[&](auto& a){return a.name==c.focusMesh;});
+    if (found==scene.models.end()) c.focusMesh.clear();
+    else {
+      auto& asset=*found;
+      bool open=true;
+      if (std::exchange(c.focusEditor,false)) ImGui::SetNextWindowFocus();
+      ImGui::SetNextWindowSize({680,720},ImGuiCond_FirstUseEver);
+      if (ImGui::Begin((asset.name+"###MeshEditor").c_str(),&open)) {
+        const auto* mesh=asset.Geometry();
+        if (!mesh) ImGui::TextWrapped("Missing mesh cache. Reimport the source.");
+        else {
+          c.preview.Draw(asset,*mesh,scene.materials);
+          ImGui::Text("%s   /   %u vertices   /   %u triangles",mesh->skin?"Skeletal mesh":"Static mesh",
+                      unsigned(mesh->vertices.size()),unsigned(mesh->indices.size()/3));
+          ImGui::TextWrapped("%s",asset.source.c_str());
+          if (mesh->skin) {
+            const auto& rig=*mesh->skin;
+            ImGui::SeparatorText("Skeleton and animations");
+            if (auto* clip=rig.FindClip(c.preview.pose.clip)) {
+              ImGui::PushID(clip);
+              auto& m=clip->motion;
+              bool changed=ImGui::Checkbox("Override board root motion",&m.overrideBoard);
+              if (m.overrideBoard) {
+                changed|=ImGui::Checkbox("Enable Root Motion",&m.enable);
+                ImGui::SetItemTooltip("Allow extraction when Drive character is enabled on the board.");
+                changed|=ImGui::Checkbox("Force Root Lock",&m.force);
+                auto node=rig.MotionNode(*clip,{});
+                std::string automatic=node<0?"No motion track":"Auto / "+rig.nodes[node].name;
+                if (ImGui::BeginCombo("Root Motion Bone",m.bone.empty()?automatic.c_str():m.bone.c_str())) {
+                  if (ImGui::Selectable("Automatic",m.bone.empty())) {m.bone.clear();changed=true;}
+                  for (const auto& n:rig.nodes) if (!n.name.empty()) {
+                    ImGui::PushID(&n);
+                    if (ImGui::Selectable(n.name.c_str(),n.name==m.bone)) {m.bone=n.name;changed=true;}
+                    ImGui::PopID();
+                  }
+                  ImGui::EndCombo();
+                }
+                const char* origins[]={"First frame","Reference pose","Zero"};
+                changed|=ImGui::Combo("Root Lock",&m.origin,origins,3);
+                changed|=ImGui::Checkbox("Lock Rotation",&m.rotation);
+                changed|=ImGui::Checkbox("Preserve Vertical Motion",&m.vertical);
+              }
+              if (changed && !rig.MotionFile(asset.assetId,true)) status="Root motion settings could not be saved.";
+              ImGui::PopID();
+            }
+            ImGui::Text("%u joint bindings   /   %u clips",unsigned(rig.joints.size()),unsigned(rig.clips.size()));
+            bool busy;
+            {std::lock_guard lock(picker.mutex);busy=picker.open;}
+            ImGui::BeginDisabled(busy || c.task.valid() || asset.assetId.empty());
+            if (ImGui::Button("Import animation...")) {
+              c.Reset();
+              c.Browse(false);
+              c.animationTarget=asset.assetId;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::Button("Create Anim Board")) {
+              auto& editor=BoardEditor();
+              editor.Open();
+              editor.draft.modelName=asset.name;
+              editor.draft.modelId=asset.assetId;
+              editor.draft.name=asset.name+" Motion";
+              if (!rig.clips.empty()) editor.draft.output.clip=rig.clips.front().name;
+            }
+            ImGui::TextWrapped("Assign a saved Anim Board on an actor Mesh or standalone skeletal mesh.");
+            for (const auto& clip:rig.clips) ImGui::Text("%s   %.2f s",clip.name.c_str(),clip.duration);
+            if (!status.empty()) ImGui::TextWrapped("%s",status.c_str());
+          }
+        }
+        if (asset.assetId.empty() && ImGui::Button("Reimport legacy model")) {
+          if (ImportModel(scene,asset.source,asset.name,asset.scale,status)) app.MarkCollisionDirty();
+        }
+        ImGui::SeparatorText("Material slots");
+        for (auto& slot:asset.slots) {
+          ImGui::PushID(&slot);
+          ImGui::BeginDisabled(slot.material.empty());
+          if (ImGui::SmallButton("Edit")) {
+            auto& browser=Surfaces();
+            browser.selected=slot.material;
+            browser.filter.Clear();
+            browser.open=true;
+          }
+          ImGui::EndDisabled();
+          ImGui::SameLine();
+          MaterialPicker(slot.key.c_str(),slot.material,scene.materials);
+          ImGui::PopID();
+        }
+      }
+      ImGui::End();
+      if (!open) c.focusMesh.clear();
+    }
+  }
   if (!ImGui::IsMouseReleased(0)) return;
   auto mesh=std::exchange(c.dragMesh,{});
   auto material=std::exchange(c.dragMaterial,{});

@@ -52,7 +52,7 @@ FogFloor BuildFogFloor(const FogZone& zone,const Scene& scene,const Chunks& chun
   auto geometry=scene.Geometry();
   for (const auto& [id,mesh]:geometry->surfaces) if (mesh) map.Raster(*mesh,inv);
   for (auto& o:scene.objects) {
-    if (o.brushType!=BrushType::Standalone) continue;
+    if (o.brushType!=BrushType::Standalone || !o.Baked() || IsSkinned(scene,o.model)) continue;
     auto* asset=FindModel(scene,o.model);
     auto* mesh=o.model.empty() ? &UnitMesh(o.shape) : asset ? asset->Geometry() : nullptr;
     if (mesh) map.Raster(*mesh,inv*ToMatrix(o.transform));

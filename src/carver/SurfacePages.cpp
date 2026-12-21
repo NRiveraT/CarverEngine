@@ -1,4 +1,5 @@
 #include "Surfels.h"
+#include "../../shaders/tile_depth.hlsli"
 #include "Aabb.h"
 #include <algorithm>
 #include <array>
@@ -38,22 +39,30 @@ struct Address {
   glm::ivec3 tile;
   glm::vec3 local;
   uint32_t owner, face;
+  glm::vec2 slope{};
+  float depth=0;
 };
 
-Address Locate(const SkyVolume& v, const Grid& grid, glm::vec3 p, glm::vec3 n, uint32_t id)
+Address Locate(const SkyVolume& v, const Grid& grid, glm::vec3 p, glm::vec3 n, uint32_t id, int projection=-1)
 {
   auto a = glm::abs(n);
   int axis = a.y > a.x ? 1 : 0;
   if (a.z > a[axis]) axis = 2;
-  auto point = (p-v.origin)/v.cell;
+  if(v.layout==SurfaceLayout::BakedTiles) axis=projection>=0 ? projection:int(TileAxis(TileAxes(a.x,a.y,a.z)));
+  auto point = v.layout==SurfaceLayout::BakedTiles ? (p-v.origin)*(1.f/v.cell) : (p-v.origin)/v.cell;
   // Virtual pages project onto the dominant plane. Keep discrete depth
   // bands and separate owners so parallel sheets can occupy the same UV.
   if (!grid.brick) point = {point[(axis+1)%3],point[(axis+2)%3],point[axis]};
-  const auto span = grid.Span();
+  const auto span = v.layout==SurfaceLayout::BakedTiles ? glm::ivec3(8,8,v.fineDepthBands ? 4 : 8) : grid.Span();
   const auto tile = glm::ivec3(glm::floor(point/glm::vec3(span)));
   auto local = point - glm::vec3(tile*span) + 0.5f;
   if (!grid.brick) local.z = 0;
-  return {tile,local,grid.brick ? 0u : id,uint32_t(axis + (n[axis] < 0 ? 3 : 0))};
+  Address aTile{tile,local,grid.brick ? 0u : id,uint32_t(axis + (n[axis] < 0 ? 3 : 0))};
+  if(v.layout==SurfaceLayout::BakedTiles && a[axis]>0) {
+    aTile.slope=-glm::vec2(n[(axis+1)%3],n[(axis+2)%3])/n[axis];
+    aTile.depth=point.z-tile.z*span.z;
+  }
+  return aTile;
 }
 
 bool InRange(glm::ivec3 tile)
@@ -89,7 +98,7 @@ uint32_t Word(const uint8_t* t)
 {
   return uint32_t(t[0]) | uint32_t(t[1])<<8 | uint32_t(t[2])<<16 | uint32_t(t[3])<<24;
 }
-struct Sum { glm::vec4 first{0},second{0}; };
+struct Sum { glm::vec4 first{0},second{0}; bool rejected=false; };
 
 // One optional 6^3 detail page overlays the 4^3 interior of a base brick.
 // The base gutters stay intact. Fade detail out before its edges so an
@@ -332,6 +341,20 @@ std::shared_ptr<const SkyVolume> PackSurfacePages(const SurfelSet& set, SurfaceL
   return {};
 }
 
+// Preserve the 0..255 weighting convention for coverage and AO. The table
+// only expands RGB and is shared by all tile reads, including LOD validation.
+static float ReadTileChannel(uint8_t value,bool linear)
+{
+  if(!linear) return value;
+  static const auto lookup=[] {
+    std::array<float,256> result{};
+    for(unsigned i=0;i<result.size();++i)
+      result[i]=255.f*(std::exp2(i*(TILE_LOG_STOPS/255.f))-1.f)/TILE_LOG_SCALE;
+    return result;
+  }();
+  return lookup[value];
+}
+
 static bool ReadDirection(const SkyVolume& field, const Grid& g, const Address& a, Sum& sum)
 {
   if (!InRange(a.tile)) return false;
@@ -339,10 +362,49 @@ static bool ReadDirection(const SkyVolume& field, const Grid& g, const Address& 
   const auto* bytes = field.texels.data();
   for (uint32_t i = 0, h = key.Hash(); i < probes; ++i) {
     const auto* e = bytes+12*((h+i)&(slots-1));
-    const auto tag = Word(e+8), page = tag&65535u;
+    const auto tag = Word(e+8), page = tag&32767u;
     if (!page) return false;
     if (Word(e)!=key.cell || Word(e+4)!=key.owner || ((tag>>16)&7u)!=key.face) continue;
     if (page > field.pageCount) return false;
+    const auto code=tag>>19;
+    const bool linear=field.layout==SurfaceLayout::BakedTiles && field.preciseBounce;
+    if((code || linear) && field.layout==SurfaceLayout::BakedTiles) {
+      // Match ReadLayer in mesh.hlsl, including the strict legacy layout.
+      const bool sheet=(tag&TILE_SHEET_FLAG)!=0;
+      const unsigned ao=sheet?15u:31u;
+      const auto f=glm::fract(glm::vec2(a.local));
+      const size_t stride=width*width*((field.dims.z-header)/2);
+      const float slopeSum=std::abs(a.slope.x)+std::abs(a.slope.y);
+      auto layer=[&](unsigned id) {
+        const auto base=g.Base(id-1)+glm::ivec3(glm::floor(a.local))+glm::ivec3(0,0,header);
+        for(int k=0;k<4;++k) {
+          const glm::ivec3 bit(k&1,k>>1,0);
+          const auto delta=glm::vec2(bit)-f;
+          const float offset=glm::dot(a.slope,delta);
+          if(code && std::abs(offset)>2.001f) continue;
+          const auto* t=bytes+4*Index(base+bit);
+          if(!t[3]) continue;
+          const auto low=t[4*stride+3];
+          float plane=1.f;
+          if(code) {
+            const float z=TILE_DEPTH_MIN+(t[3]*8+(low>>5)-TILE_DEPTH_BIAS)*TILE_DEPTH_STEP;
+            const bool supported=sheet && (low&TILE_SHEET_TAP);
+            plane=TilePlaneWeight(std::abs(z-a.depth-offset),slopeSum,glm::dot(delta,delta),supported);
+            if(!plane) {sum.rejected=true;continue;}
+          }
+          const float weight=TileTapWeight(std::abs(delta.x),std::abs(delta.y),plane);
+          for(int c=0;c<3;++c) {
+            sum.first[c]+=weight*ReadTileChannel(t[c],linear);
+            sum.second[c]+=weight*ReadTileChannel(t[4*stride+c],linear);
+          }
+          sum.first.w+=weight*255;
+          sum.second.w+=code ? weight*(low&ao)*(255.f/ao) : weight*low;
+        }
+      };
+      layer(page);
+      if(code>1 && code<=field.pageCount+1) layer(field.pageCount+2-code);
+      return sum.first.w>0;
+    }
     auto sample = [&](unsigned id, glm::vec3 local) {
     Sum value;
     const auto base = g.Base(id-1) + glm::ivec3(glm::floor(local)) + glm::ivec3(0,0,header);
@@ -378,9 +440,71 @@ static bool ReadDirection(const SkyVolume& field, const Grid& g, const Address& 
   return false;
 }
 
-bool ReadSurfacePage(const SkyVolume& field, glm::vec3 point, glm::vec3 normal,
-                     uint32_t objectId, SurfelLight& result)
+static bool DetailCell(const SkyVolume& field,glm::vec3 coord,glm::uvec3 q,glm::vec3 normal,
+                       uint32_t owner,unsigned count,bool adjacent,Sum& sum)
 {
+  const auto xy=q.x+(q.y<<16),h=TileDetailHash(xy,q.z,owner);
+  const unsigned stride=width*width*((field.dims.z-header)/2);
+  const auto* start=field.texels.data()+4*(width*width*header+stride-3*count);
+  for(unsigned i=0;i<TILE_DETAIL_STEPS;++i) {
+    const auto* t=start+12*((h+i)&(count-1));
+    if(Word(t)!=xy || Word(t+4)!=q.z || Word(t+4*stride)!=owner || t[11]==0) continue;
+    const auto bits=Word(t+4*stride+4);
+    const auto delta=(coord-glm::vec3(q))-glm::vec3(bits&63,(bits>>6)&63,(bits>>12)&63)/63.f;
+    glm::vec2 oct=glm::vec2((bits>>18)&127,bits>>25)*(2.f/127)-1.f;
+    glm::vec3 n(oct,1-std::abs(oct.x)-std::abs(oct.y));
+    const float bend=std::max(-n.z,0.f);
+    n.x+=n.x>=0?-bend:bend;
+    n.y+=n.y>=0?-bend:bend;
+    n=glm::normalize(n);
+    const float a=glm::dot(delta,normal),b=glm::dot(delta,n);
+    if(!TileDetailFits(glm::dot(normal,n),std::abs(a+b)*.5f,std::max(std::abs(a),std::abs(b)),
+                       glm::dot(delta,delta),adjacent)) continue;
+    for(int c=0;c<3;++c) {
+      sum.first[c]=ReadTileChannel(t[8+c],field.preciseBounce);
+      sum.second[c]=ReadTileChannel(t[4*stride+8+c],field.preciseBounce);
+    }
+    sum.first.w=t[11];
+    sum.second.w=t[4*stride+11];
+    return true;
+  }
+  return false;
+}
+
+static float ReadDetail(const SkyVolume& field,glm::vec3 point,glm::vec3 normal,
+                        uint32_t owner,Sum& sum,bool& neighbour)
+{
+  const auto count=TileDetailSlots(field);
+  if(!count) return 0;
+  const auto coord=(point-field.origin)*(1.f/field.cell)*TILE_DETAIL_SCALE;
+  if(glm::any(glm::lessThan(coord,glm::vec3(0))) ||
+     glm::any(glm::greaterThanEqual(coord,glm::vec3(65536)))) return 0;
+  auto q=glm::uvec3(coord);
+  const bool own=DetailCell(field,coord,q,normal,owner,count,false,sum);
+  const auto an=glm::abs(normal),f=glm::fract(coord),edge=glm::min(f,1.f-f);
+  const int axis=int(TileAxis(TileAxes(an.x,an.y,an.z)));
+  const int u=(axis+1)%3,v=(axis+2)%3,j=edge[u]<edge[v]?u:v;
+  const float fade=TileNeighbour(edge[j],std::max(edge[u],edge[v]));
+  const int next=int(q[j])+(f[j]<.5f?-1:1);
+  if(fade>0 && next>=0 && next<65536) {
+    q[j]=unsigned(next);
+    Sum other;
+    if(DetailCell(field,coord,q,normal,owner,count,true,other)) {
+      const float share=TileDonorShare(own,fade);
+      sum.first=glm::mix(sum.first,other.first,share);
+      sum.second=glm::mix(sum.second,other.second,share);
+      neighbour=true;
+      return TileDonorConfidence(own,fade);
+    }
+  }
+  return own?1.f:0.f;
+}
+
+bool ReadSurfacePage(const SkyVolume& field, glm::vec3 point, glm::vec3 normal,
+                     uint32_t objectId, SurfelLight& result, bool allowDetail,
+                     TileReconstruction* reconstruction)
+{
+  if(reconstruction) *reconstruction={};
   if (field.layout == SurfaceLayout::Dense || !ValidSurfaceVolume(field)) return false;
   const Grid g(field.layout);
   auto a = Locate(field,g,point,normal,objectId);
@@ -395,9 +519,38 @@ bool ReadSurfacePage(const SkyVolume& field, glm::vec3 point, glm::vec3 normal,
         sum.second += channel.second*w;
       }
     }
+  } else if (field.layout==SurfaceLayout::BakedTiles) {
+    const auto an=glm::abs(normal);
+    unsigned axes=TileAxes(an.x,an.y,an.z);
+    while(axes) {
+      ReadDirection(field,g,a,sum);
+      if(sum.first.w>0 || sum.rejected) break;
+      axes&=~(1u<<TileAxis(axes));
+      if(axes) a=Locate(field,g,point,normal,objectId,int(TileAxis(axes)));
+    }
+    const float support=sum.first.w/255.f;
+    const float primary=TilePrimaryWeight(support),reliable=TileReliability(support);
+    float fill=0,confidence=0;
+    bool neighbour=false;
+    if(primary<1 && allowDetail) {
+      Sum detail;
+      confidence=ReadDetail(field,point,normal,objectId,detail,neighbour);
+      fill=TileFillWeight(primary,confidence);
+      if(fill>0) {
+        const float scale=TilePrimaryShare(reliable,primary,confidence)*TileReciprocal(support);
+        sum.first=sum.first*scale+detail.first*fill;
+        sum.second=sum.second*scale+detail.second*fill;
+      }
+    }
+    const float coverage=TileCoverage(reliable,confidence);
+    if(reconstruction) *reconstruction={support,coverage,fill,
+        TileClass(primary,fill,neighbour,sum.rejected),sum.rejected};
+    if(coverage<=0 || sum.first.w<=0) return false;
   } else if (!ReadDirection(field,g,a,sum)) return false;
-  if (sum.first.w <= 2.55f) return false;
+  if(field.layout!=SurfaceLayout::BakedTiles && sum.first.w<=255*TILE_SUPPORT_MIN) return false;
   auto decode = [&](glm::vec4 v) {
+    if(field.layout==SurfaceLayout::BakedTiles && field.preciseBounce)
+      return glm::vec3(v)/sum.first.w;
     return (glm::exp2(12.f*glm::vec3(v)/sum.first.w)-1.f)/64.f;
   };
   result.first = decode(sum.first);

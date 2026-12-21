@@ -3,6 +3,7 @@
 // Plain described structs: JSON and the inspector come from reflection.
 
 #include <engine/reflect/Reflect.h>
+#include <engine/scene/Bevel.h>
 
 #include <glm/glm.hpp>
 
@@ -192,8 +193,43 @@ struct Primitive {
   glm::vec3 rotationDeg{0.0f};      // pitch (x), yaw (y), roll (z), applied yaw * pitch * roll
   glm::vec3 size{1.0f};             // see PrimitiveKind
   float rounding = 0.0f;
+  Bevels bevels;
+  // Local deformation of radial profiles. Older files omit this field.
+  glm::vec3 stretch{1.f};
 };
-BOOST_DESCRIBE_STRUCT(Primitive, (), (kind, op, smooth, pos, rotationDeg, size, rounding))
+BOOST_DESCRIBE_STRUCT(Primitive, (), (kind, op, smooth, pos, rotationDeg, size, rounding, bevels, stretch))
+
+enum class TerrainKind { None, Landmass, SurfacePath };
+BOOST_DESCRIBE_ENUM(TerrainKind, None, Landmass, SurfacePath)
+enum class Grading { Both, Cut, Fill };
+BOOST_DESCRIBE_ENUM(Grading, Both, Cut, Fill)
+
+struct TrailProfile {
+  float width = 4, left = 2, right = 2, bankDeg = 0;
+};
+BOOST_DESCRIBE_STRUCT(TrailProfile, (), (width, left, right, bankDeg))
+struct TrailOverride {
+  bool enabled = false;
+  TrailProfile profile;
+  float corner = 0, rim = 0; // metres at point, and along outgoing landmass edge
+  int cornerSegments = 1, rimSegments = 1;
+};
+BOOST_DESCRIBE_STRUCT(TrailOverride, (), (enabled, profile, corner, rim, cornerSegments, rimSegments))
+
+// Both tools share Shape's stable ID, local control points and edit history.
+// A landmass uses a simple closed boundary. Positive skirt extends the base.
+struct TerrainSettings {
+  TerrainKind kind = TerrainKind::None;
+  float depth = 6, skirt = 0, noise = 0, frequency = .12f;
+  Grading grading = Grading::Both;
+  float reach = 4;  // metres above and below the banked tread
+  bool relative = false;
+  bool solidPath = false;  // finite tread instead of grading existing terrain
+  TrailProfile profile;
+  std::vector<TrailOverride> overrides;
+  std::string material;
+};
+BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material))
 
 struct Shape {
   uint32_t id = 0;
@@ -220,11 +256,26 @@ struct Shape {
   std::vector<glm::vec3> pathPoints;
   float pathRadius = 1.6f;
   bool closedPath = false;
+  TerrainSettings terrain;
+  bool IsTerrain() const { return terrain.kind != TerrainKind::None; }
+  // An attached floor joins the host's shared floor and fillet pass.
+  bool JoinsRoom() const { return mode == ShapeMode::Carve && floorCut && attach.kind != AttachKind::None; }
+  bool OrderedBrush() const { return !IsTerrain() && !JoinsRoom(); }
 };
-BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath))
+BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath, terrain))
+
+// Legacy is a compatibility policy for existing cave, fill-first and
+// landmass scenes. New editor levels explicitly opt into Empty.
+enum class Background { Legacy, Empty, Rock };
+BOOST_DESCRIBE_ENUM(Background, Legacy, Empty, Rock)
 
 struct Layout {
-  int version = 2;  // 2: holes became shapes
+  int version = 3;  // In-memory legacy data. Version 4 saves an explicit background.
+  Background background=Background::Legacy;
+  // Absent in older files. Preserve their evaluation rule until an explicit edit.
+  bool orderedShapes = false;
+  bool standaloneBase = false;  // pin the inferred Legacy shape-only background
+  void EnableShapeOrder();
   std::vector<Chamber> chambers;
   std::vector<Passage> passages;
   std::vector<Shape> shapes;
@@ -239,7 +290,16 @@ struct Layout {
   Shape* FindShape(uint32_t id);
   const Shape* FindShape(uint32_t id) const;
 };
-BOOST_DESCRIBE_STRUCT(Layout, (), (version, chambers, passages, shapes, exterior, params, nextId))
+BOOST_DESCRIBE_STRUCT(Layout, (), (version, chambers, passages, shapes, exterior, params, nextId, background, orderedShapes, standaloneBase))
+
+inline Layout NewWorld()
+{
+  Layout layout;
+  layout.version=4;
+  layout.background=Background::Empty;
+  layout.orderedShapes=true;
+  return layout;
+}
 
 // Orthonormal basis for a chamber: x, z span the floor plane (rotated by
 // yawDeg about up), y = up. Footprint points are (x, z) coordinates in it.

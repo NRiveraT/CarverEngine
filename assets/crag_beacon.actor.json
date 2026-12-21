@@ -1,0 +1,1731 @@
+{
+  "components": [
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.03799999877810478,
+          0.07900000363588333,
+          0.11500000208616257
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": true,
+      "componentId": 33910351,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Lift",
+      "offset": [
+        0.0,
+        -1.190000057220459,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.5199999809265137,
+        4.349999904632568,
+        0.5199999809265137
+      ],
+      "shape": "Cylinder",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.49000000953674316,
+          0.054999999701976776
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": true,
+      "componentId": 33910352,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Sun stone",
+      "offset": [
+        0.0,
+        1.399999976158142,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.6200000047683716,
+        1.6200000047683716,
+        1.6200000047683716
+      ],
+      "shape": "Sphere",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.8600000143051147,
+          0.10499999672174454,
+          0.04500000178813934
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910353,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Keel",
+      "offset": [
+        0.0,
+        0.699999988079071,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        2.0,
+        0.3199999928474426,
+        2.0
+      ],
+      "shape": "Cylinder",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910354,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 0",
+      "offset": [
+        1.1799999475479126,
+        1.3799999952316284,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910355,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 1",
+      "offset": [
+        0.8343999981880188,
+        1.3799999952316284,
+        0.8343999981880188
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910356,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 2",
+      "offset": [
+        0.0,
+        1.3799999952316284,
+        1.1799999475479126
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910357,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 3",
+      "offset": [
+        -0.8343999981880188,
+        1.3799999952316284,
+        0.8343999981880188
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -135.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910358,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 4",
+      "offset": [
+        -1.1799999475479126,
+        1.3799999952316284,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -180.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910359,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 5",
+      "offset": [
+        -0.8343999981880188,
+        1.3799999952316284,
+        -0.8343999981880188
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -225.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910360,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 6",
+      "offset": [
+        -0.0,
+        1.3799999952316284,
+        -1.1799999475479126
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -270.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.9300000071525574,
+          0.8199999928474426,
+          0.5400000214576721
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910361,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Ray 7",
+      "offset": [
+        0.8343999981880188,
+        1.3799999952316284,
+        -0.8343999981880188
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        -315.0,
+        0.0
+      ],
+      "scale": [
+        0.7400000095367432,
+        0.23999999463558197,
+        0.25
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "castShadows": false,
+      "color": {
+        "rgb": [
+          1.0,
+          0.5299999713897705,
+          0.07999999821186066
+        ]
+      },
+      "componentId": 33910380,
+      "emitterRadius": 0.05000000074505806,
+      "fogScattering": 1.0,
+      "intensity": 0.0,
+      "lightType": "Point",
+      "lightsFog": false,
+      "name": "Signal fire",
+      "offset": [
+        0.0,
+        1.399999976158142,
+        0.0
+      ],
+      "parentId": 0,
+      "range": 12.0,
+      "rotationDeg": [
+        -55.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 50.0,
+      "spotSoftness": 0.44999998807907104,
+      "startEnabled": true,
+      "toggleAction": "",
+      "type": "PlayerLight"
+    }
+  ],
+  "input": {
+    "bindings": []
+  },
+  "kind": "Object",
+  "logic": {
+    "behaviors": [
+      {
+        "fragmentBase": "{\"nodes\":[{\"alternate\":0.0,\"binding\":\"event/33101\",\"componentId\":0,\"definitionNode\":33910301,\"easing\":0,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Hit Part\",\"type\":\"ComponentRef\"},{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Point\",\"type\":\"Vector\"},{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Normal\",\"type\":\"Vector\"}],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Listen\",\"payloadName\":\"Initiator\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"Interact\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"ActorRef\",\"value\":1.0,\"x\":20.0,\"y\":30.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910302,\"easing\":1,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Tween\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":2.200000047683716,\"x\":255.0,\"y\":15.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910303,\"easing\":0,\"end\":{\"position\":[0.0,3.549999952316284,0.0],\"rotationDeg\":[0.0,150.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Interpolate\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":480.0,\"y\":210.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910304,\"easing\":0,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"ApplyPose\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":725.0,\"y\":15.0}],\"wires\":[{\"fields\":511,\"from\":0,\"pin\":0,\"signal\":0,\"to\":1},{\"fields\":511,\"from\":1,\"pin\":2,\"signal\":0,\"to\":3},{\"fields\":511,\"from\":1,\"pin\":0,\"signal\":0,\"to\":2},{\"fields\":511,\"from\":2,\"pin\":0,\"signal\":0,\"to\":3}]}",
+        "fragmentId": "339103",
+        "implicitTick": false,
+        "inlineOnly": false,
+        "name": "Launch signal",
+        "nodes": [
+          {
+            "alternate": 0.0,
+            "binding": "event/33101",
+            "componentId": 0,
+            "definitionNode": 33910301,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Hit Part",
+                "type": "ComponentRef"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Point",
+                "type": "Vector"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Normal",
+                "type": "Vector"
+              }
+            ],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Listen",
+            "payloadName": "Initiator",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "Interact",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "ActorRef",
+            "value": 1.0,
+            "x": 20.0,
+            "y": 30.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910302,
+            "easing": 1,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Tween",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 2.200000047683716,
+            "x": 255.0,
+            "y": 15.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910303,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                3.549999952316284,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                150.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Interpolate",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 480.0,
+            "y": 210.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910304,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "ApplyPose",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 725.0,
+            "y": 15.0
+          }
+        ],
+        "privateVariables": [],
+        "wires": [
+          {
+            "fields": 511,
+            "from": 0,
+            "pin": 0,
+            "signal": 0,
+            "to": 1
+          },
+          {
+            "fields": 511,
+            "from": 1,
+            "pin": 2,
+            "signal": 0,
+            "to": 3
+          },
+          {
+            "fields": 511,
+            "from": 1,
+            "pin": 0,
+            "signal": 0,
+            "to": 2
+          },
+          {
+            "fields": 511,
+            "from": 2,
+            "pin": 0,
+            "signal": 0,
+            "to": 3
+          }
+        ]
+      },
+      {
+        "fragmentBase": "",
+        "fragmentId": "",
+        "implicitTick": false,
+        "inlineOnly": false,
+        "name": "Ignite lantern",
+        "nodes": [
+          {
+            "alternate": 0.0,
+            "binding": "event/33101",
+            "componentId": 0,
+            "definitionNode": 0,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Hit Part",
+                "type": "ComponentRef"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Point",
+                "type": "Vector"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Normal",
+                "type": "Vector"
+              }
+            ],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Listen",
+            "payloadName": "Initiator",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "Interact",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "ActorRef",
+            "value": 1.0,
+            "x": 20.0,
+            "y": 30.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "PlayerLight.intensity",
+            "componentId": 33910380,
+            "definitionNode": 0,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 100.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "WriteField",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "Signal fire",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 320.0,
+            "y": 30.0
+          }
+        ],
+        "privateVariables": [],
+        "wires": [
+          {
+            "fields": 511,
+            "from": 0,
+            "pin": 2,
+            "signal": 0,
+            "to": 1
+          }
+        ]
+      }
+    ],
+    "rules": [],
+    "slots": [],
+    "variables": []
+  },
+  "name": "Crag Beacon",
+  "version": 1
+}

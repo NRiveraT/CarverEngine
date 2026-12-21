@@ -1,10 +1,17 @@
+#include <game/Fragments.h>
 #include "App.h"
+#include <engine/gpu/ClusterLod.h>
+#include <numeric>
+#include <functional>
+#include <optional>
+#include <game/ModelDependencies.h>
+#include <engine/scene/AnimBoard.h>
 #include <engine/scene/ModelUse.h>
 
 #include <game/Player.h>
 
 #include <SDL3/SDL.h>
-#include <im3d.h>
+#include <engine/GizmoInput.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
@@ -13,6 +20,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 
 namespace cave {
 
@@ -34,12 +42,18 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
   }
   SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
   if (options.offscreen) flags |= SDL_WINDOW_HIDDEN;
-  window = SDL_CreateWindow("CarverEngine", 1600, 900, flags);
+  window = SDL_CreateWindow("CarverEngine", options.tileCheck>=0?1920:1600, options.tileCheck>=0?1080:900, flags);
   if (!window || !gpu.Init(window, options.gpuDebug, !options.noVsync)) return false;
   const auto props = SDL_GetGPUDeviceProperties(gpu.Device());
   const char* name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "");
+  if(options.tileCheck>=0) {
+    int w=0,h=0;
+    SDL_GetWindowSizeInPixels(window,&w,&h);
+    SDL_Log("Tile comparison device %s, %d x %d",name,w,h);
+    if(w!=1920 || h!=1080) return false;
+  }
   if (!gpu.memory.Init(name, options.exitAfterFrames > 0) || !renderer.Init(gpu)) return false;
-  renderer.SetOffscreen(options.offscreen);
+  renderer.SetOffscreen(options.offscreen,options.tileClusters && options.tileCheck>=0);
 
   // ImGui with the SDL3 platform and SDL GPU renderer backends.
   IMGUI_CHECKVERSION();
@@ -100,6 +114,7 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
             scene.legacyPlayer.is_object() ? "made from this level's old player settings" : "default player");
   }
   LoadActorAssets();
+  ResolveModels(true);
   camera.position = scene.playerStart + glm::vec3(0, Dims().eyeHeight, 0);
   // Keys held for automated Play runs: "W,Left Shift".
   for (size_t start = 0; start < options.playKeys.size();) {
@@ -134,8 +149,11 @@ void App::Shutdown()
   gpu.DestroyMesh(collisionWire_);
   physics.Shutdown();
   for (auto& [id, entry] : brushMeshes_) gpu.DestroyMesh(entry);
+  for (auto& [id, entry] : bakedBrushes_) gpu.DestroyMesh(entry.mesh);
   for (auto& [key, entry] : modelMeshes_) gpu.DestroyMesh(entry);
   modelMeshes_.clear();
+  for (auto& [key,entry]:poses_) gpu.DestroyMesh(entry.mesh);
+  poses_.clear();
   for (GpuMesh& m : primitives_) gpu.DestroyMesh(m);
   if (ImGui::GetCurrentContext()) {
     if (ImGui::GetIO().BackendRendererUserData) ImGui_ImplSDLGPU3_Shutdown();
@@ -188,6 +206,11 @@ void App::LoadActorAssets()
     actorPaths[asset.name] = file.string();
     actorAssets.push_back(std::move(asset));
   }
+  auto refresh=[](ActorAsset& a) {
+    if (auto issue=RefreshFragments(a,Fragments());!issue.empty()) SDL_Log("Fragments: %s",issue.c_str());
+  };
+  refresh(playerAsset);
+  for (auto& a:actorAssets) refresh(a);
   SDL_Log("Actors: %d object actor asset(s), %d placed in this level", static_cast<int>(actorAssets.size()),
           static_cast<int>(scene.actors.size()));
 }
@@ -197,12 +220,12 @@ void App::AddActorDrawItems(std::vector<DrawItem>& items)
   actorDraws_.clear();
   if (actorWorld.Running()) {
     if (player_.Attachments().visible)
-      AppendActorDraws(player_.Logic().Running() ? player_.Attachments().asset : playerAsset,ToMatrix(player_.AttachmentRoot(*this)),0,actorDraws_);
+      AppendActorDraws(player_.Logic().Running() ? player_.Attachments().asset : playerAsset,ToMatrix(player_.AttachmentRoot(*this)),0,actorDraws_,Mobility::Movable,true,&player_.BodyRoot());
     actorWorld.Collect(actorDraws_);  // Play: where the movers and rules have put them
   } else {
     for (const ActorInstance& placed : scene.actors) {  // Edit: as authored
       const ActorAsset* asset = placed.enabled ? FindActorAsset(actorAssets, placed.asset) : nullptr;
-      if (asset) AppendActorDraws(*asset, ToMatrix(placed.transform), placed.id, actorDraws_);
+      if (asset) AppendActorDraws(*asset, ToMatrix(placed.transform), placed.id, actorDraws_, placed.mobility, placed.castShadows);
     }
   }
   for (const ActorDraw& draw : actorDraws_) {
@@ -213,46 +236,180 @@ void App::AddActorDrawItems(std::vector<DrawItem>& items)
     item.materialName = draw.material;
     item.primitive = int(draw.shape);
     item.grid = false;
-    // Not a static surface: no surface-cache lookup (it would show the baked
-    // lighting of wherever the actor is passing), the probe volume instead.
-    item.staticSurface = false;
-    item.surfaceOwner = 0;
-    if (!draw.modelAsset.empty()) ModelDraws(items,item,draw.modelAsset);
+    // Moving receivers sample irradiance at their current world position.
+    item.castShadows = draw.castShadows;
+    item.staticSurface = draw.mobility == Mobility::Static && draw.castShadows;
+    item.surfaceOwner = item.staticSurface ? draw.instance : 0;
+    item.staticImport = !draw.modelAsset.empty() && draw.mobility==Mobility::Static;
+    if (!draw.modelAsset.empty()) ModelDraws(items,item,draw.modelAsset,nullptr,&draw.pose);
     else items.push_back(item);
   }
 }
 
+void App::ResolveModels(bool reload)
+{
+  const auto key=ModelDependencies::Key(scene,playerAsset,actorAssets,previewAsset);
+  if (!reload && key==dependencyKey) return;
+  dependencyIssue=ModelDependencies::Resolve(scene,playerAsset,actorAssets,previewAsset,reload);
+  if (!dependencyIssue.empty()) SDL_Log("%s",dependencyIssue.c_str());
+  dependencyKey=ModelDependencies::Key(scene,playerAsset,actorAssets,previewAsset);
+  MarkCollisionDirty();
+}
+
 void App::SyncModels()
 {
+  for (auto it=poses_.begin();it!=poses_.end();) {
+    if (it->second.used) { it->second.used=false; ++it; }
+    else { gpu.DestroyMesh(it->second.mesh); it=poses_.erase(it); }
+  }
   // Share one pair of buffers per content revision, including actor instances.
-  std::map<std::string,const MeshData*> requested;
+  std::map<std::string,const ModelAsset*> requested;
   for (const auto& model : scene.models)
-    if (const auto* mesh=model.Geometry()) requested.emplace(model.revision,mesh);
+    if (model.Geometry()) requested.emplace(model.revision,&model);
   for (auto i=modelMeshes_.begin();i!=modelMeshes_.end();) {
     if (requested.contains(i->first)) { ++i; continue; }
     gpu.DestroyMesh(i->second);
     i=modelMeshes_.erase(i);
   }
   std::vector<const MeshData*> pending;
-  std::vector<std::string> keys;
-  for (auto& [key,mesh]:requested) if (!modelMeshes_.contains(key)) {
+  std::vector<const ModelAsset*> assets;
+  size_t upload=0;
+  for (auto& [key,asset]:requested) if (!modelMeshes_.contains(key)) {
+    const auto* mesh=asset->Geometry();
     pending.push_back(mesh);
-    keys.push_back(key);
+    assets.push_back(asset);
+    upload+=mesh->indices.size()*4+mesh->vertices.size()*sizeof(Vertex);
   }
-  if (!pending.empty() && !gpu.UploadFailed()) {
-    auto uploaded=gpu.CreateMeshes(pending);
-    for (size_t i=0;i<keys.size();++i) modelMeshes_.emplace(keys[i],uploaded[i]);
+  if (pending.empty() || gpu.UploadFailed()) return;
+
+  size_t budget=ClusterLod::importBudget;
+  unsigned slots=ClusterLod::limit;
+  for(const auto& [_,mesh]:modelMeshes_) if(mesh.clusters) {
+    slots-=unsigned(mesh.clusters->size());
+    for(const auto& range:*mesh.clusters) budget-=range.extraBytes;
+  }
+  std::vector<ClusterLod> lods(pending.size());
+  // Reserve transfer and final buffers together, including ordinary meshes.
+  // Leave headroom for the rest of the frame. Prefer the largest model.
+  if(budget && slots && gpu.memory.FitsOptional(2*(upload+budget)+8*MemoryBudget::MiB)) {
+    std::vector<size_t> order(pending.size());
+    std::iota(order.begin(),order.end(),size_t(0));
+    std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b) {
+      return pending[a]->indices.size()>pending[b]->indices.size();
+    });
+    for(auto i:order) {
+      auto& lod=lods[i];
+      lod.BuildImported(*pending[i],assets[i]->slots,budget,slots);
+      budget-=lod.extra.size()*4;
+      slots-=unsigned(lod.ranges.size());
+    }
+  }
+  auto uploaded=gpu.CreateMeshes(pending,false,{},lods);
+  for(size_t i=0;i<assets.size();++i) {
+    auto& m=uploaded[i];
+    if(!m.indexCount) continue;
+    auto& lod=lods[i];
+    if(!lod.ranges.empty()) {
+      m.clusters=std::make_shared<std::vector<ClusterRange>>(std::move(lod.ranges));
+      SDL_Log("Static mesh %s: %zu cluster records, %zu added index bytes",
+              assets[i]->name.c_str(),m.clusters->size(),lod.extra.size()*4);
+    } else if(!pending[i]->skin && m.indexCount>=2*ClusterLod::span) {
+      SDL_Log("Static mesh %s: using original ranges (size or memory limit)",assets[i]->name.c_str());
+    }
+    modelMeshes_.emplace(assets[i]->revision,std::move(m));
   }
 }
 
-void App::ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model,const Object* placed)
+void App::ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model,const Object* placed,const JointPose* pose)
 {
   const auto* asset=FindModel(scene,model);
   if (!asset || !asset->Geometry()) return;
   auto it=modelMeshes_.find(asset->revision);
   if (it==modelMeshes_.end() || !it->second.indexCount) return;
   item.mesh=&it->second;
+  const auto& source=*asset->Geometry();
+  bool deformed=false;
+  if (source.skin) {
+    item.staticImport=false;
+    item.staticSurface=false;
+    item.surfaceOwner=0;
+    // Share identical poses. Rest uses the original revision with no extra upload.
+    JointPose defaultPose;
+    if (placed) {
+      defaultPose=placed->playback;
+      if (placed->autoClip && !source.skin->clips.empty())
+        defaultPose.clip=source.skin->clips.front().name;
+      pose=&defaultPose;
+    }
+    if (!pose && !source.skin->clips.empty()) {
+      defaultPose.clip=source.skin->clips.front().name;
+      pose=&defaultPose;
+    }
+    JointPose evaluated;
+    if (pose) {evaluated=EvaluatePose(*asset,*pose);pose=&evaluated;}
+    if (pose && evaluated.stride && evaluated.cursor<0) {
+      auto* a=source.skin->FindClip(evaluated.clip);
+      auto* b=source.skin->FindClip(evaluated.blendClip);
+      if (a && b) evaluated.cursor=std::fmod(animationTime_*evaluated.speed/std::max(.001f,glm::mix(a->duration,b->duration,evaluated.blend)),1.f);
+    }
+    const bool animated=pose && (!pose->clip.empty() || !pose->blendClip.empty());
+    if (pose && (animated || (!pose->joint.empty() && pose->rotationDeg!=glm::vec3(0)))) {
+      const float time=animated && mode_==Mode::Play ? (pose->cursor>=0?pose->cursor:animationTime_*glm::clamp(pose->speed,0.f,4.f)) : 0.f;
+      std::string key=asset->revision+"/"+pose->joint;
+      key.append(reinterpret_cast<const char*>(&pose->rotationDeg),sizeof(glm::vec3));
+      if (animated) {
+        key.push_back(0);
+        key+=pose->clip;
+        key.push_back(0);
+        key+=pose->blendClip;
+        key.append(reinterpret_cast<const char*>(&pose->blend),sizeof(float));
+        key.append(reinterpret_cast<const char*>(&pose->speed),sizeof(float));
+        key.push_back(pose->loop);
+        key+=pose->lockedRoot;
+      }
+      if (pose->stream) key=asset->revision+"/instance/"+std::to_string(pose->stream);
+      else if (placed && !pose->layerClip.empty()) key=asset->revision+"/object/"+std::to_string(placed->id);
+      auto cached=poses_.find(key);
+      if (cached==poses_.end() && !gpu.UploadFailed()) {
+        size_t bytes=source.vertices.size()*sizeof(Vertex)+source.indices.size()*sizeof(uint32_t);
+        size_t total=bytes;
+        for (const auto& [_,p]:poses_) total+=p.bytes;
+        std::vector<glm::mat4> palette;
+        MeshData output;
+        if (poses_.size()<32 && total<=16*1024*1024 && gpu.memory.FitsOptional(2*bytes+8*1024*1024) &&
+            source.skin->Pose(*pose,palette,time) && source.skin->Apply(palette,output.vertices)) {
+          output.indices=source.indices;
+          auto mesh=gpu.CreateMesh(output);
+          if (mesh.indexCount) cached=poses_.emplace(key,PosedModel{mesh,true,bytes,time,*pose}).first;
+        }
+      }
+      if (cached!=poses_.end()) {
+        auto& entry=cached->second;
+        if (!entry.used && (time!=entry.sampledAt || entry.lastPose!=*pose)) {
+          std::vector<glm::mat4> palette;
+          std::vector<Vertex> vertices;
+          if (source.skin->Pose(*pose,palette,time) && (gpu.DispatchSkin(entry.mesh,*source.skin,palette) ||
+              (!gpu.UploadFailed() && source.skin->Apply(palette,vertices) && gpu.UpdateSkin(entry.mesh,vertices)))) {entry.sampledAt=time;entry.lastPose=*pose;}
+        }
+        entry.used=true;
+        item.mesh=&cached->second.mesh;
+        deformed=true;
+      }
+    }
+  }
   item.projection=Projection::Authored;
+  if(placed && item.staticImport && item.staticSurface && surfelPreview) {
+    const auto* volume=surfelPreview.get();
+    for(const auto& r:volume->mappedImports) {
+      if(!r.Matches(item.surfaceOwner,item.model,item.mesh->vertexCount,nullptr,
+                    std::hash<std::string>{}(asset->revision))) continue;
+      item.terrainVolume=volume;
+      item.terrainFirst=r.first;
+      item.terrainCount=r.count;
+      item.terrainLod=false;
+      break;
+    }
+  }
   const auto overrideName=item.materialName;
   for (const auto& slot:asset->slots) {
     if (!slot.count) continue;
@@ -260,7 +417,7 @@ void App::ModelDraws(std::vector<DrawItem>& items,DrawItem item,const std::strin
     item.materialName=placed ? placed->SlotName(slot.key,slot.material) :
       (overrideName.empty() ? slot.material : overrideName);
     item.rangeCount=slot.count;
-    item.hasSlotBounds=slot.lo!=slot.hi;
+    item.hasSlotBounds=!deformed && slot.lo!=slot.hi;
     item.slotMin=slot.lo;
     item.slotMax=slot.hi;
     items.push_back(item);
@@ -284,46 +441,64 @@ void App::SyncBrushMeshes()
   }
   std::vector<const MeshData*> data;
   std::vector<uint32_t> ids;
-  for (const auto& [id, surface] : geometry->surfaces) {
-    if (brushMeshes_.contains(id) || surface->indices.empty()) continue;
-    data.push_back(surface.get());
-    ids.push_back(id);
+  std::vector<const Object*> brushes;
+  for (const auto& o : geometry->inputs) {
+    const auto it=geometry->surfaces.find(o.id);
+    if (it==geometry->surfaces.end() || brushMeshes_.contains(o.id) || it->second->indices.empty()) continue;
+    data.push_back(it->second.get());
+    brushes.push_back(&o);
+    ids.push_back(o.id);
   }
   if (!data.empty()) {
-    const auto meshes = gpu.CreateMeshes(data,true);
+    const auto meshes = gpu.CreateMeshes(data,true,{},{},brushes);
     for (size_t i = 0; i < ids.size(); ++i) brushMeshes_[ids[i]] = meshes[i];
   }
   uploadedGeometry_ = geometry;
 }
 
-void App::CollectStaticMeshes(std::vector<StaticMesh>& meshes)
+const LevelMotion& App::Motion()
+{
+  if (actorWorld.Running()) return actorWorld.Motion();
+  if (motionDirty_) {
+    editMotion_.Build(scene);
+    motionDirty_=false;
+  }
+  return editMotion_;
+}
+
+void App::CollectStaticMeshes(std::vector<StaticMesh>& meshes, bool reuse)
 {
   const auto geometry = scene.Geometry();
   for (const Object& o : scene.objects) {
     if (!o.collides) continue;
+    if (actorWorld.Running() && Motion().Moving({LevelKind::Object,o.id})) continue;
     const bool standalone = o.brushType == BrushType::Standalone;
     if (!standalone && !geometry->surfaces.contains(o.id)) continue;
     if (standalone && !o.model.empty()) {
       StaticMesh collision;
-      if (ModelCollision(scene,o,collision)) meshes.push_back(std::move(collision));
+      if (ModelCollision(scene,o,collision)) {
+        collision.key={StaticKey::Model,o.id};
+        meshes.push_back(std::move(collision));
+      }
       continue;
     }
     const auto& data = standalone ? UnitMesh(o.shape) : *geometry->surfaces.at(o.id);
     if (data.indices.empty()) continue;
     const auto m = standalone ? ToMatrix(o.transform) : glm::mat4(1);
     StaticMesh sm;
+    sm.key={StaticKey::Object,o.id};
     sm.positions.reserve(data.vertices.size());
     for (const Vertex& v : data.vertices) sm.positions.push_back(glm::vec3(m * glm::vec4(v.position, 1.0f)));
     sm.indices = data.indices;
     meshes.push_back(std::move(sm));
   }
-  if (tools_) tools_->AddStaticMeshes(*this, meshes);
+  if (tools_) tools_->AddStaticMeshes(*this, meshes, reuse);
 }
 
 void App::RebuildPhysics()
 {
   std::vector<StaticMesh> meshes;
-  CollectStaticMeshes(meshes);
+  CollectStaticMeshes(meshes,true);
   physics.SetStaticMeshes(meshes);
   collisionDirty_ = false;
 }
@@ -341,9 +516,11 @@ void App::ApplyView(std::vector<DrawItem>& items, RenderDebug& debug)
   debug.bakedSun = view.mode == ViewMode::BakedSun;
   debug.sunVisibility = view.mode == ViewMode::SunVisibility;
   debug.skyVisibility = view.mode == ViewMode::SkyVisibility;
-  debug.surfelLighting = view.mode == ViewMode::SurfelLighting;
+  const int bakeMode = view.mode == ViewMode::BakeReconstruction ? 12 :
+                       view.mode == ViewMode::BakePrecision ? 14 : view.mode == ViewMode::BakeLoss ? 15 : 0;
+  debug.surfelLighting = bakeMode || view.mode == ViewMode::SurfelLighting;
   debug.probeLighting = view.mode == ViewMode::ProbeLighting;
-  debug.surfaceDiagnostic = surfaceDiagnostic;
+  debug.surfaceDiagnostic = bakeMode ? bakeMode : surfaceDiagnostic;
   debug.includeProbeSky = includeProbeSky;
   debug.indirectGain = indirectGain;
 
@@ -402,7 +579,7 @@ void App::ApplyView(std::vector<DrawItem>& items, RenderDebug& debug)
 
 void App::EnterPlay()
 {
-  if (collisionDirty_) RebuildPhysics();
+  animationTime_=0;
   // Resume where the player was if the editor camera didn't move; otherwise
   // play from the camera ("play from here"). The character is recreated so
   // capsule settings edited in the inspector take effect.
@@ -414,16 +591,18 @@ void App::EnterPlay()
     playYaw_ = camera.yawDeg;
     playPitch_ = camera.pitchDeg;
   }
-  physics.CreateCharacter(dims, feet);
   player_.Reset(feet);
   hasCharacter_ = true;
   LogicContext start;
   start.hasPlayer = true;
   start.playerPosition = feet;
+  start.scene=&scene;
   start.objects = &scene.objects;
   actorWorld.Begin(scene.actors, actorAssets,start);  // always from the authored state
-  actorWorld.CollectBoxes(actorBoxes_);
-  physics.SyncBoxes(actorBoxes_);
+  // A parented mesh is represented by its kinematic shape only.
+  if (collisionDirty_ || !Motion().colliders.empty()) RebuildPhysics();
+  physics.CreateCharacter(dims,feet);
+  physics.StepActors(actorWorld,0);
   mode_ = Mode::Play;
   if (!options.offscreen) SDL_SetWindowRelativeMouseMode(window, true);
 }
@@ -432,7 +611,8 @@ void App::EnterEdit()
 {
   mode_ = Mode::Edit;
   player_.EndPlay();
-  physics.SyncBoxes({});
+  physics.ClearActors();
+  if (!actorWorld.Motion().colliders.empty()) MarkCollisionDirty();
   actorWorld.End();  // runtime copies only: the placed actors were never changed
   editStartCamera_ = camera.position;
   if (!options.offscreen) SDL_SetWindowRelativeMouseMode(window, false);
@@ -501,7 +681,7 @@ void App::BeginIm3dFrame(float dt)
   const bool editing = mode_ == Mode::Edit;
   const ImGuiIO& io = ImGui::GetIO();
   const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
-  ad.m_keyDown[Im3d::Mouse_Left] = editing && (buttons & SDL_BUTTON_LMASK) && !io.WantCaptureMouse;
+  SetGizmoButton(Im3d::GetContext(), editing && !gameView && (buttons & SDL_BUTTON_LMASK) && !io.WantCaptureMouse);
   const bool keys = editing && !actorEditorFocused && !io.WantCaptureKeyboard && !(buttons & SDL_BUTTON_RMASK);
   if (keys && !io.KeyCtrl && !io.KeyAlt) {
     if (input.KeyDown(SDL_SCANCODE_Q)) pointerMode = true;
@@ -528,6 +708,7 @@ void App::BeginIm3dFrame(float dt)
 
 void App::UpdatePlay(float dt)
 {
+  animationTime_+=dt;
   // Collision that changed during Play (the cave finishing its first build
   // after --play, a hot reload) is picked up here; the character is kept.
   if (collisionDirty_) RebuildPhysics();
@@ -539,19 +720,63 @@ void App::UpdatePlay(float dt)
   camera.yawDeg = playYaw_;
   camera.pitchDeg = playPitch_;
   player_.Update(*this, dt);
-  player_.DrawHud(*this);
   LogicContext context;
+  context.scene=&scene;
+  context.classes=&actorAssets;
+  context.placements=&scene.actors;
   context.objects = &scene.objects;
   context.hasPlayer = hasCharacter_;
   context.playerPosition = physics.CharacterFeet();
+  context.down = [this](const ActorAsset& a,const std::string& key){return ActionDown(*this,a.input,key);};
   context.pressed = [this](const ActorAsset& actor, const std::string& action) { return ActionPressed(*this, actor.input, action); };
+  context.eye=camera.position;
+  context.forward=camera.Forward();
+  context.playerState=&player_.RuntimePlayer();
+  context.playerFrames=true;
+  context.playerView=player_.AttachmentRoot(*this);
+  context.playerBody=player_.BodyRoot();
+  context.terrain=[&](glm::vec3 p,glm::vec3 dir,float length){
+    RayHit hit;
+    if (physics.Raycast(p,dir,length,hit,true))
+      return QueryHit{true,-1,-1,hit.distance,hit.position,hit.normal};
+    return QueryHit{};
+  };
   context.height=physics.CharacterHeight();
   context.radius=Dims().radius;
   context.interactPressed=ActionPressed(*this,playerAsset.input,"Interact");
   context.interactReleased=!ActionDown(*this,playerAsset.input,"Interact");
   actorWorld.Step(dt, context);
-  actorWorld.CollectBoxes(actorBoxes_);
-  physics.SyncBoxes(actorBoxes_);
+  physics.StepActors(actorWorld,dt);
+}
+
+// This is also the headless smoke test's light submission boundary.
+void App::CollectLights(std::vector<Light>& lights,RenderDebug& debug)
+{
+  lights.clear();
+  if (mode_ == Mode::Play) player_.AddLights(*this, lights);
+  const auto playerLights=uint32_t(std::count_if(lights.begin(),lights.end(),[](auto& l){return l.enabled;}));
+  // Keep dynamic emitters outside the baked scene-light range.
+  if (actorWorld.Running()) {
+    for (const auto& actor : actorWorld.Actors())
+      if (actor.alive && actor.visible) AppendActorLights(actor.asset,actor.Pose(),&actor.lights,lights);
+  } else {
+    for (const auto& placed : scene.actors) {
+      const auto* asset = placed.enabled ? FindActorAsset(actorAssets,placed.asset) : nullptr;
+      if (asset) AppendActorLights(*asset,placed.transform,nullptr,lights);
+    }
+  }
+  const auto enabledCount = [&] {
+    return static_cast<uint32_t>(std::count_if(lights.begin(), lights.end(),
+        [](const Light& light) { return light.enabled; }));
+  };
+  Motion().AppendLights(scene.lights,lights,true);
+  const auto sceneBegin = enabledCount();
+  Motion().AppendLights(scene.lights,lights,false);
+  const auto sceneEnd = enabledCount();
+  if (tools_) tools_->AddLights(*this, lights);
+  debug.playerLights=playerLights;
+  debug.sceneLightBegin=sceneBegin;
+  debug.sceneLightEnd=sceneEnd;
 }
 
 void App::Run()
@@ -560,6 +785,9 @@ void App::Run()
   int frame = 0;
   double measuredMs = 0.0;
   int measuredFrames = 0;
+  int readyFrames=0;
+  uint64_t peakLocal=0, peakShared=0;
+  std::vector<double> tileTimes;
   while (!quit) {
     if (!gpu.memory.Sample()) break;
     // Input.
@@ -642,11 +870,16 @@ void App::Run()
     BeginIm3dFrame(dt);
 
     camera.fovDeg = scene.render.fovDeg;
-    if (mode_ == Mode::Play) UpdatePlay(dt);
+    if (mode_ == Mode::Play) {
+      UpdatePlay(dt);
+      player_.DrawHud(*this);
+    }
     const uint64_t toolsStart = SDL_GetPerformanceCounter();
+    previewAsset.clear();
     if (tools_) {
       tools_->BeginFrame(*this);
       tools_->Update(*this, dt);
+      if (mode_==Mode::Edit) ResolveModels();
     }
     const double tickMs = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
     toolsMs = static_cast<float>((SDL_GetPerformanceCounter() - toolsStart) * tickMs);
@@ -664,23 +897,68 @@ void App::Run()
       DrawItem item;
       if (o.brushType == BrushType::Standalone) {
         item.mesh = &PrimitiveMesh(o.shape);
-        item.model = ToMatrix(o.transform);
+        item.model = ToMatrix(actorWorld.Running() ?
+          Motion().World({LevelKind::Object,o.id},o.transform) : o.transform);
       } else {
         const auto brush = brushMeshes_.find(o.id);
         if (brush == brushMeshes_.end()) continue;
         item.mesh = &brush->second;
         item.model = glm::mat4(1);
       }
-      item.surfaceOwner = o.id;
-      item.staticSurface = true;
+      item.castShadows = o.castShadows;
+      item.staticSurface = o.castShadows && (o.brushType != BrushType::Standalone || o.mobility == Mobility::Static);
+      item.surfaceOwner = item.staticSurface ? o.id : 0;
       item.albedo = o.albedo.rgb;
       item.materialName = o.material;
       item.primitive = int(o.shape);
       item.projection = o.brushType == BrushType::Standalone ? Projection::Primitive : Projection::Dominant;
+      if(o.brushType==BrushType::Standalone && o.model.empty() &&
+         item.staticSurface && surfelPreview) {
+        for(const auto& r:surfelPreview->mappedImports) {
+          if(!r.Matches(o.id,item.model,item.mesh->vertexCount,&UnitMesh(o.shape),1u+unsigned(o.shape))) continue;
+          item.terrainVolume=surfelPreview.get();
+          item.terrainFirst=r.first;
+          item.terrainCount=r.count;
+          item.mappedBrush=true;
+          break;
+        }
+      }
+      const MeshData* refined=nullptr;
+      if(o.brushType!=BrushType::Standalone && item.staticSurface && surfelPreview && uploadedGeometry_) {
+        const auto* volume=surfelPreview.get();
+        const auto original=uploadedGeometry_->surfaces.find(o.id);
+        for(const auto& r:volume->mappedImports) {
+          if(!r.brush || r.owner!=o.id || original==uploadedGeometry_->surfaces.end() ||
+             r.brushMesh.lock()!=original->second) continue;
+          // Use the same index layout for every pass. Keeping the original GPU
+          // mesh makes switching off a bake or editing the cut immediate.
+          if(r.refined) {
+            if(r.count!=r.refined->vertices.size()) continue;
+            auto& draw=bakedBrushes_[o.id];
+            if(draw.surface!=r.refined) {
+              gpu.DestroyMesh(draw.mesh);
+              draw.surface=r.refined;
+              const Object* brush=&o;
+              draw.mesh=gpu.CreateMeshes({r.refined.get()},true,{},{},{&brush,1}).front();
+            }
+            draw.used=true;
+            if(draw.mesh.vertexCount!=r.count || !draw.mesh.indexCount) continue;
+            refined=draw.surface.get();
+            item.mesh=&draw.mesh;
+          }
+          if(r.count!=item.mesh->vertexCount) continue;
+          item.terrainVolume=volume;
+          item.terrainFirst=r.first;
+          item.terrainCount=r.count;
+          item.mappedBrush=true;
+          break;
+        }
+      }
       if (o.brushType==BrushType::Standalone && !o.model.empty()) {
+        item.staticImport=o.mobility==Mobility::Static;
         ModelDraws(items,item,o.model,&o);
       } else if (o.brushType!=BrushType::Standalone && o.faceMaterials.Any()) {
-        const auto& ranges=uploadedGeometry_->surfaces.at(o.id)->faceCounts;
+        const auto& ranges=refined ? refined->faceCounts:uploadedGeometry_->surfaces.at(o.id)->faceCounts;
         for (int f=0;f<6;++f) {
           if (!ranges[f]) continue;
           if (ranges[f]>item.mesh->indexCount-item.firstIndex) break;
@@ -691,61 +969,132 @@ void App::Run()
         }
       } else items.push_back(item);
     }
+    for(auto it=bakedBrushes_.begin();it!=bakedBrushes_.end();) {
+      if(it->second.used) {
+        it->second.used=false;
+        ++it;
+      } else {
+        gpu.DestroyMesh(it->second.mesh);
+        it=bakedBrushes_.erase(it);
+      }
+    }
     AddActorDrawItems(items);
     if (tools_) tools_->AddDrawItems(*this, items);
     if (!options.screenshotPath.empty() && options.exitAfterFrames > 0 && frame + 1 == options.exitAfterFrames)
       renderer.RequestCapture(options.screenshotPath);
     const uint64_t renderStart = SDL_GetPerformanceCounter();
     std::vector<Light> lights;
-    if (mode_ == Mode::Play) player_.AddLights(*this, lights);
-    const auto playerLights=uint32_t(std::count_if(lights.begin(),lights.end(),[](auto& l){return l.enabled;}));
-    // Keep dynamic emitters outside the baked scene-light range.
-    if (actorWorld.Running()) {
-      for (const auto& actor : actorWorld.Actors())
-        if (actor.visible) AppendActorLights(actor.asset,actor.Pose(),&actor.lights,lights);
-    } else {
-      for (const auto& placed : scene.actors) {
-        const auto* asset = placed.enabled ? FindActorAsset(actorAssets,placed.asset) : nullptr;
-        if (asset) AppendActorLights(*asset,placed.transform,nullptr,lights);
-      }
-    }
-    const auto enabledCount = [&] {
-      return static_cast<uint32_t>(std::count_if(lights.begin(), lights.end(),
-          [](const Light& light) { return light.enabled; }));
-    };
-    const auto sceneBegin = enabledCount();
-    lights.insert(lights.end(), scene.lights.begin(), scene.lights.end());
-    const auto sceneEnd = enabledCount();
-    if (tools_) tools_->AddLights(*this, lights);
     RenderDebug debug;
     ApplyView(items, debug);
+    // Docking updates its center rectangle even when ImGui draw data
+    // is hidden. Force full render coverage for finite comparisons.
+    if(options.tileCheck>=0) viewRect=glm::vec4(0,0,1920,1080);
     renderer.SetViewRect(viewRect);
-    debug.playerLights=playerLights;
-    debug.sceneLightBegin = sceneBegin;
-    debug.sceneLightEnd = sceneEnd;
+    CollectLights(lights,debug);
     const auto* inspection=mode_==Mode::Edit && tools_ && !gameView ? DiagnosticFor(view.mode) : nullptr;
     renderer.fogView=inspection ? inspection->fog : 0;
     renderer.reflectionView=inspection ? inspection->reflection : 0;
     renderer.driven.options.lightView=inspection ? inspection->light : 0;
+    renderer.driven.options.clusterView=inspection && inspection->geometry;
+    if (!renderer.driven.options.clusterView) renderer.driven.options.freezeClusters=false;
     renderer.SetSkyVolume(skyVolume);
     renderer.SetMaterials(scene.materials);
-    renderer.SetSurfaceVolume(scene.render.hybridLighting || debug.surfelLighting ? surfelPreview : nullptr);
+    auto lighting=surfelPreview;
+    if(debug.surfelLighting && (debug.surfaceDiagnostic==6 || debug.surfaceDiagnostic==7 || debug.surfaceDiagnostic==11 || debug.surfaceDiagnostic==15)) {
+      if(surfelPreview && tileView && tileViewMode==debug.surfaceDiagnostic) {
+        // TileDiagnostic copies the verified layout and replaces only
+        // sample values. Keep draws paired with the selected atlas for
+        // every diagnostic, including raw and filtered comparisons.
+        lighting=tileView;
+        for(auto& item:items)
+          if(item.terrainVolume==surfelPreview.get()) item.terrainVolume=lighting.get();
+      } else debug.surfaceDiagnostic=0;
+    }
+    renderer.SetSurfaceVolume(options.staticProbeGI || scene.render.UsesSurfaces() || debug.surfelLighting || options.tileCheck>0 ? lighting : nullptr);
     if (gpu.UploadFailed()) {
+      if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("GPU mesh upload failed: %s", SDL_GetError());
       break;
     }
-    renderer.RenderFrame(camera, scene.render, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
+    const RenderSettings* settings=&scene.render;
+    std::optional<RenderSettings> movingFog;
+    if (actorWorld.Running() && !scene.render.fogZones.empty()) {
+      movingFog=scene.render;
+      Motion().ApplyFog(*movingFog);
+      settings=&*movingFog;
+    }
+    renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
     if (renderer.SubmissionFailed()) {
+      if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("Stopping after GPU failure: %s", SDL_GetError());
       break;
+    }
+    if(options.tileCheck>=0 && tileCheckReady) {
+      // Wall time for the render section through queue drain. Includes
+      // submission overhead. Never stall the interactive renderer.
+      if(!SDL_WaitForGPUIdle(gpu.Device()) || (options.tileCheck && !renderer.SurfaceReady())) {
+        tileCheckFailed=true;
+        break;
+      }
+      const double elapsed=(SDL_GetPerformanceCounter()-renderStart)*tickMs;
+      peakLocal=std::max(peakLocal,gpu.memory.local.used);
+      peakShared=std::max(peakShared,gpu.memory.shared.used);
+      if(++readyFrames>8 && frame+1<options.exitAfterFrames) tileTimes.push_back(elapsed);
     }
     ++frame;
     if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit = true;
   }
   if (!options.playKeys.empty())
     SDL_Log("Play end camera (m): %.2f %.2f %.2f", camera.position.x, camera.position.y, camera.position.z);
+  if(options.tileCheck>=0) {
+    const auto& stats=renderer.driven.stats;
+    if(options.tileClusters && (!stats.clusters || !stats.cameraActive || !stats.hiz || stats.overflow))
+      tileCheckFailed=true;
+    if(!tileCheckReady || tileTimes.empty()) {
+      if(!options.screenshotPath.empty() && ((options.tileClusters && !options.staticProbeGI) || !tileCheckFailed))
+        std::ofstream(options.screenshotPath+".timing.txt")<<"No measured frames. Ready frames "<<readyFrames
+            <<" "<<stats.status<<"\n";
+      tileCheckFailed=true;
+    }
+    else {
+      std::sort(tileTimes.begin(),tileTimes.end());
+      auto m=tileTimes.size()/2;
+      if(!options.screenshotPath.empty()) {
+        // The supervised child has no inherited console.
+        std::ofstream report(options.screenshotPath+".timing.txt");
+        const auto props=SDL_GetGPUDeviceProperties(gpu.Device());
+        report<<SDL_GetStringProperty(props,SDL_PROP_GPU_DEVICE_NAME_STRING,"unknown")<<" "
+              <<viewRect.z<<"x"<<viewRect.w<<" mode "<<options.tileCheck<<" frames "<<tileTimes.size()
+              <<" median ms "<<(tileTimes[m]+tileTimes[(tileTimes.size()-1)/2])*.5
+              <<" max ms "<<tileTimes.back()<<" draws "<<renderer.Stats().drawCalls
+              <<" tris "<<renderer.Stats().triangles<<" sampled peak local/shared MiB "
+              <<peakLocal/1048576.<<" / "<<peakShared/1048576.<<" cluster records "<<renderer.driven.stats.clusters
+              <<" terrain splits "<<stats.terrainSplits<<" camera active "<<renderer.driven.stats.cameraActive<<" HiZ "<<renderer.driven.stats.hiz<<" tile cm "
+              <<(surfelPreview?surfelPreview->cell*100:0)
+              <<" fog "<<(!renderer.fogDispatched ? "off" : renderer.screenFogActive ? "screen" : "froxel")
+              <<" fog view "<<renderer.fogView<<" ray divisor "<<renderer.quality.divisor
+              <<" step cap "<<renderer.quality.maxSteps<<" lamps "<<renderer.fogLampCount<<" zones "<<renderer.fogZoneCount<<"\n";
+        if(options.staticProbeGI && surfelPreview) {
+          report<<"Static probes "<<surfelPreview->occupiedCells<<" active, "<<surfelPreview->texels.size()
+                <<" bytes, spacing "<<surfelPreview->cell<<" m\n";
+        }
+        if(options.tileCheck>=16 && renderer.Captures()) {
+          const auto& f=*renderer.Captures();
+          report<<"Probe check "<<f.count<<" captures, "<<f.UploadBytes()<<" bytes, "
+                <<f.gridPlaced<<" grid, "<<f.coveredChunks<<"/"<<f.rockChunks<<" Carver chunks, "
+                <<f.passageCovered<<"/"<<f.passageValid<<" passage sites\n";
+        }
+        if(options.tileClusters) report<<"Cluster check "<<(tileCheckFailed?"failed":"passed")
+            <<" overflow "<<stats.overflow<<" "<<stats.status<<"\n";
+        if(!report) tileCheckFailed=true;
+      }
+      SDL_Log("Tile check %d, %zu frames, median %.3f ms, max %.3f ms, draws %u, triangles %u",
+              options.tileCheck,tileTimes.size(),(tileTimes[m]+tileTimes[(tileTimes.size()-1)/2])*.5,
+              tileTimes.back(),renderer.Stats().drawCalls,renderer.Stats().triangles);
+    }
+  }
   if (measuredFrames > 0)
     SDL_Log("Average frame: %.2f ms over %d frames (%s); last frame: %u draws, %u triangles, %u culled", measuredMs / measuredFrames,
             measuredFrames, options.noVsync ? "no vsync" : "vsync", renderer.Stats().drawCalls, renderer.Stats().triangles,

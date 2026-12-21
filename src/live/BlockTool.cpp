@@ -112,7 +112,7 @@ void LiveEditor::BlockTool(App& app)
       const bool hover = app.CursorInView() && !ImGui::GetIO().WantCaptureMouse && glm::distance(pixel, mouse) < 10;
       list->AddCircleFilled(Screen(pixel), hover ? 8.f : 6.f, hover ? IM_COL32_WHITE : color);
       list->AddCircle(Screen(pixel), hover ? 8.f : 6.f, IM_COL32_BLACK);
-      if (!hover || drag_.axis >= 0 || !ImGui::IsMouseClicked(0)) continue;
+      if (ImGui::GetIO().KeyCtrl || !hover || drag_.axis >= 0 || !ImGui::IsMouseClicked(0)) continue;
       drag_ = {axis, sign, ImGui::GetIO().KeyAlt, mouse, projected,
                center, tr.scale};
       app.clickConsumed = true;

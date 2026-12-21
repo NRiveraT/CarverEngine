@@ -1,4 +1,5 @@
 #include "Gameplay.h"
+#include <engine/scene/AnimBoard.h>
 #include <unordered_set>
 #include <engine/scene/Scene.h>
 #include <map>
@@ -75,6 +76,13 @@ float MoverFraction(const Mover& mover, float time)
 
 Transform ActorState::Pose() const
 {
+  const auto relative=RelativePose();
+  return parented ? Compose(parentFrame,relative) : relative;
+}
+
+Transform ActorState::RelativePose() const
+{
+  if (mobility!=Mobility::Movable) return base;
   Transform pose = base;
   glm::vec3 travelled = local.position;
   pose.rotationDeg += local.rotationDeg;
@@ -88,6 +96,25 @@ Transform ActorState::Pose() const
   return pose;
 }
 
+// Change the placement without resetting the board offset or mover phase.
+void ActorState::Rebase(const Transform& relative)
+{
+  base={};
+  auto delta=RelativePose();
+  base.rotationDeg=relative.rotationDeg-delta.rotationDeg;
+  base.position=relative.position-RotationMatrix(base.rotationDeg)*delta.position;
+  base.scale=SafeDivide(relative.scale,delta.scale);
+}
+
+void ActorState::SetWorldPose(const Transform& world)
+{
+  const auto target=parented ? Relative(parentFrame,world) : world;
+  const auto before=RelativePose();
+  local.position+=glm::transpose(RotationMatrix(base.rotationDeg))*(target.position-before.position);
+  local.rotationDeg+=target.rotationDeg-before.rotationDeg;
+  local.scale=SafeDivide(target.scale,base.scale);
+}
+
 const ActorAsset* FindActorAsset(const std::vector<ActorAsset>& assets, const std::string& name)
 {
   for (const ActorAsset& a : assets)
@@ -97,6 +124,7 @@ const ActorAsset* FindActorAsset(const std::vector<ActorAsset>& assets, const st
 
 uint64_t ParentId(const Component& part)
 {
+  if (auto* camera=std::get_if<PlayerCamera>(&part)) return camera->parentId;
   if (auto* mesh=std::get_if<MeshPart>(&part)) return mesh->parentId;
   if (auto* lamp=std::get_if<LightComponent>(&part)) return lamp->parentId;
   return 0;
@@ -106,6 +134,20 @@ static int ParentIndex(const std::vector<Component>& parts,int child)
   const auto id=ParentId(parts[child]);
   if (id) for(int i=0;i<int(parts.size());++i) if (ComponentId(parts[i])==id) return i;
   return -1;
+}
+// An explicit camera parent opts the rig into a feet/yaw body frame.
+// Existing player assets keep their legacy view-relative parts.
+bool UsesBodyRoot(const std::vector<Component>& parts,int index)
+{
+  if (index<0 || index>=int(parts.size())) return false;
+  for (auto& p:parts) if (auto* cam=std::get_if<PlayerCamera>(&p);cam && cam->viewAnchor) {
+    if (!cam->parentId) return false;
+    int depth=0;
+    for (int i=index;i>=0 && depth++<65;i=ParentIndex(parts,i))
+      if (&parts[i]==&p) return false;
+    return true;
+  }
+  return false;
 }
 bool SetParent(std::vector<Component>& parts,int child,int parent)
 {
@@ -118,6 +160,7 @@ bool SetParent(std::vector<Component>& parts,int child,int parent)
     if (i==child || ++depth>64) return false;
   const auto id=parent<0 ? 0 : ComponentId(parts[parent]);
   if (auto* m=std::get_if<MeshPart>(&parts[child])) m->parentId=id;
+  else if (auto* c=std::get_if<PlayerCamera>(&parts[child])) c->parentId=id;
   else if (auto* l=std::get_if<LightComponent>(&parts[child])) l->parentId=id;
   else return false;
   return true;
@@ -129,7 +172,15 @@ glm::mat4 PartTransform(const std::vector<Component>& parts,int index,bool inclu
   int depth=0;
   for(int i=includeSelf ? index : ParentIndex(parts,index);i>=0;i=ParentIndex(parts,i)) {
     if (++depth>65) return glm::mat4(1);
-    if (auto* m=std::get_if<MeshPart>(&parts[i])) model=ToMatrix({m->offset,m->rotationDeg,m->scale})*model;
+    // Player attachments already use the view as their origin.
+    if (auto* cam=std::get_if<PlayerCamera>(&parts[i])) {
+      if (i!=index && cam->viewAnchor) break;
+      model=glm::translate(glm::mat4(1),cam->Position())*model;
+    }
+    if (auto* m=std::get_if<MeshPart>(&parts[i])) {
+      if (i!=index) model=m->socketPose*model;
+      model=ToMatrix({m->offset,m->rotationDeg,m->scale})*model;
+    }
     if (auto* l=std::get_if<LightComponent>(&parts[i])) model=ToMatrix({l->offset,l->rotationDeg,glm::vec3(1)})*model;
   }
   return model;
@@ -140,7 +191,11 @@ glm::mat3 PartRotation(const std::vector<Component>& parts,int index,bool includ
   if (index<0 || index>=int(parts.size())) return basis;
   int depth=0;
   for(int i=includeSelf ? index : ParentIndex(parts,index);i>=0 && depth++<65;i=ParentIndex(parts,i)) {
-    if (auto* m=std::get_if<MeshPart>(&parts[i])) basis=RotationMatrix(m->rotationDeg)*basis;
+    if (auto* cam=std::get_if<PlayerCamera>(&parts[i]);cam && i!=index && cam->viewAnchor) break;
+    if (auto* m=std::get_if<MeshPart>(&parts[i])) {
+      if (i!=index) basis=glm::mat3(m->socketPose)*basis;
+      basis=RotationMatrix(m->rotationDeg)*basis;
+    }
     if (auto* l=std::get_if<LightComponent>(&parts[i])) basis=RotationMatrix(l->rotationDeg)*basis;
   }
   return basis;
@@ -155,14 +210,41 @@ Light NestedLight(const std::vector<Component>& parts,int index,const Transform&
   return AttachedLight(lamp,root);
 }
 
-void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t instance, std::vector<ActorDraw>& out)
+static Mobility PartMobility(const std::vector<Component>& parts,int index,Mobility root)
+{
+  int depth=0;
+  for (int i=index; i>=0 && root!=Mobility::Movable; i=ParentIndex(parts,i)) {
+    const auto* mesh=std::get_if<MeshPart>(&parts[i]);
+    if (!mesh || ++depth>65) return Mobility::Movable;
+    root=InheritMobility(root,mesh->mobility);
+  }
+  return root;
+}
+
+void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t instance, std::vector<ActorDraw>& out,
+                      Mobility mobility, bool castShadows,const Transform* body)
 {
   for (const Component& c : asset.components) {
     const MeshPart* part = std::get_if<MeshPart>(&c);
     if (!part || !part->visible) continue;
-    auto model=root*PartTransform(asset.components,int(&c-asset.components.data()));
-    out.push_back({instance,part->shape,model,glm::clamp(part->albedo.rgb,0.f,1.f),part->material,part->model});
+    int index=int(&c-asset.components.data());
+    bool bodyPart=asset.kind==ActorKind::Player && UsesBodyRoot(asset.components,index);
+    auto model=(bodyPart?(body?ToMatrix(*body):glm::mat4(1)):root)*PartTransform(asset.components,index);
+    out.push_back({instance,part->shape,model,glm::clamp(part->albedo.rgb,0.f,1.f),part->material,part->model,mobility,castShadows && part->castShadows,part->pose});
+    out.back().mobility=PartMobility(asset.components,int(&c-asset.components.data()),mobility);
   }
+}
+
+void AppendBakeDraws(const std::vector<ActorInstance>& placed, const std::vector<ActorAsset>& assets,
+                     std::vector<ActorDraw>& out)
+{
+  out.clear();
+  for (const auto& actor : placed) {
+    if (!actor.enabled || actor.mobility==Mobility::Movable) continue;
+    if (const auto* asset=FindActorAsset(assets,actor.asset))
+      AppendActorDraws(*asset,ToMatrix(actor.transform),actor.id,out,actor.mobility,actor.castShadows);
+  }
+  std::erase_if(out,[](const ActorDraw& d){ return d.mobility==Mobility::Movable || !d.castShadows; });
 }
 
 Light AttachedLight(const LightComponent& part, const Transform& root)
@@ -186,12 +268,12 @@ Light AttachedLight(const LightComponent& part, const Transform& root)
 }
 
 void AppendActorLights(const ActorAsset& asset, const Transform& root,
-                       const std::vector<bool>* enabled, std::vector<Light>& out)
+                       const std::vector<bool>* enabled, std::vector<Light>& out,const Transform* body)
 {
   for (size_t i = 0; i < asset.components.size() && out.size() < 256; ++i) {
     const auto* light = std::get_if<LightComponent>(&asset.components[i]);
     if (light && (enabled && i < enabled->size() ? (*enabled)[i] : light->startEnabled))
-      out.push_back(NestedLight(asset.components,int(i),root));
+      out.push_back(NestedLight(asset.components,int(i),body && UsesBodyRoot(asset.components,int(i))?*body:root));
   }
 }
 
@@ -216,6 +298,41 @@ CardSpec DescribeCard(const BehaviorNode& node)
     case Operation::OverlapBegin: return {"Begin overlap",P::None,P::ActorRef};
     case Operation::OverlapEnd: return {"End overlap",P::None,P::ActorRef};
     case Operation::FilterActor: return {"Filter actor",P::ActorRef,P::ActorRef};
+    case Operation::Entry: return {"Function Entry",P::None,node.type};
+    case Operation::Call: return {"Call",node.type,node.type};
+    case Operation::Return: return {"Return",node.type,P::None};
+    case Operation::Listen: return {"On Event",P::None,node.type};
+    case Operation::Emit: return {"Dispatch Event",node.type,P::None};
+    case Operation::InputAction: return {"Input Action",P::None,P::Exec};
+    case Operation::Branch: return {"Branch",P::Switch,P::Exec};
+    case Operation::FindComponent: return {"Find Component",P::ActorRef,P::ComponentRef};
+    case Operation::ComponentWorld: return {"Component World Transform",P::ComponentRef,P::Pose};
+    case Operation::Attach: return {node.binding.empty()?"Carry at Component (legacy)":"Attach Actor to Component",P::ComponentRef,P::None};
+    case Operation::AttachActor: return {"Attach Actor to Actor",P::ActorRef,P::None};
+    case Operation::ParentActor: return {"Get Parent Actor",P::ActorRef,P::ActorRef};
+    case Operation::RootActor: return {"Get Root Actor",P::ActorRef,P::ActorRef};
+    case Operation::ChildActor: return {"Get Child Actor",P::ActorRef,P::ActorRef};
+    case Operation::ChildCount: return {"Get Child Count",P::ActorRef,P::Number};
+    case Operation::GetRelative: return {"Get Relative Transform",P::None,P::Pose};
+    case Operation::SetRelative: return {"Set Relative Transform",P::Pose,P::None};
+    case Operation::Detach: return {"Detach Actor",P::None,P::None};
+    case Operation::BodySwitch: return {node.binding=="Collision"?"Set Collision Enabled":"Set Physics Simulation",P::Switch,P::None};
+    case Operation::LineTrace: return {"Line Trace",P::Vector,P::ActorRef};
+    case Operation::TraceActor: return {"Trace Actor",P::Vector,P::ActorRef};
+    case Operation::TracePoint: return {"Trace Hit Position",P::Vector,P::Vector};
+    case Operation::TraceNormal: return {"Trace Hit Normal",P::Vector,P::Vector};
+    case Operation::RequestInteraction: return {"Request Interaction",P::ActorRef,P::Switch};
+    case Operation::Hold: return {"Pick Up",P::ActorRef,P::None};
+    case Operation::Release: return {"Release",P::ActorRef,P::None};
+    case Operation::IsHeld: return {"Is Held",P::None,P::Switch};
+    case Operation::AddForce: return {"Add Force",P::Vector,P::None};
+    case Operation::AddImpulse: return {"Add Impulse",P::Vector,P::None};
+    case Operation::InlineFragment: return {"Run Fragment",node.type,node.type};
+    case Operation::SpawnActor: return {"Spawn Actor",P::Pose,P::ActorRef};
+    case Operation::DestroyActor: return {"Destroy Actor",P::ActorRef,P::None};
+    case Operation::ActorValid: return {"Is Actor Valid",P::ActorRef,P::Switch};
+    case Operation::SelfActor: return {"Self Actor",P::None,P::ActorRef};
+    case Operation::FindActor: return {"Find Actor by Name",P::None,P::ActorRef};
     case Operation::ActorPosition: return {"Actor position",P::ActorRef,P::Vector};
     case Operation::Interact: return {"Interact pressed",P::None,P::Exec};
     case Operation::InteractEnd: return {"Interact released",P::None,P::Exec};
@@ -248,7 +365,7 @@ CardSpec DescribeCard(const BehaviorNode& node)
 
 bool IsEvent(Operation op)
 {
-  return VolumeEvent(op) || op == Operation::BeginPlay || op == Operation::Tick || op == Operation::EndPlay;
+  return op==Operation::InputAction || op==Operation::Entry || op==Operation::Listen || VolumeEvent(op) || op == Operation::BeginPlay || op == Operation::Tick || op == Operation::EndPlay;
 }
 
 bool CanAddOperation(const ActorAsset& actor, Operation op)
@@ -263,7 +380,9 @@ bool CanAddOperation(const ActorAsset& actor, Operation op)
 bool HasExecution(const BehaviorNode& node)
 {
   if (const auto* fn = FunctionFor(node)) return fn->output == Port::None;
-  return node.op == Operation::SetVariable || node.op == Operation::FilterActor || node.op == Operation::Tween || node.op == Operation::WriteField || node.op == Operation::Intensity || node.op == Operation::ApplyPose ||
+  return node.op==Operation::Branch || (node.op>=Operation::Attach && node.op<=Operation::AttachActor) || node.op==Operation::SetRelative || (node.op>=Operation::AddImpulse && node.op<=Operation::Release) ||
+    node.op==Operation::Call || node.op==Operation::Return || node.op==Operation::Emit ||
+    node.op==Operation::InlineFragment || node.op==Operation::SpawnActor || node.op==Operation::DestroyActor || node.op == Operation::SetVariable || node.op == Operation::FilterActor || node.op == Operation::Tween || node.op == Operation::WriteField || node.op == Operation::Intensity || node.op == Operation::ApplyPose ||
          node.op == Operation::Print || node.op == Operation::Timeline || node.op == Operation::Output;
 }
 
@@ -271,6 +390,10 @@ Port InputPort(const BehaviorNode& node, int pin)
 {
   if (pin < 0 || pin >= BehaviorNode::pinCount) return Port::None;
   if (node.op==Operation::Tween) return pin<7 ? Port::Exec : Port::None;
+  if (pin>=BehaviorNode::firstExtra) {
+    int field=pin-BehaviorNode::firstExtra;
+    return node.op==Operation::Emit && field<int(node.eventFields.size()) ? node.eventFields[field].type : Port::None;
+  }
   if (pin >= 4) {
     const int parent = BehaviorNode::parentOf(pin);
     if (!node.split(parent)) return Port::None;
@@ -278,7 +401,14 @@ Port InputPort(const BehaviorNode& node, int pin)
     return type == Port::Pose || (type == Port::Vector && BehaviorNode::channel(pin)<3)
         ? Port::Number : Port::None;
   }
+  if (pin==0 && node.op==Operation::SetVariable && node.type==Port::ActorRef && node.excludeMatch) return Port::None;
+  if (pin==1 && node.op==Operation::ChildActor) return Port::Number;
+  if (pin==1 && (node.op==Operation::Attach || node.op==Operation::AttachActor) &&
+      (node.binding=="Offset" || (node.op==Operation::Attach && node.binding.empty()))) return Port::Pose;
+  if (pin==1 && node.op==Operation::LineTrace) return Port::Vector;
   if (pin == 0) return DescribeCard(node).input;
+  if (pin==1 && node.op>=Operation::TraceActor && node.op<=Operation::TraceNormal) return Port::Vector;
+  if (pin==1 && (node.op==Operation::Call || node.op==Operation::Emit)) return Port::ActorRef;
   if (pin == 1 && FieldFor(node)) return Port::ComponentRef;
   if (auto* fn = FunctionFor(node)) {
     if (pin == 1) return fn->second;
@@ -331,15 +461,18 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
     if (graph.nodes[w.to].split(w.pin) && (pin == Port::Pose || pin == Port::Vector))
       return location+"Merge split channels before connecting the whole input";
     const auto& source = graph.nodes[w.from];
-    if (w.signal<0 || w.signal>6 || (w.signal && (source.op!=Operation::Tween || pin!=Port::Exec)))
+    int lastSignal=source.op==Operation::Tween?6:source.op==Operation::InputAction?2:source.op==Operation::Branch?1:0;
+    if (w.signal<0 || w.signal>6 || (pin==Port::Exec && w.signal>lastSignal))
       return location+"Invalid execution output";
     if (pin == Port::None || (pin == Port::Exec ? !(IsEvent(source.op) || HasExecution(source))
-                                                : DescribeCard(source).output != pin)) return location+"Incompatible wire";
+                                                : OutputPort(source,w.signal) != pin)) return location+"Incompatible wire";
     if (pin==Port::ComponentRef) {
       const auto& dest=graph.nodes[w.to];
       const auto* field=FieldFor(dest);
-      if ((source.op!=Operation::Reference && !IsVariable(source.op)) ||
-          (field ? field->owner!=source.binding : dest.op!=Operation::SetVariable || dest.binding!=source.binding))
+      const bool dynamic=source.op==Operation::FindComponent || source.op==Operation::LineTrace || source.op==Operation::Listen;
+      if (!dynamic && dest.op!=Operation::Attach && dest.op!=Operation::ComponentWorld && dest.op!=Operation::Emit &&
+          ((source.op!=Operation::Reference && !IsVariable(source.op)) ||
+          (field ? field->owner!=source.binding : dest.op!=Operation::SetVariable || dest.binding!=source.binding)))
         return location+"Incompatible component reference";
     }
     if (sources[w.to][w.pin]) return location+"Input already connected";
@@ -350,14 +483,21 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
   for (int i=0; i<count; ++i) {
     const auto& node = graph.nodes[i];
     const auto prefix = std::to_string(i+1)+" "+NodeTitle(node)+" - ";
+    if ((node.op==Operation::InputAction || node.op==Operation::FindComponent) && node.target.empty())
+      return prefix+"name required";
+    if ((node.op==Operation::AttachActor || node.op==Operation::Attach || node.op==Operation::ComponentWorld || node.op==Operation::FindComponent) && !sources[i][0])
+      return prefix+"connect target";
     if (node.slotId) {
       auto* s=FindSlot(asset,node.slotId);
       if (!s || !AcceptsNode(*s,node)) return prefix+"missing or incompatible slot";
     }
     if (IsVariable(node.op)) {
+      for (auto& owner:asset.logic.behaviors) if (owner.name!=graph.name &&
+          std::find(owner.privateVariables.begin(),owner.privateVariables.end(),node.componentId)!=owner.privateVariables.end())
+        return prefix+"private variable of "+owner.name;
       if (VariableSlot(asset,node)<0 || node.type==Port::Exec || node.type==Port::None)
         return prefix+"missing or incompatible variable";
-      if (node.op==Operation::SetVariable && (node.type==Port::ActorRef || node.type==Port::ComponentRef) && !sources[i][0])
+      if (node.op==Operation::SetVariable && InputPort(node,0)!=Port::None && (node.type==Port::ActorRef || node.type==Port::ComponentRef) && !sources[i][0])
         return prefix+"connect a reference";
     }
     if (node.op == Operation::Input || node.op == Operation::Output) {
@@ -374,6 +514,50 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
         if (matches != 1) return prefix+"select a matching earlier output";
       }
     }
+    if ((node.op==Operation::RequestInteraction || node.op==Operation::Hold || node.op==Operation::Release) && !sources[i][0])
+      return prefix+"connect an actor reference";
+    if (!node.eventFields.empty()) {
+      if ((node.op!=Operation::Listen && node.op!=Operation::Emit) || node.eventFields.size()>BehaviorNode::maxExtra)
+        return prefix+"invalid event signature";
+      std::unordered_set<std::string> names{node.payloadName};
+      for (int k=0;k<int(node.eventFields.size());++k) {
+        auto& field=node.eventFields[k];
+        if (field.name.empty() || field.name.size()>40 || !names.insert(field.name).second ||
+            field.type==Port::Exec || field.type==Port::None)
+          return prefix+"provide unique names and supported event types";
+        if (node.op==Operation::Emit && (field.type==Port::ActorRef || field.type==Port::ComponentRef) && !sources[i][BehaviorNode::firstExtra+k])
+          return prefix+"connect "+field.name;
+      }
+    }
+    if (node.op==Operation::Emit && node.type==Port::ActorRef && !sources[i][0]) return prefix+"connect actor payload";
+    if (node.op>=Operation::Entry && node.op<=Operation::InlineFragment) {
+      if (node.op!=Operation::Return && (node.target.empty() || node.target.size()>96))
+        return prefix+"enter a name";
+      if (node.type==Port::None || node.type==Port::Exec || node.type==Port::ComponentRef)
+        return prefix+"unsupported payload";
+      if (node.op==Operation::Entry || node.op==Operation::Return) {
+        int entries=0;
+        for (auto& e:graph.nodes) if (e.op==Operation::Entry && e.type==node.type) ++entries;
+        if (entries!=1) return prefix+"one matching function entry required";
+      }
+    }
+    if (graph.inlineOnly && (node.op==Operation::Tween || (IsEvent(node.op) && node.op!=Operation::Entry)))
+      return prefix+"use an attached fragment for persistent events or tween updates";
+    if ((node.op==Operation::Call || node.op==Operation::InlineFragment) && !sources[i][1]) {
+      int matches=0;
+      for (auto& candidate:asset.logic.behaviors) {
+        if (candidate.inlineOnly!=(node.op==Operation::InlineFragment)) continue;
+        for (auto& entry:candidate.nodes) if (entry.op==Operation::Entry && entry.type==node.type && entry.target==node.target) {
+          if (&candidate==&graph) return prefix+"recursive call";
+          ++matches;
+        }
+      }
+      if (matches!=1) return prefix+"missing or ambiguous function "+node.target;
+    }
+    if (node.op==Operation::SpawnActor && node.targetAsset.empty()) return prefix+"choose an actor class";
+    if (node.op==Operation::FindActor && node.findName.empty()) return prefix+"enter an instance name";
+    if ((node.op==Operation::DestroyActor || node.op==Operation::ActorValid) && !sources[i][0])
+      return prefix+"connect an actor reference";
     if (node.op==Operation::FilterActor || node.op==Operation::ActorPosition) {
       if (!sources[i][0]) return prefix+"connect Overlapping Actor";
       if (node.op==Operation::FilterActor) {
@@ -503,6 +687,9 @@ static void Transfer(Transform& dst, const Transform& src, unsigned mask)
 
 static unsigned EventBit(Operation op)
 {
+  if (op==Operation::InputAction) return 2u;
+  if (op==Operation::Entry) return 64u;
+  if (op==Operation::Listen) return 128u;
   if (OverlapEvent(op)) return 8u;
   if (VolumeEvent(op)) return 32u;
   if (op==Operation::Tween) return 16u;
@@ -510,23 +697,48 @@ static unsigned EventBit(Operation op)
 }
 
 #include "Tween.inl"
+#include "Interaction.inl"
+#include "PlayLinks.inl"
 
 static void RunBehaviors(ActorState& actor, Operation event, float dt, const LogicContext& context,
-                         std::vector<std::string>& log, int board=-1,int source=-1,int signal=0)
+                         std::vector<std::string>& log, int board=-1,int source=-1,int signal=0,
+                         const ActorState::Notice* notice=nullptr,BoardValue* reply=nullptr)
 {
   const auto position = actor.asset.kind == ActorKind::Player ? context.playerPosition : actor.Pose().position;
   for (size_t b=0; b<actor.behaviors.size(); ++b) {
     auto& run = actor.behaviors[b];
     const auto& graph = actor.asset.logic.behaviors[b];
     if (board>=0 && int(b)!=board) continue;
+    if (graph.inlineOnly && event!=Operation::Entry) continue;
     const auto dispatch = EventBit(event);
     if (!(run.subscriptions & dispatch)) continue;
+    if (actor.executing[b]) continue;
+    struct Scope {
+      ActorState& actor;
+      size_t index;
+      ~Scope(){actor.executing.reset(index);}
+    } scope{actor,b};
+    actor.executing.set(b);
     bool fired[Behavior::limit]{};
+    unsigned signals[Behavior::limit]{};
     for (int i : run.order) {
       if (!(run.inputs[i].events & dispatch)) continue;
       const auto& n = graph.nodes[i];
       auto& out = run.values[i];
       auto& pins = run.inputs[i];
+      if (n.op==Operation::Entry || n.op==Operation::Listen) {
+        out={};
+        if (notice && event==n.op && (n.binding.starts_with("event/")?n.binding:n.target)==notice->name && n.type==notice->type) {
+          bool match=notice->arguments.size()==n.eventFields.size();
+          for (auto& f:n.eventFields)
+            match=match && std::any_of(notice->arguments.begin(),notice->arguments.end(),
+              [&](auto& arg){return arg.name==f.name && arg.type==f.type;});
+          if (!match) {AppendLog(log,"Event signature mismatch: "+n.target);continue;}
+          out=notice->payload;
+          fired[i]=true;
+        }
+        continue;
+      }
       if (OverlapEvent(n.op)) {
         out.valid=fired[i]=dispatch==8 && i==source;
         if (out.valid) out.actorIndex=signal-1;
@@ -536,11 +748,22 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         fired[i]=dispatch==32 && TriggerEvent(actor,n,pins,context);
         continue;
       }
+      if (n.op==Operation::InputAction) {
+        const bool pressed=context.pressed && context.pressed(actor.asset,n.target);
+        const bool held=context.down?context.down(actor.asset,n.target):pressed;
+        signals[i]=(pressed?1u:0u)|(held?2u:0u)|(!held && (pins.inside || pressed)?4u:0u);
+        pins.inside=held;
+        fired[i]=signals[i]!=0;
+        continue;
+      }
       if (IsEvent(n.op)) { fired[i] = n.op == event; continue; }
       auto pulse=[&](int index) {
         if (index<0) return false;
         const auto& wire=graph.wires[index];
-        return fired[wire.from] && (graph.nodes[wire.from].op!=Operation::Tween || wire.signal==signal);
+        auto op=graph.nodes[wire.from].op;
+        if (op==Operation::InputAction || op==Operation::Branch)
+          return (signals[wire.from] & (1u<<wire.signal))!=0;
+        return fired[wire.from] && (op!=Operation::Tween || wire.signal==signal);
       };
       if (n.op==Operation::Tween) {
         fired[i]=i==source;
@@ -558,6 +781,29 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         if (graph.nodes[from].op==Operation::GetVariable)
           return actor.variables[run.inputs[from].variable];
         return run.values[from];
+      };
+      auto wireValue = [&](const Wire& link) -> BoardValue {
+        const auto& src=graph.nodes[link.from];
+        if (src.op==Operation::ComponentWorld && link.signal) {
+          auto result=valueAt(link.from);
+          if (link.signal==2) result.pose.position=result.pose.rotationDeg;
+          if (link.signal==3) result.pose.position=RotationMatrix(result.pose.rotationDeg)*glm::vec3(0,0,-1);
+          return result;
+        }
+        if (src.op==Operation::LineTrace && link.signal) {
+          for (auto& hit:run.hits) if (hit.node==link.from) {
+            if (link.signal==1) return hit.component;
+            if (link.signal==2) return hit.point;
+            if (link.signal==3) return hit.normal;
+            return link.signal==4?hit.distance:hit.success;
+          }
+          return {};
+        }
+        if (src.op!=Operation::Listen || !link.signal) return valueAt(link.from);
+        if (!notice || !fired[link.from] || link.signal>int(src.eventFields.size())) return {};
+        auto& field=src.eventFields[link.signal-1];
+        for (auto& arg:notice->arguments) if (arg.name==field.name && arg.type==field.type) return arg.value;
+        return {};
       };
       auto read = [&](int p) {
         BoardValue result;
@@ -577,7 +823,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
                 if (p == 0) channelMask &= ~(1u<<k);
                 continue;
               }
-              const auto& scalar = valueAt(link.from);
+              const auto scalar = wireValue(link);
               if (!scalar.valid || scalar.missing) { blockedChannel = true; break; }
               BehaviorNode::axisValue(result.pose,k) = scalar.number;
             }
@@ -586,7 +832,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           return result;
         }
         const auto& w = graph.wires[index];
-        const auto& value = valueAt(w.from);
+        const auto value = wireValue(w);
         if (!value.valid) return result;
         auto port = InputPort(n,p);
         if (port == Port::Pose || port == Port::Vector) {
@@ -601,6 +847,12 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
       auto third = read(3);
       if (blockedChannel || (pins.wire[3] >= 0 && (!third.valid || third.missing))) { out.valid = false; continue; }
       if (n.op != Operation::Output && n.op != Operation::Timeline) out.valid = false;
+      if (n.op==Operation::ActorValid) {
+        out={};out.valid=true;
+        out.number=a.valid && !a.missing && (a.actorIndex<0 ? context.hasPlayer :
+          context.actors && a.actorIndex<int(context.actors->size()) && (*context.actors)[a.actorIndex].alive);
+        continue;
+      }
       if (InputPort(n,0) != Port::None && !a.valid && n.op != Operation::Timeline) continue;
       if (pins.wire[1] >= 0 && !second.valid) continue;
       out.valid = true;
@@ -620,7 +872,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         pins.component=-1;
         for (int k=0;k<int(context.targets->size());++k) {
           auto& other=(*context.targets)[k];
-          if (other.asset.name!=n.targetAsset ||
+          if (!other.alive || other.asset.name!=n.targetAsset ||
               (n.instanceId ? other.instance!=n.instanceId : other.name!=n.findName)) continue;
           if (pins.actorIndex>=0) { pins.actorIndex=-1; pins.component=-1; break; }
           pins.actorIndex=k;
@@ -629,12 +881,237 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         if (pins.component<0) AppendLog(log,actor.name+": missing or ambiguous target "+n.targetAsset+" / "+n.target);
       }
       switch (n.op) {
+        case Operation::Branch: signals[i]=a.number!=0?1:2;break;
+        case Operation::FindComponent: {
+          auto* owner=ResolveActor(context,a.actorIndex);
+          out={};out.actorIndex=a.actorIndex;
+          if (!owner) break;
+          for (int j=0;j<int(owner->asset.components.size());++j) {
+            auto& part=owner->asset.components[j];
+            if (ComponentName(part)!=n.target) continue;
+            if (out.valid) {out.valid=false;break;}
+            out.valid=true;out.component=j;
+          }
+          break;
+        }
+        case Operation::ComponentWorld:
+          out.valid=ComponentFrame(context,a.actorIndex,a.component,out.pose);
+          break;
+        case Operation::GetRelative:
+          out.pose=actor.RelativePose();
+          break;
+        case Operation::SetRelative: {
+          if (actor.mobility!=Mobility::Movable || actor.asset.kind!=ActorKind::Object) {fired[i]=false;break;}
+          auto pose=actor.RelativePose();
+          Transfer(pose,a.pose,inputMask);
+          if (!UsableFrame(pose)) {fired[i]=false;break;}
+          actor.SetWorldPose(actor.parented?Compose(actor.parentFrame,pose):pose);
+          break;
+        }
+        case Operation::ParentActor:
+        case Operation::RootActor:
+        case Operation::ChildActor:
+        case Operation::ChildCount: {
+          auto* world=context.world;
+          int slot=a.actorIndex;
+          if (pins.wire[0]<0) {
+            slot=actor.asset.kind==ActorKind::Player?-1:-2;
+            if (context.actors) for (int j=0;j<int(context.actors->size());++j)
+              if (&actor==&(*context.actors)[j]) {slot=j;break;}
+          }
+          if (!world || !LiveSlot(context,slot)) {out.valid=false;break;}
+          int result=-2,count=0;
+          if (n.op==Operation::ParentActor) {
+            if (slot>=0) result=world->ParentSlot(world->Actors()[slot]);
+          } else if (n.op==Operation::RootActor) result=world->RootSlot(slot);
+          else {
+            int index=(second.number>=0 && second.number<ActorWorld::kMaxActors)?int(second.number):-1;
+            result=world->ChildSlot(slot,index,count);
+          }
+          out.actorIndex=result;
+          out.number=float(count);
+          out.valid=n.op==Operation::ChildCount || result>=-1;
+          break;
+        }
+        case Operation::AttachActor:
+        case Operation::Attach: {
+          if (n.op==Operation::AttachActor || !n.binding.empty()) {
+            const int component=n.op==Operation::Attach?a.component:-1;
+            fired[i]=out.valid=context.world && (n.op!=Operation::Attach || component>=0) &&
+              context.world->Attach(actor,a.actorIndex,component,context,
+                n.binding.empty()?"Keep World":n.binding,second.pose);
+            if (!out.valid) AppendLog(log,actor.name+": invalid parent, cycle, or child still simulating");
+            break;
+          }
+          // Unversioned component attachments are carry sockets in old cup boards.
+          Transform anchor;
+          out.valid=fired[i]=actor.asset.kind==ActorKind::Object && actor.mobility==Mobility::Movable &&
+            ComponentFrame(context,a.actorIndex,a.component,anchor) && CanAttach(actor,context,a.actorIndex);
+          if (out.valid) {
+            if (context.world) context.world->Detach(actor);
+            actor.holder=a.actorIndex;
+            actor.parentComponent=a.component;
+            actor.attachmentOffset=second.pose;
+          }
+          break;
+        }
+        case Operation::Detach:
+          if (context.world) context.world->Detach(actor);
+          actor.holder=-2;actor.parentComponent=-1;
+          break;
+        case Operation::BodySwitch:
+          if (actor.asset.kind!=ActorKind::Object || actor.mobility!=Mobility::Movable) {fired[i]=false;break;}
+          if (n.binding=="Collision") actor.collisionEnabled=a.number!=0;
+          else {
+            if (a.number!=0 && actor.parented) {
+              AppendLog(log,actor.name+": detach before enabling simulation");
+              fired[i]=false;break;
+            }
+            actor.simulating=a.number!=0;
+            if (!actor.simulating) actor.velocity=actor.impulse=actor.force=glm::vec3(0);
+          }
+          break;
+        case Operation::LineTrace:
+        case Operation::TraceActor:
+        case Operation::TraceNormal:
+        case Operation::TracePoint: {
+          int mask=n.binding=="World"?1:n.binding=="Actors"?2:n.binding=="Triggers"?4:3;
+          auto hit=TraceScene(context,a.pose.position,second.pose.position,mask,&actor);
+          if (n.op==Operation::LineTrace) for (auto& h:run.hits) if (h.node==i) {
+            h.success.valid=true;h.success.number=hit.hit;
+            h.point.valid=h.normal.valid=h.distance.valid=hit.hit;
+            h.point.pose.position=hit.point;h.normal.pose.position=hit.normal;h.distance.number=hit.distance;
+            h.component.valid=hit.hit && hit.component>=0;
+            h.component.actorIndex=hit.actor;h.component.component=hit.component;
+          }
+          out.valid=hit.hit && ((n.op!=Operation::TraceActor && n.op!=Operation::LineTrace) || hit.actor>=0);
+          out.actorIndex=hit.actor;
+          out.pose.position=n.op==Operation::TraceNormal?hit.normal:hit.point;
+          break;
+        }
+        case Operation::RequestInteraction: {
+          int self=actor.asset.kind==ActorKind::Player?-1:-2;
+          if (context.actors) for (int j=0;j<int(context.actors->size());++j)
+            if (&(*context.actors)[j]==&actor) self=j;
+          out.number=RequestUse(context,a.actorIndex,self,n.target.empty()?"Interact":n.target)!=RequestStatus::Rejected;
+          break;
+        }
+        case Operation::IsHeld: out.number=actor.holder!=-2;break;
+        case Operation::Hold:
+        case Operation::Release: {
+          bool take=n.op==Operation::Hold;
+          bool allowed=actor.mobility==Mobility::Movable && actor.asset.kind==ActorKind::Object &&
+              (take?actor.holder==-2:actor.holder==a.actorIndex);
+          if (!allowed || !LiveSlot(context,a.actorIndex)) {fired[i]=false;break;}
+          if (take && context.actors) {
+            for (auto& other:*context.actors) if (other.alive && other.holder==a.actorIndex) allowed=false;
+            if (!allowed) {fired[i]=false;break;}
+          }
+          if (take && context.world) context.world->Detach(actor);
+          actor.holder=take?a.actorIndex:-2;
+          actor.carryDistance=std::clamp(n.value,.25f,4.f);
+          actor.velocity=actor.impulse=actor.force=glm::vec3(0);
+          actor.simulating=!take;
+          if (!take && n.value>0) actor.velocity=CarrierDirection(context,a.actorIndex)*std::min(100.f,n.value);
+          break;
+        }
+        case Operation::AddForce:
+        case Operation::AddImpulse: {
+          if (actor.mobility!=Mobility::Movable || actor.parented || actor.holder!=-2 || actor.asset.kind!=ActorKind::Object ||
+              !glm::all(glm::lessThan(glm::abs(a.pose.position),glm::vec3(1e5f)))) {fired[i]=false;break;}
+          auto& target=n.op==Operation::AddForce?actor.force:actor.impulse;
+          target+=a.pose.position;
+          actor.simulating=true;
+          break;
+        }
+        case Operation::Return:
+          if (reply) {*reply=a;return;}
+          break;
+        case Operation::Call:
+        case Operation::InlineFragment:
+        case Operation::Emit: {
+          ActorState* receiver=&actor;
+          if (pins.wire[1]>=0 && second.actorIndex==-1 && context.playerState) receiver=context.playerState;
+          else if (pins.wire[1]>=0) {
+            if (!context.targets || second.actorIndex<0 || second.actorIndex>=int(context.targets->size()) ||
+                !(*context.targets)[second.actorIndex].alive) {out.valid=fired[i]=false;break;}
+            receiver=&(*context.targets)[second.actorIndex];
+          }
+          ActorState::Notice message{n.binding.starts_with("event/")?n.binding:n.target,n.type,a};
+          if (n.op==Operation::Emit) {
+            for (int k=0;k<int(n.eventFields.size());++k) {
+              auto& field=n.eventFields[k];
+              auto param=read(BehaviorNode::firstExtra+k);
+              if (!param.valid || param.missing) {fired[i]=false;break;}
+              message.arguments.push_back({field.name,field.type,param});
+            }
+            if (!fired[i]) break;
+            if (receiver->inbox.size()<64) receiver->inbox.push_back(std::move(message));
+            else {fired[i]=false;AppendLog(log,"Event queue full");}
+            break;
+          }
+          int match=-1;
+          bool inlineCall=n.op==Operation::InlineFragment;
+          for (int j=0;j<int(receiver->behaviors.size());++j) {
+            const auto& candidate=receiver->asset.logic.behaviors[j];
+            if (candidate.inlineOnly!=inlineCall || receiver->behaviors[j].order.empty()) continue;
+            for (auto& e:candidate.nodes) if (e.op==Operation::Entry && e.type==n.type && e.target==n.target)
+              match=match==-1?j:-2;
+          }
+          static thread_local int nesting=0;
+          if (match<0 || nesting>=8 || receiver->executing[match] || receiver->invocations>=64 ||
+              (&actor==receiver && int(b)==match)) {
+            AppendLog(log,"Missing, ambiguous or recursive call: "+n.target);
+            out.valid=fired[i]=false;break;
+          }
+          auto& callee=receiver->behaviors[match];
+          if (inlineCall) {
+            std::fill(callee.time.begin(),callee.time.end(),0.f);
+            std::fill(callee.values.begin(),callee.values.end(),BoardValue{});
+            for (auto id:receiver->asset.logic.behaviors[match].privateVariables)
+              for (size_t v=0;v<receiver->variables.size();++v) {
+                auto& init=receiver->asset.logic.variables[v];
+                if (init.id==id) receiver->variables[v]={init.initial.pose,init.initial.number,
+                  init.type!=Port::ActorRef && init.type!=Port::ComponentRef};
+              }
+          }
+          ++nesting;++receiver->invocations;
+          BoardValue result{};
+          RunBehaviors(*receiver,Operation::Entry,dt,context,log,match,-1,0,&message,&result);
+          --nesting;
+          out=result;
+          break;
+        }
+        case Operation::SelfActor:
+        case Operation::FindActor: {
+          out.actorIndex=-1;
+          out.valid=n.op==Operation::SelfActor && actor.asset.kind==ActorKind::Player && context.hasPlayer;
+          if (!out.valid && context.actors) for (int j=0;j<int(context.actors->size());++j) {
+            auto& other=(*context.actors)[j];
+            if (!other.alive || (n.op==Operation::SelfActor ? &other!=&actor : other.name!=n.findName)) continue;
+            if (out.valid) {out.valid=false;break;}
+            out.valid=true;out.actorIndex=j;
+          }
+          break;
+        }
+        case Operation::SpawnActor: {
+          auto* asset=context.classes?FindActorAsset(*context.classes,n.targetAsset):nullptr;
+          out.actorIndex=asset && context.world?context.world->QueueSpawn(*asset,a.pose,context):-1;
+          fired[i]=out.valid=out.actorIndex>=0;
+          if (!out.valid) AppendLog(log,"Spawn rejected: "+n.targetAsset);
+          break;
+        }
+        case Operation::DestroyActor:
+          fired[i]=context.world && context.world->QueueDestroy(a.actorIndex);
+          if (!fired[i]) AppendLog(log,"Destroy requires a live movable actor");
+          break;
         case Operation::GetVariable:
           out=actor.variables[pins.variable];
           break;
         case Operation::SetVariable: {
           auto& slot=actor.variables[pins.variable];
-          if (n.type==Port::Vector || n.type==Port::Pose)
+          if (n.type==Port::ActorRef && n.excludeMatch) slot={};
+          else if (n.type==Port::Vector || n.type==Port::Pose)
             Transfer(slot.pose,a.pose,inputMask & (n.type==Port::Vector ? 7u : 511u));
           else slot=a;
           out=slot;
@@ -652,13 +1129,15 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         }
         case Operation::ActorPosition:
           if (a.actorIndex<0) out.pose.position=context.playerPosition;
-          else if (context.actors && a.actorIndex<int(context.actors->size()))
+          else if (context.actors && a.actorIndex<int(context.actors->size()) && (*context.actors)[a.actorIndex].alive)
             out.pose.position=(*context.actors)[a.actorIndex].stepPose.position;
           else out.valid=false;
           break;
         case Operation::Reference:
           out.component=pins.component;
           out.actorIndex=pins.actorIndex;
+          if (n.targetAsset.empty() && context.actors) for (int k=0;k<int(context.actors->size());++k)
+            if (&(*context.actors)[k]==&actor) out.actorIndex=k;
           out.valid=out.component>=0 && (n.targetAsset.empty() || pins.actorIndex>=0);
           break;
         case Operation::ReadField:
@@ -669,12 +1148,17 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
               (pins.wire[1]<0 && !n.targetAsset.empty() && external<0)) {
             fired[i]=out.valid=false; break;
           }
-          auto& receiver=external<0 ? actor : (*context.targets)[external];
+          auto& receiver=external<0 ? (pins.wire[1]>=0 && context.playerState?*context.playerState:actor) : (*context.targets)[external];
           const bool write = n.op == Operation::WriteField;
           const auto& field = *pins.field;
           if (index < 0 || index >= int(receiver.asset.components.size()) ||
               field.owner != ComponentType(receiver.asset.components[index])) {
             fired[i] = out.valid = false;
+            break;
+          }
+          if (write && std::holds_alternative<MeshPart>(receiver.asset.components[index]) &&
+              PartMobility(receiver.asset.components,index,receiver.mobility)!=Mobility::Movable) {
+            fired[i]=out.valid=false;
             break;
           }
           auto& value = write ? a : out;
@@ -692,15 +1176,10 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           const auto& fn = *pins.function;
           Transform pose = fn.world ? actor.Pose() : actor.local;
           if (fn.world && actor.asset.kind == ActorKind::Player) pose.position = context.playerPosition;
-          const auto before = pose;
           fn.apply({a,second,third,out,pose,inputMask});
           if (fn.output == Port::None) {
-            if (fn.world) {
-              // Compensate for placement and existing mover contributions.
-              actor.local.position += glm::transpose(RotationMatrix(actor.base.rotationDeg))*(pose.position-before.position);
-              actor.local.rotationDeg += pose.rotationDeg-before.rotationDeg;
-              actor.local.scale = SafeDivide(pose.scale,actor.base.scale);
-            } else actor.local = pose;
+            if (fn.world) actor.SetWorldPose(pose);
+            else actor.local=pose;
           }
           break;
         }
@@ -718,10 +1197,14 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           out.missing = true;
           if (n.binding == "static" && context.objects) {
             for (const auto& object : *context.objects)
-              if (object.id == n.instanceId) { out.pose = object.transform; out.missing = false; break; }
+              if (object.id == n.instanceId) {
+                out.pose=context.world ? context.world->Motion().World({LevelKind::Object,object.id},object.transform) : object.transform;
+                out.missing=false;
+                break;
+              }
           } else if (context.actors) {
             for (const auto& other : *context.actors)
-              if (other.instance == n.instanceId && other.asset.name == n.binding) {
+              if (other.alive && other.instance == n.instanceId && other.asset.name == n.binding) {
                 out.pose = other.stepPose;
                 out.missing = false;
                 break;
@@ -775,6 +1258,11 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
 {
   ReportLimits(source,state.instance,nullptr);
   state.asset=source;
+  for (const auto& part:source.components)
+    if (auto* box=std::get_if<MeshPart>(&part);box && box->collisionBox) {
+      state.simulating=box->simulatePhysics;
+      break;
+    }
   std::vector<bool> blocked(source.logic.behaviors.size());
   const auto issues=ResolveBindings(state.asset,state.instance,links,scope,&blocked);
   for (auto& issue:issues) AppendLog(log,issue.Text());
@@ -806,6 +1294,7 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
     }
     for (size_t i=0; i<graph.nodes.size(); ++i) {
       const auto& input = graph.nodes[i];
+      if (input.op==Operation::LineTrace) run.hits.push_back({int(i)});
       if (OverlapEvent(input.op)) {
         run.inputs[i].sensor=int(run.sensors.size());
         run.sensors.emplace_back();
@@ -925,6 +1414,8 @@ void ActorWorld::Begin(const std::vector<ActorInstance>& instances, const std::v
     CountShapes(*asset,placed.id,boxes,participants,[&](ActorIssue issue){AppendLog(log_,issue.Text());});
     ActorState state;
     state.instance = placed.id;
+    state.mobility = placed.mobility;
+    state.castShadows = placed.castShadows;
     state.name = placed.name;
     state.base = placed.transform;
     Initialize(state,*asset,placed.bindings,{instances,assets,context.objects},log_);
@@ -932,10 +1423,19 @@ void ActorWorld::Begin(const std::vector<ActorInstance>& instances, const std::v
     actors_.push_back(std::move(state));
   }
   auto start = context;
+  start.classes=&assets;
+  start.placements=&instances;
+  start.world=this;
   start.actors = &actors_;
   start.targets = &actors_;
-  for (auto& actor:actors_) BindVariableDefaults(actor,start);
+  InstallParents(start);
+  ResolveParents(start);
+  for (auto& actor:actors_) {
+    actor.stepPose=actor.Pose();
+    BindVariableDefaults(actor,start);
+  }
   for (auto& actor : actors_) RunBehaviors(actor,Operation::BeginPlay,0,start,log_);
+  ResolveParents(start);
 }
 
 void ActorWorld::End()
@@ -943,8 +1443,9 @@ void ActorWorld::End()
   log_.clear();
   LogicContext finish;
   finish.actors=finish.targets=&actors_;
-  for (auto& actor : actors_) RunBehaviors(actor,Operation::EndPlay,0,finish,log_);
-  actors_.clear();
+  for (auto& actor : actors_) if (actor.alive) RunBehaviors(actor,Operation::EndPlay,0,finish,log_);
+  motion_={};
+  actors_.clear();pending_.clear();retiring_.reset();nextId_=0xffffffffu;
   running_ = false;
 }
 
@@ -965,8 +1466,8 @@ static void Fire(ActorState& actor, const LogicRule& rule, std::vector<std::stri
     case LogicActionType::SetSpeed: actor.speed = std::clamp(action.number, 0.0f, 100.0f); break;
     case LogicActionType::SetVisible: actor.visible = action.flag; break;
     case LogicActionType::ToggleVisible: actor.visible = !actor.visible; break;
-    case LogicActionType::Teleport: actor.base.position = action.vector; break;
-    case LogicActionType::Translate: actor.base.position += action.vector; break;
+    case LogicActionType::Teleport: if (actor.mobility==Mobility::Movable) actor.base.position = actor.parented ? Relative(actor.parentFrame,Transform{action.vector}).position : action.vector; break;
+    case LogicActionType::Translate: if (actor.mobility==Mobility::Movable) actor.base.position += actor.parented ? SafeDivide(glm::transpose(RotationMatrix(actor.parentFrame.rotationDeg))*action.vector,actor.parentFrame.scale) : action.vector; break;
     case LogicActionType::Log: AppendLog(log, actor.name + ": " + action.text); break;
     case LogicActionType::SetPlayerLight:
     case LogicActionType::TogglePlayerLight:
@@ -1000,6 +1501,9 @@ static void Advance(ActorState& actor, float dt, const LogicContext& context, st
 {
   dt = std::clamp(dt,0.f,ActorWorld::kMaxStep);
   const auto& asset = actor.asset;
+  for (auto& message:actor.delivery)
+    RunBehaviors(actor,Operation::Listen,dt,context,log,-1,-1,0,&message);
+  actor.delivery.clear();
   if (context.pressed) {
     for (size_t i = 0; i < asset.components.size(); ++i) {
       const auto* lamp = std::get_if<LightComponent>(&asset.components[i]);
@@ -1044,26 +1548,166 @@ static void Advance(ActorState& actor, float dt, const LogicContext& context, st
     if (!rule.enabled || !LogicEventAllowed(asset.kind,rule.event.type)) continue;
     if (EventFires(rule.event,actor.rules[r],dt,asset,position,context)) Fire(actor,rule,log);
   }
+  for (auto& c:actor.asset.components) if (auto* m=std::get_if<MeshPart>(&c);m && !m->model.empty()) {
+    auto& pose=m->pose;
+    const auto* asset=context.scene?FindModel(*context.scene,m->model):nullptr;
+    if (!asset || !asset->Geometry() || !asset->Geometry()->skin) continue;
+    const auto& rig=*asset->Geometry()->skin;
+    const auto& output=ResolveBoard(*asset,pose);
+    const auto* board=&output==&pose?nullptr:&Boards().entries.at(pose.board);
+    float alpha=board && board->transition>0 ? std::min(1.f,dt/board->transition):1.f;
+    m->filteredSpeed=glm::mix(m->filteredSpeed,glm::clamp(m->animSpeed,0.f,1000.f),alpha);
+    pose.travel=m->filteredSpeed;
+    pose.aim=glm::clamp(m->aimPitch,-180.f,180.f);
+    pose.layerWeight=glm::clamp(m->layerWeight,0.f,1.f);
+    pose.ikTarget=m->ikTarget;
+    pose.ikWeight=glm::clamp(m->ikWeight,0.f,1.f);
+    pose.stream=m->componentId ^ (uint64_t(actor.instance)*0x9e3779b97f4a7c15ull);
+    if (m->restart || pose.cursor<0) {
+      pose.state=0;pose.fade=1;pose.cursor=0;pose.cycle=0;
+    }
+    if (board && !m->paused) board->Step(pose,dt,m->stateSignal,context.falling);
+    m->restart=false;
+    float before=pose.cursor;
+    if (!m->paused) pose.cursor+=dt*glm::clamp(m->playRate,0.f,4.f)*glm::clamp(output.speed,0.f,4.f);
+    m->markerReached=false;
+    m->rootDelta={};
+    m->socketPose=glm::mat4(1);
+    if (board) {
+      auto sample=EvaluatePose(*asset,pose);
+      float elapsed=pose.cursor-before;
+      if (sample.stride) {
+        auto* a=rig.FindClip(sample.clip);
+        auto* b=rig.FindClip(sample.blendClip);
+        if (!a || !b) continue;
+        before=pose.cycle;
+        pose.cycle+=elapsed/std::max(.001f,glm::mix(a->duration,b->duration,sample.blend));
+        sample.cursor=pose.cycle;
+      }
+      if (!board->socket.empty()) {
+        std::vector<glm::mat4> palette;
+        if (!rig.Pose(sample,palette,sample.cursor,&m->socketPose,board->socket)) m->socketPose=glm::mat4(1);
+      }
+      if (board->driveRoot) {
+        // Unroll end-to-start discontinuities before blending displacement.
+        auto delta=[&](const Skeleton::Clip* clip)->glm::vec3 {
+          if (!clip || clip->duration<=0) return {};
+          if (clip->motion.overrideBoard && !clip->motion.enable) return {};
+          int motionNode=rig.MotionNode(*clip,sample.lockedRoot);
+          for (auto& t:clip->tracks) if (t.path==Skeleton::Track::Translation &&
+              int(t.node)==motionNode) {
+            auto pos=[&](float time)->glm::vec3 {
+              if (!sample.loop) return glm::vec3(t.Sample(std::min(time,clip->duration)));
+              return glm::vec3(t.Sample(std::fmod(time,clip->duration))+
+                std::floor(time/clip->duration)*(t.Sample(clip->duration)-t.Sample(0)));
+            };
+            float unit=sample.stride?clip->duration:1.f;
+            glm::vec3 motion=pos(sample.cursor*unit)-pos(before*unit);
+            for (int parent=rig.nodes[t.node].parent;parent>=0;parent=rig.nodes[parent].parent)
+              motion=glm::mat3(rig.nodes[parent].local)*motion;
+            return motion*rig.scale;
+          }
+          return {};
+        };
+        auto d=delta(rig.FindClip(sample.clip));
+        if (!sample.blendClip.empty()) d=glm::mix(d,delta(rig.FindClip(sample.blendClip)),sample.blend);
+        m->rootDelta=RotationMatrix(m->rotationDeg)*(d*m->scale);
+      }
+      auto* clip=rig.FindClip(sample.blend>.5f && !sample.blendClip.empty()?sample.blendClip:sample.clip);
+      if (clip && clip->duration>0) {
+        float period=sample.stride?1.f:clip->duration;
+        float at=board->marker*period;
+        m->markerReached=sample.loop ?
+          std::floor((before-at)/period)<std::floor((sample.cursor-at)/period) :
+          before<at && sample.cursor>=at;
+        if (sample.stride) {
+          pose.cycle=std::fmod(pose.cycle,1.f);
+          pose.cursor=pose.cycle*clip->duration;
+        } else if (sample.loop && sample.blendClip.empty()) pose.cursor=std::fmod(pose.cursor,period);
+      }
+    }
+  }
   for (auto& mover : actor.movers)
     if (mover.moving) mover.time += dt*actor.speed*actor.direction;
+}
+
+int ActorWorld::QueueSpawn(const ActorAsset& asset,const Transform& pose,const LogicContext& context)
+{
+  if (!running_ || asset.kind!=ActorKind::Object || actors_.size()+pending_.size()>=kMaxActors ||
+      asset.components.size()>64 || asset.logic.behaviors.size()>LogicBoard::maxBehaviors) return -1;
+  size_t boxes=0,participants=0;
+  auto count=[&](const ActorAsset& a){CountShapes(a,0,boxes,participants,[](const ActorIssue&){});};
+  for (auto& a:actors_) if (a.alive) count(a.asset);
+  for (auto& a:pending_) count(a.asset);
+  count(asset);
+  if (boxes+motion_.colliders.size()>1024 || participants>1024) return -1;
+  for (auto v:{pose.position,pose.scale,pose.rotationDeg})
+    if (!glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e6f)))) return -1;
+  if (glm::any(glm::lessThanEqual(glm::abs(pose.scale),glm::vec3(.00001f)))) return -1;
+  while (std::any_of(actors_.begin(),actors_.end(),[&](auto& a){return a.instance==nextId_;})) --nextId_;
+  ActorState state;
+  state.instance=nextId_--;
+  state.base=state.stepPose=pose;
+  state.name=asset.name+"_"+std::to_string(state.instance);
+  static const std::vector<ActorInstance> empty;
+  static const std::vector<ActorAsset> none;
+  Initialize(state,asset,{}, {context.placements?*context.placements:empty,
+    context.classes?*context.classes:none,context.objects},log_);
+  pending_.push_back(std::move(state));
+  return int(actors_.size()+pending_.size()-1);
+}
+
+bool ActorWorld::QueueDestroy(int slot)
+{
+  if (!running_ || slot<0 || slot>=int(actors_.size()+pending_.size())) return false;
+  if (slot<int(actors_.size()) && (!actors_[slot].alive || actors_[slot].mobility!=Mobility::Movable)) return false;
+  retiring_.set(slot);
+  return true;
 }
 
 void ActorWorld::Step(float dt, const LogicContext& context)
 {
   if (!running_) return;
   auto step = context;
+  step.world=this;
   step.actors = &actors_;
   step.targets = &actors_;
-  for (auto& actor : actors_) actor.stepPose = actor.Pose();
+  for (auto& actor : actors_) {
+    actor.stepPose=actor.Pose();
+    actor.invocations=0;
+    actor.inbox.swap(actor.delivery);
+  }
   std::vector<Participant> bodies;
-  for (auto& actor:actors_) SnapshotOverlaps(actor,step,bodies);
-  for (auto& actor : actors_) Advance(actor,dt,step,log_);
+  for (auto& actor:actors_) if (actor.alive) SnapshotOverlaps(actor,step,bodies);
+  for (auto& actor : actors_) if (actor.alive) Advance(actor,dt,step,log_);
+  for (auto& actor:actors_) if (actor.alive && actor.holder!=-2)
+    UpdateAttachment(actor,step);
+  // Publish one bounded batch. New BeginPlay work waits until the next boundary.
+  auto old=actors_.size();
+  auto retire=retiring_;
+  retiring_.reset();
+  for (auto& actor:pending_) actors_.push_back(std::move(actor));
+  pending_.clear();
+  for (size_t i=0;i<actors_.size();++i) if (retire[i]) {
+    if (i<old) RunBehaviors(actors_[i],Operation::EndPlay,0,step,log_);
+    actors_[i]=ActorState{};
+    actors_[i].alive=actors_[i].visible=false;
+  }
+  for (size_t i=old;i<actors_.size();++i) if (actors_[i].alive) {
+    PublishActor(int(i));
+    BindVariableDefaults(actors_[i],step);
+    RunBehaviors(actors_[i],Operation::BeginPlay,0,step,log_);
+  }
+  if (actors_.size()!=old) motion_.Sort();
+  ResolveParents(step);
 }
 
 void ActorWorld::CollectBoxes(std::vector<glm::mat4>& out) const
 {
   out.clear();
+  motion_.AppendBoxes(out);
   for (const auto& actor:actors_) {
+    if (!actor.alive || actor.dynamicBody || !actor.collisionEnabled || (actor.holder!=-2 && actor.parentComponent<0)) continue;
     const auto& parts=actor.asset.components;
     for (int i=0;i<int(parts.size());++i) {
       auto* mesh=std::get_if<MeshPart>(&parts[i]);
@@ -1077,7 +1721,7 @@ void ActorWorld::CollectBoxes(std::vector<glm::mat4>& out) const
 void ActorWorld::Collect(std::vector<ActorDraw>& out) const
 {
   for (const ActorState& actor : actors_)
-    if (actor.visible) AppendActorDraws(actor.asset, ToMatrix(actor.Pose()), actor.instance, out);
+    if (actor.visible) AppendActorDraws(actor.asset, ToMatrix(actor.Pose()), actor.instance, out, actor.mobility, actor.castShadows);
 }
 
 void PlayerLogic::Begin(const ActorAsset& player,const LogicContext& context)
@@ -1108,6 +1752,10 @@ void PlayerLogic::Step(const ActorAsset& player, float dt, const LogicContext& c
   if (!running_ || state_.lights.size() != player.components.size() ||
       state_.rules.size() != std::min(player.logic.rules.size(),LogicBoard::kMaxRules)) Begin(player,context);
   std::vector<Participant> bodies;
+  for (auto& c:state_.asset.components) if (auto* movement=std::get_if<CharacterMovement>(&c))
+    movement->groundSpeed=context.groundSpeed;
+  state_.invocations=0;
+  state_.delivery.swap(state_.inbox);
   SnapshotOverlaps(state_,context,bodies);
   Advance(state_,dt,context,log_);
 }

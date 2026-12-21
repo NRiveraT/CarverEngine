@@ -1,4 +1,5 @@
 #include "LiveEditor.h"
+#include <carver/LightTiles.h>
 #include <carver_ui/CarverEditor.h>
 #include <algorithm>
 #include <cmath>
@@ -14,32 +15,38 @@ void LiveEditor::DrawIndirectView(App& app)
   const auto rect = viewRectPoints_;
   ImGui::SetNextWindowPos({rect.x + paletteWidth_ + 12, rect.y + toolbarHeight_ + 70}, ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Indirect Lighting", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-    if (ImGui::RadioButton("Surfels", surface)) app.view.mode = ViewMode::SurfelLighting;
+    if (ImGui::RadioButton(app.options.staticProbeGI?"Static probe bounce":"Surfels", surface)) app.view.mode = ViewMode::SurfelLighting;
     ImGui::SameLine();
     if (ImGui::RadioButton("Volume probes", !surface)) app.view.mode = ViewMode::ProbeLighting;
     ImGui::SliderFloat("Gain", &app.indirectGain, 0.1f, 32.f, "%.2fx",
                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     if (surface) {
-      ImGui::Combo("Display",&app.surfaceDiagnostic,"Indirect RGB\0Reconstruction coverage\0Probe fallback weight\0Cell grid\0Page occupancy\0Adaptive detail\0");
+      if(app.options.staticProbeGI) {
+        app.surfaceDiagnostic=0;
+        ImGui::TextDisabled("Use Static Probe Coverage in Lit to check for gaps.");
+      } else if(data && data->layout==SurfaceLayout::BakedTiles) {
+        ImGui::Combo("Display",&app.surfaceDiagnostic,"Indirect RGB\0Coverage\0Probe fallback\0Cell grid\0Page occupancy\0Adaptive detail (preview only)\0Raw paths\0Filtered paths\0Packed bounces\0Displayed bounce + probe fallback\0Texel density\0Path variance\0");
+        if(app.surfaceDiagnostic==11) ImGui::TextDisabled("Blue = low variance. Red = high. Magenta = no tile.");
+        if(app.surfaceDiagnostic==10) ImGui::Text("Projected samples per metre   %.2f",1.f/data->cell);
+        if(app.surfaceDiagnostic>=6 && app.surfaceDiagnostic<=8) ImGui::TextDisabled("Neutral gain before bounce controls. Magenta = probe fallback.");
+      } else {
+        if(app.surfaceDiagnostic>5) app.surfaceDiagnostic=0;
+        ImGui::Combo("Display",&app.surfaceDiagnostic,"Indirect RGB\0Reconstruction coverage\0Probe fallback weight\0Cell grid\0Page occupancy\0Adaptive detail\0");
+      }
       if (app.surfaceDiagnostic == 5) ImGui::TextDisabled("Gold = fine contribution. Navy = base only. Continuous layout.");
-      if (app.scene.render.surfaceLayout == 3) ImGui::Checkbox("Adaptive lighting (10D)",&app.scene.render.adaptiveLighting);
       if (app.surfaceDiagnostic == 4) ImGui::TextDisabled("Red = sparse, green = full. Direction-weighted. Paged layouts only.");
       if (app.surfaceDiagnostic == 1) ImGui::TextDisabled("White = full surface weight. Black = none.");
       if (app.surfaceDiagnostic == 2) ImGui::TextDisabled("Red = fallback weight. Blue = surface weight.");
-      ImGui::SliderFloat("Bounce filter", &app.scene.render.bounceSmoothing,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
-      ImGui::SetItemTooltip("Zero rebakes both bounces unfiltered. Compare at the same ray count.");
-      auto& layout = app.scene.render.surfaceLayout;
-      ImGui::RadioButton("Dense", &layout, 0);
-      ImGui::RadioButton("Sparse bricks", &layout, 1);
-      ImGui::RadioButton("Virtual surface lightmaps", &layout, 2);
-      ImGui::RadioButton("Continuous sparse (4C)", &layout, 3);
+      ImGui::TextDisabled("Change lighting in World Settings.");
     }
     if (!surface) ImGui::Checkbox("Include ambient sky", &app.includeProbeSky);
     if (data) {
-      ImGui::Text("%s   %.3f m cells",surface ? "First + second bounce" : "Probe lighting",data->cell);
+      ImGui::Text("%s   %.3f m cells",surface ? (app.options.staticProbeGI?"Static bounce":"First + second bounce") : "Probe lighting",data->cell);
       if (!surface || !app.surfaceDiagnostic) ImGui::TextDisabled("Neutral material. Magenta = missing data.");
       if (surface) {
-        if (const auto* s = carver_.Surfels(); s && s->count && s->preview == data) {
+        if (const auto* s = carver_.Surfels(); s && s->tiles) {
+          ImGui::Text("%zu lighting points   %u samples   %u bounces",s->tiles->values.size(),s->pathSamples,s->pathDepth);
+        } else if (const auto* s = carver_.Surfels(); s && s->count && s->preview == data) {
           ImGui::Text("Requested %.3f m   RMS spacing %.3f m",s->targetSpacing,std::sqrt(s->area/s->count));
           ImGui::Text("%zu / %zu surfels   up to %u rays",s->count,SurfelSet::limit,16*s->completedPasses);
           if (s->adaptive) {
@@ -53,7 +60,7 @@ void LiveEditor::DrawIndirectView(App& app)
         if (data->pageCapacity) {
           ImGui::Text("Pages %u / %u   retries %u",data->pageCount,data->pageCapacity,data->allocationRetries);
           ImGui::Text("Occupied cells %.1f%% (including borders)",100.*data->occupiedCells/
-              (data->pageCount*(data->layout == SurfaceLayout::VirtualLightmaps ? 100. : 216.)));
+              (data->pageCount*(data->layout == SurfaceLayout::VirtualLightmaps || data->layout == SurfaceLayout::BakedTiles ? 100. : 216.)));
         }
       }
     } else if (surface && !carver_.SurfelError().empty()) ImGui::TextUnformatted(carver_.SurfelError().c_str());

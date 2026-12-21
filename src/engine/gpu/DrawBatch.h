@@ -16,6 +16,7 @@ inline bool SameBuffers(const DrawItem& a,const DrawItem& b) {
 inline bool SameSurface(const DrawItem& a,const DrawItem& b) {
   return a.materialName==b.materialName && a.albedo==b.albedo &&
     a.projection==b.projection && a.primitive==b.primitive &&
+    (!a.terrainVolume && !b.terrainVolume || a.mesh==b.mesh) &&
     a.cover==b.cover && a.grid==b.grid && a.unlit==b.unlit &&
     a.sealedRock==b.sealedRock && a.staticSurface==b.staticSurface &&
     a.solidBehind==b.solidBehind && !a.wireframe && !b.wireframe;
@@ -63,7 +64,11 @@ inline bool GeometryOrder(const DrawItem& a,const DrawItem& b) {
   }
   return FirstIndex(a)<FirstIndex(b);
 }
-inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true,bool preserveClusters=false) {
+inline bool ClusterCandidate(const DrawItem& item,bool imports) {
+  return item.mesh->clusters && ((imports && item.staticImport) ||
+          (item.solidBehind && item.staticSurface && item.model==glm::mat4(1)));
+}
+inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true,bool preserveClusters=false,bool imports=true) {
   std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b) {
     if (a.Bucket()!=b.Bucket()) return a.Bucket()<b.Bucket();
     if (a.masked!=b.masked) return a.masked<b.masked;
@@ -79,7 +84,7 @@ inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>
     else if (i && !solid[i-1].masked) {
       auto& batch=out.back();
       if (entry.Bucket()!=solid[i-1].Bucket()) ++stats.bucket;
-      else if (preserveClusters && (item.mesh->clusters || batch.first->mesh->clusters)) ++stats.geometry;
+      else if (preserveClusters && (ClusterCandidate(item,imports) || ClusterCandidate(*batch.first,imports))) ++stats.geometry;
       else if (batch.AppendOpaque(item,false,requireOwner)) {++stats.merged; continue;}
       else if (batch.Instance(item)) {
         ++stats.instances;

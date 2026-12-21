@@ -23,12 +23,14 @@
 // ground), so the outside surface is generated just around the openings. The
 // sphere that limits it is not a real surface: BuildChunk drops its triangles
 // (OnExteriorCutoff). Without openings there is no exterior term at all.
-// Fill shapes come last: rock wherever they are.
+// Old buried worlds apply fills last. Ordered layouts combine free brushes
+// in authored order. Legacy shape-only scenes pin their background on opt-in.
 
 #include <carver/Aabb.h>
 #include <engine/scene/SunCover.h>
 #include <carver/Layout.h>
 #include <carver/Shapes.h>
+#include <carver/Terrain.h>
 #include <carver/PassageSection.h>
 #include <carver/Profile.h>
 
@@ -104,6 +106,8 @@ std::vector<glm::vec2> ChamberOutline(const Chamber& c);
 // Grids reused across rebuilds while their footprint is unchanged. Owned by
 // the caller (CaveMesher), so dragging one chamber only rebuilds its grid.
 struct SdfCache {
+  std::string landKey;
+  std::shared_ptr<const TerrainField> land;
   std::unordered_map<uint64_t, std::shared_ptr<const DistanceGrid2D>> grids;
   std::unordered_map<size_t, std::shared_ptr<const ProfileField>> profileFields;
   std::unordered_map<size_t, std::shared_ptr<const PassageSectionField>> sectionFields;
@@ -140,11 +144,27 @@ public:
   };
   bool FindChamber(uint32_t id, ChamberInfo& info) const;
 
+  // Small immutable snapshot for lighting. The compiled centerline is a
+  // proposal only. The final geometry still determines which sites fit.
+  struct PassageSite {
+    static constexpr unsigned limit=48;
+    glm::vec3 p;
+    float yaw,metres;
+    unsigned route;
+  };
+  std::vector<PassageSite> PassageSites() const;
+
   // Conservative enclosure test. A possible connection still needs PCSS.
   bool SealedRock(const Aabb& bounds) const;
   bool SealedAir(glm::vec3 p) const;
   const SunCover& Cover() const { return cover_; }
+  bool EmptyWorld() const { return emptyWorld_; }
   bool HasShells() const { return hybrid_; }
+  bool StandaloneSolids() const { return standalone_; }
+  bool HasLandmass() const { return land_ && land_->HasLandmass(); }
+  // Compiled terrain forms can also consist solely of solid paths.
+  const TerrainField* Land() const { return land_.get(); }
+  const std::string& TerrainMaterial(glm::vec3 p) const;
   bool ExteriorAir(const glm::vec3& p) const;
 
   // The exterior terrain (null when there are no carve shapes).
@@ -207,9 +227,11 @@ private:
     uint32_t id = 0;
     ShapeMode mode = ShapeMode::Carve;
     bool floorCut = false;
+    bool joinsRoom = false;
     float blend = 0.5f;
     ShapeFrame frame;
     std::vector<CompiledPrimitive> prims;
+    TopPlane top;
     bool opens = false;
     glm::vec3 exit{0.0f}, patchCenter{0.0f};
     size_t element = 0, airElement = 0;
@@ -218,8 +240,15 @@ private:
   float EvalChamber(const CompiledChamber& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
   float EvalPassage(const CompiledPassage& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
 
+  bool emptyWorld_ = false;
   bool hybrid_ = false;
-  float ShellAir(const glm::vec3& p) const;
+  bool standalone_ = false;
+  bool orderedShapes_ = false;
+  float Evaluate(const glm::vec3& p, uint32_t* owner) const;
+  float ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner) const;
+  float StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner = nullptr) const;
+  std::shared_ptr<const TerrainField> land_;
+  float ShellAir(const glm::vec3& p, uint32_t* owner = nullptr, bool includeFills = true) const;
   CarverParams params_;
   std::vector<SdfElement> elements_;
   std::vector<CompiledChamber> chambers_;

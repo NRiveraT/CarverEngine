@@ -18,7 +18,7 @@ bool LiveEditor::ChangeScene(App& app)
   const auto scenePath = (folder / (name + ".scene.json")).string();
   const auto cavePath = (folder / (name + ".carver.json")).string();
   Scene scene;
-  carver::Layout layout;
+  auto layout=carver::NewWorld();
   if (fileAction_ == FileAction::Open) {
     if (!LoadScene(scenePath, scene, &fileError_)) return false;
     if (fs::exists(cavePath) && !carver::LoadLayout(cavePath, layout, &fileError_)) return false;
@@ -42,13 +42,15 @@ bool LiveEditor::ChangeScene(App& app)
   app.options.scenePath = scenePath;
   app.options.carverPath = cavePath;
   app.scene = std::move(scene);
+  app.ResolveModels(true);
   carver_.SwitchLayout(app, layout);
   app.undo.Forget(this);
-  lastCommitted_ = json(app.scene);
   savedScene_ = recordedScene_ = app.scene;
-  savedState_ = lastCommitted_.dump();
-  history_.Reset(lastCommitted_);
-  selection_ = lastSelection_ = {};
+  savedState_ = json(app.scene).dump();
+  ResetLevelHistory(app);
+  selection_ = {};
+  selected_={}; hover_={}; candidates_.clear(); marquee_=false;
+  carver_.ClearPoint();carver_.multi_=false;
   app.focusOwner = nullptr;
   app.placing.clear();
   drag_ = {};
@@ -65,6 +67,46 @@ void LiveEditor::SceneDialog(App& app)
 {
   if (fileAction_ == FileAction::None) return;
   const bool open = fileAction_ == FileAction::Open;
+  // Consume the browser selection on the following frame, outside its asset iteration.
+  if (open && !openLevel.empty()) {
+    const auto selected=fs::path(app.options.scenePath).parent_path()/(openLevel+".scene.json");
+    std::error_code ec;
+    if (fs::equivalent(selected,app.options.scenePath,ec)) {
+      openLevel.clear();
+      fileAction_=FileAction::None;
+      return;
+    }
+    if (openLevel.size()>=sizeof(sceneName_)) {
+      status_="Level name too long to open";
+      openLevel.clear();
+      fileAction_=FileAction::None;
+      return;
+    }
+    if (json(app.scene).dump()!=savedState_ || carver_.Unsaved()) {
+      constexpr auto warning="Unsaved changes";
+      if (!ImGui::IsPopupOpen(warning)) ImGui::OpenPopup(warning);
+      if (!ImGui::BeginPopupModal(warning,nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
+      ImGui::Text("Discard unsaved scene and cave changes and open %s?",openLevel.c_str());
+      const bool discard=ImGui::Button("Discard and open");
+      ImGui::SameLine();
+      const bool cancel=ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+      if (cancel || discard) ImGui::CloseCurrentPopup();
+      ImGui::EndPopup();
+      if (cancel) {
+        openLevel.clear();
+        fileAction_=FileAction::None;
+        return;
+      }
+      if (!discard) return;
+    }
+    snprintf(sceneName_,sizeof(sceneName_),"%s",openLevel.c_str());
+    openLevel.clear();
+    fileError_.clear();
+    try { if (!ChangeScene(app)) status_=fileError_; }
+    catch (const std::exception& e) { status_=e.what(); }
+    fileAction_=FileAction::None;
+    return;
+  }
   const char* title = open ? "Open scene" : fileAction_ == FileAction::New ? "New scene" : "Save scene as";
   if (!ImGui::IsPopupOpen(title)) {
     snprintf(sceneName_,sizeof(sceneName_),"%s",open?openLevel.c_str():"");

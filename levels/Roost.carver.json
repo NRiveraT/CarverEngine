@@ -1,0 +1,319 @@
+{
+  "background": "Empty",
+  "chambers": [],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 1.5,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 6.0,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 7,
+  "orderedShapes": true,
+  "params": {
+    "blend": 0.5,
+    "domeClearance": 0.5,
+    "floorFillet": 0.4000000059604645,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 1234,
+    "simplify": true,
+    "simplifyError": 0.5,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.25
+  },
+  "passages": [],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 5.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 1,
+      "mode": "Fill",
+      "name": "Cylinder 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        0.0,
+        12.7350492477417
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cone",
+          "op": "Union",
+          "pos": [
+            -0.03750038146972656,
+            41.982627868652344,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            17.520000457763672,
+            43.845123291015625,
+            9.22217082977295
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 5.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 3,
+      "mode": "Fill",
+      "name": "Box 3",
+      "pathPoints": [],
+      "pathRadius": 1.1798666715621948,
+      "pos": [
+        0.0,
+        0.0,
+        1.3741908073425293
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            12.387499809265137,
+            -7.197724342346191
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            5.890116214752197,
+            13.887499809265137,
+            8.697724342346191
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 1.4748330116271973,
+          "right": 1.4748330116271973,
+          "width": 2.9496660232543945
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 2.9200000762939453,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 4,
+      "mode": "Fill",
+      "name": "Cylinder 1 copy",
+      "pathPoints": [],
+      "pathRadius": 1.3727631568908691,
+      "pos": [
+        -0.005325924605131149,
+        8.607319831848145,
+        -19.22976303100586
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cone",
+          "op": "Union",
+          "pos": [
+            -0.03217445686459541,
+            11.384679794311523,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            9.847001075744629,
+            20.525392532348633,
+            6.566999912261963
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 4.228967666625977,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 1.7159535884857178,
+          "right": 1.7159535884857178,
+          "width": 3.4319071769714355
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 6,
+      "mode": "Fill",
+      "name": "Cylinder 6",
+      "pathPoints": [],
+      "pathRadius": 1.1584216356277466,
+      "pos": [
+        16.023637771606445,
+        1.7332687377929688,
+        -5.076791763305664
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cone",
+          "op": "Union",
+          "pos": [
+            7.157026290893555,
+            -1.4139368534088135,
+            0.7674903869628906
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            10.69214916229248,
+            0.29642653465270996,
+            8.978248596191406
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 1.4480271339416504,
+          "right": 1.4480271339416504,
+          "width": 2.896054267883301
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    }
+  ],
+  "standaloneBase": false,
+  "version": 4
+}

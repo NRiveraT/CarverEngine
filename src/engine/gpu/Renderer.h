@@ -125,10 +125,16 @@ struct DrawItem {
   glm::vec3 BoundsMin() const { return HasRangeBounds() ? slotMin : mesh->boundsMin; }
   glm::vec3 BoundsMax() const { return HasRangeBounds() ? slotMax : mesh->boundsMax; }
   bool staticSurface = false;
+  bool castShadows = true;
   bool sealedRock = false;
   bool sealedView = false;
   std::shared_ptr<const SunCover> cover;
+  bool staticImport = false; // independent of shadow casting and bake eligibility
   bool solidBehind = false;  // a shell with solid on its back side (the cave): see shaders/shadow.hlsl
+  const SkyVolume* terrainVolume=nullptr;
+  uint32_t terrainFirst=0,terrainCount=0;
+  bool terrainLod=false;
+  bool mappedBrush=false;
 };
 
 struct BatchStats {
@@ -136,9 +142,12 @@ struct BatchStats {
   unsigned masks=0,geometry=0,state=0,full=0,bucket=0;
 };
 
+struct ActiveFogZones;
+
 struct RenderStats {
   std::array<unsigned char,LocalShadows::Capacity> tileState{};
   std::array<unsigned char,4096> fogCounts{};
+  uint32_t droppedFogLights=0;  // rejected light-cell pairs, not unique lights
   bool boundsActive=false;
   BatchStats batches;
   uint32_t drawCalls = 0;
@@ -187,13 +196,25 @@ public:
   // Used for automated checks (no screen capture, works without focus).
   void RequestCapture(const std::string& bmpPath) { capturePath_ = bmpPath; }
   // Render without a swapchain (hidden window, automated runs).
-  void SetOffscreen(bool offscreen) { offscreen_ = offscreen; }
+  void SetOffscreen(bool offscreen, bool tileClusters=false) {
+    offscreen_=offscreen;
+    tileClusters_=offscreen && tileClusters;
+    if(tileClusters_) {
+      driven.options.camera=driven.options.hiz=driven.options.lod=true;
+      driven.options.shadows=driven.options.lights=false;
+    }
+  }
   // Where the 3D view goes in the window, pixels (x, y, w, h); zero size = the whole window.
   // The overlays (ImGui) still cover the whole window.
   void SetViewRect(const glm::vec4& rect) { viewRect_ = rect; }
   // The sky visibility volume to light with (null: none); uploaded when it changes.
   void SetMaterials(const MaterialLibrary& materials) { materials_ = &materials; }
-  void SetReflections(std::shared_ptr<const ReflectionField> field) {reflections_=std::move(field);}
+  void SetReflections(std::shared_ptr<const ReflectionField> field) {
+    // A scene switch or geometry invalidation is a hard boundary, even
+    // when the next field arrives before another frame is drawn.
+    if(!field || !field->Valid()) uploadedReflections_.reset();
+    reflections_=std::move(field);
+  }
   const ReflectionField* Captures() const {return reflections_.get();}
   void SetSurfaceVolume(std::shared_ptr<const SkyVolume> v) { surfaceVolume_ = std::move(v); }
   void SetSkyVolume(std::shared_ptr<const SkyVolume> volume) { skyVolume_ = std::move(volume); }
@@ -242,7 +263,8 @@ private:
   void ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& settings, bool debugView, const std::vector<DrawItem>& items,
                   FrameUniforms& fu);
 
-  bool FogPass(SDL_GPUCommandBuffer*,FrameUniforms&,const RenderSettings&,const LocalProjections&,const SunCover&,const std::vector<GpuLight>&);
+  bool FogPass(SDL_GPUCommandBuffer*,FrameUniforms&,const RenderSettings&,const ActiveFogZones&,
+               const LocalProjections&,const SunCover&,const std::vector<GpuLight>&);
   SDL_GPUGraphicsPipeline* fogDepthPipeline_=nullptr;
   bool sampleDepth_=false;
   SDL_GPUComputePipeline* screenMarch_=nullptr;
@@ -343,6 +365,7 @@ private:
   RenderStats stats_;
   std::string capturePath_;
   bool offscreen_ = false;
+  bool tileClusters_ = false;
   glm::vec4 viewRect_{0.0f};
 
   int inFlightNext_ = 0;

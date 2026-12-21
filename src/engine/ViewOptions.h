@@ -22,9 +22,9 @@ enum class ViewMode {
   RawSunShadow,
   BakedSun,
   SunContact, SunDepthGap, FaceSides,
-  ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth,
+  ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement,
 };
-BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth)
+BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement)
 
 // Viewport selection is the only source of diagnostic shader switches.
 struct DiagnosticView {
@@ -33,15 +33,22 @@ struct DiagnosticView {
   const char* label;
   const char* hint;
   int reflection, light, fog;
+  bool geometry = false;
+  bool bake = false;
 };
 inline constexpr DiagnosticView diagnosticViews[] = {
-  {ViewMode::ReflectionEnvironment, "Reflections", "Reflection Environment", "Zero roughness with sky and bounce fallback. SSR paused.", 4, 0, 0},
-  {ViewMode::ReflectionOnly, "Reflections", "Probes Only", "Zero roughness. Black outside probe coverage.", 5, 0, 0},
-  {ViewMode::MaterialEnvironment, "Reflections", "Material Environment", "Environment at material roughness before Fresnel and AO.", 6, 0, 0},
-  {ViewMode::ReflectionCoverage, "Reflections", "Probe Coverage", "Green = probe weight. Red = fallback.", 1, 0, 0},
+  {ViewMode::BakeReconstruction, "Indirect Lighting", "Bake Reconstruction", "Show where each surface gets its baked lighting.", 0, 0, 0, false, true},
+  {ViewMode::BakePrecision, "Indirect Lighting", "Bake Precision", "Reveal faint stored light without changing the scene exposure.", 0, 0, 0, false, true},
+  {ViewMode::BakeLoss, "Indirect Lighting", "Bake Loss", "Compare the filtered light with the amount saved in the texture.", 0, 0, 0, false, true},
+  {ViewMode::ClusterLod, "Geometry", "Cluster LOD", "Colors show terrain and static mesh clusters. Gray areas use the original mesh.", 0, 0, 0, true},
+  {ViewMode::ReflectionEnvironment, "Reflections", "Reflection Environment", "Show the environment as a mirror without screen reflections.", 4, 0, 0},
+  {ViewMode::ReflectionOnly, "Reflections", "Probes Only", "Show only captured reflections. Black means no coverage.", 5, 0, 0},
+  {ViewMode::MaterialEnvironment, "Reflections", "Material Environment", "Show how material roughness softens reflections.", 6, 0, 0},
+  {ViewMode::ReflectionPlacement, "Reflections", "Probe Placement", "Dots show capture points. Boxes show their reach. Green surfaces use probes. Red surfaces use the sky.", 1, 0, 0},
+  {ViewMode::ReflectionCoverage, "Reflections", "Probe Coverage", "Green uses captured reflections. Red uses the sky.", 1, 0, 0},
   {ViewMode::ReflectionHits, "Reflections", "SSR Hits", "Cyan = hit. Red = miss. Gray = ineligible material.", 2, 0, 0},
   {ViewMode::MaterialResponse, "Reflections", "Material Response", "Red = roughness. Green = metallic. Blue = legacy.", 3, 0, 0},
-  {ViewMode::CapturedFaces, "Reflections", "Captured Faces", "Inspect six faces and HDR texels alongside the probes-only view.", 5, 0, 0},
+  {ViewMode::CapturedFaces, "Reflections", "Captured Faces", "Inspect all six sides of a captured reflection.", 5, 0, 0},
   {ViewMode::LightOverlap, "Local Lights", "Range Overlap", "Black = 0, green = 4, red = 8+.", 0, 1, 0},
   {ViewMode::LightContributors, "Local Lights", "Direct Contributors", "Black = 0, green = 4, red = 8+.", 0, 2, 0},
   {ViewMode::LightShadows, "Local Lights", "Shadow Evaluations", "Black = 0, green = 4, red = 8+.", 0, 3, 0},
@@ -97,11 +104,13 @@ struct ViewportSettings {
   float snapScale = 0.25f;
   float flySpeed = 6.0f;      // metres per second (Shift x4)
   bool gizmoLocal = false;
+  int bevelShortcut = 0;  // Ctrl+B, V, unbound
+  bool contentOpen=false, performanceOpen=false, logOpen=true;
   int layoutVersion = 0;      // the editor's default dock layout this imgui.ini was made with
 
   // Any layout overlay at all (the old "Layout overlay" switch).
   bool AnyLayout() const { return show.chambers || show.passages || show.wallPaths || show.passageWalls || show.shapes; }
 };
-BOOST_DESCRIBE_STRUCT(ViewportSettings, (), (mode, show, snap, snapMove, snapRotateDeg, snapScale, flySpeed, gizmoLocal, layoutVersion))
+BOOST_DESCRIBE_STRUCT(ViewportSettings, (), (mode, show, snap, snapMove, snapRotateDeg, snapScale, flySpeed, gizmoLocal, layoutVersion, contentOpen, performanceOpen, logOpen, bevelShortcut))
 
 }  // namespace cave

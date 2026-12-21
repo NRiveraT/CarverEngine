@@ -2,6 +2,7 @@
 // A primitive object placed in a level.
 
 #include <engine/reflect/Reflect.h>
+#include <engine/scene/Bevel.h>
 
 #include <glm/glm.hpp>
 
@@ -53,8 +54,16 @@ struct Object {
   bool collides = true;
   std::string material;
   FaceMaterials faceMaterials;
-  std::string model;
+  std::string model, modelId;
   std::vector<SlotOverride> overrides;
+  Mobility mobility = Mobility::Static;
+  bool castShadows = true;
+  JointPose playback;
+  bool autoClip = true;
+  Bevels bevels;
+  CutBevels cutBevels;
+
+  bool Baked() const { return brushType != BrushType::Standalone || mobility != Mobility::Movable; }
   const std::string& SlotName(const std::string& key,const std::string& fallback) const {
     for (const auto& o:overrides) if (o.key==key && !o.material.empty()) return o.material;
     return material.empty()?fallback:material;
@@ -64,6 +73,6 @@ struct Object {
     if (overrides.size()<64) overrides.push_back({key,value});
   }
 };
-BOOST_DESCRIBE_STRUCT(Object, (), (id, name, brushType, shape, transform, albedo, collides, material, faceMaterials, model, overrides))
+BOOST_DESCRIBE_STRUCT(Object, (), (id, name, brushType, shape, transform, albedo, collides, material, faceMaterials, model, modelId, overrides, mobility, castShadows, playback, autoClip, bevels, cutBevels))
 
 }  // namespace cave

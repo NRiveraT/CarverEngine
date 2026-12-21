@@ -1,3 +1,4 @@
+#include <engine/scene/BevelProfile.h>
 #include "Shapes.h"
 #include <carver/Spline.h>
 
@@ -91,6 +92,19 @@ float SdPrimitive(PrimitiveKind kind, const glm::vec3& sizeIn, float rounding, c
   return 1e9f;
 }
 
+glm::vec3 PrimitiveStretch(const Primitive& p)
+{
+  if (p.kind==PrimitiveKind::Box || p.kind==PrimitiveKind::Ellipsoid || p.stretch==glm::vec3(1))
+    return glm::vec3(1);
+  const auto native=PrimitiveExtent(p.kind,p.size);
+  auto scale=p.stretch;
+  for (int i=0;i<3;++i) {
+    if (!std::isfinite(scale[i]) || scale[i]<=0) scale[i]=1;
+    else if (scale[i]!=1) scale[i]=std::clamp(scale[i],.05f/native[i],500.f/native[i]);
+  }
+  return scale;
+}
+
 glm::vec3 PrimitiveExtent(PrimitiveKind kind, const glm::vec3& sizeIn)
 {
   const glm::vec3 s = glm::max(sizeIn, glm::vec3(0.05f));
@@ -160,23 +174,114 @@ ShapeFrame PrimitiveFrame(const Primitive& p)
   return f;
 }
 
+TopPlane TopPlane::Transformed(const ShapeFrame& frame) const
+{
+  const auto n = frame.rot * normal;
+  return {n, height + glm::dot(n, frame.origin)};
+}
+
+float FillFold::Add(float rock, float field, float blend, const TopPlane& next, glm::vec3 p)
+{
+  if (field <= rock - blend) return rock;
+  if (rock <= field - blend) {
+    top = next;
+    return field;
+  }
+  const float joined = SmoothMax(rock, field, blend);
+  if (top.Valid() && next.Valid()) {
+    const float angle = glm::length(top.normal - next.normal);
+    const float gap = std::abs(top.height - next.height);
+    // Tolerance is for transforms and round-off. A deliberate step stays a step.
+    const float match = (1 - glm::smoothstep(1e-6f, 1e-5f, angle)) *
+                        (1 - glm::smoothstep(.0001f, .001f, gap));
+    if (match > 0) {
+      // Limit only the blend bulge. min/max of unit-distance bounds preserves
+      // the safe step. The correction tapers to zero as the sides take over.
+      const float cap = std::max(top.height - glm::dot(top.normal, p),
+                                 next.height - glm::dot(next.normal, p));
+      const float limited = std::clamp(cap, std::max(rock, field), joined);
+      return glm::mix(joined, limited, match);
+    }
+  }
+  top = {};
+  return joined;
+}
+
 std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& prims)
 {
   std::vector<CompiledPrimitive> out;
   out.reserve(prims.size());
-  for (const Primitive& p : prims)
+  for (const Primitive& p : prims) {
     out.push_back({p.kind, p.op, std::max(p.smooth, 0.0f), glm::transpose(RotationFromEulerDeg(p.rotationDeg)), p.pos, p.size,
-                   std::max(p.rounding, 0.0f)});
+                   std::max(p.rounding, 0.0f), {}, {}});
+    auto& entry=out.back();
+    const auto scale=PrimitiveStretch(p);
+    if (scale!=glm::vec3(1)) {
+      entry.stretched=true;
+      entry.stretch=scale;
+      entry.distanceScale=std::min({scale.x,scale.y,scale.z});
+      entry.half=PrimitiveExtent(p.kind,p.size)*scale;
+    }
+    if (p.kind != PrimitiveKind::Box && p.kind != PrimitiveKind::Cylinder) continue;
+    const bool cylinder = p.kind == PrimitiveKind::Cylinder;
+    const auto half = PrimitiveExtent(p.kind, p.size);
+    for (int i = cylinder ? 20 : 0; i < (cylinder ? 22 : 20); ++i) {
+      const float width = BevelWidth(p.bevels.width[i], FeatureLimit(i,half));
+      if (!width) continue;
+      auto& compiled = out.back();
+      const int segments = BevelSegments(p.bevels.segments[i]);
+      const auto begin = uint16_t(compiled.bevelPlanes.size());
+      AppendBevelPlanes(compiled.bevelPlanes,i,half,width,segments);
+      // Only the three edges and one corner facing a sample can affect
+      // its octant. Retain the original interior field for flat chamfers.
+      const auto mask = segments == 1 || cylinder ? glm::vec3(0) : BoxFeature(i);
+      compiled.cuts.push_back({mask,begin,uint16_t(compiled.bevelPlanes.size())});
+    }
+    if (p.rounding <= 0 && out.back().cuts.empty())
+      out.back().top = TopPlane{{0,1,0},half.y*scale.y}.Transformed(PrimitiveFrame(p));
+  }
   return out;
 }
 
 float EvalPrimitives(const std::vector<CompiledPrimitive>& prims, const glm::vec3& local)
 {
   float d = 1e9f;  // empty
+  FillFold support;
   for (const CompiledPrimitive& c : prims) {
-    const float pd = SdPrimitive(c.kind, c.size, c.rounding, c.toPrim * (local - c.pos));
+    const auto point=c.toPrim*(local-c.pos);
+    auto q=c.stretched ? point/c.stretch : point;
+    float pd;
+    const bool flatCylinder=c.stretched && c.kind==PrimitiveKind::Cylinder && c.top.Valid();
+    if (flatCylinder) {
+      // Independent radial and axial distances retain a unit top plane
+      // for the coplanar fill rule, even on a very tall cylinder.
+      const float side=(glm::length(glm::vec2(q.x,q.z))-std::max(.05f,c.size.x))*
+                       std::min(c.stretch.x,c.stretch.z);
+      const float cap=std::abs(point.y)-c.half.y;
+      pd=std::min(std::max(side,cap),0.f)+glm::length(glm::max(glm::vec2(side,cap),glm::vec2(0)));
+    } else pd=SdPrimitive(c.kind,c.size,c.rounding,q);
+    if (!c.bevelPlanes.empty()) {
+      if (c.kind == PrimitiveKind::Cylinder) q.x = glm::length(glm::vec2(q.x,q.z));
+      for (const auto& cut : c.cuts) {
+        if (glm::any(glm::lessThan(q * cut.sides, glm::vec3(0)))) continue;
+        for (int j=cut.begin; j<cut.end; ++j) {
+          const auto plane = c.bevelPlanes[j];
+          pd = std::max(pd, glm::dot(glm::vec3(plane),q) + plane.w);
+        }
+      }
+    }
+    if (c.stretched) {
+      if (!flatCylinder) pd*=c.distanceScale;
+      // The inverse transform gives a conservative field. Tighten it
+      // against its enclosing box outside so a long axis cannot extend
+      // the smooth union beyond the spatial index's existing padding.
+      // Both bounds are 1-Lipschitz and agree on the solid's sign.
+      const auto delta=glm::abs(point)-c.half;
+      pd=std::max(pd,std::max({delta.x,delta.y,delta.z}));
+    }
+    if (c.op != CombineOp::Union) support.top = {};
     switch (c.op) {
-    case CombineOp::Union: d = SmoothMin(d, pd, c.smooth); break;
+    case CombineOp::Union: d = -support.Add(-d, -pd, c.smooth, c.top, local); break;
     case CombineOp::Subtract: d = SmoothMax(d, -pd, c.smooth); break;
     case CombineOp::Intersect: d = SmoothMax(d, pd, c.smooth); break;
     }
@@ -196,7 +301,7 @@ Aabb ShapeBounds(const ShapeFrame& frame, const std::vector<Primitive>& prims)
   Aabb b;
   for (const Primitive& p : prims) {
     if (p.op != CombineOp::Union) continue;
-    const glm::vec3 e = PrimitiveExtent(p.kind, p.size) + glm::vec3(std::max(p.smooth, 0.0f) * 0.25f);
+    const glm::vec3 e = PrimitiveExtent(p) + glm::vec3(std::max(p.smooth, 0.0f) * 0.25f);
     const glm::mat3 r = frame.rot * RotationFromEulerDeg(p.rotationDeg);
     const glm::vec3 c = frame.ToWorld(p.pos);
     // Oriented box -> world AABB: half extents |R| e.
@@ -225,7 +330,13 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
     h = FnvOf(p.pos, h);
     h = FnvOf(p.rotationDeg, h);
     h = FnvOf(p.size, h);
+    const auto stretch=PrimitiveStretch(p);
+    if (stretch!=glm::vec3(1)) h=FnvOf(stretch,h);
     h = FnvOf(p.rounding, h);
+    if (p.bevels != Bevels{}) {
+      h = FnvOf(p.bevels.width, h);
+      if (p.bevels.segments != Bevels{}.segments) h = FnvOf(p.bevels.segments,h);
+    }
   }
   return h;
 }
@@ -235,6 +346,7 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
 std::vector<Primitive> PathSegments(const Shape& shape)
 {
   std::vector<Primitive> segments;
+  if (shape.IsTerrain()) return segments;
   const auto& points = shape.pathPoints;
   const int count = int(points.size());
   if (count < 2) return segments;
@@ -269,6 +381,30 @@ std::vector<Primitive> PathSegments(const Shape& shape)
   return segments;
 }
 
+// Freeze the old shape-only background BEFORE moving anything. In particular,
+// moving a hole ahead of a solid must not turn the entire level into rock.
+void Layout::EnableShapeOrder()
+{
+  if (orderedShapes) return;
+  version = 4;
+  orderedShapes = true;
+  standaloneBase = false;
+  if (background != Background::Legacy || !chambers.empty() || !passages.empty()) return;
+  for (const auto& shape : shapes) {
+    if (shape.IsTerrain()) {
+      if (shape.terrain.kind != TerrainKind::SurfacePath || !shape.terrain.solidPath) continue;
+      standaloneBase = true;
+      return;
+    }
+    ShapeFrame frame;
+    if (!ShapeFrameOf(*this, shape, frame)) continue;
+    const auto path = PathSegments(shape);
+    if (!ShapeBounds(frame, shape.pathPoints.empty() ? shape.primitives : path).Valid()) continue;
+    standaloneBase = shape.mode == ShapeMode::Fill;
+    return;
+  }
+}
+
 const char* ShapePresetName(ShapePreset preset)
 {
   switch (preset) {
@@ -288,6 +424,8 @@ const char* ShapePresetName(ShapePreset preset)
   case ShapePreset::Ellipsoid: return "Ellipsoid";
   case ShapePreset::Torus: return "Torus";
   case ShapePreset::Path: return "Path";
+  case ShapePreset::Landmass: return "Landmass";
+  case ShapePreset::SurfacePath: return "Surface Path";
   }
   return "Shape";
 }
@@ -306,6 +444,16 @@ Shape MakeShapePreset(ShapePreset preset)
     return p;
   };
   switch (preset) {
+  case ShapePreset::Landmass:
+    s.terrain.kind = TerrainKind::Landmass;
+    s.terrain.depth = 16; // room for a default chamber plus cover
+    s.closedPath = true;
+    s.pathPoints = {{-10,0,-10}, {10,0,-10}, {10,0,10}, {-10,0,10}};
+    return s;
+  case ShapePreset::SurfacePath:
+    s.terrain.kind = TerrainKind::SurfacePath;
+    s.pathPoints = {{0,0,-5}, {0,0,0}, {0,0,5}};
+    return s;
   case ShapePreset::Skylight:  // up the surface normal, from 1 m inside to well past the ground
     s.floorCut = false;
     s.alignToNormal = true;

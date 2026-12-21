@@ -47,13 +47,13 @@ void DrawOutline(const Chamber& c, const std::vector<glm::vec2>& outline)
 
 void CarverEditor::PlaceItems(App&, std::vector<PlaceItem>& items)
 {
-  items.push_back({"cave.chamber", "Cave", "Chamber", ui::kPicChamber, "A chamber standing on the floor where you click"});
+  items.push_back({"cave.chamber", "Cave", "Chamber", ui::kPicChamber, "Click a floor, or place inside a landmass with two metres of cover."});
   items.push_back({"cave.passage", "Cave", "Passage", ui::kPicPassage,
-                   "Click a chamber, then another chamber (or a passage, to branch off it): a passage is routed between them"});
+                   "Connect two chambers or branch from a passage."});
   items.push_back({"cave.wallpath", "Cave", "Wall Path", ui::kPicWallPath,
-                   "Click a chamber's wall: a wall path there (shape its profile in Details)"});
+                   "Click a chamber wall to add a path."});
   items.push_back({"cave.passagewall", "Cave", "Passage Wall", ui::kPicPassageWall,
-                   "Click a passage's wall or ceiling: a wall path there (shape its profile in Details)"});
+                   "Click a passage wall or ceiling to add a path."});
   ShapePlaceItems(items);
 }
 
@@ -66,7 +66,7 @@ bool CarverEditor::RaycastSurface(App&, const glm::vec3& ro, const glm::vec3& rd
 std::string CarverEditor::Status(App&)
 {
   if (mesher_.Busy() || layoutRevision_ != requestedRevision_) return "Regenerating cave...";
-  return {};
+  return mesher_.Error();
 }
 
 bool CarverEditor::PlaceUpdate(App& app)
@@ -97,10 +97,13 @@ bool CarverEditor::PlaceUpdate(App& app)
   ShapePreset preset = ShapePreset::Empty;
   if (id == "cave.chamber") {
     Chamber c;
+    if (!hit && layout_.background==Background::Empty) c.shell.mode=RockMode::Exposed;
     if (hit) {
       float down = 0.0f;
       const glm::vec3 from = at - rd * 0.3f;
       c.pos = sdf->Raycast(from, glm::vec3(0, -1, 0), 100.0f, down) ? from - glm::vec3(0, down, 0) : at;
+      if (const auto* support=layout_.FindShape(element); support && support->IsTerrain())
+        c.pos=at-glm::vec3(0,c.height+2.f,0);
     } else {
       c.pos = at;
       c.pos.y = std::floor(app.camera.position.y - app.Dims().eyeHeight);

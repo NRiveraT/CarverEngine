@@ -32,6 +32,7 @@ Layout SkylightAndSealed(bool skylight)
 }
 
 namespace atmosphere_test {
+using float2=glm::vec2;
 using float3=glm::vec3;
 using std::abs;
 using std::exp;
@@ -41,6 +42,7 @@ using std::min;
 using std::max;
 using std::clamp;
 #include "../shaders/atmosphere.hlsli"
+#include "../shaders/fog_interval.hlsli"
 #include "../shaders/sun_cover.hlsli"
 }
 
@@ -290,4 +292,167 @@ TEST_CASE("Shaft edge coverage preserves partial illumination and rejects outlie
   CHECK(FogSpatialWeight(1,1,0)==1);
   CHECK(FogSpatialWeight(1,10,1)<.01f);
   CHECK_FALSE(FogSameSurface(2,20));
+}
+
+TEST_CASE("Spotlight intervals respect the forward cone, range and ray direction") {
+  using atmosphere_test::FogConeInterval;
+  const glm::vec2 limits(-4,6);
+  auto empty=[](glm::vec2 s) {
+    CHECK(std::isfinite(s.x));
+    CHECK(std::isfinite(s.y));
+    CHECK(s.y<=s.x);
+  };
+  auto interval=[](glm::vec2 s,float a,float b) {
+    CHECK(s.x==doctest::Approx(a).epsilon(.0001));
+    CHECK(s.y==doctest::Approx(b).epsilon(.0001));
+  };
+  // Both directions through the apex and along an axis offset by 1 m.
+  interval(FogConeInterval(limits,0,0,1,.8f),0,6);
+  interval(FogConeInterval(limits,0,0,-1,.8f),-4,0);
+  interval(FogConeInterval(limits,1,0,1,.8f),4.f/3,6);
+  interval(FogConeInterval(limits,1,0,-1,.8f),-4,-4.f/3);
+  // Inside at the eye, behind the lamp, past the chord and tangent.
+  interval(FogConeInterval({-.1f,2},1,1,0,.8f),-.1f,.75f);
+  empty(FogConeInterval(limits,1,-1,0,.8f));
+  empty(FogConeInterval({1,2},1,1,0,.8f));
+  empty(FogConeInterval(limits,1,.5f,0,.5f));
+  // At the parallel limit the cone equation becomes linear.
+  for(float slope:{.49999994f,.5f,.50000006f}) {
+    interval(FogConeInterval(limits,1,.25f,slope,.5f),.75f,6);
+    interval(FogConeInterval(limits,1,.25f,-slope,.5f),-4,-.75f);
+  }
+  empty(FogConeInterval(limits,64,1.2e-38f,.5f,.5f));
+  empty(FogConeInterval(limits,1,0,.5f,.5f));
+  interval(FogConeInterval(limits,0,0,.5f,.5f),0,6);
+  for(float angle:{.5f,17.5f,45.f,87.5f}) {
+    const float c=std::cos(glm::radians(angle));
+    const float width=static_cast<float>(std::sqrt(1.-double(c)*c)/c);
+    interval(FogConeInterval({-30,30},1,1,0,c),-width,width);
+  }
+}
+
+TEST_CASE("Splitting spotlight coverage conserves segment opacity even in thin haze") {
+  using atmosphere_test::FogBeamWeight;
+  for(float sigma:{0.f,1e-12f,.00001f,.0154f,1.f,20.f}) {
+    CHECK(FogBeamWeight(-1,30,sigma,9)==doctest::Approx(1));
+    CHECK(FogBeamWeight(7,1,sigma,9)==0);
+    CHECK(FogBeamWeight(0,0,sigma,0)==0);
+    const float front=FogBeamWeight(0,1.5f,sigma,9);
+    const float middle=FogBeamWeight(1.5f,7.5f,sigma,9);
+    const float back=FogBeamWeight(7.5f,9,sigma,9);
+    CHECK(front+middle+back==doctest::Approx(1).epsilon(.00001));
+    CHECK(front>=back);
+    const double expected=sigma==0.f ? 1./6 : std::expm1(-1.5*sigma)/std::expm1(-9.*sigma);
+    CHECK(front==doctest::Approx(expected).epsilon(.00001));
+  }
+}
+
+TEST_CASE("Spotlight strata partition every cone overlap without double counting") {
+  const glm::vec2 outer(-1,1);
+  for(auto inner:{glm::vec2(0),outer,glm::vec2(-.9f,.8f),glm::vec2(-1,.2f),glm::vec2(-.4f,1)}) {
+    float end=outer.x;
+    for(int i=0;i<4;++i) {
+      auto s=atmosphere_test::FogBeamAngles(outer,inner,i);
+      CHECK(s.x==end);
+      CHECK(s.y>=s.x);
+      if(inner==outer || inner==glm::vec2(0)) CHECK(s.y-s.x==.5f);
+      end=s.y;
+    }
+    CHECK(end==outer.y);
+  }
+}
+
+TEST_CASE("A soft spotlight eight metres ahead stays continuous at laptop fog resolution") {
+  using namespace atmosphere_test;
+  // A level camera and down-facing light at eye height. The cone is
+  // narrower than the final march interval for most of these floor rays.
+  const float height=1.65f, offset=8.f, start=2.f, sigma=.01540327f;
+  const float outer=std::cos(glm::radians(17.5f)), inner=std::cos(glm::radians(12.25f))+.0001f;
+  for(int ray=0;ray<=120;++ray) {
+    const float floorX=offset+ray*.1f, end=std::hypot(floorX,height);
+    const float slope=height/end, closest=offset*floorX/end;
+    const float perp2=offset*slope*offset*slope, chord=std::sqrt(144.f-perp2);
+    const float scale=std::sqrt(1.f+perp2);
+    auto beam=[&](float x) {
+      float d2=perp2+x*x, d=std::sqrt(d2);
+      float cone=glm::smoothstep(outer,inner,(closest+x)*slope/d);
+      float range=std::max(0.f,1.f-d2*d2/(144.f*144.f));
+      return cone*range*range*FogPhase(-x/d,.3f);
+    };
+    // Independent pointwise reference, with no cone intersections or strata.
+    double reference=0;
+    const float dt=(end-start)/4096;
+    for(int j=0;j<4096;++j) {
+      float t=(j+.5f)*dt, x=start+t-closest;
+      reference+=std::exp(-sigma*t)*sigma*dt*beam(x)/(1+perp2+x*x);
+    }
+    REQUIRE(reference>0);
+    for(int steps:{4,8,16,64}) {
+      float sum=0;
+      for(int j=0;j<steps;++j) {
+        float lo=std::max(start,MarchDistance(0,end,float(j)/steps));
+        float hi=MarchDistance(0,end,float(j+1)/steps);
+        if(hi<=lo) continue;
+        glm::vec2 limits(std::max(lo-closest,-chord),std::min(hi-closest,chord));
+        auto span=FogConeInterval(limits,perp2,closest*slope,slope,outer);
+        if(span.y<=span.x) continue;
+        auto core=FogConeInterval(span,perp2,closest*slope,slope,inner);
+        auto phi=glm::atan(span/scale);
+        auto corePhi=core.y>core.x ? glm::atan(core/scale) : glm::vec2(0);
+        float opacity=std::exp(-sigma*(lo-start))*FogBeamOpacity(sigma*(hi-lo));
+        for(int i=0;i<4;++i) {
+          auto angles=FogBeamAngles(phi,corePhi,i);
+          auto s=glm::tan(angles)*scale;
+          if(s.y<=s.x) continue;
+          float x=std::tan(.5f*(angles.x+angles.y))*scale;
+          float weight=FogBeamWeight(s.x+closest-lo,s.y+closest-lo,sigma,hi-lo);
+          sum+=opacity*weight*beam(x)*(angles.y-angles.x)/(scale*(s.y-s.x));
+        }
+      }
+      CAPTURE(floorX);
+      CAPTURE(steps);
+      CHECK(sum==doctest::Approx(reference).epsilon(.02));
+    }
+  }
+}
+
+TEST_CASE("Adaptive fog advances one step at a time across long sightlines") {
+  using atmosphere_test::FogRaySteps;
+  for(int cap:{8,12,32,64}) {
+    int prior=4;
+    for(int i=0;i<=1600;++i) {
+      int n=FogRaySteps(64,cap,.1f*i,true,false,false);
+      REQUIRE(n>=prior);
+      REQUIRE(n<=prior+1);
+      REQUIRE(n<=cap);
+      prior=n;
+    }
+    CHECK(prior==cap);
+  }
+  CHECK(FogRaySteps(64,64,15.999f,true,false,false)==15);
+  CHECK(FogRaySteps(64,64,16.001f,true,false,false)==16);
+  CHECK(FogRaySteps(64,64,32.f,true,false,false)==28);
+}
+
+TEST_CASE("Clipped height fog follows cumulative extinction on rising and descending rays") {
+  using atmosphere_test::FogCumulative;
+  for(float slope:{-1500.f,-20.f,-2.f,-.003f,-1e-8f,0.f,1e-8f,.003f,2.f,20.f,1500.f}) {
+    CHECK(FogCumulative(-.1f,slope)==0.f);
+    CHECK(FogCumulative(1.1f,slope)==1.f);
+    float prior=0;
+    for(int i=0;i<=64;++i) {
+      const float f=float(i)/64;
+      const float value=FogCumulative(f,slope);
+      REQUIRE(std::isfinite(value));
+      REQUIRE(value>=prior);
+      REQUIRE(value<=1.f);
+      CHECK(value+FogCumulative(1.f-f,-slope)==doctest::Approx(1.).epsilon(.00001));
+      if(std::abs(slope)<100) {
+        const auto expected=slope==0.f ? f : std::expm1(-double(slope)*f)/std::expm1(-double(slope));
+        CHECK(std::abs(value-expected)<.00001);
+      }
+      prior=value;
+    }
+    CHECK(prior==1.f);
+  }
 }

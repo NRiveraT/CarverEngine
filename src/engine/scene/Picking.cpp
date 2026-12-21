@@ -8,7 +8,7 @@
 namespace cave {
 
 bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction,
-                    float& tHit, uint32_t& id, size_t* firstIndex)
+                    float& tHit, uint32_t& id, size_t* firstIndex, std::vector<std::pair<float,uint32_t>>* hits)
 {
   const auto geometry = scene.Geometry();
   float best = 1e30f;
@@ -21,16 +21,20 @@ bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3
     const auto* mesh = !standalone ? geometry->surfaces.at(object.id).get() :
         object.model.empty() ? &UnitMesh(object.shape) : asset ? asset->Geometry() : nullptr;
     if (!mesh) continue;
+    float nearest=1e30f;
     for (size_t i = 0; i < mesh->indices.size(); i += 3) {
       auto point = [&](size_t j) { return mesh->vertices[mesh->indices[i + j]].position; };
       glm::vec2 uv;
       float t;
-      if (glm::intersectRayTriangle(ro, rd, point(0), point(1), point(2), uv, t) && t > 0 && t < best) {
+      if (glm::intersectRayTriangle(ro, rd, point(0), point(1), point(2), uv, t) && t > 0 && t < nearest) {
+        nearest=t;
+        if (t>=best) continue;
         best = t;
         id = object.id;
         if (firstIndex) *firstIndex=i;
       }
     }
+    if (hits && nearest<1e30f) hits->emplace_back(nearest,object.id);
   }
   tHit = best;
   return best < 1e30f;

@@ -1,5 +1,6 @@
 // Inject scattering and extinction per cell before integrating along each ray.
 #include "common.hlsli"
+#include "fog_interval.hlsli"
 [[vk::binding(0,2)]] cbuffer Frame : register(b0,space2) { FrameUniforms frame; };
 [[vk::binding(3,2)]] cbuffer Ground : register(b3,space2) { float4 coverGround[256]; };
 #include "sun_cover.hlsli"
@@ -86,12 +87,25 @@ float FloorAt(uint z,float2 uv)
 }
 // Integrate extinction over the actual segment. Sampling the entire
 // interval at one random point makes thin banks blink on camera motion.
-float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor)
+// Store the support of each medium separately. A lamp can cover only
+// part of the step, or miss a bank of mist inside it entirely.
+struct FogSupport {
+  float2 bounds;
+  float hazeStart,hazeSlope,hazeMass;
+  float4 zoneStart,zoneScale,zoneMass,zoneSlope;
+};
+
+float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor,out FogSupport support)
 {
-  float3 p=start+.5*ray;
-  float density=hazeFraction*frame.fog.a*exp(clamp((frame.fogHeight.x-p.y)*frame.fogHeight.y,-20.,20.));
+  support=(FogSupport)0;
+  support.hazeStart=1-hazeFraction;
+  support.hazeSlope=ray.y*hazeFraction*frame.fogHeight.y;
+  float lowY=start.y+min(ray.y*support.hazeStart,ray.y);
+  float density=hazeFraction*frame.fog.a*exp(clamp((frame.fogHeight.x-lowY)*frame.fogHeight.y,-20.,20.))
+                *MistAverage(0,abs(support.hazeSlope));
+  support.bounds=density>0 ? float2(support.hazeStart,1) : float2(1,0);
   float4 medium=float4(frame.fog.rgb,1)*density;
-  float moment=.5*density;
+  float moment=(1-.5*hazeFraction)*density;
   [loop] for(uint i=0;i<(uint)settings.x;++i) {
     float3 origin=mul(zones[i].inverseBox,float4(start,1)).xyz+.5;
     float3 delta=mul(zones[i].inverseBox,float4(ray,0)).xyz;
@@ -114,6 +128,7 @@ float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor
       falloff=MistAverage(max(0,h0),max(0,h1));
       // Beyond eight e-folds the discarded tail is under 0.04%.
       float fraction=min(1,8/max(.001,abs(max(0,h1)-max(0,h0))));
+      support.zoneSlope[i]=clamp(max(0,h1)-max(0,h0),-8,8);
       falloff*=right-left;
       if(h0<h1) right=lerp(left,right,fraction);
       else left=lerp(right,left,fraction);
@@ -122,6 +137,7 @@ float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor
     float frequency=length(ray)*span*profile.w;
     float noise=profile.z*(1-smoothstep(1,3,frequency));
     float4 tint=zones[i].tintDensity;
+    float mass=0;
     [unroll] for(int j=0;j<2;++j) {
       float t=left+span*(.25+.5*j);
       float3 local=origin+t*delta;
@@ -132,9 +148,19 @@ float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,out float anchor
       float w=.5*tint.a*amount*falloff;
       medium+=float4(tint.rgb,1)*w;
       moment+=t*w;
+      mass+=w;
+    }
+    if(mass>0) {
+      support.bounds=float2(min(left,support.bounds.x),max(right,support.bounds.y));
+      support.zoneStart[i]=left;
+      support.zoneScale[i]=1/max(1e-8,span);
+      support.zoneMass[i]=mass;
     }
   }
-  anchor=saturate(moment/max(medium.a,1e-8));
+  float norm=rcp(max(medium.a,1e-8));
+  support.zoneMass*=norm;
+  support.hazeMass=density*norm;
+  anchor=saturate(moment*norm);
   return medium;
 }
 [[vk::combinedImageSampler]][[vk::binding(4,0)]] Texture2D<float> nearSun : register(t4,space0);
@@ -145,40 +171,190 @@ float SunVis(float3 p,float2 size)
   if (Contained(p,frame.sunDir.xyz,frame.sunFilter.w)) return 0;
   return AirShadow(p,size).z;
 }
-float3 LampShaft(uint4 cell,uint slot,float3 p,float3 dir)
+// Optical fraction along a single slice. The column is flat in clear
+// air, even when a step begins before the authored fog start or crosses
+// disjoint mist volumes. Heights use the same exponential as extinction.
+float ColumnFraction(FogSupport support,float t)
 {
-  // Grid cells conservatively overlap light spheres. Test the sphere
-  // before fetching direction, atlas metadata or radiance.
-  uint base=LampBase(cell,slot);
-  float4 sphere=asfloat(gridData[base]);
-  float3 delta=p-sphere.xyz;
-  float d2=dot(delta,delta);
-  float ratio=d2/(sphere.w*sphere.w);
-  if (ratio>=1 || d2<.000001) return 0;
-  Lamp light;
-  light.positionRange=sphere;
-  light.colorIntensity=asfloat(gridData[base+1]);
-  light.direction=asfloat(gridData[base+2]);
-  light.extra=asfloat(gridData[base+3]);
-  float cone=1;
-  uint index=uint(max(1.,light.extra.y))-1;
-  if (light.direction.w<-1) {
+  float f=saturate((t-support.hazeStart)/max(1e-8,1-support.hazeStart));
+  float column=FogCumulative(f,support.hazeSlope)*support.hazeMass;
+  [branch] if(support.hazeMass<1) {
+    float4 local=(t-support.zoneStart)*support.zoneScale;
+    [unroll] for(int i=0;i<4;++i) if(support.zoneMass[i]>0)
+      column+=support.zoneMass[i]*FogCumulative(local[i],support.zoneSlope[i]);
+  }
+  return saturate(column);
+}
+
+struct Beam {
+  float3 radial;       // lamp to closest approach
+  float centre,perp2;
+  float2 limits;       // signed metres relative to closest approach
+};
+
+bool ClipLamp(float4 sphere,float4 direction,float3 ray,float2 bounds,out Beam beam)
+{
+  float3 delta=frame.cameraPos.xyz-sphere.xyz;
+  beam.centre=-dot(delta,ray);
+  beam.radial=delta+ray*beam.centre;
+  beam.perp2=dot(beam.radial,beam.radial);
+  float chord=sqrt(max(0,sphere.w*sphere.w-beam.perp2));
+  beam.limits=bounds-beam.centre;
+  beam.limits=float2(max(beam.limits.x,-chord),min(beam.limits.y,chord));
+  if(beam.limits.y<=beam.limits.x) return false;
+  if(direction.w>0)
+    beam.limits=FogConeInterval(beam.limits,beam.perp2,dot(beam.radial,direction.xyz),
+                                dot(ray,direction.xyz),direction.w);
+  return beam.limits.y>beam.limits.x;
+}
+
+float LampVisibility(Lamp light,float3 delta)
+{
+  if(light.extra.y<0) return 1;
+  uint index=uint(light.extra.y)-1;
+  if(light.direction.w<-1) {
     float3 a=abs(delta);
     if(a.x>=a.y && a.x>=a.z) index+=delta.x>=0 ? 0 : 1;
     else if(a.y>=a.z) index+=delta.y>=0 ? 2 : 3;
     else index+=delta.z>=0 ? 4 : 5;
-  } else cone=smoothstep(light.direction.w,light.extra.x,dot(delta*rsqrt(d2),light.direction.xyz));
-  if (cone<=0 || index>=52) return 0;
-  if (light.extra.y>0) {
-  float4 clip=mul(projections[index],float4(p,1));
+  }
+  if(index>=52) return 0;
+  float4 clip=mul(projections[index],float4(light.positionRange.xyz+delta,1));
   if(clip.w<=0 || any(abs(clip.xy)>clip.w) || clip.z<0 || clip.z>clip.w) return 0;
   float4 tile=frame.localTiles[index];
   float2 uv=clip.xy/clip.w*float2(.5,-.5)+.5;
   float2 pixel=tile.xy+clamp(floor(uv*tile.z),0,tile.z-1)+.5;
-  if(FogVisibility(clip.z/clip.w,atlas.SampleLevel(atlasSampler,pixel/2048.,0),light.extra.z)==0) return 0;
+  return FogVisibility(clip.z/clip.w,atlas.SampleLevel(atlasSampler,pixel/2048.,0),light.extra.z);
+}
+
+// Importance sample the engine's 1/(1+d^2) law. In angle coordinates
+// that term integrates exactly, including for a ray through the emitter.
+// Source is normalized to the whole slice. Beer opacity is applied once
+// by the front-to-back compositor. Alpha carries a luminance moment.
+float4 IntegrateLamp(Lamp light,Beam beam,float3 ray,float begin,float dt,
+                     float density,FogSupport support,float jitter)
+{
+  float invScale=rsqrt(1+beam.perp2);
+  float2 phi=atan(beam.limits*invScale);
+  float2 inner=0;
+  bool spot=light.direction.w>0;
+  if(spot && light.extra.x<1) {
+    float2 core=FogConeInterval(beam.limits,beam.perp2,dot(beam.radial,light.direction.xyz),
+                                dot(ray,light.direction.xyz),light.extra.x);
+    if(core.y>core.x) inner=atan(core*invScale);
   }
-  float w=1-ratio*ratio;
-  return frame.fogTuning.z*FogPhase(dot(dir,-delta*rsqrt(d2)),temporal.w)*light.colorIntensity.rgb*light.colorIntensity.w*(w*w*cone/(1+d2));
+  float r2=light.positionRange.w*light.positionRange.w;
+  float sum=0,moment=0;
+  // A short, fully covered interval far from the lamp is smooth. Keep
+  // stratification on the shoulders even for sub-cell spotlights.
+  bool covered=!spot || (inner.x<=phi.x && inner.y>=phi.y && inner.y>inner.x);
+  int taps=covered && phi.y-phi.x<.035 && beam.limits.y-beam.limits.x<.1*light.positionRange.w ? 1 : 4;
+  [loop] for(int i=0;i<taps;++i) {
+    float2 ends=taps==1 ? phi : FogBeamAngles(phi,inner,i);
+    if(ends.y<=ends.x) continue;
+    float2 interval=beam.limits;
+    if(taps>1) {
+      // Keep the clipped endpoints exact. atan/tan can lose most of a
+      // short interval far from the closest point on the ray.
+      float2 projected=clamp(tan(ends)/invScale,beam.limits.x,beam.limits.y);
+      if(ends.x>phi.x) interval.x=projected.x;
+      if(ends.y<phi.y) interval.y=projected.y;
+    }
+    float2 rel=(interval+(beam.centre-begin))/dt;
+    float a=ColumnFraction(support,rel.x);
+    float b=ColumnFraction(support,rel.y);
+    float weight=FogBeamWeight(a,b,density*dt,1);
+    if(weight<=0) continue;
+    float x=taps==1 ? .5*(interval.x+interval.y) :
+            clamp(tan(.5*(ends.x+ends.y))/invScale,interval.x,interval.y);
+    float3 delta=beam.radial+x*ray;
+    float d2=beam.perp2+x*x;
+    float3 unit=delta*rsqrt(max(d2,1e-10));
+    float cone=spot ? smoothstep(light.direction.w,light.extra.x,dot(unit,light.direction.xyz)) : 1;
+    float ratio=saturate(d2/r2);
+    float falloff=1-ratio*ratio;
+    float attenuation=taps==1 || ends.y-ends.x<1e-5 ? rcp(1+d2) :
+                      (ends.y-ends.x)*invScale/max(1e-8,interval.y-interval.x);
+    // Stratify shadow visibility independently of the smooth kernel.
+    float shadowX=lerp(interval.x,interval.y,jitter);
+    float vis=LampVisibility(light,beam.radial+ray*shadowX);
+    float mass=vis*weight*cone*falloff*falloff*min(1,attenuation)*FogPhase(dot(ray,-unit),temporal.w);
+    sum+=mass;
+    moment+=mass*(beam.centre+x);
+  }
+  float3 scale=frame.fogTuning.z*light.colorIntensity.rgb*light.colorIntensity.w;
+  return float4(scale*sum,dot(scale,float3(.2126,.7152,.0722))*moment);
+}
+
+// The camera is the centre of the 16^3 list grid. Split at every crossed
+// plane, so a lamp in the first or last sliver cannot be skipped or counted
+// twice. Reach is at most eight cells along the ray (<=13 plane crossings).
+struct LightWalk {
+  float3 stepM, next;
+  float t;
+};
+LightWalk BeginWalk(float3 ray,float start)
+{
+  LightWalk walk;
+  float3 rate=abs(ray)*frame.fogGrid.w;
+  walk.stepM=rcp(max(rate,1e-12));
+  walk.next=(floor(rate*start)+1)*walk.stepM;
+  walk.t=start;
+  return walk;
+}
+uint4 NextCell(inout LightWalk walk,float3 ray,float end,out float2 span)
+{
+  float boundary=min(end,min(walk.next.x,min(walk.next.y,walk.next.z)));
+  span=float2(walk.t,max(walk.t,boundary));
+  walk.t=span.y;
+  walk.next+=step(walk.next,boundary.xxx)*walk.stepM;
+  if(span.y<=span.x) return 0;
+  return FogCell(frame.cameraPos.xyz+ray*(.5*(span.x+span.y)));
+}
+
+// Decide refinement once from the actual clipped intersections. Jitter
+// changes the visibility estimates but never changes the step budget.
+bool BrightLampOnRay(float3 ray,float start,float end)
+{
+  // A short uniform ray can still have room to refine even when the
+  // authored count equals the hardware cap.
+  if(settings.y==0 || FogRaySteps(int(frame.fogTuning.x),int(enclosure.y),end-start,
+      true,false,settings.x>0)>=int(enclosure.y)) return false;
+  LightWalk walk=BeginWalk(ray,start);
+  [loop] for(int n=0;n<16 && walk.t<end;++n) {
+    float2 span;
+    uint4 cell=NextCell(walk,ray,end,span);
+    [loop] for(uint j=0;j<min(12u,cell.x);++j) {
+      Lamp lamp=CellLight(cell,j);
+      if(lamp.colorIntensity.w*frame.params.x*frame.fogTuning.z<=4) continue;
+      Beam beam;
+      if(!ClipLamp(lamp.positionRange,lamp.direction,ray,span,beam)) continue;
+      float x=clamp(0,beam.limits.x,beam.limits.y);
+      if(lamp.colorIntensity.w*frame.params.x*frame.fogTuning.z>4*(1+beam.perp2+x*x)) return true;
+    }
+  }
+  return false;
+}
+
+float4 SegmentLamps(float3 ray,float begin,float dt,float density,FogSupport support,float jitter)
+{
+  if(settings.y==0) return 0;
+  float2 bounds=begin+dt*support.bounds;
+  LightWalk walk=BeginWalk(ray,bounds.x);
+  float4 result=0;
+  [loop] for(int n=0;n<16 && walk.t<bounds.y;++n) {
+    float2 span;
+    uint4 cell=NextCell(walk,ray,bounds.y,span);
+    [loop] for(uint j=0;j<min(12u,cell.x);++j) {
+      Lamp light=CellLight(cell,j);
+      Beam beam;
+      if(ClipLamp(light.positionRange,light.direction,ray,span,beam)) {
+        float offset=frame.fogVolume.y==0 ? frac(jitter+.618033989*(LampBase(cell,j)/4)) : .5;
+        result+=IntegrateLamp(light,beam,ray,begin,dt,density,support,offset);
+      }
+    }
+  }
+  return result;
 }
 
 // First slab carries sky visibility premultiplied by probe validity.

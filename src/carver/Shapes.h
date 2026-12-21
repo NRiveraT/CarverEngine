@@ -27,6 +27,11 @@ float SdPrimitive(PrimitiveKind kind, const glm::vec3& size, float rounding, con
 // Half extents of the primitive in its own frame.
 glm::vec3 PrimitiveExtent(PrimitiveKind kind, const glm::vec3& size);
 
+glm::vec3 PrimitiveStretch(const Primitive& p);
+inline glm::vec3 PrimitiveExtent(const Primitive& p) {
+  return PrimitiveExtent(p.kind,p.size)*PrimitiveStretch(p);
+}
+
 // Rigid frame: columns of rot are the local x, y, z axes in world.
 struct ShapeFrame {
   glm::vec3 origin{0.0f};
@@ -46,6 +51,24 @@ void SetShapeWorldFrame(Shape& s, const ShapeFrame& attach, const ShapeFrame& wo
 // A primitive's frame inside its shape.
 ShapeFrame PrimitiveFrame(const Primitive& p);
 
+// A half-space containing the entire solid. A zero normal disables the
+// plane constraint for curved features, bevels and ambiguous composites.
+struct TopPlane {
+  glm::vec3 normal{};
+  float height = 0;
+  bool Valid() const { return normal != glm::vec3(0); }
+  TopPlane Transformed(const ShapeFrame& frame) const;
+};
+
+// Positive inside rock. Carry support through the same fold as the field.
+struct FillFold {
+  TopPlane top;
+  float Add(float rock, float field, float blend, const TopPlane& next, glm::vec3 p);
+  void Cut(float rock, float cut, float blend) {
+    if (cut < rock + blend) top = {};
+  }
+};
+
 struct CompiledPrimitive {
   PrimitiveKind kind;
   CombineOp op;
@@ -53,6 +76,16 @@ struct CompiledPrimitive {
   glm::mat3 toPrim;  // shape frame -> primitive frame (inverse rotation)
   glm::vec3 pos, size;
   float rounding;
+  struct Cut {
+    glm::vec3 sides; // zero for unculled single-plane chamfers
+    uint16_t begin, end;
+  };
+  std::vector<glm::vec4> bevelPlanes;
+  std::vector<Cut> cuts;
+  TopPlane top{};
+  glm::vec3 stretch{1},half{0};
+  float distanceScale=1.f;
+  bool stretched=false;
 };
 std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& prims);
 // The combined primitives at a point in the shape's frame (1e9 when empty).
@@ -69,7 +102,7 @@ Aabb ShapeBounds(const ShapeFrame& frame, const std::vector<Primitive>& prims);
 uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame);
 
 // Ready-made shapes, in their own frame (pos/attach set by the caller).
-enum class ShapePreset { Skylight, Alcove, Room, Shaft, Pillar, Boulder, Arch, Empty, Box, Sphere, Cylinder, Capsule, Cone, Ellipsoid, Torus, Path };
+enum class ShapePreset { Skylight, Alcove, Room, Shaft, Pillar, Boulder, Arch, Empty, Box, Sphere, Cylinder, Capsule, Cone, Ellipsoid, Torus, Path, Landmass, SurfacePath };
 std::vector<Primitive> PathSegments(const Shape& shape);
 Shape MakeShapePreset(ShapePreset preset);
 const char* ShapePresetName(ShapePreset preset);

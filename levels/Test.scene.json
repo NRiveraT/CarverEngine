@@ -3,8 +3,10 @@
     {
       "asset": "MovingActor",
       "bindings": [],
+      "castShadows": true,
       "enabled": true,
       "id": 21,
+      "mobility": "Movable",
       "name": "MovingActor 21",
       "transform": {
         "position": [
@@ -27,8 +29,10 @@
     {
       "asset": "Security Light",
       "bindings": [],
+      "castShadows": true,
       "enabled": true,
       "id": 22,
+      "mobility": "Movable",
       "name": "Security Light 22",
       "transform": {
         "position": [
@@ -51,8 +55,10 @@
     {
       "asset": "Door",
       "bindings": [],
+      "castShadows": true,
       "enabled": true,
       "id": 23,
+      "mobility": "Movable",
       "name": "Door 23",
       "transform": {
         "position": [
@@ -75,8 +81,10 @@
     {
       "asset": "MovingActor",
       "bindings": [],
+      "castShadows": true,
       "enabled": true,
       "id": 26,
+      "mobility": "Movable",
       "name": "MovingActor 26",
       "transform": {
         "position": [
@@ -426,6 +434,63 @@
         "shaderId": "builtin/standard",
         "textureOpacity": false,
         "tilesPerMeter": 1.0
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
+        "assetId": "571145597863075298/M_UEFN_Mannequin",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "Mannequin / M_UEFN_Mannequin",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": 0.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.5527864098548889,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
       }
     ],
     "rock": ""
@@ -455,9 +520,34 @@
         }
       ],
       "source": "C:\\Dev\\GameEngine\\assets\\models\\sphere.gltf"
+    },
+    {
+      "assetId": "571145597863075298",
+      "completeMaps": true,
+      "name": "Mannequin",
+      "revision": "15803918872209731622",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 27972,
+          "hi": [
+            0.5968607664108276,
+            1.655662178993225,
+            0.16109681129455566
+          ],
+          "key": "M_UEFN_Mannequin",
+          "lo": [
+            -0.5968575477600098,
+            -7.645838195458055e-05,
+            -0.15951356291770935
+          ],
+          "material": "Mannequin / M_UEFN_Mannequin"
+        }
+      ],
+      "source": "C:\\Dev\\TemplateMan\\Mannequin.gltf"
     }
   ],
-  "nextId": 31,
+  "nextId": 35,
   "objects": [
     {
       "albedo": {
@@ -467,8 +557,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -479,9 +573,26 @@
       },
       "id": 1,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 1",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -509,8 +620,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -521,9 +636,26 @@
       },
       "id": 2,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -551,8 +683,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -563,9 +699,26 @@
       },
       "id": 16,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Sphere",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Sphere",
       "transform": {
         "position": [
@@ -593,8 +746,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Subtractive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -605,9 +762,26 @@
       },
       "id": 6,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Cylinder",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Cylinder",
       "transform": {
         "position": [
@@ -635,8 +809,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -647,9 +825,26 @@
       },
       "id": 7,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -677,8 +872,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -689,9 +888,26 @@
       },
       "id": 8,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -719,8 +935,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -731,9 +951,26 @@
       },
       "id": 9,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -761,50 +998,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
-      "faceMaterials": {
-        "negativeX": "",
-        "negativeY": "",
-        "negativeZ": "",
-        "positiveX": "",
-        "positiveY": "",
-        "positiveZ": ""
-      },
-      "id": 14,
-      "material": "",
-      "model": "",
-      "name": "Sphere",
-      "overrides": [],
-      "shape": "Sphere",
-      "transform": {
-        "position": [
-          -22.045469284057617,
-          -0.13966727256774902,
-          -29.420209884643555
-        ],
-        "rotationDeg": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      }
-    },
-    {
-      "albedo": {
-        "rgb": [
-          0.6000000238418579,
-          0.6000000238418579,
-          0.6000000238418579
-        ]
-      },
-      "brushType": "Additive",
-      "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -815,9 +1014,26 @@
       },
       "id": 15,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -845,8 +1061,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -857,9 +1077,26 @@
       },
       "id": 17,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Box",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -887,8 +1124,12 @@
           0.0
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -899,9 +1140,26 @@
       },
       "id": 19,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Block 2",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -929,8 +1187,12 @@
           0.6728973388671875
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -941,9 +1203,26 @@
       },
       "id": 20,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Box",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -971,8 +1250,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Standalone",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -983,9 +1266,26 @@
       },
       "id": 28,
       "material": "M_Chrome",
+      "mobility": "Static",
       "model": "sphere",
+      "modelId": "8134701158329385308",
       "name": "sphere",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -1004,8 +1304,145 @@
           1.0
         ]
       }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "autoClip": true,
+      "bevels": [],
+      "brushType": "Standalone",
+      "castShadows": true,
+      "collides": true,
+      "cutBevels": [],
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 33,
+      "material": "",
+      "mobility": "Static",
+      "model": "sphere",
+      "modelId": "8134701158329385308",
+      "name": "sphere",
+      "overrides": [
+        {
+          "key": "Material",
+          "material": "Mannequin / M_UEFN_Mannequin"
+        }
+      ],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -22.08696746826172,
+          -0.1026185154914856,
+          -29.324247360229492
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          0.49380046129226685,
+          0.49380046129226685,
+          0.49380046129226685
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "autoClip": true,
+      "bevels": [],
+      "brushType": "Standalone",
+      "castShadows": true,
+      "collides": true,
+      "cutBevels": [],
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 34,
+      "material": "",
+      "mobility": "Movable",
+      "model": "sphere",
+      "modelId": "8134701158329385308",
+      "name": "sphere",
+      "overrides": [
+        {
+          "key": "Material",
+          "material": "M_Chrome"
+        }
+      ],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "shape": "Box",
+      "transform": {
+        "position": [
+          -19.953842163085938,
+          0.43509921431541443,
+          -15.121362686157227
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
     }
   ],
+  "organization": [],
   "playerBindings": [],
   "playerStart": [
     0.0,
@@ -1093,9 +1530,16 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
+    "lightingMode": "PathTraced",
     "localShafts": 1.0,
     "nearSunShadows": true,
     "normalizedFog": true,
+    "pathBake": {
+      "bounces": 1,
+      "samples": 96,
+      "smoothing": 1.0,
+      "spacingCm": 128
+    },
     "refinementLevel": 2,
     "reflectionProbes": [
       {

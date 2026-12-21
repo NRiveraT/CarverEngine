@@ -3,8 +3,10 @@
     {
       "asset": "Door",
       "bindings": [],
+      "castShadows": true,
       "enabled": true,
       "id": 16,
+      "mobility": "Stationary",
       "name": "Door 16",
       "transform": {
         "position": [
@@ -21,6 +23,58 @@
           1.0,
           1.0,
           1.6913162469863892
+        ]
+      }
+    },
+    {
+      "asset": "Example Door",
+      "bindings": [],
+      "castShadows": true,
+      "enabled": true,
+      "id": 26,
+      "mobility": "Movable",
+      "name": "Example Door 26",
+      "transform": {
+        "position": [
+          6.117343425750732,
+          0.006155490875244141,
+          -18.853870391845703
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "asset": "Example Cup",
+      "bindings": [],
+      "castShadows": true,
+      "enabled": true,
+      "id": 27,
+      "mobility": "Movable",
+      "name": "Example Cup 27",
+      "transform": {
+        "position": [
+          11.772318840026855,
+          1.0195823907852173,
+          -22.178302764892578
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
         ]
       }
     }
@@ -1660,6 +1714,63 @@
         "shaderId": "builtin/standard",
         "textureOpacity": false,
         "tilesPerMeter": 1.0
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
+        "assetId": "571145597863075298/M_UEFN_Mannequin",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "Mannequin / M_UEFN_Mannequin",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": 0.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.5527864098548889,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
       }
     ],
     "rock": ""
@@ -2074,9 +2185,34 @@
         }
       ],
       "source": "C:\\Dev\\GameEngine\\assets\\models\\Sponza\\Sponza\\sponza.glb"
+    },
+    {
+      "assetId": "571145597863075298",
+      "completeMaps": true,
+      "name": "Mannequin",
+      "revision": "15803918872209731622",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 27972,
+          "hi": [
+            0.5968607664108276,
+            1.655662178993225,
+            0.16109681129455566
+          ],
+          "key": "M_UEFN_Mannequin",
+          "lo": [
+            -0.5968575477600098,
+            -7.645838195458055e-05,
+            -0.15951356291770935
+          ],
+          "material": "Mannequin / M_UEFN_Mannequin"
+        }
+      ],
+      "source": "C:\\Dev\\TemplateMan\\Mannequin.gltf"
     }
   ],
-  "nextId": 23,
+  "nextId": 29,
   "objects": [
     {
       "albedo": {
@@ -2086,8 +2222,12 @@
           0.4000000059604645
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2098,9 +2238,26 @@
       },
       "id": 2,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Step 0.3m",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -2128,8 +2285,12 @@
           0.4000000059604645
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2140,9 +2301,26 @@
       },
       "id": 3,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Step 0.6m",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -2170,8 +2348,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2182,9 +2364,26 @@
       },
       "id": 4,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Ramp 30deg",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -2212,8 +2411,12 @@
           0.550000011920929
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2224,9 +2427,26 @@
       },
       "id": 5,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Pillar",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Cylinder",
       "transform": {
         "position": [
@@ -2249,55 +2469,17 @@
     {
       "albedo": {
         "rgb": [
-          1.0,
-          0.0,
-          0.0
-        ]
-      },
-      "brushType": "Additive",
-      "collides": true,
-      "faceMaterials": {
-        "negativeX": "",
-        "negativeY": "",
-        "negativeZ": "",
-        "positiveX": "",
-        "positiveY": "",
-        "positiveZ": ""
-      },
-      "id": 8,
-      "material": "",
-      "model": "",
-      "name": "Sphere",
-      "overrides": [],
-      "shape": "Sphere",
-      "transform": {
-        "position": [
-          38.898895263671875,
-          0.03561258316040039,
-          -4.625295639038086
-        ],
-        "rotationDeg": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          4.625303745269775,
-          4.625303745269775,
-          4.625303745269775
-        ]
-      }
-    },
-    {
-      "albedo": {
-        "rgb": [
           0.6000000238418579,
           0.6000000238418579,
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Additive",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2308,9 +2490,26 @@
       },
       "id": 20,
       "material": "M_Chrome",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Box",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Sphere",
       "transform": {
         "position": [
@@ -2338,8 +2537,12 @@
           0.6000000238418579
         ]
       },
+      "autoClip": true,
+      "bevels": [],
       "brushType": "Standalone",
+      "castShadows": true,
       "collides": true,
+      "cutBevels": [],
       "faceMaterials": {
         "negativeX": "",
         "negativeY": "",
@@ -2350,15 +2553,32 @@
       },
       "id": 22,
       "material": "M_Chrome",
+      "mobility": "Movable",
       "model": "sphere",
+      "modelId": "8134701158329385308",
       "name": "sphere",
       "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
-          -3.9432787895202637,
-          1.0469173192977905,
-          1.8877294063568115
+          -6.441586971282959,
+          2.3763303756713867,
+          1.392590045928955
         ],
         "rotationDeg": [
           0.0,
@@ -2371,8 +2591,135 @@
           1.0
         ]
       }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "autoClip": true,
+      "bevels": [],
+      "brushType": "Standalone",
+      "castShadows": true,
+      "collides": true,
+      "cutBevels": [],
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 24,
+      "material": "",
+      "mobility": "Movable",
+      "model": "Mannequin",
+      "modelId": "571145597863075298",
+      "name": "Mannequin",
+      "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "shape": "Box",
+      "transform": {
+        "position": [
+          7.346171855926514,
+          0.008456230163574219,
+          -22.191089630126953
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "albedo": {
+        "rgb": [
+          0.6000000238418579,
+          0.6000000238418579,
+          0.6000000238418579
+        ]
+      },
+      "autoClip": true,
+      "bevels": [],
+      "brushType": "Standalone",
+      "castShadows": true,
+      "collides": true,
+      "cutBevels": [],
+      "faceMaterials": {
+        "negativeX": "",
+        "negativeY": "",
+        "negativeZ": "",
+        "positiveX": "",
+        "positiveY": "",
+        "positiveZ": ""
+      },
+      "id": 28,
+      "material": "",
+      "mobility": "Static",
+      "model": "sphere",
+      "modelId": "8134701158329385308",
+      "name": "sphere",
+      "overrides": [],
+      "playback": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "shape": "Box",
+      "transform": {
+        "position": [
+          37.32483673095703,
+          0.008370280265808105,
+          -3.6801745891571045
+        ],
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.8951307535171509,
+          1.8951307535171509,
+          1.8951307535171509
+        ]
+      }
     }
   ],
+  "organization": [],
   "playerBindings": [],
   "playerStart": [
     2.8657801151275635,
@@ -2460,10 +2807,17 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
+    "lightingMode": "PathTraced",
     "localShafts": 0.5,
     "nearSunShadows": true,
     "normalizedFog": false,
-    "refinementLevel": 1,
+    "pathBake": {
+      "bounces": 12,
+      "samples": 16,
+      "smoothing": 1.0,
+      "spacingCm": 128
+    },
+    "refinementLevel": 0,
     "reflectionProbes": [
       {
         "enabled": true,
@@ -2486,6 +2840,28 @@
             10.0
           ]
         }
+      },
+      {
+        "enabled": true,
+        "id": 23,
+        "name": "Reflection 23",
+        "transform": {
+          "position": [
+            37.38530731201172,
+            2.2906503677368164,
+            -4.379665374755859
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            6.0,
+            10.0
+          ]
+        }
       }
     ],
     "screenReflections": true,
@@ -2495,7 +2871,7 @@
     "shadowNormalBias": 1.0,
     "shadowPush": 3.0,
     "skyAmbientFloor": 0.0,
-    "skyBounce": 1.0,
+    "skyBounce": 0.5,
     "skyOcclusion": true,
     "sun": {
       "azimuthDeg": -179.31845092773438,
@@ -2528,14 +2904,14 @@
           0.800000011920929
         ]
       },
-      "sunIntensity": 1.0
+      "sunIntensity": 20.0
     },
     "sunAngularDiameter": 0.5299999713897705,
     "sunContainment": true,
     "sunShadows": true,
     "sunShafts": 0.6000000238418579,
-    "surfaceLayout": 3,
-    "surfelSpacing": 0.05000000074505806,
+    "surfaceLayout": 0,
+    "surfelSpacing": 0.20000000298023224,
     "volumetricFog": true
   },
   "rockPaint": []

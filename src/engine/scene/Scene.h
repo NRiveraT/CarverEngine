@@ -7,6 +7,7 @@
 // actor assets with components (src/game/), not new structs here.
 
 #include <engine/scene/ActorInstance.h>
+#include <engine/scene/LevelKey.h>
 #include <engine/scene/Light.h>
 #include <engine/scene/MeshData.h>
 #include <engine/scene/Material.h>
@@ -24,7 +25,16 @@
 namespace cave {
 
 // Generated world-space faces, keyed by the brush that supplied each face.
+struct CutEdge {
+  uint32_t owner, other;
+  glm::vec3 a, b; // world endpoints before seam bevels
+  glm::vec3 sideA, sideB; // unit directions into each adjacent face
+  bool concave;
+  float limit;
+};
 struct BrushIsland {
+  std::vector<CutEdge> cuts;
+  bool cutsLimited = false;
   std::vector<Object> inputs;
   std::map<uint32_t, MeshData> meshes;
 };
@@ -51,13 +61,15 @@ struct Scene {
   glm::vec3 playerStart{0.0f, 0.1f, 4.0f};  // the player's feet; the player itself is assets/player.actor.json
   uint32_t nextId = 1;
   ActorBindings playerBindings;
+  // Parent IDs drive Play. Groups and folders are editor-only. Poses on disk stay in world space.
+  std::vector<LevelLink> organization;
   // Not saved: the "player" block of a level saved before the player became
   // an actor asset (null if none), for migrating it (game/ActorAsset.h).
   json legacyPlayer;
 
   uint32_t NewId() { return nextId++; }
 };
-BOOST_DESCRIBE_STRUCT(Scene, (), (lights, objects, actors, render, playerStart, nextId, materials, models, rockPaint, playerBindings))
+BOOST_DESCRIBE_STRUCT(Scene, (), (lights, objects, actors, render, playerStart, nextId, materials, models, rockPaint, playerBindings, organization))
 
 // A small scene to start from when no file exists.
 Scene MakeDefaultScene();
@@ -65,4 +77,9 @@ Scene MakeDefaultScene();
 bool LoadScene(const std::string& path, Scene& out, std::string* error = nullptr);
 bool SaveScene(const std::string& path, const Scene& scene, std::string* error = nullptr);
 
+inline bool IsSkinned(const Scene& scene,const std::string& model)
+{
+  const auto* asset=FindModel(scene,model);
+  return asset && asset->Geometry() && asset->Geometry()->skin;
+}
 }  // namespace cave

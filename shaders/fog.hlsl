@@ -10,7 +10,9 @@ float4 Reproject(float3 centre,float4 current,float localPeak)
   float3 uv=float3(SunUV(clip.xy/clip.w),FogIndex(distanceM,frame.fogVolume.x)/64.);
   // Cropped history is valid only inside the previous filtered footprint.
   // Region changes also invalidate the history signature on the CPU.
-  float2 prior=uv.xy*float2(120,68);
+  uint w,h,d;
+  history.GetDimensions(w,h,d);
+  float2 prior=uv.xy*float2(w,h);
   if(any(prior<region.xy+.5) || any(prior>region.zw-.5)) return current;
   float4 old=history.SampleLevel(historySampler,uv,0);
   if(abs(old.a-current.a)>.2*max(current.a,.00001)) return current;
@@ -53,14 +55,15 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float offset=mode==0 ? SliceOffset(id) : .5;
   float3 p=frame.cameraPos.xyz+dir*FogSlice(id.z+offset,reach);
   float anchor;
+  FogSupport support;
   float4 m=SegmentMedium(frame.cameraPos.xyz+dir*begin,dir*(end-begin),
-                         saturate((end-frame.fogHeight.z)/(end-begin)),anchor);
+                         saturate((end-frame.fogHeight.z)/(end-begin)),anchor,support);
   float3 lampPoint=frame.cameraPos.xyz+dir*lerp(begin,end,anchor);
   if(m.a<=1e-6) { lighting[id]=0; return; }
   float3 tint=m.rgb/m.a;
   bool sunActive=settings.z>0 && frame.shadow.x>.5;
   float visible=sunActive ? SunVis(p,float2(sw,sh)) : 0;
-  if(mode==0 && sunActive && frame.fogTuning.y>0) {
+  if((mode==0 || mode==2) && sunActive && frame.fogTuning.y>0) {
     // The second stratum catches visibility changes inside a deep slice.
     float3 other=frame.cameraPos.xyz+dir*FogSlice(id.z+frac(offset+.5),reach);
     float v=SunVis(other,float2(sw,sh));
@@ -72,12 +75,10 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   if(mode==5 && uv.x<.5 && sunActive) visible=1;
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
   float3 sun=SunTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);
-  float3 local=0;
-  uint4 cellLights=FogCell(lampPoint);
-  [loop] for(uint j=0;j<min(12u,cellLights.x);++j) local+=LampShaft(cellLights,j,lampPoint,dir);
+  float3 local=SegmentLamps(dir,begin,end-begin,m.a,support,offset).rgb;
   float3 source=tint*(saturate(frame.params.y)*AmbientSky(lampPoint)+sun+local);
-  if(mode==2) source=sun;
-  if(mode==3) source=local;
+  if(mode==2) source=tint*sun;
+  if(mode==3) source=tint*local;
   if(mode==4) source=sunActive ? float3(1-visible,visible,0) : 0;
   float4 cell=clamp(float4(source,m.a),0,60000.);
   float3 centre=frame.cameraPos.xyz+dir*FogSlice(id.z+.5,reach);

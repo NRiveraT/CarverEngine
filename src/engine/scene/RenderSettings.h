@@ -8,6 +8,7 @@
 #include <string>
 
 #include <engine/scene/Types.h>
+#include <engine/gpu/Reflections.h>
 
 namespace cave {
 
@@ -36,7 +37,7 @@ struct FogZone {
 BOOST_DESCRIBE_STRUCT(FogZone, (), (id,name,transform,tint,enabled,followFloor,density,height,feather,noise,frequency,wind))
 
 struct ReflectionProbe {
-  static constexpr unsigned limit=12;
+  static constexpr unsigned limit=ReflectionField::limit;
   uint32_t id=0;
   std::string name="Reflection";
   Transform transform{{0,0,0},{0,0,0},{10,6,10}};
@@ -50,6 +51,16 @@ struct ColorGrade {
   float threshold=1.f, strength=.07f, radius=1.f;
 };
 BOOST_DESCRIBE_STRUCT(ColorGrade, (), (contrast,saturation,warmth,bloom,threshold,strength,radius))
+
+enum class LightingMode { Approximate, PathTraced };
+BOOST_DESCRIBE_ENUM(LightingMode, Approximate, PathTraced)
+
+struct PathBakeSettings {
+  int spacingCm=25, samples=64, bounces=4;
+  float smoothing=1.f;
+  bool operator==(const PathBakeSettings&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(PathBakeSettings, (), (spacingCm, samples, bounces, smoothing))
 
 struct RenderSettings {
   ColorGrade grade;
@@ -83,7 +94,11 @@ struct RenderSettings {
   // Probe visibility affects ambient and reflected light only.
   bool skyOcclusion = true;
   float skyAmbientFloor = 0.0f;  // the least ambient kept where no sky is seen (0..1)
-  bool hybridLighting = true;
+  LightingMode lightingMode = LightingMode::Approximate;
+  PathBakeSettings pathBake;
+  bool hybridLighting = true; // Approximate mode only. Old probe-only levels keep their setting.
+  bool PathTraced() const { return lightingMode==LightingMode::PathTraced; }
+  bool UsesSurfaces() const { return PathTraced() || hybridLighting; }
   int surfaceLayout = 0; // Dense, sparse bricks, projected virtual surface lightmaps, continuous sparse
   float surfelSpacing = 0.20f;
   float bounceSmoothing = 1.f;
@@ -95,7 +110,7 @@ struct RenderSettings {
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
 BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
-                                           shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting))
+                                           shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and
 // Show menu. Not scene data: never saved.

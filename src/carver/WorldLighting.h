@@ -3,16 +3,21 @@
 #include <carver/Surfels.h>
 #include <carver/SkyVisibility.h>
 #include <engine/scene/Scene.h>
+#include <engine/scene/BakeFile.h>
+#include <carver/BakePages.h>
 #include <array>
 #include <map>
 
 namespace cave::carver {
 
 // Snapshot on the editor thread. Workers never touch live chunks or scene objects.
+struct TerrainSnapshot;
 class WorldLighting {
 public:
-  WorldLighting(const Scene& scene, const ChunkMap& chunks);
-  // Call before Bake, which partitions the triangle array in place.
+  WorldLighting(const Scene& scene, const ChunkMap& chunks, const std::vector<ActorDraw>& actors = {}, BakeLimits limits = {});
+  const BakeCounts& Counts() const { return counts_; }
+  bool Paged() const { return storage_.Spilled(); }
+  bool Prepare(const std::atomic<bool>* cancel=nullptr);
   std::shared_ptr<const SurfelSet> GenerateSurfels(float spacing, const SurfelSet* previous = nullptr,
                                                    const std::atomic<bool>* cancel = nullptr, bool planDensity = false) const;
   std::shared_ptr<const SurfelSet> SolveSurfels(float spacing, const SurfelLighting& lighting,
@@ -20,10 +25,21 @@ public:
                                               const std::atomic<bool>* cancel = nullptr,
                                               SurfaceLayout layout = SurfaceLayout::Dense,
                                               bool refineSameLighting = false, std::atomic<unsigned>* progress=nullptr);
+  void CapturePassages(const CaveSdf* field) {
+    passages_=field ? field->PassageSites() : std::vector<CaveSdf::PassageSite>{};
+  }
+  // Only path bake requests need the original index topology.
+  void CaptureTerrain(const ChunkMap& chunks,const Scene* scene=nullptr,float spacing=0,
+                      const CaveSdf* field=nullptr,uint64_t version=bakefile::current);
+  std::shared_ptr<SurfelSet> BakeTiles(float spacing, const SurfelLighting& input,
+      const std::atomic<bool>* cancel=nullptr, std::atomic<unsigned>* progress=nullptr);
+  // Static diffuse GI only. No surface mapping or serialized tile state.
+  std::shared_ptr<SurfelSet> BakeStaticProbes(const SurfelLighting& input,
+      const std::atomic<bool>* cancel=nullptr, std::atomic<unsigned>* progress=nullptr);
   // A separate coarse pass for large continuous fields. Never mix its
   // sample locations or transport history into the final solve.
   float PreviewSpacing(float requested) const;
-  size_t TriangleCount() const { return triangles_.size(); }
+  size_t TriangleCount() const { return triangleCount_; }
   const Aabb& Bounds() const { return bounds_; }
   bool Occluded(glm::vec3 p, glm::vec3 direction, float& distance) const;
   bool ClosestSurface(glm::vec3 p, glm::vec3 direction, float& distance, glm::vec3& normal, glm::vec3& color, bool* insideSolid = nullptr) const;
@@ -31,40 +47,59 @@ public:
   bool NearSurface(const Aabb& box) const;
   std::shared_ptr<SkyVolume> Bake(glm::vec3 sun, const SkyVisibilitySettings& settings,
                                   const std::atomic<bool>* cancel, SkyVisibilityStats& stats,
-                                  SkyUpdate& update, const std::string& cachePath = {});
+                                  SkyUpdate& update, const std::string& cachePath = {}, bool cacheOnly=false, bool forceRefresh=false);
 
 private:
   enum class Surface { Rock, Solid, Sheet };
   struct Triangle {
-    glm::vec3 a, b, c;
-    uint32_t material = 0, uvIndex = 0;
-    glm::vec3 airNormal{};
-    Surface surface = Surface::Solid;
-    uint32_t batch = 0;
+    glm::vec3 a,b,c,airNormal;
+    std::array<uint32_t,3> uv;
+    uint32_t material;
+    Surface surface;
   };
-  struct Node {
-    Aabb box;
-    size_t first = 0, count = 0, right = 0;
+  struct Part {
+    uint64_t signature=0;
+    double area=0;
+    glm::mat4 model{1}, inverse{1};
+    glm::mat3 normals{1};
+    uint32_t first=0, end=0, material=0, batch=0;
+    Surface surface{};
+    bool identity=true;
   };
+  struct Pending {
+    const MeshData* mesh;
+    glm::mat4 model;
+    SurfelOwner owner;
+    uint32_t material,offset,count,first;
+    Surface surface;
+    bool custom, unique;
+  };
+  struct PlacedPage { Aabb bounds; const Part* part; uint32_t page; };
+  std::vector<CaveSdf::PassageSite> passages_;
   std::vector<MaterialInstance> materials_;
-  std::vector<std::array<glm::vec2,3>> triangleUV_;
+  BakeCounts counts_;
+  std::shared_ptr<const TerrainSnapshot> terrain_;
+  size_t triangleCount_=0;
+  std::vector<Pending> pending_;
+  BakePages storage_;
+  std::vector<PlacedPage> placements_;
+  BakeTree tree_;
+  bool flat_=false, prepared_=false;
+  void Freeze(BakeLimits limits);
+  static Triangle Place(const BakeFace& face,const Part& part);
+  Triangle At(const Part& part,uint32_t index) const;
   SurfaceSample SampleMaterial(const Triangle& t,glm::vec3 point,glm::vec3 normal) const;
   std::shared_ptr<const TexturePages> pages_;
   void Add(const MeshData& mesh, const glm::mat4& transform, const MaterialInstance& material, Surface surface, SurfelOwner owner,
            const std::array<MaterialInstance,6>* faces=nullptr,size_t offset=0,size_t count=0);
-  void NearestRock(size_t node, glm::vec3 p, float& best, bool& inside) const;
-  size_t Build(size_t first, size_t end);
-  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr, const uint8_t* exclude = nullptr) const;
-  bool Near(size_t node, const Aabb& box) const;
-  struct Part {
-    uint64_t signature;
-    size_t first, end;
-    double area;
-  };
+  struct SunGuide;
+  std::shared_ptr<const SunGuide> BuildSunGuide(const SurfelLighting& input,const std::atomic<bool>* cancel) const;
+  bool TraceDiffuse(SurfelSet& set,const SurfelLighting& input,const std::atomic<bool>* cancel,
+                    std::atomic<unsigned>* progress, const uint64_t* texelSeeds=nullptr,
+                    size_t offset=0, size_t total=0, const SunGuide* sunGuide=nullptr) const;
+  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr, const uint8_t* exclude = nullptr, SurfaceSample* hitMaterial=nullptr) const;
   std::map<SurfelOwner, Part> sources_;
   Aabb bounds_;
-  std::vector<Triangle> triangles_;
-  std::vector<Node> nodes_;
   std::map<uint64_t, Aabb> parts_;
 };
 

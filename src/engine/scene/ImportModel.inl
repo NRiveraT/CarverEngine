@@ -87,7 +87,23 @@ struct SourceReader {
             file.seekg(offset+view.offset).read(static_cast<char*>(dest),view.size),"Truncated binary view");
   }
 };
+#include "SkinImport.inl"
+// Rig revisions retain source vertices alongside the deformed rest stream.
+// Charge both before loading a whole level, even for dormant models.
+size_t ResidentBytes(const fs::path& path,std::error_code& ec) {
+  auto size=fs::file_size(path,ec);
+  if (ec || size>projectLimit) return projectLimit+1;
+  Header h{};
+  std::ifstream file(path,std::ios::binary);
+  if (!file.read(reinterpret_cast<char*>(&h),sizeof(h))) return size;
+  return size+(h.tag==skinMagic ? size_t(h.vertices)*sizeof(Vertex)+128*1024 : 0);
+}
+size_t ResidentBytes(const fs::path& path) {
+  std::error_code ec;
+  return ResidentBytes(path,ec);
+}
 struct Import {
+  RigBuilder rig;
   SourceReader source;
   ContentAsset* content=nullptr;
   ImportProgress* progress=nullptr;
@@ -204,9 +220,9 @@ struct Import {
     return m;
   }
 
-  void Primitive(cgltf_data& data,const cgltf_primitive& prim,const glm::mat4& model) {
+  void Primitive(cgltf_data& data,const cgltf_primitive& prim,const glm::mat4& model,const cgltf_skin* skin) {
     Require(prim.type==cgltf_primitive_type_triangles && !prim.has_draco_mesh_compression && !prim.targets_count,
-            "Use uncompressed static triangle primitives");
+            "Use uncompressed triangle primitives without morph targets");
     const auto* pos=cgltf_find_accessor(&prim,cgltf_attribute_type_position,0);
     const auto* normal=cgltf_find_accessor(&prim,cgltf_attribute_type_normal,0);
     const auto* uv=cgltf_find_accessor(&prim,cgltf_attribute_type_texcoord,0);
@@ -216,7 +232,10 @@ struct Import {
     const size_t count=prim.indices ? prim.indices->count : pos->count;
     Require(count && count%3==0 && count<=maxIndices-indexCount,"Invalid triangle list or index cap");
     vertexCount+=pos->count; indexCount+=count;
-    auto& mesh=groups[prim.material ? int(prim.material-data.materials) : -1];
+    int group=prim.material ? int(prim.material-data.materials) : -1;
+    auto& mesh=groups[group];
+    if (skin || !rig.offsets.empty()) Require(vertexCount<=Skeleton::maxVertices,"Skeletal model exceeds 160,000 vertices");
+    if (skin) rig.Weights(skin,prim,group,mesh.vertices.size(),pos->count);
     auto linear=glm::mat3(model);
     float det=glm::determinant(linear);
     Require(std::isfinite(det) && std::abs(det)>1e-15f,"Singular node transform");
@@ -226,7 +245,7 @@ struct Import {
       float v[3]{},n[3]{},t[2]{};
       Require(cgltf_accessor_read_float(pos,i,v,3) && (!normal || cgltf_accessor_read_float(normal,i,n,3))
               && (!uv || cgltf_accessor_read_float(uv,i,t,2)),"Unreadable vertex");
-      auto p=scale*glm::vec3(model*glm::vec4(glm::make_vec3(v),1));
+      auto p=(skin?1.f:scale)*glm::vec3(model*glm::vec4(glm::make_vec3(v),1));
       auto a=normals*glm::make_vec3(n);
       Require(glm::all(glm::lessThan(glm::abs(p),glm::vec3(1e6f))) && std::isfinite(glm::dot(a,a))
           && std::abs(t[0])<65504 && std::abs(t[1])<65504,"Invalid vertex range");
@@ -270,9 +289,10 @@ const MeshData* ModelAsset::Geometry() const {
     if (bytes.size()<sizeof(Header) || Key(bytes)!=revision) return nullptr;
     Header h;
     std::memcpy(&h,bytes.data(),sizeof(h));
-    if (h.tag!=magic || !h.vertices || !h.indices || h.vertices>maxVertices || h.indices>maxIndices || slots.size()>64) return nullptr;
+    if ((h.tag!=magic && h.tag!=skinMagic) || !h.vertices || !h.indices || h.vertices>maxVertices || h.indices>maxIndices || slots.size()>64) return nullptr;
+    if (h.tag==skinMagic && h.vertices>Skeleton::maxVertices) return nullptr;
     size_t offset=sizeof(h)+h.vertices*sizeof(Vertex);
-    if (bytes.size()!=offset+4*h.indices) return nullptr;
+    if (bytes.size()<offset+4*h.indices || (h.tag==magic && bytes.size()!=offset+4*h.indices)) return nullptr;
     size_t count=0;
     for (auto& slot:slots) {
       if (!slot.count || slot.count%3) return nullptr;
@@ -290,13 +310,15 @@ const MeshData* ModelAsset::Geometry() const {
       if (!glm::all(glm::lessThan(glm::abs(v.position),glm::vec3(1e6f))) ||
           !std::isfinite(glm::dot(v.normal,v.normal)) || !std::isfinite(glm::dot(uv,uv))) return nullptr;
     }
+    if (h.tag==skinMagic) ReadRig(*result,bytes,offset+4*h.indices);
+    if (result->skin) result->skin->MotionFile(assetId,false);
     mesh=std::move(result);
   } catch (const std::exception&) { return nullptr; }
   return mesh.get();
 }
 
 static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const std::string& name,float scale,
-                         std::string& error,ContentAsset* content,ImportProgress* progress,bool analysis) {
+                         std::string& error,ContentAsset* content,ImportProgress* progress,bool analysis,bool attach=false) {
   using namespace modelio;
   error.clear();
   try {
@@ -310,7 +332,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     job.progress=progress;
     job.Check(1);
     auto file=job.source.Open(path);
-    if (content) {
+    if (content && !attach) {
       content->bytes=job.source.size;
       job.imageBudget=512*MiB; // total disk input, still 16 MiB per image
     }
@@ -324,7 +346,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     if (data->extensions_required_count)
       throw std::runtime_error(std::string("Unsupported required glTF extension: ")+
         (data->extensions_required[0]?data->extensions_required[0]:"unknown"));
-    if (content) {
+    if (content && !attach) {
       content->images=data->images_count;
       Require(content->images<=256,"More than 256 images in one source");
       for (size_t i=0;i<data->materials_count;++i)
@@ -364,6 +386,27 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       }
     }
     Require(cgltf_validate(data.get())==cgltf_result_success,"Invalid glTF data or scene graph");
+    if (attach) {
+      auto& model=content->model;
+      auto* mesh=model.Geometry();
+      Require(mesh && mesh->skin,"Choose a skeletal mesh for this animation");
+      job.rig.rig=std::make_shared<Skeleton>(*mesh->skin);
+      ImportClips(*data,job.rig,path.stem().string(),true);
+      auto& rig=*job.rig.rig;
+      auto bytes=Read(Revision(model.revision),24*MiB);
+      bytes.resize(sizeof(Header)+sizeof(Vertex)*rig.source.size()+4*mesh->indices.size());
+      WriteRig(bytes,rig);
+      Require(bytes.size()<=24*MiB,"Animated revision exceeds 24 MiB");
+      job.Check(96);
+      model.revision=Key(bytes);
+      Store(Revision(model.revision),bytes);
+      model.mesh.reset();
+      model.attempted=false;
+      Require(model.Geometry()!=nullptr,"Cannot reload animated mesh");
+      job.Check(100);
+      return true;
+    }
+    Require(data->meshes_count || !data->animations_count,"Animation only. Double-click its skeletal mesh and choose Import animation.");
     const auto* active=data->scene ? data->scene : data->scenes_count ? data->scenes : nullptr;
     for (size_t i=0;i<data->nodes_count;++i) {
       auto* node=&data->nodes[i];
@@ -384,9 +427,9 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       if (content) content->nodes.back().active=true;
       if (!node->mesh) continue;
       if (content && content->selectedNode>=0 && int(i)!=content->selectedNode) continue;
-      Require(!node->skin,"Skinned nodes require a skeletal importer");
+      if (analysis && node->skin) Require(node->skin->joints_count<=Skeleton::maxJoints,"Skin exceeds 256 joints");
       glm::mat4 matrix(1);
-      cgltf_node_transform_world(node,glm::value_ptr(matrix));
+      if (!node->skin) cgltf_node_transform_world(node,glm::value_ptr(matrix));
       for (size_t j=0;j<node->mesh->primitives_count;++j) {
         job.Check(5+int(35*i/data->nodes_count));
         auto& prim=node->mesh->primitives[j];
@@ -398,11 +441,11 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
           Require(count<=maxIndices-content->indices,"Geometry exceeds 500,000 triangles");
           content->indices+=count;
         }
-        if (!analysis) job.Primitive(*data,prim,matrix);
+        if (!analysis) job.Primitive(*data,prim,matrix,node->skin);
       }
     }
     if (analysis) {
-      Require(content->indices>0,"No active static geometry found for this selection");
+      Require(content->indices>0,"No active geometry found for this selection");
       content->materials.resize(data->materials_count);
       job.Check(100);
       return true;
@@ -460,9 +503,16 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       auto base=uint32_t(merged->vertices.size());
       merged->vertices.insert(merged->vertices.end(),group.vertices.begin(),group.vertices.end());
       for (auto index:group.indices) merged->indices.push_back(base+index);
+      if (!job.rig.offsets.empty()) {
+        auto& stream=job.rig.groups[id];
+        stream.resize(group.vertices.size());
+        auto& dst=job.rig.rig->influences;
+        dst.insert(dst.end(),stream.begin(),stream.end());
+        job.rig.groups.erase(id);
+      }
       group=MeshData{};
     }
-    Require(!result.slots.empty(),"No visible static triangles");
+    Require(!result.slots.empty(),"No visible triangles");
     if (!content) {
       auto pages=library.Pages();
       Require(!pages->overflow,"Import would exceed the 12 material pages");
@@ -493,19 +543,57 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       }
     }
     job.Check(96);
-    Header h{magic,uint32_t(merged->vertices.size()),uint32_t(merged->indices.size())};
+    Header h{job.rig.offsets.empty()?magic:skinMagic,uint32_t(merged->vertices.size()),uint32_t(merged->indices.size())};
     const size_t offset=sizeof(h)+sizeof(Vertex)*h.vertices;
     Bytes bytes(offset+4*h.indices);
     std::memcpy(bytes.data(),&h,sizeof(h));
     std::memcpy(bytes.data()+sizeof(h),merged->vertices.data(),offset-sizeof(h));
     std::memcpy(bytes.data()+offset,merged->indices.data(),4*h.indices);
+    if (h.tag==skinMagic) {
+      auto& rig=*job.rig.rig;
+      rig.scale=scale;
+      ImportClips(*data,job.rig,name,false);
+      if (content && !content->model.assetId.empty() && fs::exists(ProjectRoot()/"assets"/"catalog"/(content->model.assetId+".asset"))) {
+        const auto old=ReadContent(content->model.assetId);
+        const auto* mesh=old.model.Geometry();
+        if (mesh && mesh->skin) {
+          const auto& previous=*mesh->skin;
+          for (const auto& clip:previous.clips) {
+            if (rig.FindClip(clip.name)) continue;
+            auto& kept=rig.clips.emplace_back(clip);
+            for (auto& t:kept.tracks) {
+              auto& oldNode=previous.nodes[t.node];
+              auto it=std::find_if(rig.nodes.begin(),rig.nodes.end(),[&](const auto& n){return oldNode.name==n.name;});
+              Require(it!=rig.nodes.end() && (it->parent<0 ? oldNode.parent<0 :
+                  oldNode.parent>=0 && previous.nodes[oldNode.parent].name==rig.nodes[it->parent].name),
+                  "Skeleton changed. Import as a new mesh to keep existing clips safe.");
+              t.node=uint32_t(it-rig.nodes.begin());
+            }
+          }
+          CheckClips(rig);
+        }
+      }
+      bytes.reserve(bytes.size()+rig.influences.size()*sizeof(Skeleton::Influence)+256*1024);
+      WriteRig(bytes,rig);
+      Require(bytes.size()<=24*MiB,"Skeletal mesh exceeds revision budget");
+      AttachRig(*merged,job.rig.rig);
+      size_t at=0;
+      for (auto& slot:result.slots) {
+        slot.lo=slot.hi=merged->vertices[merged->indices[at]].position;
+        for (size_t i=0;i<slot.count;++i) {
+          auto p=merged->vertices[merged->indices[at++]].position;
+          slot.lo=glm::min(slot.lo,p);
+          slot.hi=glm::max(slot.hi,p);
+        }
+      }
+    }
     result.revision=Key(bytes);
     result.mesh=merged;
-    size_t total=bytes.size();
+    size_t total=bytes.size()+(merged->skin ? merged->vertices.size()*sizeof(Vertex)+128*1024 : 0);
     for (auto& other:scene.models) if (other.name!=name) {
       std::error_code ec;
       Require(other.revision.find_first_not_of("0123456789")==std::string::npos,"Invalid existing cache key");
-      auto size=fs::file_size(Revision(other.revision),ec);
+      auto size=ResidentBytes(Revision(other.revision),ec);
       if (!ec) { Require(size<=projectLimit-total,"Level exceeds 64 MiB of model geometry"); total+=size; }
     }
     Require(ModelPlacementsFit(scene,&result),"Reimport exceeds static placement budget");

@@ -129,7 +129,22 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
   }
   const int total = int(graphs.size());
   if (graphIndex_ >= total) choose(std::max(0,total-1));
-  ImGui::SetNextItemWidth(160);
+  if (!fragmentMode_) {
+    bool first=true;
+    for (int i=0;i<total;++i) if (!graphs[i].fragmentId.empty()) {
+      if (first) {ImGui::TextDisabled("FRAGMENTS");first=false;}
+      if (ImGui::GetContentRegionAvail().x>ImGui::CalcTextSize(graphs[i].name.c_str()).x+120) ImGui::SameLine();
+      ImGui::PushID(i);
+      if (graphIndex_==i) ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(.08f,.36f,.33f,1.f));
+      bool active=graphIndex_==i;
+      if (ImGui::Button(graphs[i].name.c_str())) choose(i);
+      if (active) ImGui::PopStyleColor();
+      if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) level_.openFragment=graphs[i].fragmentId;
+      ImGui::SetItemTooltip("Select this fragment. Double-click to edit it for all actors.");
+      ImGui::PopID();
+    }
+  }
+  ImGui::SetNextItemWidth(155);
   if (ImGui::BeginCombo("##behaviors",total ? graphs[graphIndex_].name.c_str() : "Behaviors")) {
     for (int i=0; i<total; ++i) {
       ImGui::PushID(i);
@@ -139,7 +154,86 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     ImGui::EndCombo();
   }
   ImGui::SameLine();
-  ImGui::BeginDisabled(total >= LogicBoard::maxBehaviors);
+  if (!fragmentMode_) {
+    if (ImGui::Button("+ Fragment")) {fragmentMessage_.clear();ImGui::OpenPopup("Attach fragment");}
+    if (ImGui::BeginPopup("Attach fragment")) {
+      ImGui::TextWrapped("Choose a shared graph. Attach adds a listener. Use inline calls a function.");
+      if (ImGui::Button("Create fragment")) {level_.openFragment="new";ImGui::CloseCurrentPopup();}
+      auto& library=Fragments().assets;
+      if (ImGui::BeginCombo("Definition",library.contains(fragmentPick_)?library.at(fragmentPick_).name.c_str():"Select...")) {
+        for (auto& [key,asset]:library) {
+          ImGui::PushID(key.c_str());
+          if (ImGui::Selectable(asset.name.c_str(),fragmentPick_==key)) {
+            fragmentPick_=key;attachmentName_=asset.name;fragmentMessage_.clear();
+            fragmentTargets_.clear();
+            for (auto& required:asset.components) {
+              uint64_t selected=0;
+              for (auto& c:actor.components) if (CompatiblePart(required,c)) {
+                if (selected) {selected=0;break;}
+                selected=ComponentId(c);
+              }
+              fragmentTargets_.push_back(selected);
+            }
+          }
+          ImGui::PopID();
+        }
+        ImGui::EndCombo();
+      }
+      if (library.contains(fragmentPick_)) {
+        auto& asset=library.at(fragmentPick_);
+        ImGui::InputText("Instance",&attachmentName_);
+        fragmentTargets_.resize(asset.components.size());
+        for (int i=0;i<int(asset.components.size());++i) {
+          auto& required=asset.components[i];
+          auto& target=fragmentTargets_[i];
+          ImGui::PushID(i);
+          std::string current="Choose compatible component";
+          for (auto& c:actor.components) if (ComponentId(c)==target) current=ComponentName(c);
+          if (ImGui::BeginCombo(ComponentName(required).c_str(),current.c_str())) {
+            for (auto& c:actor.components) if (CompatiblePart(required,c)) {
+              ImGui::PushID(&c);
+              if (ImGui::Selectable(ComponentName(c).c_str(),target==ComponentId(c))) target=ComponentId(c);
+              ImGui::PopID();
+            }
+            ImGui::EndCombo();
+          }
+          ImGui::PopID();
+        }
+        if (ImGui::Button("Open definition")) level_.openFragment=fragmentPick_;
+        ImGui::SameLine();
+        bool attach=ImGui::Button("Attach");
+        ImGui::SameLine();
+        bool full=total && graphs[graphIndex_].nodes.size()>=Behavior::limit;
+        ImGui::BeginDisabled(full);
+        bool run=ImGui::Button("Use inline");
+        ImGui::EndDisabled();
+        if (full) ImGui::TextDisabled("Choose a caller with room for a node.");
+        if (attach || run) {
+          fragmentMessage_=AttachFragment(actor,asset,fragmentPick_,attachmentName_,fragmentTargets_,run);
+          if (fragmentMessage_.empty()) {
+            if (run) {
+              if (!total) {
+                graphs.emplace(graphs.begin())->name=attachmentName_=="Main"?"Caller":"Main";
+                choose(0);
+              }
+              BehaviorNode call;
+              call.op=Operation::InlineFragment;call.target=attachmentName_;
+              for (auto& e:graphs.back().nodes) if (e.op==Operation::Entry) call.type=e.type;
+              call.x=(50-panX_)/zoom_;call.y=(50-panY_)/zoom_;
+              graphs[graphIndex_].nodes.push_back(call);
+              card_=int(graphs[graphIndex_].nodes.size())-1;
+            } else choose(int(graphs.size())-1);
+            ImGui::CloseCurrentPopup();
+          }
+        }
+        ImGui::TextWrapped("Attach listens for events. Use inline inserts a function call. Saving the definition refreshes linked actors.");
+        ImGui::TextWrapped("%s",fragmentMessage_.c_str());
+      }
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+  }
+  ImGui::BeginDisabled((fragmentMode_ && total>0) || total >= LogicBoard::maxBehaviors);
   if (ImGui::Button("+ Behavior")) {
     graphs.emplace_back().name = "Behavior " + std::to_string(total+1);
     choose(total);
@@ -150,20 +244,36 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     choose(int(graphs.size())-1);
   }
   ImGui::EndDisabled();
-  EditInputs(actor);
+  if (!fragmentMode_) EditInputs(actor);
   if (graphs.empty()) {
     ImGui::TextWrapped("Create a behavior or open Level > Add security light for a working example.");
     return;
   }
   auto& graph = graphs[graphIndex_];
   auto& cards = graph.nodes;
+  auto visibleVariable=[&](uint64_t id) {
+    for (auto& owner:graphs) if (&owner!=&graph &&
+        std::find(owner.privateVariables.begin(),owner.privateVariables.end(),id)!=owner.privateVariables.end()) return false;
+    return true;
+  };
   ImGui::SameLine();
   if (ImGui::Button("Copy")) { clipboard_ = graph; copied_ = true; }
   ImGui::SameLine();
-  if (ImGui::Button("Remove")) ImGui::OpenPopup("Remove behavior?");
+  if (!graph.fragmentId.empty()) {
+    if (ImGui::Button("Open definition")) level_.openFragment=graph.fragmentId;
+    ImGui::SetItemTooltip("Changes here apply only to this actor.");
+    ImGui::SameLine();
+  }
+  if (!fragmentMode_ && ImGui::Button("Remove")) ImGui::OpenPopup("Remove behavior?");
   if (ImGui::BeginPopup("Remove behavior?")) {
     if (ImGui::Button("Delete this behavior")) {
+      auto owned=graph.privateVariables;
       graphs.erase(graphs.begin()+graphIndex_);
+      std::erase_if(actor.logic.variables,[&](const auto& v){
+        if (std::find(owned.begin(),owned.end(),v.id)==owned.end()) return false;
+        for (auto& g:graphs) for (auto& n:g.nodes) if (IsVariable(n.op) && n.componentId==v.id) return false;
+        return true;
+      });
       choose(0);
       ImGui::CloseCurrentPopup();
       ImGui::EndPopup();
@@ -276,6 +386,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     ImGui::BeginChild("Variable list",{360,310});
     for (int i=0;i<int(vars.size());++i) {
       auto& v=vars[i];
+      if (!visibleVariable(v.id)) continue;
       ImGui::PushID(i);
       ImGui::Separator();
       editName(v,190);
@@ -332,9 +443,17 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     ImGui::InputTextWithHint("##nodeSearch","Search functions, properties or component type",&nodeSearch_);
     ImGui::Checkbox("Context sensitive",&contextSensitive_);
     const int from = wire_ >= 0 && wire_ < int(cards.size()) ? wire_ : -1;
-    const Port type = from < 0 ? Port::None : execWire_ ? Port::Exec : DescribeCard(cards[from]).output;
+    const Port type = from < 0 ? Port::None : execWire_ ? Port::Exec : OutputPort(cards[from],wireSignal_);
     const std::string owner = type == Port::ComponentRef ? cards[from].binding : "";
     auto options = NodePalette(actor,contextSensitive_,type,owner);
+    for (auto& [id,d]:Events().entries) for (auto op:{Operation::Listen,Operation::Emit}) {
+      BehaviorNode n;
+      n.op=op;
+      EventLibrary::Apply(n,id,d);
+      bool compatible=!contextSensitive_ || type==Port::None;
+      for (int p=0;p<BehaviorNode::pinCount && !compatible;++p) compatible=InputPort(n,p)==type;
+      if (compatible) options.push_back(n);
+    }
     if (contextSensitive_ && type==Port::None) {
       for (const auto& candidate:NodePalette(actor,false)) {
         if (candidate.op!=Operation::Reference || std::any_of(options.begin(),options.end(),
@@ -388,6 +507,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         }
       }
       for (const auto& prototype : options) {
+        if (IsVariable(prototype.op) && !visibleVariable(prototype.componentId)) continue;
         auto label = NodeTitle(prototype);
         auto* field = FieldFor(prototype);
         if (IsVariable(prototype.op)) label+="    / Variable";
@@ -409,14 +529,14 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         // Start from identity so a rotation-only blend introduces no travel.
         card_ = int(cards.size())-1;
         if (from >= 0 && type != Port::None)
-          for (int pin : {0,1,2,3}) {
+          for (int pin=0;pin<BehaviorNode::pinCount;++pin) {
             if (n.op==Operation::Tween && (cards[from].op==Operation::OverlapEnd || cards[from].op==Operation::InteractEnd) && pin==0) continue;
             if (InputPort(n,pin) != type) continue;
-            if (type==Port::ComponentRef && (n.op==Operation::SetVariable ? n.binding!=owner : !field || field->owner!=owner)) continue;
-            if (n.op==Operation::FilterActor && !IsVariable(cards[from].op) && DescribeCard(cards[from]).output==Port::ActorRef) {
+            if (type==Port::ComponentRef && n.op!=Operation::Attach && n.op!=Operation::ComponentWorld && n.op!=Operation::Emit && (n.op==Operation::SetVariable ? n.binding!=owner : !field || field->owner!=owner)) continue;
+            if (n.op==Operation::FilterActor && !IsVariable(cards[from].op) && OutputPort(cards[from],wireSignal_)==Port::ActorRef) {
               graph.wires.push_back({from,card_,0});
               graph.wires.push_back({from,card_,2});
-            } else graph.wires.push_back({from,card_,pin,511,execWire_ ? wireSignal_ : 0});
+            } else graph.wires.push_back({from,card_,pin,511,wireSignal_});
             break;
           }
         wire_ = -1;
@@ -509,11 +629,16 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       }
       return rows;
     };
-    auto height = [&](int i){ return cards[i].op==Operation::Tween ? 262.f : 145.f+27.f*rowsBefore(i,4); };
+    auto height = [&](int i){
+      if (cards[i].op==Operation::LineTrace) return 242.f+27.f*rowsBefore(i,4);
+      if (cards[i].op==Operation::Tween) return 262.f;
+      return 145.f+27.f*rowsBefore(i,4)+28.f*std::min<size_t>(6,cards[i].eventFields.size());
+    };
     auto pinY = [&](int i,int pin) {
       if (cards[i].op==Operation::Tween) return 39.f+29.f*pin;
+      if (pin>=BehaviorNode::firstExtra) return 126.f+28.f*(pin-BehaviorNode::firstExtra);
       if (pin < 4) return pin == 2 ? 39.f : pin == 3 ? 124.f : 70.f+float(pin)*28.f;
-      return 158.f+27.f*(rowsBefore(i,BehaviorNode::parentOf(pin))+BehaviorNode::channel(pin));
+      return (cards[i].op==Operation::LineTrace?245.f:158.f)+28.f*float(cards[i].eventFields.size())+27.f*(rowsBefore(i,BehaviorNode::parentOf(pin))+BehaviorNode::channel(pin));
     };
     auto inputPoint = [&](int i,int pin) { return point(i,0,pinY(i,pin)); };
     dl->AddRectFilled(origin,canvasEnd,IM_COL32(19,24,30,255));
@@ -525,7 +650,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     auto outputY = [&](int i,bool exec,int signal=0) {
       if (cards[i].op==Operation::Tween) return 39.f+29.f*(exec ? signal : 7);
       const int row = !exec && (IsEvent(cards[i].op) || HasExecution(cards[i])) ? 1 : 0;
-      return 39.f + 31.f*row;
+      return 39.f + 31.f*row + 28.f*signal;
     };
     auto outputPoint = [&](int i,bool exec,int signal=0) { return point(i,180,outputY(i,exec,signal)); };
     auto dist2 = [&](ImVec2 p) {
@@ -565,7 +690,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     if (wire_ >= 0) {
       auto a = outputPoint(wire_,execWire_,wireSignal_);
       dl->AddBezierCubic(a,{a.x+40,a.y},{mouse.x-40,mouse.y},mouse,
-          color(execWire_ ? Port::Exec : DescribeCard(cards[wire_]).output),2);
+          color(execWire_ ? Port::Exec : OutputPort(cards[wire_],wireSignal_)),2);
     }
     for (int i=0; i<count; ++i) {
       auto& n = cards[i];
@@ -607,7 +732,15 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           if (n.binding == "Project point on plane") pinLabel = p == 0 ? "Point" : p == 1 ? "Origin" : "Normal";
         }
         const int parent = BehaviorNode::parentOf(p);
-        if (p >= 4 && n.op!=Operation::Tween) {
+        if (n.op==Operation::Emit && p==0 && !n.payloadName.empty()) pinLabel=n.payloadName.substr(0,9);
+        if (p==1 && port==Port::ActorRef) pinLabel="Target";
+        if (n.op>=Operation::ParentActor && n.op<=Operation::ChildCount && p==0) pinLabel="Target";
+        if (n.op==Operation::ChildActor && p==1) pinLabel="Index";
+        if ((n.op==Operation::Attach || n.op==Operation::AttachActor) && p<2)
+          pinLabel=p?"Offset":"Parent";
+        if ((n.op==Operation::LineTrace || (n.op>=Operation::TraceActor && n.op<=Operation::TraceNormal)) && p<2) pinLabel=p?"End":"Start";
+        if (p>=BehaviorNode::firstExtra) pinLabel=n.eventFields[p-BehaviorNode::firstExtra].name.substr(0,9);
+        if (p >= 4 && p<BehaviorNode::firstExtra && n.op!=Operation::Tween) {
           const int k = BehaviorNode::channel(p);
           pinLabel = parent == 0 ? "A " : parent == 1 ? "B " : "C ";
           if (InputPort(n,parent) == Port::Pose) pinLabel += k<3 ? "Pos " : k<6 ? "Rot " : "Scl ";
@@ -615,7 +748,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         }
         if (n.op==Operation::Tween) pinLabel=tweenCommands[p];
         text(10,pinY(i,p)-7.f,pinLabel);
-        if ((port==Port::ComponentRef && IsVariable(n.op)) || port == Port::ActorRef || port == Port::Exec || std::any_of(wires.begin(),wires.end(),
+        if ((port==Port::ComponentRef && !FieldFor(n)) || port == Port::ActorRef || port == Port::Exec || std::any_of(wires.begin(),wires.end(),
             [&](const Wire& w){ return w.to == i && w.pin == p; })) continue;
 
         // Only the topmost card under the pointer owns its controls.
@@ -626,7 +759,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         ImGui::PushID(p);
         auto& value = n.defaultFor(parent);
         const float left = pinLabel.size() > 7 ? 84.f : 63.f;
-        const float right = p == 0 && spec.output != Port::None ? 125.f : 171.f;
+        const float right = n.op==Operation::LineTrace ? 100.f : (p==0 && spec.output!=Port::None && spec.output!=Port::Exec ? 124.f : 171.f);
         const float widthPx = (right-left)*zoom_;
         auto at = inputPoint(i,p);
         ImGui::SetCursorScreenPos({at.x+left*zoom_,at.y-10*zoom_});
@@ -635,7 +768,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         const bool disabled = covered && !ImGui::IsPopupOpen("Fields");
         if (disabled) ImGui::BeginDisabled();
         if (port == Port::Number) {
-          float& number = p>=4 ? BehaviorNode::axisValue(value.pose,BehaviorNode::channel(p))
+          float& number = p>=4 && p<BehaviorNode::firstExtra ? BehaviorNode::axisValue(value.pose,BehaviorNode::channel(p))
                               : n.usesThreshold(p) ? n.value : value.number;
           ImGui::DragFloat("##number",&number,.05f,0,0,"%.4g");
           if (ImGui::IsItemHovered()) ImGui::SetTooltip("Drag or Ctrl+click to type");
@@ -664,7 +797,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
             const bool linked = std::any_of(wires.begin(),wires.end(),[&](const Wire& w){
               return w.to == i && w.pin >= 4 && BehaviorNode::parentOf(w.pin) == p;
             });
-            ImGui::BeginDisabled(linked);
+            ImGui::BeginDisabled(linked || p>=BehaviorNode::firstExtra);
             if (ImGui::Button(expanded ? "Merge channels" : "Split into float pins")) {
               n.splitInputs ^= 1u<<p;
               ImGui::CloseCurrentPopup();
@@ -690,20 +823,40 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           dl->AddCircleFilled(outputPoint(i,true,k),5,IM_COL32_WHITE);
           text(105,outputY(i,true,k)-7.f,tweenSignals[k]);
         }
+      } else if (n.op==Operation::InputAction || n.op==Operation::Branch) {
+        const char* names[]={"Pressed","Held","Released","True","False"};
+        for (int k=0;k<(n.op==Operation::Branch?2:3);++k) {
+          dl->AddCircleFilled(outputPoint(i,true,k),5,IM_COL32_WHITE);
+          text(114,outputY(i,true,k)-7.f,names[n.op==Operation::Branch?k+3:k]);
+        }
       } else if (IsEvent(n.op) || HasExecution(n)) {
         dl->AddCircleFilled(outputPoint(i,true),5,IM_COL32_WHITE);
         text(130,outputY(i,true)-7.f,"Exec");
       }
       if (spec.output != Port::None && spec.output != Port::Exec) {
         dl->AddCircleFilled(outputPoint(i,false),5,color(spec.output));
-        if (OverlapEvent(n.op)) text(51,outputY(i,false)-7.f,"Overlapping Actor");
+        if (n.op==Operation::ComponentWorld || n.op==Operation::LineTrace) {
+          const char* outputs[]={"Hit Actor","Component","Position","Normal","Distance","Hit","Pose","Position","Rotation","Forward"};
+          for (int k=0;k<(n.op==Operation::LineTrace?6:4);++k) {
+            dl->AddCircleFilled(outputPoint(i,false,k),5,color(OutputPort(n,k)));
+            text(103,outputY(i,false,k)-7.f,outputs[n.op==Operation::LineTrace?k:k+6]);
+          }
+        } else if (OverlapEvent(n.op)) text(51,outputY(i,false)-7.f,"Overlapping Actor");
+        else if (n.op==Operation::Listen) {
+          text(52,outputY(i,false)-7.f,n.payloadName.empty()?name(spec.output):n.payloadName.substr(0,15));
+          for (int k=0;k<std::min(6,int(n.eventFields.size()));++k) {
+            dl->AddCircleFilled(outputPoint(i,false,k+1),5,color(n.eventFields[k].type));
+            text(52,outputY(i,false,k+1)-7.f,n.eventFields[k].name.substr(0,15));
+          }
+        }
         else text(130,outputY(i,false)-7.f,n.op==Operation::Tween ? "Alpha" : name(spec.output));
       }
       if (FieldFor(n) || n.op == Operation::Reference) {
         std::string target = TargetCaption(app,actor,n);
         for (const auto& w : wires) if (w.to == i && w.pin == 1) target = "Wired";
         text(10,117,target.substr(0,18));
-      } else if (!n.target.empty() && !IsVariable(n.op)) text(10,91,n.target.substr(0,18));
+      } else if (!n.target.empty() && !IsVariable(n.op) && n.op<Operation::Entry && InputPort(n,3)==Port::None)
+        text(10,118,n.target.substr(0,18));
     }
     ImGui::SetCursorScreenPos(origin);
     ImGui::Dummy(room);
@@ -719,26 +872,32 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         const auto output = DescribeCard(node).output;
         bool exec = (IsEvent(node.op) || HasExecution(node)) && dist2(outputPoint(i,true)) <= 80;
         int signal=0;
-        if (node.op==Operation::Tween)
-          for (int k=1;k<7;++k)
+        int lastExec=node.op==Operation::Tween?6:node.op==Operation::InputAction?2:node.op==Operation::Branch?1:0;
+        if (lastExec)
+          for (int k=1;k<=lastExec;++k)
             if (dist2(outputPoint(i,true,k))<=80) { signal=k; exec=true; }
-        if (exec || (output != Port::None && output != Port::Exec && dist2(outputPoint(i,false)) <= 80)) {
+        int extra=node.op==Operation::ComponentWorld?3:node.op==Operation::LineTrace?5:
+                  node.op==Operation::Listen?std::min(6,int(node.eventFields.size())):0;
+        if (!exec)
+          for (int k=1;k<=extra;++k)
+            if (dist2(outputPoint(i,false,k))<=80) signal=k;
+        if (exec || signal || (output != Port::None && output != Port::Exec && dist2(outputPoint(i,false)) <= 80)) {
           wire_ = i;
           execWire_ = exec;
           wireSignal_=signal;
         } else if (wire_ >= 0 && wire_ != i) {
-          auto type = execWire_ ? Port::Exec : DescribeCard(cards[wire_]).output;
+          auto type = execWire_ ? Port::Exec : OutputPort(cards[wire_],wireSignal_);
           for (int p=0; p<BehaviorNode::pinCount; ++p) {
             if (node.split(p) || type != InputPort(node,p) || dist2(inputPoint(i,p)) > 110) continue;
             if (type==Port::ComponentRef && node.op==Operation::SetVariable && node.binding!=cards[wire_].binding) continue;
-            if (type == Port::ComponentRef && FieldFor(node) && FieldFor(node)->owner != cards[wire_].binding) continue;
+            if (type == Port::ComponentRef && FieldFor(node) && (cards[wire_].op==Operation::Reference || IsVariable(cards[wire_].op)) && FieldFor(node)->owner != cards[wire_].binding) continue;
             std::erase_if(wires,[&](const Wire& w){ return w.to == i && w.pin == p; });
-            if (node.op==Operation::FilterActor && !IsVariable(cards[wire_].op) && DescribeCard(cards[wire_]).output==Port::ActorRef) {
+            if (node.op==Operation::FilterActor && !IsVariable(cards[wire_].op) && OutputPort(cards[wire_],wireSignal_)==Port::ActorRef) {
               int other=p==0 ? 2 : 0;
               std::erase_if(wires,[&](const Wire& w){return w.to==i && w.pin==other;});
               wires.push_back({wire_,i,other});
             }
-            wires.push_back({wire_,i,p,511,execWire_ ? wireSignal_ : 0});
+            wires.push_back({wire_,i,p,511,wireSignal_});
             selectedWire_ = int(wires.size())-1;
             card_ = wire_ = -1;
             break;
@@ -757,7 +916,15 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
   if (ImGui::BeginChild("Properties",{0,0},ImGuiChildFlags_Borders)) {
     ImGui::TextDisabled("BEHAVIOR");
     ImGui::SetNextItemWidth(-1);
+    ImGui::BeginDisabled(!graph.fragmentId.empty());
     ImGui::InputText("##name",&graph.name);
+    ImGui::EndDisabled();
+    if (!graph.fragmentId.empty()) {
+      ImGui::SeparatorText(graph.inlineOnly?"Inline fragment":"Attached fragment");
+      ImGui::TextWrapped("This graph belongs to the actor. Edit values here for overrides. Open definition to change wiring for all actors.");
+      for (auto& node:graph.nodes) if (node.op==Operation::Listen)
+        ImGui::TextWrapped("Runs on %s",node.target.c_str());
+    }
     if (selectedWire_ >= 0) {
       auto& w = wires[selectedWire_];
       ImGui::SeparatorText("WIRE");
@@ -788,6 +955,127 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       auto& n = cards[card_];
       ImGui::PushID(card_);
       ImGui::SeparatorText(NodeTitle(n).c_str());
+      if (!graph.fragmentBase.empty() && n.definitionNode && graph.fragmentBase.size()<=262144) {
+        auto source=json::parse(graph.fragmentBase,nullptr,false);
+        if (source.is_object() && source.contains("nodes")) for (auto& node:source.at("nodes")) {
+          if (!node.is_object() || !node.contains("definitionNode") || node["definitionNode"]!=n.definitionNode) continue;
+          auto local=json(n);
+          local["x"]=node["x"];local["y"]=node["y"];
+          if (local!=node) {
+            ImGui::TextDisabled("Overridden on this actor");
+            if (ImGui::Button("Reset node to definition")) {
+              try {
+                auto reset=node.get<BehaviorNode>();
+                reset.x=n.x;reset.y=n.y;
+                n=std::move(reset);
+              } catch (const std::exception&) {fragmentMessage_="Invalid node snapshot";}
+            }
+          } else ImGui::TextDisabled("Inherited from definition");
+          break;
+        }
+      }
+      if (n.op==Operation::InputAction) {
+        if (ImGui::BeginCombo("Action",n.target.empty()?"Choose input":n.target.c_str())) {
+          for (auto& action:ActionNames(actor)) if (ImGui::Selectable(action.c_str(),n.target==action)) n.target=action;
+          ImGui::EndCombo();
+        }
+        ImGui::InputText("Action name",&n.target);
+        ImGui::TextWrapped("Bind this action in the actor Input tab. Held fires every step while down.");
+      }
+      if (n.op==Operation::FindComponent) {
+        ImGui::InputText("Component name",&n.target);
+        ImGui::TextWrapped("Requires a unique name on the supplied actor.");
+      }
+      if (n.op==Operation::Attach || n.op==Operation::AttachActor) {
+        if (n.op==Operation::Attach && n.binding.empty()) {
+          ImGui::TextWrapped("Legacy carry socket. The component offset follows the holder and the item counts as held.");
+        } else {
+          bool wired=std::any_of(wires.begin(),wires.end(),[&](const Wire& w){
+            return w.to>=0 && w.to<int(cards.size()) && &cards[w.to]==&n && (w.pin==1 || (w.pin>=4 && w.pin<BehaviorNode::firstExtra && BehaviorNode::parentOf(w.pin)==1));
+          });
+          ImGui::BeginDisabled(wired);
+          if (ImGui::BeginCombo("Attachment rule",n.binding.c_str())) {
+            for (auto rule:{"Keep World","Keep Relative","Snap","Offset"})
+              if (ImGui::Selectable(rule,n.binding==rule)) n.binding=rule;
+            ImGui::EndCombo();
+          }
+          ImGui::EndDisabled();
+          if (wired) ImGui::TextWrapped("Disconnect the offset before changing the attachment rule.");
+          ImGui::TextWrapped("Attaches this actor. Disable physics simulation first. Detach keeps the current world pose.");
+        }
+      }
+      if (n.op>=Operation::ParentActor && n.op<=Operation::ChildCount)
+        ImGui::TextWrapped("Target defaults to Self. Child indices start at zero. Use Actor Valid to check a missing result.");
+      if (n.op==Operation::SetVariable && n.type==Port::ActorRef) {
+        if (ImGui::Checkbox("Clear reference",&n.excludeMatch) && n.excludeMatch)
+          std::erase_if(wires,[&](auto& w){return w.to==card_ && w.pin==0;});
+      }
+      if (n.op==Operation::Hold) ImGui::SliderFloat("Carry distance (m)",&n.value,.25f,4.f);
+      if (n.op==Operation::Release) ImGui::SliderFloat("Throw speed (m/s)",&n.value,0,100);
+      if (n.op==Operation::RequestInteraction) ImGui::InputTextWithHint("Verb","Interact",&n.target);
+      if (n.op==Operation::AddImpulse || n.op==Operation::AddForce) ImGui::TextWrapped("Uses mass from the first collision box on the actor.");
+      if (n.op==Operation::LineTrace || (n.op>=Operation::TraceActor && n.op<=Operation::TraceNormal)) {
+        ImGui::TextWrapped("First vector is the world start, second is the world end.");
+        if (ImGui::BeginCombo("Channel",n.binding.empty()?"World + Actors":n.binding.c_str())) {
+          for (auto s:{"World + Actors","World","Actors","Triggers"})
+            if (ImGui::Selectable(s,n.binding==s)) n.binding=s;
+          ImGui::EndCombo();
+        }
+      }
+      if (n.binding.starts_with("event/")) {
+        ImGui::TextWrapped("Shared event  /  %s",n.target.c_str());
+        if (ImGui::Button("Edit event definition")) level_.openEvent=n.binding.substr(6);
+        if (n.op==Operation::Emit) ImGui::TextWrapped("Target defaults to self.");
+      } else if (n.op>=Operation::Entry && n.op<=Operation::InlineFragment) {
+        if (n.op!=Operation::Return) ImGui::InputText("Name",&n.target);
+        auto typePicker=[](const char* label,Port& type) {
+          int selected=type==Port::ActorRef?4:int(type)-1;
+          if (ImGui::Combo(label,&selected,"Bool\0Float\0Transform\0Vector\0Actor\0"))
+            type=selected==4?Port::ActorRef:Port(selected+1);
+        };
+        typePicker("Payload",n.type);
+        if (n.op==Operation::Listen || n.op==Operation::Emit) {
+          ImGui::InputTextWithHint("##primary","Primary field name",&n.payloadName);
+          ImGui::SeparatorText(n.op==Operation::Listen?"Event outputs":"Event inputs");
+          for (int k=0;k<int(n.eventFields.size());++k) {
+            ImGui::PushID(k);
+            auto& field=n.eventFields[k];
+            ImGui::InputText("Field",&field.name);
+            typePicker("Type",field.type);
+            bool remove=ImGui::SmallButton("Remove field");
+            ImGui::PopID();
+            if (remove) {
+              std::erase_if(wires,[&](Wire& w){
+                if (n.op==Operation::Emit && w.to==card_) {
+                  if (w.pin==BehaviorNode::firstExtra+k) return true;
+                  if (w.pin>BehaviorNode::firstExtra+k) --w.pin;
+                }
+                if (n.op==Operation::Listen && w.from==card_) {
+                  if (w.signal==k+1) return true;
+                  if (w.signal>k+1) --w.signal;
+                }
+                return false;
+              });
+              n.eventFields.erase(n.eventFields.begin()+k);
+              break;
+            }
+          }
+          if (n.eventFields.size()<BehaviorNode::maxExtra && ImGui::Button("+ Event field"))
+            n.eventFields.push_back({"Field"+std::to_string(n.eventFields.size()+2)});
+          ImGui::TextWrapped("Add Dispatch Event by name from the node search to copy these ports.");
+        }
+        if (n.op==Operation::Call || n.op==Operation::Emit)
+          ImGui::TextWrapped("Leave Actor disconnected for self. Wire an actor reference for another target.");
+        if (n.op==Operation::Listen) {
+          ImGui::TextWrapped("Connect execution and the fields your handler uses.");
+        }
+      }
+      if (n.op==Operation::SpawnActor && ImGui::BeginCombo("Actor class",n.targetAsset.empty()?"Choose...":n.targetAsset.c_str())) {
+        for (auto& a:app.actorAssets) if (a.kind==ActorKind::Object && ImGui::Selectable(a.name.c_str(),n.targetAsset==a.name))
+          n.targetAsset=a.name;
+        ImGui::EndCombo();
+      }
+      if (n.op==Operation::FindActor) ImGui::InputText("Instance name",&n.findName);
       ImGui::PushItemWidth(-1);
       if (IsVariable(n.op)) {
         for (auto& v:actor.logic.variables) if (v.id==n.componentId) {

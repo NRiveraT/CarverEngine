@@ -1,6 +1,6 @@
 // Fixed 1080p budget. History is lit density, never accumulated camera rays.
 bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderSettings& rs,
-                       const LocalProjections& projections,const SunCover& cover,
+                       const ActiveFogZones& activeZones,const LocalProjections& projections,const SunCover& cover,
                        const std::vector<GpuLight>& lights)
 {
   const bool hadHistory=fogValid_;
@@ -20,11 +20,12 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   } medium{};
   static_assert(FogZone::limit==4 && sizeof(Zone)==112 && offsetof(Medium,previousVP)==2512 && sizeof(Medium)==2640);
   static_assert(sizeof(Medium)<=uniformSlotBytes);
-  int count=0;
-  for (size_t i=0;i<std::min(rs.fogZones.size(),FogZone::limit);++i) {
+  const int count=activeZones.count;
+  if (!count && !(fu.fog.a>0)) { screenFogActive=false; return true; }
+  for (int slot=0;slot<count;++slot) {
+    const size_t i=activeZones.indices[slot];
     const auto& z=rs.fogZones[i];
-    if (!z.enabled || z.density<=0) continue;
-    auto& packed=medium.zones[count++];
+    auto& packed=medium.zones[slot];
     auto transform=FogTransform(z.transform);
     auto model=ToMatrix(transform);
     packed.inverseBox=glm::inverse(model);
@@ -35,12 +36,10 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     packed.wind=glm::vec4(glm::clamp(z.wind,-100.f,100.f),0);
     const auto& entry=fogFloors.entries[i];
     if (z.followFloor && entry.model==model && entry.id==z.id) {
-      const int slot=count-1;
       if (slot<2) medium.lowerFloors[slot]=entry.floor;
       else fu.upperFloors[slot-2]=entry.floor;
     }
   }
-  if (!count && fu.fog.a<=0) { screenFogActive=false; return true; }
   constexpr int width=120,height=68,depth=64;
   constexpr uint64_t bytesRequired=3ull*8*width*height*depth;
   static_assert(bytesRequired<=12ull*1024*1024);
@@ -118,7 +117,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     const auto* data=reinterpret_cast<const unsigned char*>(&value);
     for (size_t i=0;i<sizeof(value);++i) signature=(signature^data[i])*1099511628211ull;
   };
-  include(fu.fogVolume.w); include(medium.region);
+  include(fu.fogVolume.y); include(fu.fogVolume.w); include(medium.region);
   include(medium.enclosure); include(cover.ground);
   include(fu.fog); include(fu.fogHeight); include(fu.fogViewport);
   include(fu.sunDir); include(fu.sunColor); include(fu.shadow.x); include(fu.params.y);
@@ -133,7 +132,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   const glm::vec4 centre=fu.invViewProj*glm::vec4(0,0,.5f,1);
   const glm::vec3 forward=glm::normalize(glm::vec3(centre)/centre.w-glm::vec3(fu.cameraPos));
   const float elapsed=fu.cameraPos.w-fogPreviousEye_.w;
-  const bool reuse=hadHistory && fogView==0 && settingsSignature==fogSignature_ &&
+  const bool reuse=hadHistory && fogView<4 && settingsSignature==fogSignature_ &&
     elapsed>=0 && elapsed<.25f && glm::dot(forward,fogPreviousForward_)>.9f &&
     glm::length(glm::vec3(fu.cameraPos-fogPreviousEye_))<2.f;
   medium.previousVP=fogPreviousVP_;
@@ -191,7 +190,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     fogPreviousForward_=forward;
     fogSignature_=settingsSignature;
     fogLampSignature_=signature;
-    fogValid_=fogView==0;
+    fogValid_=fogView<4;
     ++fogFrame_;
   }
   fogDispatched=true;

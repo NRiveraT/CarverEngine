@@ -80,6 +80,24 @@ inline Kernel GGXKernel(int level)
   return kernel;
 }
 
+// Integrate the mirror mip before prefiltering. The Jacobian converts
+// an equal-area grid on a cube face to solid angle on the sphere.
+inline float MeanLuminance(const glm::vec4* cube)
+{
+  float mass=0,light=0;
+  constexpr int side=Field::side;
+  for(int y=0;y<side;++y) for(int x=0;x<side;++x) {
+    const float u=(2.f*x+1)/side-1,v=(2.f*y+1)/side-1;
+    const float r2=1+u*u+v*v;
+    const float w=1.f/(r2*std::sqrt(r2));
+    Color sum(0);
+    for(unsigned f=0;f<6;++f) sum+=Color(cube[f*Field::faceSize+y*side+x]);
+    mass+=6*w;
+    light+=w*glm::dot(sum,Color(.2126f,.7152f,.0722f));
+  }
+  return light/mass;
+}
+
 // All faces must be captured before convolution. Keep source mips intact
 // until the last sample, then overwrite only RGB below the mirror level.
 template<class Cancel>

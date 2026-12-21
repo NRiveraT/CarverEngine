@@ -11,6 +11,7 @@
 #include <carver/Exterior.h>
 #include <carver/Sdf.h>
 #include <carver/Shapes.h>
+#include <carver/PrimitiveResize.h>
 #include <carver/Surface.h>
 #include <live/Inspector.h>
 
@@ -46,36 +47,11 @@ ShapeFrame PrimitiveWorld(const ShapeFrame& shape, const Primitive& p)
   return f;
 }
 
-// The scale gizmo works on three numbers; map each kind's size to what its
-// axes mean (a sphere's radius on all three, a cylinder's radius on x and z).
-glm::vec3 GizmoSize(const Primitive& p)
-{
-  const glm::vec3 s = p.size;
-  switch (p.kind) {
-  case PrimitiveKind::Sphere: return glm::vec3(s.x);
-  case PrimitiveKind::Capsule:
-  case PrimitiveKind::Cylinder: return {s.x, s.y, s.x};
-  case PrimitiveKind::Torus: return {s.x, s.y, s.x};
-  default: return s;
-  }
-}
 
-void SetFromGizmoSize(Primitive& p, const glm::vec3& before, const glm::vec3& g)
+glm::mat4 PrimitiveMatrix(const ShapeFrame& frame, const Primitive& p)
 {
-  const glm::vec3 changed = glm::abs(g - before);
-  // The component the gizmo moved (uniform scaling moves all three).
-  const int axis = changed.x >= changed.y && changed.x >= changed.z ? 0 : changed.y >= changed.z ? 1 : 2;
-  const float v = std::max(g[axis], 0.05f);
-  switch (p.kind) {
-  case PrimitiveKind::Sphere: p.size.x = v; break;
-  case PrimitiveKind::Capsule:
-  case PrimitiveKind::Cylinder:
-  case PrimitiveKind::Torus:
-    if (axis == 1) p.size.y = v;
-    else p.size.x = v;
-    break;
-  default: p.size = glm::max(g, glm::vec3(0.05f)); break;
-  }
+  const auto scale = p.kind == PrimitiveKind::Ellipsoid ? PrimitiveExtent(p) : PrimitiveStretch(p);
+  return glm::scale(FrameMatrix(PrimitiveWorld(frame, p)), scale);
 }
 
 // Wireframe of a primitive in its own frame (the matrix is pushed).
@@ -91,13 +67,7 @@ void DrawPrimitive(const Primitive& p)
   case PrimitiveKind::Cone:
     Im3d::DrawCone2(Im3d::Vec3(0, -s.y, 0), Im3d::Vec3(0, s.y, 0), std::max(p.size.x, 0.0f), std::max(p.size.z, 0.0f), 24);
     break;
-  case PrimitiveKind::Ellipsoid: {
-    const glm::mat4 m = glm::scale(glm::mat4(1.0f), s);
-    Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&m));
-    Im3d::DrawSphere(o, 1.0f, 24);
-    Im3d::PopMatrix();
-    break;
-  }
+  case PrimitiveKind::Ellipsoid: Im3d::DrawSphere(o, 1.0f, 24); break;
   case PrimitiveKind::Torus:
     Im3d::DrawCircle(o, up, s.x + s.y, 32);
     Im3d::DrawCircle(o, up, std::max(s.x - s.y, 0.0f), 32);
@@ -128,7 +98,25 @@ void SizeLabels(PrimitiveKind k, const char* out[3])
   }
 }
 
+void PrimitiveDimensions(Primitive& p)
+{
+  auto half = PrimitiveExtent(p);
+  if (ui::DragVec3("half extents (m)", half, .02f)) SetPrimitiveExtents(p, half);
+  ImGui::SetItemTooltip("Distance from the center to each face along local X, Y and Z.");
+  if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Ellipsoid) return;
+
+  ImGui::TextDisabled("Base shape before scaling");
+  const char* labels[3];
+  SizeLabels(p.kind, labels);
+  for (int i = 0; i < 3; ++i)
+    if (labels[i]) {
+      const float min = p.kind == PrimitiveKind::Cone && i != 1 ? 0.f : .05f;
+      ImGui::DragFloat(ui::Label(labels[i]), &p.size[i], .02f, min, 500.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    }
+}
+
 constexpr ShapePreset kPresets[] = {
+    ShapePreset::Landmass, ShapePreset::SurfacePath,
     ShapePreset::Box, ShapePreset::Sphere, ShapePreset::Cylinder, ShapePreset::Capsule,
     ShapePreset::Cone, ShapePreset::Ellipsoid, ShapePreset::Torus, ShapePreset::Path,
     ShapePreset::Skylight, ShapePreset::Alcove, ShapePreset::Room, ShapePreset::Shaft,
@@ -188,9 +176,10 @@ void CarverEditor::RefreshShapes()
   Shape* s = SelectedShape();
   if (!s) {
     shape_ = 0;
-    primitive_ = -1;
-  } else if (primitive_ >= static_cast<int>(s->primitives.size())) {
-    primitive_ = -1;
+    pathPoint_ = primitive_ = -1;
+  } else {
+    if (primitive_ >= int(s->primitives.size())) primitive_ = -1;
+    if (pathPoint_ >= int(s->pathPoints.size())) pathPoint_ = -1;
   }
 }
 
@@ -201,7 +190,6 @@ void CarverEditor::AddShape(App& app, Shape s)
   layout_.shapes.push_back(s);
   SelectShape(s.id);
   pathPoint_ = -1;
-  if (s.primitives.size() == 1 && !s.floorCut) primitive_ = 0;
   app.focusOwner = this;
 }
 
@@ -213,7 +201,9 @@ void CarverEditor::ShellSection(RockShell& shell)
 {
   ImGui::PushID("shell");
   inspect::Inspect("rock mode", shell.mode);
-  if (shell.Exposed()) {
+  if (layout_.background==Background::Rock) {
+    ImGui::TextDisabled("Switch the world background to Empty for a visible outside shell.");
+  } else if (shell.Exposed()) {
     auto distance = [](const char* label, float& value, float minimum, float maximum) {
       ImGui::DragFloat(ui::Label(label), &value, .05f, minimum, maximum, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
     };
@@ -222,7 +212,7 @@ void CarverEditor::ShellSection(RockShell& shell)
     distance("floor thickness", shell.floor, .5f, 30);
     distance("variation", shell.variation, 0, 5);
     distance("rock blend", shell.blend, 0, 5);
-    ImGui::TextWrapped("Finite rock. Carve through it with Shapes. Nearby buried terrain can cover this shell.");
+    ImGui::TextWrapped("Finite rock. Subtractive shapes create openings. Nearby buried terrain can cover this shell.");
   } else ImGui::TextDisabled("Buried under the terrain. Exposed adds a finite shell.");
   ImGui::PopID();
 }
@@ -241,15 +231,22 @@ void CarverEditor::ExteriorSettings()
 
 // The shape presets in the Place list (ids "cave.shape.<slug>").
 namespace {
-constexpr const char* kPresetSlug[] = {"skylight", "alcove", "room", "shaft", "pillar", "boulder", "arch", "empty", "box", "sphere", "cylinder", "capsule", "cone", "ellipsoid", "torus", "path"};
+constexpr const char* kPresetSlug[] = {"skylight", "alcove", "room", "shaft", "pillar", "boulder", "arch", "empty", "box", "sphere", "cylinder", "capsule", "cone", "ellipsoid", "torus", "path","landmass","surfacepath"};
 }
 
 void CarverEditor::ShapePlaceItems(std::vector<PlaceItem>& items)
 {
   for (ShapePreset preset : kPresets) {
     const int i = static_cast<int>(preset);
-    constexpr int icons[] = {ui::kPicBox, ui::kPicSphere, ui::kPicCylinder, ui::kPicCapsule,
-                             ui::kPicCone, ui::kPicEllipsoid, ui::kPicTorus, ui::kPicPath};
+    if (preset == ShapePreset::Landmass || preset == ShapePreset::SurfacePath) {
+      const bool land = preset == ShapePreset::Landmass;
+      items.push_back({std::string("cave.shape.") + kPresetSlug[i], "Shapes", ShapePresetName(preset),
+                       land ? ui::kPicRoom : ui::kPicPath,
+                       land ? "Create a finite terrain solid." : "Grade a landmass or build a solid trail in open space."});
+      continue;
+    }
+    constexpr int icons[] = {ui::kPicBox,  ui::kPicSphere,    ui::kPicCylinder, ui::kPicCapsule,
+                             ui::kPicCone, ui::kPicEllipsoid, ui::kPicTorus,    ui::kPicPath};
     const int icon = preset < ShapePreset::Box ? ui::kPicSkylight + i : icons[i - int(ShapePreset::Box)];
     items.push_back({std::string("cave.shape.") + kPresetSlug[i], "Shapes", ShapePresetName(preset), icon,
                      Attaches(preset) ? "Click a chamber's or passage's wall or ceiling: it stays on it."
@@ -281,182 +278,210 @@ void CarverEditor::ShapeSection(App& app)
   }
   ImGui::PushID(static_cast<int>(s->id));
   inspect::Inspect("name", s->name);
-  int mode = static_cast<int>(s->mode);
-  ImGui::RadioButton("Carve", &mode, 0);
-  ImGui::SameLine();
-  ImGui::RadioButton("Fill", &mode, 1);
-  s->mode = static_cast<ShapeMode>(mode);
-  ImGui::SetItemTooltip("Carve: open space. Fill: rock, wherever it is.");
-  if (s->mode == ShapeMode::Carve) {
-    ImGui::Checkbox(ui::Label("floor at its y = 0"), &s->floorCut);
-    inspect::Reset(s->floorCut, inspect::Defaults<Shape>().floorCut);
-    ImGui::SetItemTooltip("On: cut at its own y = 0 like chambers and passages (a sphere is a dome), and its floor\n"
-                          "joins theirs. Off: it cuts through floors too (shafts, skylights, holes in the floor).");
-  }
-  ImGui::DragFloat(ui::Label("blend (m)"), &s->blend, 0.02f, 0.0f, 5.0f);
-  inspect::Reset(s->blend, inspect::Defaults<Shape>().blend);
-  s->blend = std::max(s->blend, 0.0f);
+  if (s->IsTerrain())
+    TerrainSection(app, *s);
+  else {
+    const char* operations[] = {"Additive", "Subtractive"};
+    int operation = s->mode == ShapeMode::Fill ? 0 : 1;
+    if (ImGui::Combo("Brush Type", &operation, operations, 2))
+      s->mode = operation == 0 ? ShapeMode::Fill : ShapeMode::Carve;
+    ImGui::SetItemTooltip("Add or remove rock. The Outliner sets the order.");
+    if (s->mode == ShapeMode::Carve) {
+      ImGui::Checkbox(ui::Label("floor at its y = 0"), &s->floorCut);
+      inspect::Reset(s->floorCut, inspect::Defaults<Shape>().floorCut);
+      ImGui::SetItemTooltip("Clip the shape at local Y = 0. Attached floors join their host's floor.");
+    }
+    if (s->JoinsRoom())
+      ImGui::TextWrapped("Shares its host's floor. Disable the floor or detach to reorder this shape.");
+    else if (!layout_.orderedShapes)
+      ImGui::TextWrapped("Legacy rules. Move a brush in the Outliner to enable ordered operations.");
+    else if (layout_.background == Background::Empty)
+      ImGui::TextWrapped("Brushes run in Outliner order. Rooms and passages hollow the result.");
+    ImGui::DragFloat(ui::Label("blend (m)"), &s->blend, 0.02f, 0.0f, 5.0f);
+    inspect::Reset(s->blend, inspect::Defaults<Shape>().blend);
+    s->blend = std::max(s->blend, 0.0f);
 
-  Attach& a = s->attach;
-  if (a.kind == AttachKind::Chamber) {
-    const Chamber* c = layout_.FindChamber(a.id);
-    ImGui::Text("On chamber %s", c ? c->name.c_str() : "?");
-    float angle = a.s * 360.0f;
-    if (ImGui::DragFloat(ui::Label("position on wall (deg)"), &angle, 0.5f)) a.s = std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f) / 360.0f;
-    if (c && a.height >= c->height) {
-      ImGui::TextDisabled("At the top of the dome");
-      ImGui::SameLine();
-      if (ImGui::SmallButton("Onto the wall")) a.height = 0.5f * c->height;
-    } else {
-      ImGui::DragFloat(ui::Label("height on wall (m)"), &a.height, 0.05f, 0.0f, c ? c->height : 100.0f);
-      if (c) {
+    Attach& a = s->attach;
+    if (a.kind == AttachKind::Chamber) {
+      const Chamber* c = layout_.FindChamber(a.id);
+      ImGui::Text("On chamber %s", c ? c->name.c_str() : "?");
+      float angle = a.s * 360.0f;
+      if (ImGui::DragFloat(ui::Label("position on wall (deg)"), &angle, 0.5f))
+        a.s = std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f) / 360.0f;
+      if (c && a.height >= c->height) {
+        ImGui::TextDisabled("At the top of the dome");
         ImGui::SameLine();
-        if (ImGui::SmallButton("Top")) a.height = 1000.0f;
-      }
-    }
-  } else if (a.kind == AttachKind::Passage) {
-    const Passage* p = layout_.FindPassage(a.id);
-    ImGui::Text("On passage %s", p ? p->name.c_str() : "?");
-    ImGui::DragFloat(ui::Label("distance along (m)"), &a.s, 0.1f, 0.0f, 10000.0f);
-    ImGui::SliderFloat(ui::Label("around (deg)"), &s->aroundDeg, 0.0f, 180.0f, "%.0f");
-    inspect::Reset(s->aroundDeg, inspect::Defaults<Shape>().aroundDeg);
-    ImGui::SetItemTooltip("0 = right floor edge, 90 = ceiling, 180 = left floor edge");
-  } else {
-    ImGui::TextDisabled("Free (not attached to a chamber or passage)");
-  }
-  if (a.kind != AttachKind::None) {
-    if (ImGui::Checkbox(ui::Label("y along the surface normal"), &s->alignToNormal) && view.valid) {
-      ShapeFrame attach;
-      if (ShapeAttachFrame(layout_, *s, attach)) SetShapeWorldFrame(*s, attach, view.frame);  // stays where it is
-    }
-    ImGui::SetItemTooltip("On: its y axis points out of the surface into the rock (skylights, shafts).\n"
-                          "Off: y stays the chamber's or passage's up and z points into the rock (alcoves: level floor).");
-    if (ImGui::SmallButton("Detach (keep it where it is)") && view.valid) {
-      a = {};
-      SetShapeWorldFrame(*s, ShapeFrame{}, view.frame);
-    }
-  }
-  inspect::Inspect(a.kind == AttachKind::None ? "position" : "offset", s->pos);
-  inspect::Inspect("rotation (deg)", s->rotationDeg, inspect::Defaults<Shape>().rotationDeg);
-
-  if (!s->pathPoints.empty()) {
-    ImGui::SeparatorText("Path");
-    ImGui::DragFloat("Radius (m)", &s->pathRadius, .05f, .1f, 50, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::Checkbox("Closed loop", &s->closedPath);
-    auto& points = s->pathPoints;
-    if (ImGui::Button("Add point")) {
-      const auto step = points.size() > 1 ? points.back() - points[points.size() - 2] : glm::vec3(0, 2, 0);
-      points.push_back(points.back() + step);
-      pathPoint_ = int(points.size()) - 1;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Whole path")) pathPoint_ = -1;
-    ImGui::TextWrapped("Select a point and use W to move it in the viewport.");
-    for (int i = 0; i < int(points.size()); ++i) {
-      ImGui::PushID(i);
-      const auto label = "Point " + std::to_string(i + 1);
-      if (ImGui::Selectable(label.c_str(), pathPoint_ == i)) pathPoint_ = i;
-      if (pathPoint_ == i) {
-        inspect::Inspect("local position", points[i]);
-        if (points.size() > 2 && ImGui::SmallButton("Remove point")) {
-          points.erase(points.begin() + i);
-          pathPoint_ = -1;
+        if (ImGui::SmallButton("Onto the wall")) a.height = 0.5f * c->height;
+      } else {
+        ImGui::DragFloat(ui::Label("height on wall (m)"), &a.height, 0.05f, 0.0f, c ? c->height : 100.0f);
+        if (c) {
+          ImGui::SameLine();
+          if (ImGui::SmallButton("Top")) a.height = 1000.0f;
         }
       }
-      ImGui::PopID();
+    } else if (a.kind == AttachKind::Passage) {
+      const Passage* p = layout_.FindPassage(a.id);
+      ImGui::Text("On passage %s", p ? p->name.c_str() : "?");
+      ImGui::DragFloat(ui::Label("distance along (m)"), &a.s, 0.1f, 0.0f, 10000.0f);
+      ImGui::SliderFloat(ui::Label("around (deg)"), &s->aroundDeg, 0.0f, 180.0f, "%.0f");
+      inspect::Reset(s->aroundDeg, inspect::Defaults<Shape>().aroundDeg);
+      ImGui::SetItemTooltip("0 = right floor edge, 90 = ceiling, 180 = left floor edge");
+    } else {
+      ImGui::TextDisabled("Free (not attached to a chamber or passage)");
     }
-  } else {
-  ImGui::SeparatorText("Primitives");
-  ImGui::TextDisabled("Combined top to bottom; each with everything above it.");
-  for (int i = 0; i < static_cast<int>(s->primitives.size()); ++i) {
-    const Primitive& p = s->primitives[i];
-    ImGui::PushID(i);
-    const char* op = i == 0 ? "" : p.op == CombineOp::Union ? "+ " : p.op == CombineOp::Subtract ? "- " : "& ";
-    const std::string label = std::string(op) + KindName(p.kind) + "##prim";
-    if (ImGui::Selectable(label.c_str(), i == primitive_)) primitive_ = i == primitive_ ? -1 : i;
-    ImGui::PopID();
-  }
-  if (ImGui::BeginCombo("##add", "Add primitive", ImGuiComboFlags_NoArrowButton)) {
-    boost::mp11::mp_for_each<boost::describe::describe_enumerators<PrimitiveKind>>([&](auto D) {
-      if (ImGui::Selectable(D.name)) {
-        Primitive p;
-        p.kind = D.value;
-        p.size = D.value == PrimitiveKind::Box ? glm::vec3(1.0f) : glm::vec3(1.0f, 1.0f, 0.5f);
-        if (D.value == PrimitiveKind::Torus) p.size = {2.0f, 0.5f, 0.0f};
-        if (!s->primitives.empty()) p.pos = s->primitives.back().pos + glm::vec3(1.0f, 0.0f, 0.0f);
-        s->primitives.push_back(p);
-        primitive_ = static_cast<int>(s->primitives.size()) - 1;
+    if (a.kind != AttachKind::None) {
+      if (ImGui::Checkbox(ui::Label("y along the surface normal"), &s->alignToNormal) && view.valid) {
+        ShapeFrame attach;
+        if (ShapeAttachFrame(layout_, *s, attach)) SetShapeWorldFrame(*s, attach, view.frame); // stays where it is
       }
-    });
-    ImGui::EndCombo();
-  }
-  if (primitive_ >= 0 && primitive_ < static_cast<int>(s->primitives.size())) {
-    const int i = primitive_;
-    ImGui::SameLine();
-    ImGui::BeginDisabled(i == 0);
-    if (ImGui::ArrowButton("up", ImGuiDir_Up)) std::swap(s->primitives[i], s->primitives[i - 1]), --primitive_;
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(i + 1 >= static_cast<int>(s->primitives.size()));
-    if (ImGui::ArrowButton("down", ImGuiDir_Down)) std::swap(s->primitives[i], s->primitives[i + 1]), ++primitive_;
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Duplicate")) {
-      Primitive copy = s->primitives[i];
-      copy.pos += glm::vec3(0.5f, 0.0f, 0.0f);
-      s->primitives.insert(s->primitives.begin() + i + 1, copy);
-      ++primitive_;
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Remove")) {
-      s->primitives.erase(s->primitives.begin() + i);
-      primitive_ = -1;
-    }
-  }
-  if (primitive_ >= 0 && primitive_ < static_cast<int>(s->primitives.size())) {
-    Primitive& p = s->primitives[primitive_];
-    ImGui::PushID("prim");
-    const Primitive& pd = inspect::Defaults<Primitive>();
-    inspect::Inspect("kind", p.kind);
-    if (primitive_ > 0) {
-      inspect::Inspect("combine", p.op, pd.op);
-      ImGui::DragFloat(ui::Label("smooth (m)"), &p.smooth, 0.02f, 0.0f, 10.0f);
-      inspect::Reset(p.smooth, pd.smooth);
-      p.smooth = std::max(p.smooth, 0.0f);
-    }
-    inspect::Inspect("position", p.pos);
-    inspect::Inspect("rotation (deg)", p.rotationDeg, pd.rotationDeg);
-    const char* labels[3];
-    SizeLabels(p.kind, labels);
-    for (int k = 0; k < 3; ++k)
-      if (labels[k]) {
-        ImGui::DragFloat(ui::Label(labels[k]), &p.size[k], 0.02f, 0.0f, 500.0f);
-        p.size[k] = std::max(p.size[k], p.kind == PrimitiveKind::Cone && k != 1 ? 0.0f : 0.05f);
+      ImGui::SetItemTooltip("Point the Y axis into the surface. Turn off to keep it upright.");
+      if (ImGui::SmallButton("Detach (keep it where it is)") && view.valid) {
+        a = {};
+        SetShapeWorldFrame(*s, ShapeFrame{}, view.frame);
       }
-    if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Cylinder) {
-      ImGui::DragFloat(ui::Label("edge rounding (m)"), &p.rounding, 0.01f, 0.0f, 10.0f);
-      inspect::Reset(p.rounding, pd.rounding);
-      p.rounding = std::max(p.rounding, 0.0f);
     }
-    ImGui::PopID();
-  } else {
-    ImGui::TextDisabled("Select a primitive to edit it (or click its centre in the view).");
-  }
+    inspect::Inspect(a.kind == AttachKind::None ? "position" : "offset", s->pos);
+    inspect::Inspect("rotation (deg)", s->rotationDeg, inspect::Defaults<Shape>().rotationDeg);
 
-  }
-  ImGui::SeparatorText("Result");
-  if (!view.valid) {
-    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "Invalid: its surface point could not be found.");
-  } else if (s->mode == ShapeMode::Carve) {
-    if (!shapeSdf_ || (!shapeSdf_->Terrain() && !shapeSdf_->HasShells())) ImGui::TextDisabled("Exterior not built yet.");
-    else if (view.opens) ImGui::Text("Opens to the outside at (%.1f, %.1f, %.1f)", view.exit.x, view.exit.y, view.exit.z);
-    else ImGui::TextDisabled("Does not reach exterior air.");
+    if (!s->pathPoints.empty()) {
+      ImGui::SeparatorText("Path");
+      ImGui::DragFloat("Radius (m)", &s->pathRadius, .05f, .1f, 50, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+      ImGui::Checkbox("Closed loop", &s->closedPath);
+      auto& points = s->pathPoints;
+      if (ImGui::Button("Add point") && points.size() < TerrainField::maxPoints) {
+        const auto step = points.size() > 1 ? points.back() - points[points.size() - 2] : glm::vec3(0, 2, 0);
+        points.push_back(points.back() + step);
+        pathPoint_ = int(points.size()) - 1;
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Whole path")) pathPoint_ = -1;
+      ImGui::TextWrapped("Drag a point, Alt-drag to copy, or use W for axis movement.");
+      for (int i = 0; i < int(points.size()); ++i) {
+        ImGui::PushID(i);
+        const auto label = "Point " + std::to_string(i + 1);
+        if (ImGui::Selectable(label.c_str(), pathPoint_ == i)) pathPoint_ = i;
+        if (pathPoint_ == i) {
+          inspect::Inspect("local position", points[i]);
+          if (points.size() > 2 && ImGui::SmallButton("Remove point")) {
+            points.erase(points.begin() + i);
+            pathPoint_ = -1;
+          }
+        }
+        ImGui::PopID();
+      }
+    } else {
+      const bool single = s->primitives.size() == 1;
+      if (single) {
+        auto& p = s->primitives.front();
+        ImGui::SeparatorText(KindName(p.kind));
+        PrimitiveDimensions(p);
+        ImGui::TextDisabled("Q faces    W move    E rotate    R scale");
+        ImGui::SetItemTooltip("Alt resizes around the center. Escape cancels a face drag.");
+        if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Cylinder)
+          ImGui::DragFloat("Round all edges", &p.rounding, .01f, 0, 10, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+      }
+      if (!single || ImGui::CollapsingHeader("Compound shape")) {
+        if (!single) ImGui::SeparatorText("Primitives");
+        ImGui::TextDisabled("Select a part to edit its faces. Deselect to scale together.");
+        for (int i = 0; i < static_cast<int>(s->primitives.size()); ++i) {
+          const Primitive& p = s->primitives[i];
+          ImGui::PushID(i);
+          const char* op = i == 0 ? "" : p.op == CombineOp::Union ? "+ " : p.op == CombineOp::Subtract ? "- " : "& ";
+          const std::string label = std::string(op) + KindName(p.kind) + "##prim";
+          if (ImGui::Selectable(label.c_str(), i == primitive_)) primitive_ = i == primitive_ ? -1 : i;
+          ImGui::PopID();
+        }
+        if (s->primitives.size() < 128 && ImGui::BeginCombo("##add", "Add primitive", ImGuiComboFlags_NoArrowButton)) {
+          boost::mp11::mp_for_each<boost::describe::describe_enumerators<PrimitiveKind>>([&](auto D) {
+            if (ImGui::Selectable(D.name)) {
+              Primitive p;
+              p.kind = D.value;
+              p.size = D.value == PrimitiveKind::Box ? glm::vec3(1.0f) : glm::vec3(1.0f, 1.0f, 0.5f);
+              if (D.value == PrimitiveKind::Torus) p.size = {2.0f, 0.5f, 0.0f};
+              if (!s->primitives.empty()) p.pos = s->primitives.back().pos + glm::vec3(1.0f, 0.0f, 0.0f);
+              s->primitives.push_back(p);
+              primitive_ = static_cast<int>(s->primitives.size()) - 1;
+            }
+          });
+          ImGui::EndCombo();
+        }
+        if (primitive_ >= 0 && primitive_ < static_cast<int>(s->primitives.size())) {
+          const int i = primitive_;
+          ImGui::SameLine();
+          ImGui::BeginDisabled(i == 0);
+          if (ImGui::ArrowButton("up", ImGuiDir_Up)) std::swap(s->primitives[i], s->primitives[i - 1]), --primitive_;
+          ImGui::EndDisabled();
+          ImGui::SameLine();
+          ImGui::BeginDisabled(i + 1 >= static_cast<int>(s->primitives.size()));
+          if (ImGui::ArrowButton("down", ImGuiDir_Down)) std::swap(s->primitives[i], s->primitives[i + 1]), ++primitive_;
+          ImGui::EndDisabled();
+          ImGui::SameLine();
+          if (ImGui::SmallButton("Duplicate") && s->primitives.size() < 128) {
+            Primitive copy = s->primitives[i];
+            copy.pos += glm::vec3(0.5f, 0.0f, 0.0f);
+            s->primitives.insert(s->primitives.begin() + i + 1, copy);
+            ++primitive_;
+          }
+          ImGui::SameLine();
+          if (ImGui::SmallButton("Remove")) {
+            s->primitives.erase(s->primitives.begin() + i);
+            primitive_ = -1;
+          }
+        }
+        if (primitive_ >= 0 && primitive_ < static_cast<int>(s->primitives.size())) {
+          Primitive& p = s->primitives[primitive_];
+          ImGui::PushID("prim");
+          const Primitive& pd = inspect::Defaults<Primitive>();
+          const auto previousKind = p.kind;
+          if (inspect::Inspect("kind", p.kind) && p.kind != previousKind) p.stretch = glm::vec3(1.f);
+          if (primitive_ > 0) {
+            inspect::Inspect("combine", p.op, pd.op);
+            ImGui::DragFloat(ui::Label("smooth (m)"), &p.smooth, 0.02f, 0.0f, 10.0f);
+            inspect::Reset(p.smooth, pd.smooth);
+            p.smooth = std::max(p.smooth, 0.0f);
+          }
+          inspect::Inspect("position", p.pos);
+          inspect::Inspect("rotation (deg)", p.rotationDeg, pd.rotationDeg);
+          if (!single) PrimitiveDimensions(p);
+          if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Cylinder) {
+            ImGui::DragFloat(ui::Label("round all edges (m)"), &p.rounding, 0.01f, 0.0f, 10.0f);
+            inspect::Reset(p.rounding, pd.rounding);
+            p.rounding = std::max(p.rounding, 0.0f);
+          }
+          ImGui::PopID();
+        } else {
+          if (!single) ImGui::TextDisabled("Click a part center in the viewport to edit it.");
+        }
+      }
+    }
+    ImGui::SeparatorText("Result");
+    if (!view.valid) {
+      ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "Invalid: its surface point could not be found.");
+    } else if (layout_.background==Background::Empty) {
+      ImGui::TextDisabled("%s",s->mode==ShapeMode::Fill ? "Builds finite rock." : "Cuts existing rock.");
+    } else if (layout_.background==Background::Rock) {
+      ImGui::TextDisabled("Solid background. Subtractive shapes open space in the rock.");
+    } else if (shapeSdf_ && shapeSdf_->StandaloneSolids()) {
+      ImGui::TextDisabled("%s", s->mode == ShapeMode::Fill ? "Adds solid rock." : "Cuts earlier solids.");
+    } else if (shapeSdf_ && !shapeSdf_->HasLandmass() && layout_.chambers.empty() && layout_.passages.empty()) {
+      ImGui::TextWrapped("Solid background. Switch to Empty in Carver world for freestanding solids.");
+    } else if (s->mode == ShapeMode::Carve) {
+      if (!shapeSdf_ || (!shapeSdf_->Terrain() && !shapeSdf_->HasShells()))
+        ImGui::TextDisabled("Exterior not built yet.");
+      else if (view.opens)
+        ImGui::Text("Opens to the outside at (%.1f, %.1f, %.1f)", view.exit.x, view.exit.y, view.exit.z);
+      else
+        ImGui::TextDisabled("Does not reach exterior air.");
+    }
   }
   if (ImGui::Button("Duplicate shape")) {
     Shape copy = *s;
-    if (copy.attach.kind == AttachKind::Chamber) copy.attach.s = std::fmod(copy.attach.s + 0.05f, 1.0f);
-    else if (copy.attach.kind == AttachKind::Passage) copy.attach.s += 2.0f;
-    else copy.pos += glm::vec3(2.0f, 0.0f, 0.0f);
+    if (copy.attach.kind == AttachKind::Chamber)
+      copy.attach.s = std::fmod(copy.attach.s + 0.05f, 1.0f);
+    else if (copy.attach.kind == AttachKind::Passage)
+      copy.attach.s += 2.0f;
+    else
+      copy.pos += glm::vec3(2.0f, 0.0f, 0.0f);
     copy.name = copy.name.substr(0, copy.name.find_last_of(' '));
     ImGui::PopID();
     ImGui::PopID();
@@ -493,9 +518,10 @@ void CarverEditor::ShapeOverlay(App& app)
     if (!s.pathPoints.empty()) {
       Im3d::BeginPoints();
       for (int i = 0; i < int(s.pathPoints.size()); ++i)
-        Im3d::Vertex(I3(v.frame.ToWorld(s.pathPoints[i])), Px(i == pathPoint_ ? 16.f : 10.f), Im3d::Color(1.f, .8f, .2f, alpha));
+        Im3d::Vertex(I3(PointWorld(s,v.frame,i)), Px(selected && i == pathPoint_ ? 16.f : 10.f), Im3d::Color(1.f, .8f, .2f, alpha));
       Im3d::End();
     }
+    if (s.IsTerrain()) TerrainOutline(s,v.frame,selected);
     const auto path = PathSegments(s);
     const auto& display = s.pathPoints.empty() ? s.primitives : path;
     for (int i = 0; i < int(display.size()); ++i) {
@@ -506,7 +532,7 @@ void CarverEditor::ShapeOverlay(App& app)
                       : s.mode == ShapeMode::Fill    ? Im3d::Color(0.55f, 0.7f, 1.0f, alpha)
                                                      : Im3d::Color(0.45f, 1.0f, 0.45f, alpha);
       if (active) c = Im3d::Color(1.0f, 1.0f, 0.6f, 1.0f);
-      const glm::mat4 m = FrameMatrix(PrimitiveWorld(v.frame, p));
+      const glm::mat4 m = PrimitiveMatrix(v.frame, p);
       Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&m));
       Im3d::PushSize(Px(active ? 3.5f : selected || hovered ? 2.5f : 1.5f));
       Im3d::PushColor(c);
@@ -537,7 +563,7 @@ void CarverEditor::ShapeOverlay(App& app)
       Im3d::Vertex(Im3d::Vec3(0.0f), Im3d::Color(0.3f, 0.5f, 1, 1));
       Im3d::Vertex(Im3d::Vec3(0, 0, 1), Im3d::Color(0.3f, 0.5f, 1, 1));
       Im3d::End();
-      if (s.mode == ShapeMode::Carve && s.floorCut) {
+      if (!s.IsTerrain() && s.mode == ShapeMode::Carve && s.floorCut) {
         Im3d::PushColor(Im3d::Color(1.0f, 0.75f, 0.2f, 0.6f));
         Im3d::DrawQuad(Im3d::Vec3(0.0f), Im3d::Vec3(0, 1, 0), Im3d::Vec2(2.0f, 2.0f));
         Im3d::PopColor();
@@ -565,9 +591,9 @@ void CarverEditor::ShapePicks(const App& app, const std::function<void(const glm
     if (s.id != shape_ && !app.view.show.shapes) continue;
     if (s.id == shape_)
       for (int i = 0; i < int(s.pathPoints.size()); ++i)
-        test(it->second.frame.ToWorld(s.pathPoints[i]), Pick::PathPoint, s.id, i);
+        test(PointWorld(s,it->second.frame,i), Pick::PathPoint, s.id, i);
     test(it->second.frame.origin, Pick::ShapeOrigin, s.id, -1);
-    if (s.id != shape_) continue;
+    if (s.id != shape_ || s.primitives.size()==1) continue;
     for (int i = 0; i < static_cast<int>(s.primitives.size()); ++i) test(it->second.frame.ToWorld(s.primitives[i].pos), Pick::ShapePrimitive, s.id, i);
   }
 }
@@ -582,6 +608,8 @@ Shape CarverEditor::ShapeAtRay(const App& app, ShapePreset preset, const glm::ve
   float t = 0.0f;
   if (sdf && sdf->Raycast(ro, rd, 500.0f, t)) {
     const glm::vec3 hit = ro + rd * t;
+    if (preset == ShapePreset::SurfacePath) return SurfacePathAt(hit, sdf->Land(), true, layout_.params.voxelSize);
+    if (s.IsTerrain()) { s.pos=hit; return s; }
     const uint32_t element = sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f));
     AttachKind kind = AttachKind::None;
     if (layout_.FindChamber(element)) kind = AttachKind::Chamber;
@@ -624,7 +652,14 @@ Shape CarverEditor::ShapeAtRay(const App& app, ShapePreset preset, const glm::ve
       if (Attaches(preset)) s.alignToNormal = true;
     }
   } else {
-    s.pos = app.camera.position + app.camera.Forward() * 15.0f;
+    if (s.IsTerrain()) {
+      const float ground=std::abs(rd.y)>.0001f ? -ro.y/rd.y : -1;
+      s.pos=ro+rd*(ground>0 && ground<500 ? ground:15.f);
+      if (preset == ShapePreset::SurfacePath) return SurfacePathAt(s.pos, nullptr, false, layout_.params.voxelSize);
+    } else {
+      s.pos = app.camera.position + app.camera.Forward() * 15.0f;
+      if (layout_.background==Background::Empty && preset>=ShapePreset::Box) s.mode=ShapeMode::Fill;
+    }
   }
   return s;
 }
@@ -637,9 +672,10 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
   ShapeFrame frame;
   frame.origin = attach.ToWorld(s.pos);
   frame.rot = attach.rot * RotationFromEulerDeg(s.rotationDeg);
+  if (s.IsTerrain()) TerrainOutline(s,frame,true);
   const auto path = PathSegments(s);
   for (const Primitive& p : (s.pathPoints.empty() ? s.primitives : path)) {
-    const glm::mat4 m = FrameMatrix(PrimitiveWorld(frame, p));
+    const glm::mat4 m = PrimitiveMatrix(frame, p);
     Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&m));
     Im3d::PushSize(Px(2.0f));
     Im3d::PushColor(p.op == CombineOp::Subtract ? Im3d::Color(1.0f, 0.45f, 0.35f, 0.9f) : Im3d::Color(1.0f, 0.85f, 0.3f, 0.9f));
@@ -656,6 +692,68 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
 // ---------------------------------------------------------------------------
 // Handles
 // ---------------------------------------------------------------------------
+// Q uses the same axis projection and snapping as BlockTool. A face drag is
+// always evaluated against its initial primitive, even at a size constraint.
+void CarverEditor::ShapeFaces(App& app)
+{
+  auto* s = SelectedShape();
+  if (!app.pointerMode || app.focusOwner != this || !s || !app.placing.empty() || painting || s->IsTerrain() ||
+      !s->pathPoints.empty() || app.actorEditorFocused) {
+    face_ = {};
+    return;
+  }
+  const int i = s->primitives.size() == 1 ? 0 : primitive_;
+  if (face_.shape != s->id || face_.index != i) face_ = {};
+  if (i < 0 || i >= int(s->primitives.size())) return;
+  const auto& view = shapeView_[s->id];
+  if (!view.valid) return;
+  auto& p = s->primitives[i];
+  const auto& io = ImGui::GetIO();
+  const glm::vec2 mouse = app.input.mousePixels;
+  if (face_.axis >= 0) {
+    app.clickConsumed = true;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+      p = face_.before;
+      face_ = {};
+      return;
+    }
+    const auto axis = face_.projected;
+    float travel = glm::dot(mouse - face_.start, axis) / glm::dot(axis, axis);
+    if (app.view.snapMove > 0 && app.view.snap != io.KeyCtrl) travel = std::round(travel / app.view.snapMove) * app.view.snapMove;
+    p = DragPrimitiveFace(face_.before, face_.axis, face_.sign, travel, face_.mirror);
+    if (!ImGui::IsMouseDown(0)) face_ = {};
+  }
+  if (!app.CursorInView() && face_.axis < 0) return;
+  const auto frame = PrimitiveWorld(view.frame, p);
+  const auto half = PrimitiveExtent(p);
+  float closest = 1e30f;
+  auto* draw = ImGui::GetForegroundDrawList();
+  const auto vp = app.viewRect;
+  const auto fb = io.DisplayFramebufferScale;
+  draw->PushClipRect({vp.x / fb.x, vp.y / fb.y}, {(vp.x + vp.z) / fb.x, (vp.y + vp.w) / fb.y}, true);
+  for (int axis = 0; axis < 3; ++axis)
+    for (float sign : {-1.f, 1.f}) {
+      auto normal = frame.rot[axis] * sign;
+      auto anchor = frame.origin + normal * half[axis];
+      glm::vec2 pixel, tip;
+      if (!app.WorldToPixels(anchor, pixel) || !app.WorldToPixels(anchor + normal * .1f, tip)) continue;
+      const bool hover = !io.WantCaptureMouse && glm::distance(pixel, mouse) < 10;
+      const ImVec2 screen(pixel.x / io.DisplayFramebufferScale.x, pixel.y / io.DisplayFramebufferScale.y);
+      const auto color = s->mode == ShapeMode::Carve ? IM_COL32(255, 102, 90, 255) : IM_COL32(255, 191, 60, 255);
+      draw->AddCircleFilled(screen, hover ? 8.f : 6.f, hover ? IM_COL32_WHITE : color);
+      draw->AddCircle(screen, hover ? 8.f : 6.f, IM_COL32_BLACK);
+      const float distance = glm::distance(anchor, app.camera.position);
+      if (!hover || !ImGui::IsMouseClicked(0) || io.KeyCtrl || distance >= closest || (app.clickConsumed && closest == 1e30f))
+        continue;
+      auto projected = (tip - pixel) * 10.f;
+      if (glm::length(projected) < 10.f) projected = {0, -80};
+      closest = distance;
+      face_ = {s->id, i, axis, sign, io.KeyAlt, mouse, projected, p};
+      app.clickConsumed = true;
+    }
+  draw->PopClipRect();
+}
+
 // The selected primitive: W moves, E turns, R resizes it (in the shape's
 // frame). Otherwise the shape: W moves it (an attached one slides over its
 // surface), E turns it.
@@ -664,30 +762,59 @@ void CarverEditor::ShapeHandles(Shape& s)
   const ShapeView& v = shapeView_[s.id];
   if (!v.valid) return;
   if (pathPoint_ >= 0 && pathPoint_ < int(s.pathPoints.size()) && Im3d::GetContext().m_gizmoMode == Im3d::GizmoMode_Translation) {
-    auto& point = s.pathPoints[pathPoint_];
-    auto world = v.frame.ToWorld(point);
-    if (Im3d::GizmoTranslation("path_point", &world.x)) point = v.frame.ToLocal(world);
+    auto world = PointWorld(s, v.frame, pathPoint_);
+    const auto previous = Im3d::GetActiveId();
+    const bool changed = Im3d::GizmoTranslation("path_point", &world.x);
+    auto& g = pointGesture_;
+    if (!g.Active() &&
+        previous == Im3d::Id_Invalid && Im3d::GetActiveId() != Im3d::Id_Invalid)
+      StartPointDrag(s, pathPoint_, ImGui::GetIO().KeyAlt);
+    if (g.cancelled || !changed) return;
+    if (g.drag.shape) {
+      if (ImGui::IsMouseDragging(0, 1.f))
+        pathPoint_ = g.drag.Move(s, v.frame, PointLocal(s, v.frame, world));
+    } else {
+      s.pathPoints[pathPoint_] = PointLocal(s, v.frame, world);
+    }
     return;
   }
-  if (primitive_ >= 0 && primitive_ < static_cast<int>(s.primitives.size())) {
-    Primitive& p = s.primitives[primitive_];
+  const bool scaling = Im3d::GetContext().m_gizmoMode == Im3d::GizmoMode_Scale;
+  const int index = scaling && s.primitives.size() == 1 && s.pathPoints.empty() ? 0 : primitive_;
+  if (index >= 0 && index < static_cast<int>(s.primitives.size())) {
+    Primitive& p = s.primitives[index];
     const ShapeFrame world = PrimitiveWorld(v.frame, p);
     glm::vec3 pos = world.origin;
     glm::mat3 rot = world.rot;
-    const glm::vec3 size0 = GizmoSize(p);
+    const glm::vec3 size0 = PrimitiveExtent(p);
     glm::vec3 size = size0;
     if (Im3d::Gizmo("carver_primitive", &pos.x, &rot[0][0], &size.x)) {
-      p.pos = v.frame.ToLocal(pos);
-      p.rotationDeg = EulerDegFromRotation(glm::transpose(v.frame.rot) * rot);
-      if (size != size0) SetFromGizmoSize(p, size0, size);
+      if (!scaling) {
+        p.pos = v.frame.ToLocal(pos);
+        p.rotationDeg = EulerDegFromRotation(glm::transpose(v.frame.rot) * rot);
+      } else if (size != size0) {
+        SetPrimitiveExtents(p, size);
+      }
     }
     return;
   }
   glm::vec3 pos = v.frame.origin;
   glm::mat3 rot = v.frame.rot;
+  // Following a one-sided resize, keep W and E at the visible center.
+  // Attached and floor-cut presets keep their authored attachment pivot.
+  const bool centered = s.primitives.size() == 1 && s.pathPoints.empty() && s.attach.kind == AttachKind::None && !s.floorCut;
+  if (centered) pos = v.frame.ToWorld(s.primitives.front().pos);
+  if (scaling && s.primitives.size() > 1 && s.pathPoints.empty()) {
+    glm::vec3 half(.05f);
+    for (const auto& p : s.primitives)
+      half = glm::max(half, glm::abs(p.pos) + PrimitiveExtent(p));
+    glm::vec3 scale = half;
+    if (Im3d::Gizmo("carver_compound", &pos.x, &rot[0][0], &scale.x))
+      ResizeCompound(s, glm::clamp(scale, glm::vec3(.05f), glm::max(half, glm::vec3(500.f))) / half);
+    return;
+  }
   if (!Im3d::Gizmo("carver_shape", &pos.x, &rot[0][0], nullptr)) return;
   if (s.attach.kind == AttachKind::None) {
-    s.pos = pos;
+    s.pos = centered ? pos - rot * s.primitives.front().pos : pos;
     s.rotationDeg = EulerDegFromRotation(rot);
   } else if (pos != v.frame.origin) {
     // Slide: the attach point under the moved frame; the offset and turn

@@ -36,6 +36,7 @@ bool WriteFileAtomic(const std::string& path, const void* data, size_t size)
     std::ofstream f(temp, std::ios::binary | std::ios::trunc);
     if (!f) return false;
     f.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    f.close();
     if (!f) return false;
   }
   fs::rename(temp, target, ec);  // replaces an existing file

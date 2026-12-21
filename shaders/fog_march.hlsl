@@ -11,12 +11,20 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   uint stride=uint(frame.fogVolume.w);
   uint2 base=id.xy*stride;
   if(any(base>=size)) return;
-  uint2 pixel=base;
-  float depth=0;
+  uint2 pixel=base,farPixel=base;
+  float depth=0,farDepth=1;
   [loop] for(uint n=0;n<stride*stride;n++) {
     uint2 at=min(base+uint2(n%stride,n/stride),size-1);
     float z=sceneDepth.Load(int3(uint2(frame.fogViewport.xy)+at,0));
     if(z>depth) { pixel=at; depth=z; }
+    if(z<farDepth) { farPixel=at; farDepth=z; }
+  }
+  // Retain both layers around silhouettes without another render target.
+  // Reverse Z. A stable checkerboard gives depth-aware upsampling a
+  // background ray where all-nearest selection would erase a light shaft.
+  if(((id.x+id.y)&1)!=0 && farDepth<.94*depth) {
+    pixel=farPixel;
+    depth=farDepth;
   }
   float2 uv=(float2(pixel)+.5)/size;
   float3 eye=frame.cameraPos.xyz;
@@ -28,7 +36,8 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   }
   float start=settings.x>0 ? 0 : min(frame.fogHeight.z,distanceM);
   float end=min(distanceM,start+frame.fogVolume.x);
-  float jitter=SliceOffset(id);
+  uint mode=uint(frame.fogVolume.y);
+  float jitter=mode==0 ? SliceOffset(id) : .5;
   uint sw,sh;
   shadowMap.GetDimensions(sw,sh);
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
@@ -43,33 +52,11 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   [unroll] for(int i=0;i<4;++i) {
     float3 samplePos=eye+dir*MarchDistance(start,end,(i+jitter)/4.);
     sky[i]=AmbientSky(samplePos);
-    if(frame.fogTuning.y>0 && !refine) {
-      uint4 cell=FogCell(samplePos);
-      [loop] for(uint j=0;j<min(12u,cell.x);++j) {
-        Lamp lamp=CellLight(cell,j);
-        float3 delta=lamp.positionRange.xyz-eye;
-        float3 closest=delta-dir*clamp(dot(dir,delta),start,end);
-        float d2=dot(closest,closest);
-        if(d2<lamp.positionRange.w*lamp.positionRange.w &&
-           lamp.colorIntensity.w*frame.params.x*frame.fogTuning.z>4*(1+d2)) {
-          // Enclose the segment inside the range sphere in a smaller ball.
-          float t=dot(dir,delta);
-          float h=sqrt(max(0,lamp.positionRange.w*lamp.positionRange.w-dot(delta-dir*t,delta-dir*t)))+.001;
-          float a=max(start,t-h), b=min(end,t+h);
-          float3 v=dir*((a+b)*.5)-delta;
-          float axis=dot(v,lamp.direction.xyz), c=lamp.direction.w;
-          if(c>0 && length(v-axis*lamp.direction.xyz)*c-axis*sqrt(saturate(1-c*c))>(b-a)*.5+.002) continue;
-          refine=true;
-          break;
-        }
-      }
-    }
   }
+  if(frame.fogTuning.y>0 && !refine) refine=BrightLampOnRay(dir,start,end);
   uint steps=FogRaySteps(int(frame.fogTuning.x),int(enclosure.y),end-start,
                          frame.fogTuning.y>0,refine,settings.x>0);
-  // Stratify visibility independently of lamp and density samples.
-  // Extra work samples only sun visibility. Density and lamps stay on
-  // the original march and the transition budget is shared by the ray.
+  // The sun visibility budget is independent of local lamp quadrature.
   bool traceSun=settings.z>0 && frame.shadow.x>.5;
   bool edges=traceSun && frame.fogTuning.y>0 && end>start;
   float2 dims=float2(sw,sh);
@@ -81,16 +68,17 @@ void CSMain(uint3 id:SV_DispatchThreadID)
     float dt=next-begin;
     float phaseInCell=frac(jitter+k*.618033989);
     float anchor;
+    FogSupport support;
     float4 m=SegmentMedium(eye+dir*begin,dir*dt,
-                           saturate((next-frame.fogHeight.z)/max(dt,1e-6)),anchor);
+                           saturate((next-frame.fogHeight.z)/max(dt,1e-6)),anchor,support);
     float sampleDistance=begin+dt*anchor;
-    float3 p=eye+dir*sampleDistance;
     begin=next;
     if(m.a<=1e-6) continue;
     float3 light=saturate(frame.params.y)*sky[min(3u,(uint)((k+jitter)*4/steps))];
-    float opacity=1-exp(-m.a*dt);
+    float opacity=FogBeamOpacity(m.a*dt);
     float3 scatter=through*opacity*(m.rgb/m.a);
-    if(traceSun) {
+    if(mode>=2 && mode<=4) light=0;
+    if(traceSun && mode!=3) {
       // Choose strata before reading visibility. Refining only successful
       // hits systematically underweights small openings. Keep the original
       // two taps per segment plus at most eight extra per ray.
@@ -101,11 +89,14 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       [loop] for(int j=0;j<taps;++j) {
         float t=edges ? (j+offset)/taps : phaseInCell;
         float d=next-dt*(1-t);
-        float v=SunVis(eye+dir*d,dims);
+        float v=mode==5 && uv.x<.5 ? 1 : SunVis(eye+dir*d,dims);
         lit+=v;
         litDistance+=v*d;
       }
-      if(lit>0) {
+      if(mode==4) {
+        light=float3(1-lit/taps,lit/taps,0);
+        scatter=(through*opacity).xxx;
+      } else if(lit>0) {
         float centre=litDistance/lit;
         float3 beam=sun*SunTint(eye+dir*centre)*(lit/taps);
         float w=dot(scatter*beam,float3(.2126,.7152,.0722));
@@ -114,27 +105,34 @@ void CSMain(uint3 id:SV_DispatchThreadID)
         light+=beam;
       }
     }
-    uint4 cell=FogCell(p);
-    float3 local=0;
-    [loop] for(uint j=0;j<min(12u,cell.x);++j) local+=LampShaft(cell,j,p,dir);
-    // Reproject local scattering at its own depth, not the wall behind it.
-    float importance=dot(scatter*local,float3(.2126,.7152,.0722));
-    if(settings.x>0) importance+=through*opacity*saturate(1-frame.fog.a/max(m.a,1e-6));
-    moment+=importance*sampleDistance;
-    energy+=importance;
-    sum+=scatter*(light+local);
+    float4 local=0;
+    if(mode!=2 && mode!=4)
+      local=SegmentLamps(dir,next-dt,dt,m.a,support,mode==0 ? frac(rotation+.618033989*k) : .5);
+    // Use the actual centroid of the intercepted light. The mist itself
+    // contributes a separate depth moment when there is no bright shaft.
+    float importance=dot(scatter*local.rgb,float3(.2126,.7152,.0722));
+    float localLuma=dot(local.rgb,float3(.2126,.7152,.0722));
+    float mist=through*opacity*(1-support.hazeMass);
+    moment+=importance*(local.a/max(localLuma,1e-12))+mist*sampleDistance;
+    energy+=importance+mist;
+    sum+=scatter*(light+local.rgb);
     through*=1-opacity;
   }
   if(distanceM>end) {
     float3 from=eye+dir*end;
     float tail=FogThrough(distanceM-end,from.y,eye.y+dir.y*distanceM,frame.fog.a,
       frame.fogHeight.x,frame.fogHeight.y,max(0,frame.fogHeight.z-end));
-    float3 ambient=saturate(frame.params.y)*sky[3];
-    if(settings.z>0 && frame.shadow.x>.5)
-      {
-        float3 tailPoint=from+dir*min(200.,.5*(distanceM-end));
-        ambient+=sun*SunTint(tailPoint)*SunVis(tailPoint,float2(sw,sh));
+    float3 ambient=mode>=2 && mode<=4 ? 0 : saturate(frame.params.y)*sky[3];
+    if(traceSun && mode!=3 && mode!=4) {
+      // Bound work beyond the volume. One visibility test for the entire
+      // tail would turn distant fog on and off at each shadow boundary.
+      float extent=min(400.,distanceM-end);
+      [unroll] for(int sampleIndex=0;sampleIndex<3;++sampleIndex) {
+        float3 tailPoint=from+dir*(extent*((sampleIndex+jitter)/3));
+        float v=mode==5 && uv.x<.5 ? 1 : SunVis(tailPoint,dims);
+        ambient+=sun*SunTint(tailPoint)*(v/3);
       }
+    }
     sum+=through*(1-tail)*frame.fog.rgb*ambient;
     through*=tail;
   }

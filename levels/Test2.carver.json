@@ -1,0 +1,459 @@
+{
+  "background": "Empty",
+  "chambers": [],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 1.5,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 6.0,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 11,
+  "params": {
+    "blend": 0.5,
+    "domeClearance": 0.5,
+    "floorFillet": 0.4000000059604645,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 1234,
+    "simplify": true,
+    "simplifyError": 0.5,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.25
+  },
+  "passages": [],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 1,
+      "mode": "Fill",
+      "name": "Box 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            -3.9566235542297363,
+            -11.615106582641602
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            31.42049789428711,
+            5.456623554229736,
+            31.591821670532227
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 3,
+      "mode": "Carve",
+      "name": "Box 3",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -16.46194076538086,
+        1.5066981315612793,
+        -7.213227272033691
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            -0.22690963745117188,
+            0.0,
+            -4.208471298217773
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            6.606488227844238,
+            5.318711280822754,
+            5.708471298217773
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        -39.65827941894531,
+        -0.0
+      ],
+      "terrain": {
+        "depth": 21.274845123291016,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 4,
+      "mode": "Carve",
+      "name": "Box 3 copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -24.7030029296875,
+        1.5066981315612793,
+        -7.591739654541016
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            2.016390800476074,
+            0.0,
+            -3.499598503112793
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            9.911553382873535,
+            5.318711280822754,
+            4.999598503112793
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        17.147815704345703,
+        0.0
+      ],
+      "terrain": {
+        "depth": 21.274845123291016,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 5,
+      "mode": "Carve",
+      "name": "Box 3 copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.685108661651611,
+        1.5066981315612793,
+        -3.248386859893799
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            -1.263859748840332,
+            0.0,
+            -3.499598503112793
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            6.631302833557129,
+            5.318711280822754,
+            4.999598503112793
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 21.274845123291016,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 6,
+      "mode": "Carve",
+      "name": "Box 3 copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        3.5735440254211426,
+        1.5066981315612793,
+        -6.132330894470215
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            -5.444066047668457,
+            0.0,
+            0.8559350967407227
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            2.451096534729004,
+            5.318711280822754,
+            9.355132102966309
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        38.890506744384766,
+        0.0
+      ],
+      "terrain": {
+        "depth": 21.274845123291016,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 7,
+      "mode": "Carve",
+      "name": "Box 3 copy copy copy",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        9.84643268585205,
+        1.5066981315612793,
+        5.340155601501465
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            8.880794525146484,
+            0.0,
+            0.06251335144042969
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            16.775957107543945,
+            5.318711280822754,
+            18.529773712158203
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        -1.1952831300732214e-05,
+        -0.0
+      ],
+      "terrain": {
+        "depth": 21.274845123291016,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    }
+  ],
+  "version": 4
+}

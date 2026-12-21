@@ -10,3 +10,5 @@ assets/mips/
 assets/imported/
 assets/textures/imported/
 assets/catalog/*.asset
+*.lighttiles
+*.lighttiles.resume

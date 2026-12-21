@@ -131,7 +131,32 @@ TEST_CASE("A removed or camera-hidden range cannot be recovered by static batchi
 }
 #include <engine/gpu/ForwardGrid.h>
 #include <engine/gpu/ClusterLod.h>
+#include <random>
 #include <set>
+
+TEST_CASE("35L diagnostic remaps each command in a multi-range chunk and limits the depth pyramid")
+{
+  using namespace cave;
+  SceneSpan multi{4092,4};
+  CHECK_FALSE(multi.UsesRemap(false));
+  CHECK(multi.UsesRemap(true));
+  CHECK(multi.PerRange(true));
+  CHECK_FALSE(multi.PerRange(false));
+  for (unsigned j=0;j<multi.count;++j) {
+    const auto one=multi.Range(j);
+    REQUIRE(one.count==1);
+    CHECK(one.UsesRemap(false));
+    CHECK(one.first==4092+j);
+    CHECK(one.first*16+15<DrivenScene::idBytes/4);
+    CHECK((one.first+1)*20<=DrivenScene::commandBytes/DrivenScene::views);
+  }
+  CHECK(multi.Range(4).count==0);
+  CHECK_FALSE(SceneSpan{}.UsesRemap(true));
+  CHECK(DrivenSettings::FitsPyramid(1920,1080));
+  CHECK_FALSE(DrivenSettings::FitsPyramid(1921,1080));
+  CHECK_FALSE(DrivenSettings::FitsPyramid(1920,1081));
+  CHECK_FALSE(DrivenSettings::FitsPyramid(2730,930));
+}
 
 TEST_CASE("Indirect remaps are disjoint and invalid input never changes the group") {
   cave::SceneTable table;
@@ -172,41 +197,198 @@ TEST_CASE("Scene records are bounded and do not partially allocate an overflowin
   CHECK_FALSE(SceneTable::Coarse(50,0,800,1));
 }
 
-TEST_CASE("Adjacent Carver levels retain every shared cut edge at mixed detail") {
+TEST_CASE("35X Carver proxies preserve dropped lighting features through both LOD levels") {
   using namespace cave;
   MeshData mesh;
-  for(int y=0;y<=16;++y) for(int x=0;x<=16;++x)
-    mesh.vertices.push_back({{float(x),float(y),0},{0,0,1}});
-  for(unsigned y=0;y<16;++y) for(unsigned x=0;x<16;++x) {
-    unsigned a=y*17+x;
-    mesh.indices.insert(mesh.indices.end(),{a,a+1,a+17,a+1,a+18,a+17});
+  mesh.vertices={{{0,0,0}},{{1,0,0}},{{0,0,1}},{{.25f,0,.25f}}};
+  mesh.indices={0,1,3,1,2,3,2,0,3};
+  const std::array<uint32_t,3> proxy{0,1,2};
+  CHECK_FALSE(TerrainProxy::Build(mesh,mesh.indices,proxy,sizeof(TerrainProxy)));
+  auto test=TerrainProxy::Build(mesh,mesh.indices,proxy,4096);
+  REQUIRE(test);
+  REQUIRE(test->checks.size()==1);
+  const auto& h=test->checks.front();
+  CHECK(h.point==3);
+  CHECK(h.u==16384);
+  CHECK(h.v==16384);
+  CHECK_FALSE(std::isfinite(test->error));
+  std::array<ClusterRange,2> groups{};
+  groups[0].depth=1;
+  groups[0].parent=2;
+  groups[0].lighting=test;
+  groups[1].depth=2;
+  groups[1].lighting=std::make_shared<TerrainProxy>();
+  auto field=std::make_shared<SkyVolume>();
+  field->layout=SurfaceLayout::BakedTiles;
+  field->preciseBounce=true;
+  field->pageCount=1;
+  field->dims={120,120,10};
+  field->cell=.32f;
+  field->texels.resize(4*14400*10);
+  const unsigned count=4;
+  std::memcpy(field->texels.data()+4*terrainCountWord,&count,4);
+  const size_t base=4*(8*14400+TerrainStart(*field));
+  for(unsigned i=0;i<count;++i) field->texels[base+4*i+3]=254;
+  ClusterLod::ValidateLighting(groups,field,0,count);
+  CHECK(test->error==0);
+  CHECK(groups[1].lighting->error==0);
+  for(unsigned layer:{0u,1u}) {
+    // Both bend tags carry linear-interpolated endpoints. Dropping a
+    // ~0.001 feature in either band must defer both levels, while a
+    // single packed code above black should leave the proxy eligible.
+    auto dim=std::make_shared<SkyVolume>(*field);
+    dim->texels[base+4*3+3]=253;
+    const auto channel=base+4*(layer*14400+3);
+    dim->texels[channel]=1;
+    CHECK(test->Measure(*dim,0,count)==0);
+    dim->texels[channel]=70;
+    ClusterLod::ValidateLighting(groups,dim,0,count);
+    CHECK(std::isfinite(test->error));
+    CHECK(test->error>0);
+    CHECK(groups[1].lighting->error==test->error);
+    auto uniform=std::make_shared<SkyVolume>(*dim);
+    for(unsigned i=0;i<3;++i) uniform->texels[base+4*(layer*14400+i)]=70;
+    CHECK(test->Measure(*uniform,0,count)==0);
+    auto lit=std::make_shared<SkyVolume>(*field);
+    lit->texels[channel]=200;
+    ClusterLod::ValidateLighting(groups,lit,0,count);
+    CHECK_FALSE(std::isfinite(test->error));
+    CHECK_FALSE(std::isfinite(groups[1].lighting->error));
   }
-  auto original=mesh.indices;
+  ClusterLod::ValidateLighting(groups,field,0,count);
+  CHECK(groups[1].lighting->error==0);
+  CHECK_FALSE(std::isfinite(test->Measure(*field,1,count)));
+  CHECK_FALSE(std::isfinite(test->Measure(*field,0,count-1)));
+}
+
+TEST_CASE("35O spatial terrain hierarchy covers each source triangle once and locks all cut edges") {
+  using namespace cave;
+  MeshData mesh;
+  for(int y=0;y<=32;++y) for(int x=0;x<=32;++x)
+    mesh.vertices.push_back({{float(x),float(y),0},{0,0,1}});
+  for(unsigned y=0;y<32;++y) for(unsigned x=0;x<32;++x) {
+    unsigned a=y*33+x;
+    mesh.indices.insert(mesh.indices.end(),{a,a+1,a+33,a+1,a+34,a+33});
+  }
+  const auto original=mesh.indices;
   ClusterLod lod;
   lod.Build(mesh,ClusterLod::indexBudget);
-  REQUIRE(lod.ranges.size()==2);
+  REQUIRE(lod.ranges.size()>16);
   CHECK(mesh.indices==original);
-  for(const auto& r:lod.ranges) {
+  auto at=[&](unsigned i){return i<original.size()?original.at(i):lod.extra.at(i-original.size());};
+  auto edges=[&](unsigned offset,unsigned count){
+    std::set<std::pair<unsigned,unsigned>> border;
+    for(unsigned i=0;i<count;i+=3) for(unsigned j=0;j<3;++j) {
+      auto a=at(offset+i+j),b=at(offset+i+(j+1)%3);
+      auto edge=std::make_pair(std::min(a,b),std::max(a,b));
+      if(!border.erase(edge)) border.insert(edge);
+    }
+    return border;
+  };
+  unsigned bytes=0,leaves=0;
+  for(unsigned i=0;i<lod.ranges.size();++i) {
+    const auto& r=lod.ranges[i];
+    bytes+=r.extraBytes;
+    if(r.parent) {
+      REQUIRE(r.parent>i+1);
+      REQUIRE(r.parent<=lod.ranges.size());
+      const auto& parent=lod.ranges[r.parent-1];
+      CHECK(parent.error>=r.error);
+      CHECK(parent.depth==r.depth+1);
+      CHECK(glm::all(glm::lessThanEqual(parent.lo,r.lo)));
+      CHECK(glm::all(glm::greaterThanEqual(parent.hi,r.hi)));
+    }
+    if(!r.depth) {++leaves;continue;}
     REQUIRE(r.coarseCount>0);
     CHECK(r.coarseCount<r.count);
     REQUIRE(r.coarseFirst>=original.size());
-    const auto start=r.coarseFirst-original.size();
-    REQUIRE(start+r.coarseCount<=lod.extra.size());
-    std::set<unsigned> shared;
-    for(size_t i=start;i<start+r.coarseCount;i+=3) for(unsigned j=0;j<3;++j) {
-      unsigned a=lod.extra[i+j],b=lod.extra[i+(j+1)%3];
-      REQUIRE(a<mesh.vertices.size());
-      if(a/17==8 && b/17==8 && std::max(a,b)-std::min(a,b)==1) shared.insert(std::min(a,b));
-    }
-    CHECK(shared.size()==16);
+    REQUIRE(r.coarseFirst+r.coarseCount<=original.size()+lod.extra.size());
+    CHECK(edges(r.first,r.count)==edges(r.coarseFirst,r.coarseCount));
   }
+  CHECK(bytes==lod.extra.size()*4);
+  CHECK(leaves==16);
+  // A CPU mirror of acceptParent. Vary the camera depth plane, projected
+  // scale and near crossings. A shadow pass always uses the complete leaves.
+  std::mt19937 rng(814);
+  std::uniform_real_distribution<float> random(-1,1);
+  unsigned smallest=leaves,largest=0;
+  for(int k=0;k<180;++k) {
+    const float distance=k==0?0.f:k==1?1000.f:140.f*(1+random(rng));
+    glm::vec3 dir{random(rng),random(rng),1};
+    const bool shadow=k%11==0;
+    auto accepted=[&](const ClusterRange& r) {
+      const auto v=glm::mix(r.lo,r.hi,glm::lessThan(dir,glm::vec3(0)));
+      const auto nearW=distance+glm::dot(dir,v);
+      return !shadow && r.depth && nearW>.1f && SceneTable::Coarse(nearW,r.error,800,1);
+    };
+    unsigned draws=0;
+    std::vector<unsigned> seen(original.size()/3);
+    for(const auto& r:lod.ranges) {
+      if(r.depth && !accepted(r)) continue;
+      if(r.parent && accepted(lod.ranges[r.parent-1])) continue;
+      ++draws;
+      for(unsigned i=0;i<r.count;i+=3) ++seen.at((r.first-original.size()+i)/3);
+    }
+    CHECK(std::all_of(seen.begin(),seen.end(),[](auto n){return n==1;}));
+    if(shadow) CHECK(draws==leaves);
+    largest=std::max(largest,draws);
+    smallest=std::min(smallest,draws);
+  }
+  CHECK(smallest==1);
+  CHECK(largest==leaves);
+  struct Run { uint32_t first,count; };
+  const uint32_t half=uint32_t(original.size()/2);
+  std::vector<Run> runs={{0,half},{half,half}};
+  for(auto budget:{size_t(0),size_t(8*half),ClusterLod::indexBudget}) {
+    lod.BuildRuns(mesh,budget,runs);
+    REQUIRE(lod.Bytes()<=budget);
+    REQUIRE(lod.extra.size()*4<=lod.Bytes());
+    CHECK(ClusterLod::Match(lod.ranges,0,2*half).empty());
+    CHECK(ClusterLod::Match(lod.ranges,half/2,half).empty());
+    for(const auto& run:runs) {
+      auto group=ClusterLod::Match(lod.ranges,run.first,run.count);
+      REQUIRE(!group.empty());
+      std::multiset<unsigned> visible;
+      for(const auto& r:group) {
+        REQUIRE(r.parent<=group.size());
+        if(r.depth) {
+          CHECK(edges(r.first,r.count)==edges(r.coarseFirst,r.coarseCount));
+          continue;
+        }
+        for(unsigned i=0;i<r.count;++i) visible.insert(at(r.first+i));
+      }
+      std::multiset<unsigned> expected(original.begin()+run.first,original.begin()+run.first+run.count);
+      CHECK(visible==expected);
+    }
+  }
+  runs.clear();
+  for(unsigned i=0;i<128;++i) runs.push_back({i*48,48});
+  lod.BuildRuns(mesh,ClusterLod::indexBudget,runs);
+  CHECK(lod.ranges.empty());
+  CHECK(lod.extra.empty());
   lod.Build(mesh,0);
   CHECK(lod.extra.empty());
-  CHECK(lod.ranges.size()==2);
+  CHECK(lod.ranges.size()==leaves);
   CHECK(lod.ranges[0].coarseCount==0);
   mesh.indices.back()=99999;
   lod.Build(mesh,1024);
   CHECK(lod.ranges.empty());
+}
+
+TEST_CASE("35O scene table reserves complete clusters or falls back to singles") {
+  using namespace cave;
+  SceneTable table;
+  table.Begin(4);
+  table.records.resize(SceneTable::limit);
+  REQUIRE(table.Reserve(0,SceneTable::limit-2));
+  CHECK(table.ReserveDraw(1,12,1)==1);
+  CHECK(table.ReserveDraw(2,1,0)==1);
+  CHECK(table.ReserveDraw(3,1,0)==0);
+  CHECK(table.used==SceneTable::limit);
+  table.records[1].group.x=table.records[2].group.x=1;
+  table.records[1].hi.w=1;
+  unsigned members[]={1,2};
+  CHECK_FALSE(table.Link(members,2));
 }
 
 TEST_CASE("Spot grid excludes cells behind the lamp and retains every sampled receiver") {
@@ -477,7 +659,10 @@ TEST_CASE("Fog cell light indices are local, bounded and preserve priority") {
   cave::FogGrid grid{};
   grid.Insert({-2,-2,-2},.5f,42);
   CHECK(grid.cells.front().x==0);
-  for (unsigned i=0;i<20;++i) grid.Insert({.5f,.5f,.5f},.25f,i);
+  for (unsigned i=0;i<20;++i) {
+    const auto dropped=grid.Insert({.5f,.5f,.5f},.25f,i);
+    CHECK(dropped==(i>=12 ? 1u : 0u));
+  }
   CHECK(grid.cells.front().x==12);
   CHECK(grid.cells.front().y==0x03020100u);
   CHECK(grid.cells.front().w==0x0b0a0908u);
@@ -485,6 +670,39 @@ TEST_CASE("Fog cell light indices are local, bounded and preserve priority") {
   CHECK(grid.cells.back().x==1);
   CHECK(grid.cells.back().y==255);
   CHECK(grid.cells[1].x==0);
+}
+
+TEST_CASE("Fog overflow counts only accepted intersections that exceed cell capacity") {
+  cave::FogGrid grid{};
+  for (unsigned i=0;i<cave::FogGrid::Capacity;++i)
+    REQUIRE(grid.Insert({1,.5f,.5f},.25f,i)==0);
+  // A sphere's bounding box reaches both full cells but its corner misses them.
+  CHECK(grid.Insert({1,1.2f,1.2f},.25f,12)==0);
+  // This cone points away from both full cells.
+  CHECK(grid.Insert({1,2,.5f},3,13,{0,1,0,.95f})==0);
+  CHECK(grid.Insert({1,.5f,.5f},.25f,256)==0);
+  CHECK(grid.Insert({1,.5f,.5f},.25f,255)==2);
+  CHECK(grid.cells[0].w==0x0b0a0908u);
+  CHECK(grid.cells[1].w==0x0b0a0908u);
+}
+
+TEST_CASE("Fog grid reach uses the same bounded active volumes as shader packing") {
+  cave::RenderSettings rs;
+  rs.fogZones.resize(cave::FogZone::limit+1);
+  for (size_t i=0;i<cave::FogZone::limit;++i) rs.fogZones[i].enabled=false;
+  rs.fogZones[1].enabled=true;
+  rs.fogZones[1].density=0;
+  const cave::ActiveFogZones empty(rs);
+  CHECK(empty.count==0);
+  CHECK(empty.GridReach(128,2,true)==130);
+  CHECK(empty.GridReach(128,2,false)==128);
+  rs.fogZones[1].density=.1f;
+  rs.fogZones[3].enabled=true;
+  const cave::ActiveFogZones active(rs);
+  REQUIRE(active.count==2);
+  CHECK(active.indices[0]==1);
+  CHECK(active.indices[1]==3);
+  CHECK(active.GridReach(128,2,true)==128);
 }
 #include <engine/gpu/Frustum.h>
 #include <game/Player.h>
@@ -697,6 +915,17 @@ TEST_CASE("Sun receiver plane follows the sampled texel in light space")
   CHECK(std::isfinite(SunPlaneOffset(1, 0, 1, 0, 0)));
 }
 
+TEST_CASE("Grazing Carver receivers converge to the tangent at the PCSS slope limit")
+{
+  using shadow_math::SunFacetWeight;
+  const float limit=1.f/std::sqrt(17.f);
+  CHECK(SunFacetWeight(-.1f)==0);
+  CHECK(SunFacetWeight(0.f)==0);
+  CHECK(SunFacetWeight(limit*.5f)==doctest::Approx(.5f));
+  CHECK(SunFacetWeight(limit)==doctest::Approx(1.f));
+  CHECK(SunFacetWeight(.75f)==1);
+}
+
 TEST_CASE("Sun penumbra scales with blocker separation across rectangular fits")
 {
   using shadow_math::SunRadius;
@@ -893,4 +1122,59 @@ TEST_CASE("Floor mist integrates in either direction and across split steps") {
   CHECK(MistAverage(0,10)==doctest::Approx((1.f-std::exp(-10.f))/10.f));
   CHECK(MistAverage(10,0)==MistAverage(0,10));
   CHECK(MistAverage(1,3)==doctest::Approx(.5f*(MistAverage(1,2)+MistAverage(2,3))));
+}
+
+TEST_CASE("Only fixed imported geometry and terrain reserve standalone cluster commands") {
+  using namespace cave;
+  GpuMesh mesh;
+  mesh.indexCount=1200;
+  mesh.clusters=std::make_shared<std::vector<ClusterRange>>();
+  DrawItem item;
+  item.mesh=&mesh;
+  item.staticImport=true;
+  item.model[3].x=15;
+  item.surfaceOwner=42;
+  CHECK(ClusterCandidate(item,true));
+  CHECK_FALSE(ClusterCandidate(item,false));
+  auto other=item;
+  other.model[3].x=18;
+  for(bool imports:{false,true}) {
+    std::vector<DrawCandidate> input{{10,&item},{12,&other}};
+    std::vector<DrawBatch> out;
+    BatchStats stats;
+    PlanVisible(input,out,stats,true,true,imports);
+    CHECK(out.size()==(imports?2:1));
+    CHECK(out.front().instances==(imports?1:2));
+  }
+  item.staticImport=false;
+  CHECK_FALSE(ClusterCandidate(item,true));
+  item.staticSurface=item.solidBehind=true;
+  item.model=glm::mat4(1);
+  CHECK(ClusterCandidate(item,false));
+}
+
+TEST_CASE("35Q split only mapped camera clusters at their leaf to parent boundary") {
+  using namespace cave;
+  SceneTable table;
+  table.records.resize(5);
+  table.Begin(1);
+  REQUIRE(table.Reserve(0,5));
+  SceneSpan span{1,4};
+  for(unsigned j=0;j<5;++j) {
+    auto& r=table.records[j];
+    r.hi.w=j<3?1.f:float(j-1);
+    r.group.w=SceneTable::linked | SceneTable::ClusterFlags(true,true,true) |
+              (SceneTable::TerrainCode(41,8700)<<2);
+    CHECK((r.group.w>>2)+8703-SceneTable::vertexBias==44);
+  }
+  CHECK(table.TerrainSplit(span,true)==2);
+  CHECK(table.TerrainSplit(span,false)==0);
+  CHECK(table.TerrainSplit({1,2},true)==0);
+  CHECK(table.TerrainSplit({3,2},true)==0);
+  CHECK(table.TerrainSplit({3,3},true)==0);
+  table.records[1].group.w|=SceneTable::ClusterFlags(true,true);
+  CHECK(table.TerrainSplit(span,true)==0);
+  table.records[1].group.w&=~SceneTable::keepLeaves;
+  table.records[4].hi.w=1.f;
+  CHECK(table.TerrainSplit(span,true)==0);
 }

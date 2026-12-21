@@ -5,17 +5,20 @@
 #include <engine/scene/Scene.h>
 #include <game/ActorAsset.h>
 #include <game/Gameplay.h>
+#include <game/Fragments.h>
 #include <live/History.h>
 #include <live/ActorEdits.h>
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <string>
 #include <vector>
 
 using namespace cave;
 
 #include <engine/physics/Physics.h>
+#include <engine/scene/AnimBoard.h>
 
 TEST_CASE("Actor handles preserve world distance and compose local rotations under scaled parents")
 {
@@ -699,6 +702,25 @@ TEST_CASE("Nested mesh and light attachments follow their parent and survive rel
   AppendActorDraws(b,glm::mat4(1),1,draws);
   REQUIRE(draws.size()==2);
   CHECK(draws[1].modelAsset=="Fixture");
+  ActorInstance placed{1,"Parent",b.name};
+  placed.mobility=Mobility::Static;
+  auto fixed=b;
+  std::vector<ActorDraw> baked;
+  AppendBakeDraws({placed},{fixed},baked);
+  REQUIRE(baked.size()==2);
+  CHECK(baked[1].model==draws[1].model);
+  std::get<MeshPart>(fixed.components[0]).mobility=Mobility::Movable;
+  AppendBakeDraws({placed},{fixed},baked);
+  CHECK(baked.empty());
+  std::get<MeshPart>(fixed.components[0]).mobility=Mobility::Stationary;
+  std::get<MeshPart>(fixed.components[0]).castShadows=false;
+  fixed=json(fixed).get<ActorAsset>();
+  AppendBakeDraws({placed},{fixed},baked);
+  REQUIRE(baked.size()==1);
+  CHECK(baked[0].mobility==Mobility::Stationary);
+  placed.castShadows=false;
+  AppendBakeDraws({json(placed).get<ActorInstance>()},{fixed},baked);
+  CHECK(baked.empty());
   CHECK(glm::length(glm::vec3(draws[1].model[3])-glm::vec3(1,0,0))<.001f);
   CHECK(glm::length(NestedLight(b.components,2,{}).position-glm::vec3(1,1,0))<.001f);
   CHECK(SetParent(b.components,1,-1));
@@ -1432,6 +1454,9 @@ TEST_CASE("Two copies of one hinged door listen to separate pressure plates")
   c.hasPlayer=true;
   world.Begin(saved.actors,assets,c);
   REQUIRE(world.Actors().size()==4);
+  std::vector<ActorDraw> bake;
+  AppendBakeDraws(saved.actors,assets,bake);
+  REQUIRE(bake.empty());
   auto step=[&](float x,float west,float east) {
     c.playerPosition={x,0,0};
     world.Step(.1f,c);
@@ -1440,6 +1465,16 @@ TEST_CASE("Two copies of one hinged door listen to separate pressure plates")
     std::vector<glm::mat4> boxes;
     world.CollectBoxes(boxes);
     REQUIRE(boxes.size()==2);
+    std::vector<ActorDraw> draws;
+    world.Collect(draws);
+    REQUIRE(draws.size()>=2);
+    for (int i=0;i<2;++i) {
+      CHECK(draws[i].mobility==Mobility::Movable);
+      CHECK(draws[i].model==boxes[i]);
+      CHECK(draws[i].castShadows);
+    }
+    AppendBakeDraws(saved.actors,assets,bake);
+    CHECK(bake.empty());
     CHECK(boxes[0][3].x==doctest::Approx(std::cos(glm::radians(west))));
     CHECK(boxes[1][3].x==doctest::Approx(10+std::cos(glm::radians(east))));
   };
@@ -1501,4 +1536,431 @@ TEST_CASE("Invalid behaviors and missing classes produce actionable startup diag
   REQUIRE(world.Log().size()>=2);
   CHECK(world.Log()[0].find("Broken wire")!=std::string::npos);
   CHECK(world.Log()[1].find("Missing")!=std::string::npos);
+}
+
+TEST_CASE("33A spawn and retire safely at step boundaries")
+{
+  auto spawner=MakeObjectActor("Spawner");
+  auto cup=MakeObjectActor("Cup");
+  std::get<MeshPart>(cup.components.front()).collisionBox=true;
+  auto& g=spawner.logic.behaviors.emplace_back();
+  g.nodes.resize(3);
+  g.nodes[0].op=Operation::BeginPlay;
+  g.nodes[1].op=Operation::SpawnActor;
+  g.nodes[1].targetAsset="Cup";
+  g.nodes[1].first.pose.position={2,3,4};
+  g.nodes[2].op=Operation::SetVariable;
+  auto& ref=spawner.logic.variables.emplace_back();
+  ref.name="Cup";ref.type=Port::ActorRef;
+  g.nodes[2].type=ref.type;g.nodes[2].componentId=ref.id;
+  g.wires={{0,1,2},{1,2,0},{1,2,2}};
+  REQUIRE(CheckBehavior(g,spawner).empty());
+  auto& check=spawner.logic.behaviors.emplace_back();
+  check.nodes.resize(4);
+  check.nodes[0].op=Operation::Tick;
+  check.nodes[1].op=Operation::GetVariable;
+  check.nodes[1].type=Port::ActorRef;check.nodes[1].componentId=ref.id;
+  check.nodes[2].op=Operation::ActorValid;
+  auto& valid=spawner.logic.variables.emplace_back();
+  valid.name="Valid";valid.type=Port::Switch;
+  check.nodes[3].op=Operation::SetVariable;
+  check.nodes[3].type=Port::Switch;check.nodes[3].componentId=valid.id;
+  check.wires={{0,3,2},{1,2,0},{2,3,0}};
+  REQUIRE(CheckBehavior(check,spawner).empty());
+  ActorWorld world;
+  world.Begin({Place(spawner,{})},{spawner,cup});
+  REQUIRE(world.Actors().size()==1);
+  world.Step(.01f,{});
+  REQUIRE(world.Actors().size()==2);
+  CHECK(world.Actors()[1].base.position==glm::vec3(2,3,4));
+  world.Step(.01f,{});
+  CHECK(world.Actors()[0].variables[1].number==1);
+  REQUIRE(world.QueueDestroy(1));
+  world.Step(.01f,{});
+  CHECK_FALSE(world.Actors()[1].alive);
+  CHECK_FALSE(world.QueueDestroy(1));
+  CHECK(world.QueueSpawn(cup,{}, {})==2);
+  world.Step(.01f,{});
+  CHECK(world.Actors()[0].variables[1].number==0);
+  std::vector<glm::mat4> boxes;
+  world.CollectBoxes(boxes);
+  CHECK(boxes.size()==1);
+}
+
+TEST_CASE("33B dispatch events to another actor once per step")
+{
+  auto sender=MakeObjectActor("Sender");
+  auto receiver=MakeObjectActor("Door");
+  auto& g=sender.logic.behaviors.emplace_back();
+  g.nodes.resize(3);
+  g.nodes[0].op=Operation::BeginPlay;
+  g.nodes[1].op=Operation::FindActor;g.nodes[1].findName="Right";
+  g.nodes[2].op=Operation::Emit;g.nodes[2].target="Open";g.nodes[2].first.number=90;
+  g.wires={{0,2,2},{1,2,1}};
+  auto& v=receiver.logic.variables.emplace_back();
+  v.name="Angle";
+  auto& handler=receiver.logic.behaviors.emplace_back();
+  handler.nodes.resize(2);
+  handler.nodes[0].op=Operation::Listen;handler.nodes[0].target="Open";
+  handler.nodes[1].op=Operation::SetVariable;handler.nodes[1].componentId=v.id;
+  handler.wires={{0,1,2},{0,1,0}};
+  REQUIRE(CheckBehavior(g,sender).empty());
+  REQUIRE(CheckBehavior(handler,receiver).empty());
+  ActorWorld world;
+  world.Begin({{1,"Switch","Sender"},{2,"Left","Door"},{3,"Right","Door"}},{sender,receiver});
+  CHECK(world.Actors()[2].variables[0].number==0);
+  world.Step(.02f,{});
+  CHECK(world.Actors()[1].variables[0].number==0);
+  CHECK(world.Actors()[2].variables[0].number==90);
+}
+
+TEST_CASE("33C attached and inline fragments isolate variables and return typed results")
+{
+  ActorAsset fragment;
+  fragment.name="Accumulate";fragment.kind=ActorKind::Object;
+  auto& v=fragment.logic.variables.emplace_back();v.name="Sum";
+  auto& graph=fragment.logic.behaviors.emplace_back();
+  graph.nodes.resize(5);
+  auto& n=graph.nodes;
+  n[0].op=Operation::Entry;n[0].target="Accumulate";
+  n[1].op=Operation::GetVariable;n[1].componentId=v.id;
+  n[2].op=Operation::Function;n[2].binding="Add";
+  n[3].op=Operation::SetVariable;n[3].componentId=v.id;
+  n[4].op=Operation::Return;
+  graph.wires={{0,2,0},{1,2,1},{2,3,0},{0,3,2},{3,4,2},{3,4,0}};
+  auto path=std::filesystem::temp_directory_path()/("CarverFragment"+std::to_string(NewComponentId()));
+  FragmentLibrary library(path);
+  REQUIRE(library.Save("123",fragment).empty());
+  FragmentLibrary loaded(path);
+  REQUIRE(loaded.assets.contains("123"));
+  auto actor=MakeObjectActor("Cup");
+  REQUIRE(AttachFragment(actor,loaded.assets.at("123"),"123","Hold",{},false).empty());
+  REQUIRE(AttachFragment(actor,fragment,"123","Throw",{},true).empty());
+  CHECK(actor.logic.variables[0].id!=actor.logic.variables[1].id);
+  auto& call=actor.logic.behaviors.emplace_back();
+  call.nodes.resize(3);
+  call.nodes[0].op=Operation::Tick;
+  call.nodes[1].op=Operation::Call;call.nodes[1].target="Hold";call.nodes[1].first.number=2;
+  call.nodes[2].op=Operation::InlineFragment;call.nodes[2].target="Throw";call.nodes[2].first.number=3;
+  call.wires={{0,1,2},{1,2,2}};
+  REQUIRE(CheckBehavior(call,actor).empty());
+  ActorWorld world;
+  world.Begin({Place(actor,{})},{json(actor).get<ActorAsset>()});
+  for (int i=1;i<=3;++i) {
+    world.Step(.02f,{});
+    const auto& values=world.Actors()[0].behaviors[2].values;
+    REQUIRE(values.size()==3);
+    CHECK(values[1].number==2*i);
+    CHECK(values[2].number==3);
+  }
+  std::filesystem::remove(path/"123.fragment");
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("33C two doors bind the same slide fragment to different panels")
+{
+  auto def=MakeObjectActor("Slide");
+  auto& g=def.logic.behaviors.emplace_back();
+  g.nodes.resize(2);
+  auto& listen=g.nodes[0];
+  listen.op=Operation::Listen;
+  listen.target="Open";
+  listen.type=Port::Vector;
+  auto& move=g.nodes[1];
+  move.op=Operation::WriteField;
+  move.binding="MeshPart.offset";
+  move.componentId=ComponentId(def.components.front());
+  g.wires={{0,1,2},{0,1,0}};
+  std::vector<ActorAsset> classes;
+  for (int i=0;i<2;++i) {
+    auto door=MakeObjectActor(i?"Right":"Left");
+    door.components.emplace_back(MeshPart{});
+    REQUIRE(AttachFragment(door,def,"123","Slide",{ComponentId(door.components[i])},false).empty());
+    auto& caller=door.logic.behaviors.emplace_back();
+    caller.nodes.emplace_back().op=Operation::BeginPlay;
+    auto& dispatch=caller.nodes.emplace_back();
+    dispatch.op=Operation::Emit;
+    dispatch.target="Open";
+    dispatch.type=Port::Vector;
+    dispatch.first.pose.position.x=3+i;
+    caller.wires={{0,1,2}};
+    classes.push_back(json(door).get<ActorAsset>());
+  }
+  ActorWorld world;
+  world.Begin({{1,"A","Left"},{2,"B","Right"}},classes);
+  world.Step(.02f,{});
+  REQUIRE(world.Actors().size()==2);
+  for (int i=0;i<2;++i) {
+    auto& parts=world.Actors()[i].asset.components;
+    CHECK(std::get<MeshPart>(parts[i]).offset.x==3+i);
+    CHECK(std::get<MeshPart>(parts[1-i]).offset.x==0);
+  }
+}
+
+
+TEST_CASE("33D camera position has masked access and persistent parenting")
+{
+  auto player=MakeDefaultPlayer();
+  player.components.emplace_back(MeshPart{});
+  auto& p=player.components;
+  int mesh=int(p.size())-1;
+  std::get<MeshPart>(p[mesh]).offset={2,3,4};
+  int camera=0;
+  while (camera<mesh && !std::holds_alternative<PlayerCamera>(p[camera])) ++camera;
+  REQUIRE(camera<mesh);
+  REQUIRE(SetParent(p,camera,mesh));
+  CHECK(ParentId(p[camera])==ComponentId(p[mesh]));
+  CHECK(json(player).at("components").at(camera).at("parentId").get<uint64_t>()==ComponentId(p[mesh]));
+  CHECK_FALSE(SetParent(p,mesh,camera));
+  BehaviorNode n;
+  n.op=Operation::WriteField;
+  n.binding="PlayerCamera.offset";
+  auto* field=FieldFor(n);
+  REQUIRE(field);
+  BoardValue value;
+  value.pose.position={1,50,2};
+  field->access(p[camera],value,true,5);
+  auto copy=json(player).get<ActorAsset>();
+  field->access(copy.components[camera],value,false,7);
+  CHECK(value.pose.position==glm::vec3(1,1.65f,2));
+  CHECK(ParentId(copy.components[camera])==ComponentId(copy.components[mesh]));
+  auto pos=glm::vec3(PartTransform(copy.components,camera)[3]);
+  CHECK(pos.x==3);
+  CHECK(pos.y==doctest::Approx(4.65f));
+  CHECK(pos.z==6);
+  CHECK(UsesBodyRoot(copy.components,mesh));
+  copy.components.emplace_back(PlayerLight{});
+  int light=int(copy.components.size())-1;
+  REQUIRE(SetParent(copy.components,light,camera));
+  CHECK_FALSE(UsesBodyRoot(copy.components,light));
+  CHECK(glm::vec3(PartTransform(copy.components,light)[3])==std::get<PlayerLight>(copy.components.back()).offset);
+}
+
+TEST_CASE("33D event fields route by name through a fragment with a saved override")
+{
+  auto def=MakeObjectActor("Place");
+  auto& g=def.logic.behaviors.emplace_back();
+  g.nodes.resize(3);
+  auto& on=g.nodes.front();
+  on.op=Operation::Listen;
+  on.target="Place";
+  on.payloadName="Speed";
+  on.eventFields={{"Active",Port::Switch},{"Destination",Port::Vector}};
+  auto& set=g.nodes[1];
+  set.op=Operation::WriteField;
+  set.binding="MeshPart.offset";
+  set.componentId=ComponentId(def.components[0]);
+  g.nodes[2].op=Operation::Number;
+  g.wires={{0,1,2},{0,1,0,511,2}};
+  IdentifyNodes(def);
+  auto actor=MakeObjectActor("Receiver");
+  REQUIRE(AttachFragment(actor,def,"3321","Place",{ComponentId(actor.components[0])},false).empty());
+  auto& caller=actor.logic.behaviors.emplace_back();
+  caller.nodes.resize(2);
+  caller.nodes[0].op=Operation::BeginPlay;
+  auto& send=caller.nodes[1];
+  send.op=Operation::Emit;
+  send.target=on.target;
+  send.eventFields={{"Destination",Port::Vector},{"Active",Port::Switch}};
+  auto& destination=caller.nodes.emplace_back();
+  destination.op=Operation::Input;
+  destination.type=Port::Vector;
+  destination.target="Goal";
+  destination.end.position={2,3,4};
+  caller.wires={{0,1,2},{2,1,BehaviorNode::firstExtra}};
+  actor.logic.behaviors.front().nodes[2].first.pose.position.x=8;
+  auto restored=json(actor).get<ActorAsset>();
+  g.nodes[2].first.pose.position={5,9,6};
+  g.nodes[2].value=17;
+  FragmentLibrary defs(std::filesystem::temp_directory_path()/std::to_string(NewComponentId()));
+  defs.assets["3321"]=def;
+  REQUIRE(RefreshFragments(restored,defs).empty());
+  auto& merged=restored.logic.behaviors.front().nodes[2];
+  CHECK(merged.first.pose.position==glm::vec3(8,9,6));
+  CHECK(merged.value==17);
+  ActorWorld world;
+  world.Begin({{1,"Receiver","Receiver"}},{restored});
+  world.Step(.01f,{});
+  CHECK(std::get<MeshPart>(world.Actors()[0].asset.components[0]).offset==glm::vec3(2,3,4));
+  auto before=json(restored);
+  defs.assets.at("3321").components.emplace_back(PlayerLight{});
+  CHECK_FALSE(RefreshFragments(restored,defs).empty());
+  CHECK(json(restored)==before);
+}
+
+
+TEST_CASE("33F2 shipped player, door and cup use board wiring only")
+{
+  auto assets=ProjectRoot()/"assets";
+  ActorAsset player,door,cup;
+  FragmentLibrary library(assets/"fragments");
+  for (auto& [name,asset]:std::map<std::string,ActorAsset*>{{"player",&player},{"example_door",&door},{"example_cup",&cup}}) {
+    std::string issue;
+    REQUIRE_MESSAGE(LoadActor((assets/(name+".actor.json")).string(),*asset,&issue),issue);
+    REQUIRE(RefreshFragments(*asset,library).empty());
+    for (auto& graph:asset->logic.behaviors) {
+      auto error=CheckBehavior(graph,*asset);
+      REQUIRE_MESSAGE(error.empty(),(name+" "+graph.name+" "+error));
+    }
+  }
+  auto& graphs=player.logic.behaviors;
+  std::erase_if(graphs,[](auto& g){return g.name!="Player Interaction";});
+  REQUIRE(graphs.size()==1);
+  ActorWorld world;
+  Physics physics;
+  REQUIRE(physics.Init());
+  ActorInstance doorAt{1,"Door",door.name},cupAt{2,"Cup",cup.name};
+  doorAt.transform.position={-.6f,0,-2.5f};
+  cupAt.transform.position={0,1,-2};
+  world.Begin({doorAt,cupAt},{door,cup});
+  PlayerLogic controller;
+  LogicContext c;
+  c.hasPlayer=true;
+  c.eye={0,1,0};
+  c.actors=&world.Actors();
+  c.targets=&world.RuntimeTargets();
+  c.playerState=&controller.MutableState();
+  bool pressed=false;
+  c.down=c.pressed=[&](const ActorAsset&,const std::string& name){return pressed && name=="Interact";};
+  controller.Begin(player,c);
+  auto step=[&](bool key=false){
+    pressed=key;
+    controller.Step(player,.02f,c);
+    world.Step(.02f,c);
+    physics.StepActors(world,.02f);
+  };
+  // Legacy input by itself cannot choose a target.
+  c.interactPressed=true;
+  world.Step(.02f,c);
+  CHECK(world.Actors()[1].holder==-2);
+  c.interactPressed=false;
+  auto hit=TraceScene(c,c.eye,c.eye+c.forward*3.f);
+  CHECK(hit.actor==1);
+  CHECK(hit.normal.z==doctest::Approx(1));
+  c.terrain=[](glm::vec3 p,glm::vec3 d,float){return QueryHit{true,-1,-1,1,p+d,-d};};
+  step(true);step();
+  CHECK(world.Actors()[1].holder==-2);
+  c.terrain={};
+  step(true);step();
+  REQUIRE(world.Actors()[1].holder==-1);
+  CHECK(world.Actors()[1].Pose().position.z==doctest::Approx(-1.15f));
+  CHECK(world.Actors()[0].Pose().rotationDeg.y==0);
+  CHECK(controller.State().variables.back().valid);
+  std::vector<glm::mat4> boxes;
+  world.CollectBoxes(boxes);
+  CHECK(boxes.size()==1);
+  c.forward={1,0,0};
+  step();step(true);step();
+  CHECK_FALSE(controller.State().variables.back().valid);
+  CHECK(world.Actors()[1].holder==-2);
+  CHECK(world.Actors()[1].velocity.x>6);
+  c.forward={0,0,-1};
+  step(true);
+  for (int i=0;i<40;++i) step();
+  CHECK(world.Actors()[0].Pose().rotationDeg.y==doctest::Approx(90));
+  world.CollectBoxes(boxes);
+  REQUIRE(boxes.size()==1);
+  CHECK(world.Actors()[1].dynamicBody);
+  CHECK(boxes[0][3].x==doctest::Approx(-.6f));
+  c.eye={-2,1,boxes[0][3].z};
+  c.forward={1,0,0};
+  step(true);
+  for (int i=0;i<40;++i) step();
+  CHECK(world.Actors()[0].Pose().rotationDeg.y==doctest::Approx(0));
+  CHECK(RequestUse(c,0,1,"Unknown")==RequestStatus::Rejected);
+  c.nativeInteraction=[](ActorState&,const ActorState::Notice& r){
+    return r.name=="Unlock"?RequestStatus::Accepted:RequestStatus::Rejected;
+  };
+  CHECK(RequestUse(c,0,1,"Unlock")==RequestStatus::Accepted);
+}
+
+TEST_CASE("33F2 Jolt body mass, world locks, floor contact and simulation changes")
+{
+  Physics physics;
+  REQUIRE(physics.Init());
+  ActorAsset prop;
+  prop.name="Test prop";
+  prop.kind=ActorKind::Object;
+  MeshPart box;
+  box.scale={1,1,1};
+  box.collisionBox=box.simulatePhysics=box.fixedRotation=box.lockX=true;
+  box.massKg=2;
+  box.linearDamping=0;
+  box.friction=1;
+  prop.components={box};
+  ActorAsset floor=prop;
+  floor.name="Floor";
+  box.simulatePhysics=false;
+  box.scale={20,1,20};
+  floor.components={box};
+  ActorInstance p{1,"P",prop.name},f{2,"F",floor.name};
+  p.transform.position.y=2;
+  f.transform.position.y=-.5f;
+  ActorWorld world;
+  world.Begin({p,f},{prop,floor});
+  auto& body=world.RuntimeTargets().at(0);
+  body.impulse={8,0,4};
+  physics.StepActors(world,1.f/60);
+  REQUIRE(body.dynamicBody);
+  CHECK(body.velocity.z==doctest::Approx(2));
+  for (int i=0;i<120;++i) physics.StepActors(world,1.f/60);
+  CHECK(std::abs(body.Pose().position.x)<.001f);
+  CHECK(std::abs(body.Pose().position.y-.5f)<.03f);
+  CHECK(glm::length(body.Pose().rotationDeg)<.01f);
+  body.simulating=false;
+  physics.StepActors(world,1.f/60);
+  CHECK_FALSE(body.dynamicBody);
+  physics.ClearActors();
+}
+
+TEST_CASE("Anim Board falling and landing use boolean equality even with stale numeric thresholds")
+{
+  AnimBoard board;
+  board.states.push_back({"Air","Fall"});
+  board.edges={{0,1,2,false,77,0},{1,0,2,true,-9,0}};
+  JointPose pose;
+  pose.fade=1;
+  for (bool falling:{false,true,true,false}) {
+    board.Step(pose,.016f,100,falling);
+    CHECK(pose.state==(falling?1:0));
+  }
+  PoseEdge numeric{0,1,0,false,3,0};
+  CHECK_FALSE(numeric.Matches(2,100,true));
+  CHECK(numeric.Matches(3,0,false));
+}
+
+TEST_CASE("33F2 arbitrary input actions fire pressed held and released independently")
+{
+  auto a=MakeDefaultPlayer();
+  auto& g=a.logic.behaviors.emplace_back();
+  auto& action=g.nodes.emplace_back();
+  action.op=Operation::InputAction;
+  action.target="Sprint";
+  for (int k=0;k<3;++k) {
+    auto& v=a.logic.variables.emplace_back();
+    v.name="Result"+std::to_string(k);
+    auto& set=g.nodes.emplace_back();
+    set.op=Operation::SetVariable;set.componentId=v.id;set.first.number=1;
+    g.wires.push_back({0,k+1,2,511,k});
+  }
+  PlayerLogic controller;
+  LogicContext c;
+  bool held=true,pressed=true;
+  c.pressed=[&](auto&,auto& key){return key=="Sprint" && pressed;};
+  c.down=[&](auto&,auto& key){return key=="Sprint" && held;};
+  controller.Begin(a,c);
+  controller.Step(a,.01f,c);
+  auto& vars=controller.MutableState().variables;
+  REQUIRE(vars.size()==3);
+  CHECK(vars[0].number==1);
+  CHECK(vars[1].number==1);
+  CHECK(vars[2].number==0);
+  pressed=false;
+  vars[0].number=vars[1].number=0;
+  controller.Step(a,.01f,c);
+  CHECK(vars[0].number==0);
+  CHECK(vars[1].number==1);
+  held=false;
+  controller.Step(a,.01f,c);
+  CHECK(vars[2].number==1);
 }

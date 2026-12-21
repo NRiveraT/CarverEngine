@@ -39,13 +39,16 @@ struct ImportProgress {
   std::atomic<int> percent=0;
 };
 struct ContentResult {
+  std::string clipBaseRevision;
   ContentAsset asset;
   std::string error;
 };
 ContentResult ConvertContent(const std::filesystem::path&,const std::string&,float,
                              const std::string& id,bool analysis,ImportProgress&,int node=-1);
+ContentResult AttachAnimation(const std::filesystem::path& path,const std::string& assetId,ImportProgress& progress);
 std::vector<std::string> ContentIndex(bool surfaces=false);
 std::string NewContentId();
+size_t CatalogGeneration();
 bool SaveSurface(SurfaceMaterial&,std::string& status);
 SurfaceMaterial ReadSurface(const std::string&);
 bool UseSurface(MaterialLibrary&,const std::string&,std::string& status);

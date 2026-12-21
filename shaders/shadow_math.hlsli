@@ -42,6 +42,17 @@ float PenumbraAngle(float radius, float blocker, float receiver, float texelAngl
   return clamp(spread, 1.5f * texelAngle, cap);
 }
 
+// SunGap bounds extrapolation at four metres of depth per metre
+// across the map. At steeper slopes the facet can even turn away
+// while the smooth surface still faces the sun. Transition to its
+// tangent plane before the signed depth slope becomes singular.
+float SunFacetWeight(float facing)
+{
+  // cos(atan(4)) = 1/sqrt(17).
+  float u = clamp(facing * 4.123105626f, 0.f, 1.f);
+  return u*u*(3.f-2.f*u);
+}
+
 // Map Y points down. Solve N dot (offset - L * depthChange) = 0 in metres.
 float SunPlaneOffset(float dx, float dy, float nx, float ny, float nl)
 {

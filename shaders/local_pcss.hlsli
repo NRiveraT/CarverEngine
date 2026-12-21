@@ -165,9 +165,12 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   // Same angular limit as GameEngine, capped at ten texels on narrow spots.
   float cap = max(1.5 * texelAngle, min(28.0 * 2.0 / 1024.0, 10.0 * texelAngle));
   float emitter = light.extra.w;
+  // Local 256px tiles show stair steps even with a rotated filter.
+  // Bound the full diagonal excursion for the conservative early-out.
+  const float jitterLimit = .42;
   float radius = 1.5 * texelAngle;
   [branch] if(frame.lightAudit.y>0) {
-    float result=UniformVisibility(r,emitter>0?cap:radius);
+    float result=UniformVisibility(r,(emitter>0?cap:radius)+jitterLimit*texelAngle);
     if(result>=0) {++boundsHits; return result;}
   }
   const float reach = 1.2247;
@@ -195,19 +198,32 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
       }
     }
     if (!usable) return CenterVisibility(r);
-    if (count == 0) return 1;
-    radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
+    // A sparse blocker search can miss a shoe or a narrow contact even
+    // when the filter covers it. Only the depth bounds can prove full
+    // visibility. With no measured blocker keep the contact radius.
+    if (count > 0)
+      radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
   }
 
   // Expand the progressive Poisson prefix to the measured penumbra.
   int taps = radius <= 3.0 * texelAngle ? 16 : 32;
   if(compact) taps/=2;
+  // Same world cell across frames. Rotate through all quadrants and shift
+  // the disc, leaving the blocker search and contact-depth correction intact.
+  // 1/1024 m cells for close-up local shadows. Sun keeps its original grid.
+  uint seed=ShadowCellHash(p*4.0);
+  float2 noise=float2(seed & 1023u,(seed>>10)&1023u)*(2.0/1023.0)-1;
+  float2 jitter=noise*(.70710678*jitterLimit*texelAngle);
+  float sine=(float(seed>>22)*(2.0/1023.0)-1)*.70710678;
+  float2 rotationPCSS=float2(sqrt(1-sine*sine),sine);
+  if(seed & (1u<<20)) rotationPCSS=float2(-rotationPCSS.y,rotationPCSS.x);
+  if(seed & (1u<<21)) rotationPCSS=-rotationPCSS;
   float prefix = taps==8 ? .25582 : taps==16 ? .37513 : .53420;
   float weight = 0, visible = 0;
   [loop] for (int j = 0; j < taps; ++j) {
     float3 tap = disc[j];
     float u = saturate(tap.z / (prefix * prefix));
-    float2 delta = tap.xy * (sqrt(u) * radius * reach);
+    float2 delta = jitter + RotateShadowTap(tap.xy,rotationPCSS) * (sqrt(u) * radius * reach);
     float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
     float blocker = BlockerAt(r, ray);
     if (blocker < 0) continue;

@@ -1,8 +1,11 @@
 #include "WorldLighting.h"
+#include "BakeDirect.h"
 #include "ProbeFilter.h"
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <numeric>
+#include <bitset>
 #include <stdexcept>
 
 namespace cave::carver {
@@ -206,6 +209,8 @@ public:
   }
   uint32_t Find(uint32_t batch, V p, V normal) const
   {
+    // Masked coverage can reject every receiver in a valid triangle batch.
+    if(size_t(batch)+1>=offsets.size() || offsets[batch]==offsets[batch+1]) return miss;
     float best = 4.f * samples[offsets[batch]].surface->area;
     uint32_t id = miss;
     Search(offsets[batch], offsets[batch+1], 0, p, normal, best, id);
@@ -222,50 +227,12 @@ bool Clear(const WorldLighting& world, V start, V end)
   return !world.Occluded(start,delta/distance,limit);
 }
 
-struct Emitter {
-  V position, flux, direction;
-  float range, outer, inner;
-  bool shadows;
-};
+using bake::Emitters;
 
-std::vector<Emitter> Emitters(const SurfelLighting& env)
+V Direct(const WorldLighting& world,const Sample& s,const SurfelLighting& env,
+         const std::vector<bake::Emitter>& lights,float farDistance)
 {
-  std::vector<Emitter> output;
-  for (const auto& l : env.lights) {
-    if (!l.enabled) continue;
-    const float angle = glm::radians(std::clamp(l.spotAngleDeg,1.f,175.f)*0.5f);
-    const float inner = angle * (1.f - glm::clamp(l.spotSoftness,0.f,1.f));
-    output.push_back({l.position, glm::max(l.color.rgb, V(0))*std::max(l.intensity,0.f),
-                      RotationMatrix(l.rotationDeg)*V(0,0,-1), std::max(l.range,0.01f),
-                      l.type == LightType::Spot ? std::cos(angle) : -2.f,
-                      std::cos(inner)+1e-4f, l.castShadows});
-    if (output.size() == 256) break;
-  }
-  return output;
-}
-
-V Direct(const WorldLighting& world, const Sample& s, const SurfelLighting& env,
-         const std::vector<Emitter>& lights, float farDistance)
-{
-  const V p = s.Origin(), n = s.surface->normal;
-  V value(0);
-  const float cosine = glm::dot(n,env.sunDirection);
-  if (cosine > 0 && env.sunDirection.y > 0 && !world.Occluded(p,env.sunDirection,farDistance))
-    value += glm::max(env.sunlight,V(0))*cosine;
-  for (const auto& l : lights) {
-    const V delta = l.position-p;
-    const float d2 = glm::dot(delta,delta);
-    if (d2 >= l.range*l.range || d2 <= 1e-8f) continue;
-    const V dir = delta / std::sqrt(d2);
-    const float facing = glm::dot(n,dir);
-    if (facing <= 0) continue;
-    const float cone = l.outer < -1 ? 1.f : glm::smoothstep(l.outer,l.inner,glm::dot(-dir,l.direction));
-    if (cone <= 0 || (l.shadows && !Clear(world,p,l.position))) continue;
-    const float r2 = d2/(l.range*l.range);
-    const float window = 1-r2*r2;
-    value += l.flux * (facing*cone*window*window/(1+d2));
-  }
-  return value;
+  return bake::Incident(world,s.Origin(),s.surface->normal,env,lights,farDistance);
 }
 
 // Symmetric pairwise diffusion within each owner. Every sample in a
@@ -305,7 +272,34 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
 {
   auto stopped = [&] { return cancel && cancel->load(); };
   if (stopped()) return {};
-  const bool adaptive = env.adaptive && layout == SurfaceLayout::Continuous;
+  const bool offline=env.pathSamples && !env.capturesOnly && !env.standalone;
+  if(offline && env.tiles) {
+    auto out=BakeTiles(spacing,env,cancel,progress);
+    if(!out || env.tiles->planOnly || stopped()) return out;
+    // Reflection capture needs a small donor set indexed by original
+    // material batch. Static pixels always read the fixed tiles directly.
+    if(!env.automatic && env.captures.empty()) return out;
+    const auto donorStep=std::max(out->targetSpacing,float(std::sqrt(out->area/16000.)));
+    const auto donors=GenerateSurfels(donorStep,nullptr,cancel);
+    if(!donors || stopped()) return {};
+    out->batches=donors->batches;
+    out->count=donors->count;
+    auto probeInput=env;
+    probeInput.capturesOnly=true;
+    probeInput.tiles.reset();
+    return SolveSurfels(out->targetSpacing,probeInput,out.get(),cancel,layout,false,progress);
+  }
+  if(env.capturesOnly && previous && previous->tiles && previous->batches.empty()) {
+    const auto step=std::max(previous->targetSpacing,float(std::sqrt(previous->area/16000.)));
+    const auto donors=GenerateSurfels(step,nullptr,cancel);
+    if(!donors || donors->batches.empty() || stopped()) return {};
+    auto ready=std::make_shared<SurfelSet>(*previous);
+    ready->batches=donors->batches;
+    ready->count=donors->count;
+    return SolveSurfels(ready->targetSpacing,env,ready.get(),cancel,layout,false,progress);
+  }
+  if(offline || (previous && previous->pathSamples && !env.capturesOnly)) previous=nullptr;
+  const bool adaptive = !offline && env.adaptive && layout == SurfaceLayout::Continuous;
   const bool pilotReady = adaptive && refineSameLighting && previous && previous->adaptive && previous->completedPasses;
   bool refresh=env.capturesOnly && previous && previous->completedPasses>0 &&
       previous->targetSpacing==spacing && previous->batches.size()==sources_.size();
@@ -319,23 +313,28 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
     result->reflections.reset();
   } else {
     const auto geometry = GenerateSurfels(spacing, previous, cancel, pilotReady);
+    if(offline && geometry && !stopped()) {
+      if(!geometry->count) throw std::runtime_error("No covered static receivers in this world");
+      if(geometry->limited) {
+        const auto cm=std::ceil(100*std::sqrt(geometry->area/std::max(1.,double(SurfelSet::limit)-2.*geometry->batches.size())));
+        throw std::runtime_error("200,000 receiver limit. Try at least "+std::to_string(int(cm))+" cm spacing.");
+      }
+    }
     if (!geometry || !geometry->count || stopped()) return stopped() ? nullptr : geometry;
     result=std::make_shared<SurfelSet>(*geometry);
   }
-  result->adaptive = adaptive;
+  if(!refresh) result->adaptive = adaptive;
   result->lighting.resize(result->batches.size());
   std::vector<Sample> samples;
   samples.reserve(result->count);
   for (uint32_t i = 0; i < result->batches.size(); ++i) {
     const auto& b = *result->batches[i];
-    const auto& part = sources_.at(b.owner);
-    for (size_t j = part.first; j < part.end; ++j) triangles_[j].batch = i;
     auto& output = result->lighting[i];
     output.resize(b.samples.size());
     for (size_t j = 0; j < b.samples.size(); ++j)
       samples.push_back({&b.samples[j], &b, &output[j]});
   }
-  Build(0,triangles_.size());
+  if(!Prepare(cancel)) return {};
   if (stopped()) return {};
   const Lookup index(samples,*result);
   const auto lights = Emitters(env);
@@ -344,9 +343,97 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
     if(!env.automatic && env.captures.empty()) return {};
     #include "ReflectionBake.inl"
   };
-  if(refresh) {
+  // Standalone probes need surface radiance, but no transport cache,
+  // indirect passes or packed surface atlas. Reuse unchanged captures.
+  if (env.standalone && !refresh) {
+    for (const auto& sample:samples) {
+      if (stopped()) return {};
+      auto& light=*sample.light;
+      light.direct=Direct(*this,sample,env,lights,farDistance);
+      float reach=farDistance;
+      auto n=sample.surface->normal;
+      if (n.y>0 && !Occluded(sample.Origin(),n,reach))
+        light.direct+=glm::mix(env.skyHorizon,env.skyTop,n.y);
+    }
+    result->completedPasses=1;
+  }
+  if(refresh && result->tiles && result->preview && previous->lighting.empty()) {
+    // The two packed channels store bounce only. Recover receiver sky
+    // once, with the same upper-hemisphere convention as TraceDiffuse.
+    // A probe move can reuse all donor lighting, even when the cube moves.
+    result->probePageMisses=0;
+    const auto rays=std::min<size_t>(16,256000/std::max<size_t>(1,samples.size()));
+    for(const auto& sample:samples) {
+      if(stopped()) return {};
+      auto& l=*sample.light;
+      const auto& owner=sample.owner->owner;
+      const auto n=sample.surface->normal;
+      l={};
+      if(!ReadSurfacePage(*result->preview,sample.surface->position,n,
+                          owner.source==SurfelSource::Carver?0:owner.id,l,true)) {
+        l={};
+        ++result->probePageMisses;
+      }
+      l.direct=Direct(*this,sample,env,lights,farDistance);
+      if(!rays || (env.skyTop==V(0) && env.skyHorizon==V(0))) continue;
+      const auto u=glm::normalize(glm::cross(n,std::abs(n.y)<.9f?V(0,1,0):V(1,0,0)));
+      const auto v=glm::cross(n,u);
+      V sky(0);
+      for(size_t k=0;k<rays;++k) {
+        const float r2=(float(k)+.5f)/float(rays), phi=float(k)*2.39996323f;
+        const auto d=std::sqrt(1-r2)*n+std::sqrt(r2)*(std::cos(phi)*u+std::sin(phi)*v);
+        float reach=farDistance;
+        if(d.y>0 && !Occluded(sample.Origin(),d,reach))
+          sky+=glm::max(glm::mix(env.skyHorizon,env.skyTop,d.y),V(0));
+      }
+      l.direct+=sky/float(rays);
+    }
+  }
+  if(refresh || env.standalone) {
     result->reflections=capture();
     return stopped() ? nullptr : result;
+  }
+  if(offline) {
+    // Prove the display layout fits *before* spending time on light paths.
+    const auto maxCell=std::max(spacing,float(std::sqrt(result->area/result->count)));
+    {
+      auto check=PackSurfacePages(*result,layout,cancel);
+      if(stopped()) return {};
+      if(!check) throw std::runtime_error("No space for offline lighting pages");
+      if(check->cell>maxCell*1.001f)
+        throw std::runtime_error("Display atlas limit. Try "+std::to_string(int(std::ceil(100*check->cell)))+
+                                 " cm spacing or switch to Continuous sparse.");
+    }
+    if(!TraceDiffuse(*result,env,cancel,progress)) return {};
+    // Filter only within a connected, visible, similarly oriented receiver
+    // neighbourhood. Keep the original HDR estimate for comparisons.
+    const float strength=.21f*std::clamp(env.smoothing,0.f,1.f);
+    if(strength>0) {
+      std::vector<V> values(samples.size());
+      std::vector<float> noise(samples.size());
+      for(int pass=0;pass<2;++pass) {
+        for(size_t i=0;i<samples.size();++i) {
+          auto& l=*samples[i].light;
+          values[i]=pass?l.second:l.first;
+          noise[i]=l.variance;
+        }
+        for(int sweep=0;sweep<3;++sweep) for(uint32_t j=0;j<samples.size();++j) {
+          if(stopped()) return {};
+          uint32_t i=sweep==1?uint32_t(samples.size())-1-j:j;
+          Filter(*this,samples,index,i,values,noise,strength/(1.f+.5f*sweep),sweep);
+        }
+        for(size_t i=0;i<samples.size();++i)
+          (pass?samples[i].light->second:samples[i].light->first)=values[i];
+      }
+    }
+    if(stopped()) return {};
+    result->reflections=capture();
+    if(stopped()) return {};
+    result->preview=PackSurfacePages(*result,layout,cancel);
+    if(stopped()) return {};
+    if(!result->preview || result->preview->cell>maxCell*1.001f)
+      throw std::runtime_error("Final bake did not fit the display atlas");
+    return result;
   }
   // The caller only requests accumulation while the scene and light revision
   // are unchanged. Verify immutable geometry identity before indexing history.

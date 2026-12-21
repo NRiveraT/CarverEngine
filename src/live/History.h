@@ -28,7 +28,13 @@ public:
     if (!states_.empty() && states_[index_] == text) return false;
     states_.resize(states_.empty() ? 0 : index_ + 1);  // drop the redo branch
     states_.push_back(std::move(text));
-    if (states_.size() > limit_) states_.erase(states_.begin());
+    // A combined level can be larger than an individual tool document.
+    size_t bytes=0;
+    for (const auto& snapshot:states_) bytes+=snapshot.size();
+    while (states_.size()>1 && (states_.size()>limit_ || bytes>64u*1024*1024)) {
+      bytes-=states_.front().size();
+      states_.erase(states_.begin());
+    }
     index_ = states_.size() - 1;
     return true;
   }

@@ -39,9 +39,9 @@ void CarverEditor::OutlinerItems(App& app, OutlinerBuilder& out)
   }
   if (out.BeginFolder(ICON_LC_FOLDER, "Shapes", static_cast<int>(layout_.shapes.size()))) {
     for (const Shape& s : layout_.shapes) {
-      const auto it = shapeView_.find(s.id);
-      const bool opens = it != shapeView_.end() && it->second.opens;
-      const char* type = s.mode == ShapeMode::Fill ? "Fill" : opens ? "Opening" : "Carve";
+      const char* type = s.terrain.kind==TerrainKind::Landmass ? "Landmass" :
+                         s.terrain.kind==TerrainKind::SurfacePath ? "Surface Path" :
+                         s.mode == ShapeMode::Fill ? "Additive" : "Subtractive";
       if (out.Row(ICON_LC_SHAPES, s.name, type, focused && s.id == shape_, s.mode == ShapeMode::Fill)) pick(s.id);
     }
     out.EndFolder();
@@ -65,12 +65,33 @@ bool CarverEditor::DetailsPanel(App& app)
 
 void CarverEditor::WorldSettings(App&)
 {
+  if (ImGui::CollapsingHeader("Carver world",ImGuiTreeNodeFlags_DefaultOpen)) {
+    int mode=int(layout_.background);
+    const char* options[]={"Legacy (preserve layout)","Empty (finite solids)","Rock (solid)"};
+    if (ImGui::Combo("Background",&mode,options,3)) {
+      layout_.background=Background(mode);
+      layout_.version=4;
+      if (layout_.orderedShapes && layout_.background == Background::Legacy) {
+        layout_.orderedShapes = false;
+        layout_.EnableShapeOrder();
+      }
+    }
+    if (mode==0) ImGui::TextWrapped("Changing the background can change the entire level.");
+    if (mode==1) ImGui::TextWrapped("Build with landmasses and Additive brushes. Buried rooms cut existing rock. Exposed rooms add their own shell.");
+    if (mode==2) ImGui::TextWrapped("Solid background. Subtractive brushes create rooms. Switch to Empty to see the outside of finite solids.");
+    if (layout_.orderedShapes) {
+      ImGui::TextWrapped("Carver brushes run in numbered Outliner order across folders.");
+    } else {
+      ImGui::TextWrapped("Legacy brush rules. Switching to Outliner order can change overlaps and floor blends.");
+      if (ImGui::Button("Use Outliner order")) layout_.EnableShapeOrder();
+    }
+  }
   if (ImGui::CollapsingHeader("Cave Generation")) {
     ImGui::PushID("generation");
     inspect::Members(layout_.params);
     ImGui::PopID();
   }
-  if (ImGui::CollapsingHeader("Cave Exterior")) ExteriorSettings();
+  if (layout_.background!=Background::Empty && ImGui::CollapsingHeader("Cave Exterior")) ExteriorSettings();
 }
 
 void CarverEditor::FileMenuItems(App& app)
@@ -108,6 +129,14 @@ void CarverEditor::FocusSelection(App& app)
     auto it = shapeView_.find(s->id);
     if (it == shapeView_.end() || !it->second.valid) return;
     target = it->second.frame.origin;
+    if (pathPoint_>=0 && pathPoint_<int(s->pathPoints.size())) target=PointWorld(*s,it->second.frame,pathPoint_);
+    else if (s->IsTerrain()) {
+      if (shapeSdf_ && shapeSdf_->Land()) if (auto* f=shapeSdf_->Land()->Find(s->id)) {
+        target=.5f*(f->bounds.max+f->bounds.min);
+        target.y=f->bounds.max.y;
+        size=.5f*glm::length(f->bounds.max-f->bounds.min);
+      }
+    } else if (s->primitives.size()==1) target=it->second.frame.ToWorld(s->primitives[0].pos);
   } else {
     return;
   }

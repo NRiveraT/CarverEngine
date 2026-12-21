@@ -1,5 +1,8 @@
 #include "Gpu.h"
+#include <engine/scene/Skeleton.h>
+#include <engine/scene/Model.h>
 #include "StaticLayout.h"
+#include "ClusterLod.h"
 
 #include <engine/core/Files.h>
 
@@ -60,6 +63,17 @@ void Gpu::Shutdown()
 {
   if (device_) {
     SDL_WaitForGPUIdle(device_);
+    DestroyMesh(previewMesh_);
+    if (previewPipeline_) SDL_ReleaseGPUGraphicsPipeline(device_,previewPipeline_);
+    if (previewColor_) SDL_ReleaseGPUTexture(device_,previewColor_);
+    if (previewDepth_) SDL_ReleaseGPUTexture(device_,previewDepth_);
+    previewPipeline_=nullptr;
+    previewColor_=previewDepth_=nullptr;
+    previewRevision_.clear();
+    previewFailed_=false;
+    if (skinPipeline_) SDL_ReleaseGPUComputePipeline(device_,skinPipeline_);
+    skinPipeline_=nullptr;
+    skinAttempted_=false;
     SDL_ReleaseWindowFromGPUDevice(device_, window_);
     SDL_DestroyGPUDevice(device_);
   }
@@ -135,13 +149,20 @@ struct MeshPage {
   }
 };
 
-std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic,const std::vector<uint8_t>& privateIndices)
+std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic,const std::vector<uint8_t>& privateIndices,
+                                       std::span<const ClusterLod> imports, std::span<const Object* const> brushes)
 {
   std::vector<GpuMesh> out(meshes.size());
   if (uploadFailed_) return out;
   uint32_t total = 0;
-  for (const auto* mesh : meshes) {
-    const auto bytes = mesh->vertices.size() * sizeof(Vertex) + mesh->indices.size() * sizeof(uint32_t);
+  // Rigid imports own private buffers. Stage only the suffix, without a
+  // second copy of the source vertex stream or a second transfer buffer.
+  const auto suffix=[&](size_t i)->size_t {
+    return !packStatic && imports.size()==meshes.size() ? imports[i].extra.size() : 0;
+  };
+  for (size_t i=0;i<meshes.size();++i) {
+    const auto* mesh=meshes[i];
+    const auto bytes = mesh->vertices.size() * sizeof(Vertex) + (mesh->indices.size()+suffix(i))*sizeof(uint32_t);
     if (bytes > UINT32_MAX - total) {
       SDL_SetError("Mesh upload exceeds the transfer buffer size limit");
       uploadFailed_ = true;
@@ -177,7 +198,9 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     if (mesh.indices.empty()) continue;
     const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
     const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
-    std::memcpy(mapped + offset, mesh.vertices.data(), vbytes);
+    if (brushes.size()==meshes.size() && brushes[i])
+      CopyBrushVertices(mapped+offset, mesh, *brushes[i]);
+    else std::memcpy(mapped + offset, mesh.vertices.data(), vbytes);
     auto* dst=reinterpret_cast<uint32_t*>(mapped+offset+vbytes);
     if (!layout.parts[i].vSize) std::memcpy(dst,mesh.indices.data(),ibytes);
     else if (!layout.Rebase(i,mesh,dst)) {
@@ -185,8 +208,9 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
       SDL_SetError("Static index exceeds source mesh bounds");
       return fail();
     }
+    if(suffix(i)) std::memcpy(dst+mesh.indices.size(),imports[i].extra.data(),suffix(i)*4);
     offsets[i] = offset;
-    offset += vbytes + ibytes;
+    offset += vbytes + ibytes + uint32_t(suffix(i)*4);
   }
   SDL_UnmapGPUTransferBuffer(device_, transfer);
 
@@ -203,8 +227,10 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     if (mesh.indices.empty()) continue;
     GpuMesh& m = out[i];
     const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
-    const uint32_t ibytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
+    const uint32_t ibytes = static_cast<uint32_t>((mesh.indices.size()+suffix(i))*sizeof(uint32_t));
     const auto& part=layout.parts[i];
+    m.pageVertexFirst=part.vStart/sizeof(Vertex);
+    m.vertexCount=uint32_t(mesh.vertices.size());
     if (part.vSize) {
       if (!part.vStart) {
         m.page=std::make_shared<MeshPage>(*this,packedBytes_,part.vSize+part.iSize);
@@ -244,9 +270,56 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
   return out;
 }
 
+// Animated meshes own private buffers. Preserve topology and cycle only
+// the vertex stream so a pending frame can finish using its old pose.
+#include "SkinCompute.inl"
+#include "PosePreview.inl"
+
+bool Gpu::UpdateSkin(GpuMesh& mesh,const std::vector<Vertex>& vertices)
+{
+  if (mesh.page || !mesh.vertexBuffer || vertices.empty() || vertices.size()>160000 || uploadFailed_) return false;
+  const auto bytes=uint32_t(vertices.size()*sizeof(Vertex));
+  if (!memory.FitsOptional(3ull*bytes+8*1024*1024)) return false;
+  SDL_GPUTransferBufferCreateInfo info{};
+  info.usage=SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+  info.size=bytes;
+  auto* staging=SDL_CreateGPUTransferBuffer(device_,&info);
+  if (!staging) return false;
+  auto* mapped=SDL_MapGPUTransferBuffer(device_,staging,false);
+  if (!mapped) { SDL_ReleaseGPUTransferBuffer(device_,staging); return false; }
+  std::memcpy(mapped,vertices.data(),bytes);
+  SDL_UnmapGPUTransferBuffer(device_,staging);
+  auto* cmd=SDL_AcquireGPUCommandBuffer(device_);
+  auto* copy=cmd ? SDL_BeginGPUCopyPass(cmd) : nullptr;
+  if (!copy) {
+    if (cmd) SDL_CancelGPUCommandBuffer(cmd);
+    SDL_ReleaseGPUTransferBuffer(device_,staging);
+    return false;
+  }
+  SDL_GPUTransferBufferLocation src{staging,0};
+  SDL_GPUBufferRegion dst{mesh.vertexBuffer,0,bytes};
+  SDL_UploadToGPUBuffer(copy,&src,&dst,true);
+  SDL_EndGPUCopyPass(copy);
+  bool ok=SDL_SubmitGPUCommandBuffer(cmd);
+  SDL_ReleaseGPUTransferBuffer(device_,staging);
+  if (!ok) { uploadFailed_=true; return false; }
+  mesh.boundsMin=mesh.boundsMax=vertices.front().position;
+  for (const auto& v:vertices) {
+    mesh.boundsMin=glm::min(mesh.boundsMin,v.position);
+    mesh.boundsMax=glm::max(mesh.boundsMax,v.position);
+  }
+  mesh.occluders={};
+  static uint64_t revision=uint64_t(1)<<63;
+  mesh.shadowRevision=++revision;
+  return true;
+}
+
 void Gpu::DestroyMesh(GpuMesh& mesh)
 {
   if (mesh.page) {mesh={}; return;}
+  if (mesh.skinSource) ReleaseBuffer(mesh.skinSource);
+  if (mesh.skinPalette) ReleaseBuffer(mesh.skinPalette);
+  skinBytes_-=mesh.skinBytes;
   if (mesh.vertexBuffer) ReleaseBuffer(mesh.vertexBuffer);
   if (mesh.indexBuffer) ReleaseBuffer(mesh.indexBuffer);
   mesh = {};

@@ -7,13 +7,30 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <compare>
+#include <cstdint>
 #include <vector>
 
 namespace cave {
 
+struct StaticKey {
+  enum Kind { Anonymous, Object, Model, Chunk } kind=Anonymous;
+  int64_t x=0;
+  int y=0,z=0;
+  auto operator<=>(const StaticKey&) const = default;
+};
+
+struct StaticBodyStats {
+  size_t created=0, reused=0, removed=0, rejected=0;
+};
+
 struct StaticMesh {
   std::vector<glm::vec3> positions;  // world space
   std::vector<uint32_t> indices;
+  StaticKey key;
+  uint64_t hash=0;             // Precomputed by Carver, computed here for scene meshes.
+  bool retain=false;           // Verified unchanged chunk, no array copies.
+
 };
 
 struct RayHit {
@@ -22,6 +39,7 @@ struct RayHit {
   float distance = 0.0f;
 };
 
+class ActorWorld;
 class Physics {
 public:
   Physics();
@@ -30,11 +48,15 @@ public:
   bool Init();
   void Shutdown();
 
-  // Replaces every static body with these meshes.
+  // Diff a complete snapshot. Unkeyed callers retain replace-all semantics.
+  bool MatchesStatic(StaticKey key,uint64_t hash,size_t vertices,size_t indices) const;
+  StaticBodyStats StaticStats() const;
   void SetStaticMeshes(const std::vector<StaticMesh>& meshes);
 
   // Fixed pool of kinematic boxes, reused across Play frames.
-  void SyncBoxes(const std::vector<glm::mat4>& boxes);
+  void StepActors(ActorWorld& world,float dt);
+  void ClearActors();
+  void SyncBoxes(const std::vector<glm::mat4>& boxes,float dt=0,bool integrate=false,bool afterPhysics=false);
 
   // The player capsule. Its position is the feet (bottom of the capsule).
   void CreateCharacter(const PlayerDims& dims, const glm::vec3& feet);
@@ -49,7 +71,7 @@ public:
   glm::vec3 CharacterFeet() const;
   bool CharacterOnGround() const;
 
-  bool Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, RayHit& hit) const;
+  bool Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, RayHit& hit,bool terrainOnly=false) const;
 
 private:
   struct Impl;

@@ -1,0 +1,698 @@
+{
+  "components": [
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          0.8600000143051147,
+          0.10499999672174454,
+          0.04500000178813934
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": true,
+      "componentId": 33910251,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Shell",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4199999570846558,
+        1.4199999570846558,
+        1.4199999570846558
+      ],
+      "shape": "Sphere",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.49000000953674316,
+          0.054999999701976776
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910252,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Hoop 0",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4900000095367432,
+        0.18000000715255737,
+        1.4900000095367432
+      ],
+      "shape": "Cylinder",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    },
+    {
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          1.0,
+          0.49000000953674316,
+          0.054999999701976776
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 33910253,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "mobility": "Movable",
+      "model": "",
+      "modelId": "",
+      "name": "Hoop 90",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4900000095367432,
+        0.18000000715255737,
+        1.4900000095367432
+      ],
+      "shape": "Cylinder",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true
+    }
+  ],
+  "input": {
+    "bindings": []
+  },
+  "kind": "Object",
+  "logic": {
+    "behaviors": [
+      {
+        "fragmentBase": "{\"nodes\":[{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910201,\"easing\":1,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"BeginPlay\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":0.6000000238418579,\"x\":10.0,\"y\":40.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910202,\"easing\":1,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Tween\",\"payloadName\":\"\",\"pingPong\":true,\"repeats\":-1,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.7200000286102295,\"x\":255.0,\"y\":15.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910203,\"easing\":0,\"end\":{\"position\":[3.5999999046325684,0.0,0.0],\"rotationDeg\":[0.0,0.0,-285.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Interpolate\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":480.0,\"y\":210.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910204,\"easing\":0,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"ApplyPose\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":725.0,\"y\":15.0}],\"wires\":[{\"fields\":511,\"from\":0,\"pin\":0,\"signal\":0,\"to\":1},{\"fields\":511,\"from\":1,\"pin\":2,\"signal\":0,\"to\":3},{\"fields\":511,\"from\":1,\"pin\":0,\"signal\":0,\"to\":2},{\"fields\":511,\"from\":2,\"pin\":0,\"signal\":0,\"to\":3}]}",
+        "fragmentId": "339102",
+        "implicitTick": false,
+        "inlineOnly": false,
+        "name": "Sweep and roll",
+        "nodes": [
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910201,
+            "easing": 1,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "BeginPlay",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 0.6000000238418579,
+            "x": 10.0,
+            "y": 40.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910202,
+            "easing": 1,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Tween",
+            "payloadName": "",
+            "pingPong": true,
+            "repeats": -1,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.7200000286102295,
+            "x": 255.0,
+            "y": 15.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910203,
+            "easing": 0,
+            "end": {
+              "position": [
+                3.5999999046325684,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                -285.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Interpolate",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 480.0,
+            "y": 210.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910204,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "ApplyPose",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.0,
+            "x": 725.0,
+            "y": 15.0
+          }
+        ],
+        "privateVariables": [],
+        "wires": [
+          {
+            "fields": 511,
+            "from": 0,
+            "pin": 0,
+            "signal": 0,
+            "to": 1
+          },
+          {
+            "fields": 511,
+            "from": 1,
+            "pin": 2,
+            "signal": 0,
+            "to": 3
+          },
+          {
+            "fields": 511,
+            "from": 1,
+            "pin": 0,
+            "signal": 0,
+            "to": 2
+          },
+          {
+            "fields": 511,
+            "from": 2,
+            "pin": 0,
+            "signal": 0,
+            "to": 3
+          }
+        ]
+      }
+    ],
+    "rules": [],
+    "slots": [],
+    "variables": []
+  },
+  "name": "Crag Roller",
+  "version": 1
+}

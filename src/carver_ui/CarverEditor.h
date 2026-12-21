@@ -1,5 +1,6 @@
 #pragma once
 #include <carver/ProbeUpdates.h>
+#include <carver/BakePages.h>
 #include <carver/PaintField.h>
 // Carver's editor mode: edit chambers, footprints and passages; the cave
 // regenerates in the background while you edit. Draws the chunks, gives their
@@ -14,7 +15,6 @@
 #include <carver/Layout.h>
 #include <carver/PassageGeometry.h>
 #include <engine/App.h>
-#include <live/History.h>
 
 #include <atomic>
 #include <chrono>
@@ -28,6 +28,23 @@
 namespace cave {
 
 class CarverEditor : public ToolLayer {
+  friend class LiveEditor;
+  bool HasPoint() const {
+    if (multi_) return false;
+    return pointGesture_.Active() || (shape_ && (primitive_ >= 0 || pathPoint_ >= 0)) ||
+           (chamber_ && (footprintPoint_ >= 0 || wallPoint_ != -1)) ||
+           (passage_ && (passagePoint_ >= 0 || passageEnd_ >= 0 || passageWallPoint_ != -1));
+  }
+  void ClearPoint() {
+    primitive_ = pathPoint_ = footprintPoint_ = passagePoint_ = passageEnd_ = -1;
+    wallPoint_ = passageWallPoint_ = -1;
+    passageSize_ = 0;
+  }
+  int pointCommandFrame_ = -1;
+  bool bevelMode_=false;
+  bool viewportCovered_=false;
+  bool reloaded_=false;
+  bool multi_=false;
 public:
   ~CarverEditor() override;
   const carver::SurfelSet* Surfels() const { return surfelKey_ == skyRevision_ ? surfels_.get() : nullptr; }
@@ -35,7 +52,24 @@ public:
   carver::PaintStamp brush;
   size_t paintedTriangles=0;
   std::string BakeStatus() const;
+  std::string tileEstimate;
+  bool BakingFinal() const { return finalQueued_ || finalRunning_; }
+  void RequestFinal(bool estimate=false) {
+    estimateQueued_=estimate;
+    tileEstimate.clear();
+    if(surfelCancel_) surfelCancel_->store(true);
+    finalQueued_=true;
+    finalError_.clear();
+  }
+  void CancelFinal() {
+    finalQueued_=false;
+    if(finalRunning_ && surfelCancel_) surfelCancel_->store(true);
+  }
+  const auto& FinalError() const { return finalError_; }
+  const auto& BakeBudget() const { return bakeCounts_; }
   void RestartBake() {
+    CancelFinal();
+    finalError_.clear();
     if (skyJob_) skyJob_->cancel->store(true);
     if (surfelCancel_) surfelCancel_->store(true);
     ++skyRevision_;
@@ -48,9 +82,7 @@ public:
   const std::string& SurfelError() const { return surfelError_; }
   void Update(App& app, float dt) override;
   void AddDrawItems(App& app, std::vector<DrawItem>& items) override;
-  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes) override;
-  bool Undo(App& app) override;
-  bool Redo(App& app) override;
+  void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bool reuse) override;
   // Panels owned by the live editor (CarverDetails.cpp).
   void OutlinerItems(App& app, OutlinerBuilder& out) override;
   bool DetailsPanel(App& app) override;
@@ -63,6 +95,11 @@ public:
   const carver::Layout& LayoutData() const { return layout_; }
   bool Unsaved() const { return json(layout_).dump() != savedState_; }
   void SwitchLayout(App& app, const carver::Layout& layout) {
+    CancelFinal();
+    missingTiles_.clear();
+    restoreAttempt_=0;
+    tileEstimate.clear();
+    finalError_.clear();
     if (skyJob_) skyJob_->cancel->store(true);
     if (surfelCancel_) surfelCancel_->store(true);
     surfels_.reset();
@@ -80,8 +117,6 @@ public:
     SelectShape(0);
     pathCache_.clear();
     ApplyLayout(json(layout));
-    history_.Reset(json(layout_));
-    app.undo.Forget(this);
     savedState_ = json(layout_).dump();
     requestedRevision_ = 0;
     status_ = "Loaded " + path_;
@@ -106,6 +141,21 @@ private:
   void ChamberSection(App& app);
   void ShellSection(carver::RockShell& shell);
   int pathPoint_ = -1;
+  struct PointGesture {
+    carver::SurfacePathDrag drag;
+    glm::vec3 origin{}, press{};
+    bool direct = false, cancelled = false;
+    bool Active() const { return drag.shape || cancelled; }
+  } pointGesture_;
+  bool StartPointDrag(carver::Shape&, int index, bool duplicate);
+  bool PickPathPoint(App&);
+  void UpdatePointDrag(App&);
+  glm::vec3 PointWorld(const carver::Shape&,const carver::ShapeFrame&,int) const;
+  glm::vec3 PointLocal(const carver::Shape&,const carver::ShapeFrame&,glm::vec3) const;
+  void TerrainSection(App&,carver::Shape&);
+  void TerrainOutline(const carver::Shape&,const carver::ShapeFrame&,bool selected) const;
+  void RemoveTerrainPoint(carver::Shape&);
+  void InsertTerrainPoint(App&,carver::Shape&);
   // While a cave.* item is armed: the ghost under the cursor, and the click
   // that places it. True while anything is armed (no click-to-select then).
   bool PlaceUpdate(App& app);
@@ -121,10 +171,9 @@ private:
   void DebugOverlay(App& app);
   void Handles(App& app);
   void ClickPick(App& app);
-  PickHit PickAt(App& app);
+  PickHit PickAt(App& app, bool handlesOnly = false);
   void HoverHint(App& app);
   void Shortcuts(App& app);
-  void CommitIfSettled(App& app);
   void ApplyLayout(const json& state);
   void Save();
   void DragBench(App& app, float dt);
@@ -174,6 +223,15 @@ private:
   void ShapeOverlay(App& app);
   void ShapePicks(const App& app, const std::function<void(const glm::vec3&, Pick, uint32_t, int)>& test) const;
   void ShapeHandles(carver::Shape& s);
+  void ShapeFaces(App& app);
+  struct FaceDrag {
+    uint32_t shape=0;
+    int index=-1,axis=-1;
+    float sign=1;
+    bool mirror=false;
+    glm::vec2 start{},projected{};
+    carver::Primitive before;
+  } face_;
   // Shape presets for the Place list; a preset's shape where a ray meets the
   // cave (wall presets attach to the surface, the rest stand on the floor).
   static void ShapePlaceItems(std::vector<PlaceItem>& items);
@@ -202,7 +260,6 @@ private:
   Gpu* gpu_ = nullptr;
   std::string path_;
   carver::Layout layout_, observedLayout_;
-  bool pendingCommit_ = false;
   uint64_t nextPreview_ = 0, settleAt_ = 0;
   mutable std::unordered_map<uint32_t, PassageCache> pathCache_;
   PickHit hover_;  // this frame, for highlighting
@@ -216,7 +273,6 @@ private:
   double uploadMs_ = 0.0;
   std::string status_;
 
-  SnapshotHistory history_;
   std::string savedState_;
 
   uint32_t chamber_ = 0;   // selected chamber id
@@ -268,12 +324,14 @@ private:
   std::vector<carver::PaintStamp> skyPaint_;
   std::unordered_map<carver::ChunkKey,std::vector<carver::PaintRun>,carver::ChunkKeyHash> paintRuns_;
   std::vector<Object> skyObjects_;
+  std::vector<ActorDraw> skyActors_, pendingActors_;
   MaterialLibrary skyMaterials_;
   std::vector<ModelAsset> skyModels_;
   glm::vec3 skySun_{};
   uint64_t skyBuild_ = 0, skySettleAt_ = 0;
   size_t skyRevision_ = 0;
   std::string skyScene_;
+  carver::BakeCounts bakeCounts_;
   struct SkyJob {
     std::shared_ptr<carver::SkyUpdate> update;
     std::future<std::shared_ptr<SkyVolume>> result;
@@ -287,7 +345,17 @@ private:
   std::future<std::shared_ptr<const carver::SurfelSet>> surfelJob_;
   std::shared_ptr<std::atomic<bool>> surfelCancel_;
   size_t surfelKey_ = 0, surfelPending_ = 0, publishedGeometry_ = 0;
-  std::string surfelError_;
+  std::string surfelError_, finalError_;
+  bool finalQueued_=false, finalRunning_=false;
+  bool estimateQueued_=false, estimating_=false, restoring_=false;
+  bool pathMode_=false, probeMode_=false;
+  PathBakeSettings requestedBake_;
+  std::string missingTiles_;
+  size_t restoreAttempt_=0;
+  uint64_t restoreLight_=0;
+  std::weak_ptr<const carver::SurfelSet> diagnosticSource_;
+  void SelectTileView(App& app);
+  uint64_t lightingRevision_=0, pendingLight_=0;
   carver::SurfelLighting surfelInput_;
   carver::ProbeUpdates probeUpdates_;
   bool refreshingProbes_=false, publishedPreview_=false, repacking_=false;

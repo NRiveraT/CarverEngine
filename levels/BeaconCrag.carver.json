@@ -1,0 +1,1195 @@
+{
+  "background": "Legacy",
+  "chambers": [
+    {
+      "autoDomeStart": true,
+      "domeStart": 0.0,
+      "footprint": [
+        [
+          5.0,
+          0.0
+        ],
+        [
+          4.6194000244140625,
+          1.9134000539779663
+        ],
+        [
+          3.5355000495910645,
+          3.5355000495910645
+        ],
+        [
+          1.9134000539779663,
+          4.6194000244140625
+        ],
+        [
+          0.0,
+          5.0
+        ],
+        [
+          -1.9134000539779663,
+          4.6194000244140625
+        ],
+        [
+          -3.5355000495910645,
+          3.5355000495910645
+        ],
+        [
+          -4.6194000244140625,
+          1.9134000539779663
+        ],
+        [
+          -5.0,
+          0.0
+        ],
+        [
+          -4.6194000244140625,
+          -1.9134000539779663
+        ],
+        [
+          -3.5355000495910645,
+          -3.5355000495910645
+        ],
+        [
+          -1.9134000539779663,
+          -4.6194000244140625
+        ],
+        [
+          -0.0,
+          -5.0
+        ],
+        [
+          1.9134000539779663,
+          -4.6194000244140625
+        ],
+        [
+          3.5355000495910645,
+          -3.5355000495910645
+        ],
+        [
+          4.6194000244140625,
+          -1.9134000539779663
+        ]
+      ],
+      "height": 6.0,
+      "id": 1,
+      "name": "The resonator",
+      "pos": [
+        0.0,
+        -0.15000000596046448,
+        0.0
+      ],
+      "radius": 5.0,
+      "shell": {
+        "blend": 1.0,
+        "ceiling": 4.0,
+        "floor": 1.0,
+        "mode": "Exposed",
+        "variation": 0.2800000011920929,
+        "wall": 2.5999999046325684
+      },
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "wallPaths": [],
+      "yawDeg": 0.0
+    }
+  ],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 1.9600000381469727,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 17,
+  "orderedShapes": false,
+  "params": {
+    "blend": 0.2800000011920929,
+    "domeClearance": 0.5,
+    "floorFillet": 0.4000000059604645,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.054999999701976776,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 1234,
+    "simplify": true,
+    "simplifyError": 0.5,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.25
+  },
+  "passages": [],
+  "shapes": [
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 2,
+      "mode": "Fill",
+      "name": "Basalt flute 0",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        6.349999904632568,
+        3.5,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            4.5,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 3,
+      "mode": "Fill",
+      "name": "Basalt flute 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        5.499300003051758,
+        3.9221644401550293,
+        3.174999952316284
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            4.922164440155029,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 4,
+      "mode": "Fill",
+      "name": "Basalt flute 2",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        3.174999952316284,
+        2.877397060394287,
+        5.499300003051758
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            3.877397060394287,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 5,
+      "mode": "Fill",
+      "name": "Basalt flute 4",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -3.174999952316284,
+        3.3910458087921143,
+        5.499300003051758
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            4.391045570373535,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 6,
+      "mode": "Fill",
+      "name": "Basalt flute 5",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -5.499300003051758,
+        3.164641857147217,
+        3.174999952316284
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            4.164641857147217,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 7,
+      "mode": "Fill",
+      "name": "Basalt flute 6",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -6.349999904632568,
+        4.103536128997803,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            5.103536128997803,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 8,
+      "mode": "Fill",
+      "name": "Basalt flute 7",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -5.499300003051758,
+        2.945270538330078,
+        -3.174999952316284
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            3.945270538330078,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 9,
+      "mode": "Fill",
+      "name": "Basalt flute 8",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -3.174999952316284,
+        3.714571714401245,
+        -5.499300003051758
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            4.714571952819824,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 10,
+      "mode": "Fill",
+      "name": "Basalt flute 10",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        3.174999952316284,
+        2.934013605117798,
+        -5.499300003051758
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            3.934013605117798,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 11,
+      "mode": "Fill",
+      "name": "Basalt flute 11",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        5.499300003051758,
+        4.096428394317627,
+        -3.174999952316284
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6800000071525574,
+          "size": [
+            1.899999976158142,
+            5.096428394317627,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 12,
+      "mode": "Fill",
+      "name": "Crown",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        10.850000381469727,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.0,
+          "size": [
+            5.400000095367432,
+            2.4000000953674316,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 13,
+      "mode": "Carve",
+      "name": "Lantern well",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        6.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.3499999940395355,
+          "size": [
+            1.7200000286102295,
+            9.0,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 14,
+      "mode": "Carve",
+      "name": "South vault",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        1.840000033378601,
+        6.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.800000011920929,
+          "size": [
+            2.049999952316284,
+            2.200000047683716,
+            4.400000095367432
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 15,
+      "mode": "Carve",
+      "name": "North vault",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        1.840000033378601,
+        -6.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.800000011920929,
+          "size": [
+            2.049999952316284,
+            2.200000047683716,
+            4.400000095367432
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": false,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 16,
+      "mode": "Carve",
+      "name": "West window",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -6.0,
+        2.799999952316284,
+        0.0
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.6200000047683716,
+          "size": [
+            5.0,
+            1.100000023841858,
+            1.25
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    }
+  ],
+  "standaloneBase": false,
+  "version": 4
+}

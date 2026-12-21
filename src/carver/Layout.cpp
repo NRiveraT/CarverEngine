@@ -230,7 +230,14 @@ bool LoadLayout(const std::string& path, Layout& out, std::string* error)
     j.get_to(l);
     MigrateLayout(l);  // files from before attach points
     if (j.value("version", 1) < 2) MigrateHoles(j, l);
-    l.version = 2;
+    if (j.value("version",1)<4) {
+      l.version=3;
+      l.background=Background::Legacy;
+    } else if (l.version!=4 || !j.contains("background") ||
+               (j["background"]!="Legacy" && j["background"]!="Empty" && j["background"]!="Rock")) {
+      throw std::runtime_error("Unsupported Carver layout version or background");
+    }
+    for (auto& s:l.shapes) for (auto& p:s.primitives) p.stretch=PrimitiveStretch(p);
     out = std::move(l);
     return true;
   } catch (const std::exception& e) {
@@ -241,7 +248,9 @@ bool LoadLayout(const std::string& path, Layout& out, std::string* error)
 
 bool SaveLayout(const std::string& path, const Layout& layout, std::string* error)
 {
-  if (!WriteFileAtomic(path, json(layout).dump(2))) {
+  json data=layout;
+  data["version"]=4;
+  if (!WriteFileAtomic(path, data.dump(2))) {
     if (error) *error = "cannot write " + path;
     return false;
   }

@@ -119,6 +119,7 @@ struct CharacterMovement {
   static constexpr bool kRequired = true;
   uint64_t componentId = NewComponentId();
   std::string name = "Movement";
+  float groundSpeed=0; // runtime only
   CapsuleSection capsule;
   WalkSection walk;
   JumpSection jump;
@@ -136,12 +137,16 @@ struct PlayerCamera {
   static constexpr bool kRequired = true;
   uint64_t componentId = NewComponentId();
   std::string name = "Camera";
+  float offsetX=0,offsetZ=0;
+  uint64_t parentId=0;
+  bool viewAnchor=false; // runtime only
+  glm::vec3 Position() const {return {offsetX,eyeHeight,offsetZ};}
   float eyeHeight = 1.65f;          // above the feet
   float fovDeg = 75.0f;
   float mouseSensitivity = 0.12f;   // degrees per pixel
   bool invertY = false;
 };
-BOOST_DESCRIBE_STRUCT(PlayerCamera, (), (name, eyeHeight, fovDeg, mouseSensitivity, invertY))
+BOOST_DESCRIBE_STRUCT(PlayerCamera, (), (name, eyeHeight, fovDeg, mouseSensitivity, invertY, offsetX, offsetZ))
 
 // Every component type.
 struct LightComponent {
@@ -188,11 +193,25 @@ struct MeshPart {
   glm::vec3 scale{1.0f};
   Color3 albedo{{0.85f, 0.45f, 0.2f}};
   std::string material;
-  std::string model;
+  std::string model, modelId;
   bool visible = true;
   bool triggerBox = false, collisionBox = false, overlapBox = false;
+  JointPose pose;
+  float stateSignal=0;
+  float animSpeed=0,aimPitch=0,layerWeight=0,ikWeight=0,playRate=1;
+  glm::vec3 ikTarget{};
+  // The first collision box owns the actor's compound rigid body.
+  bool simulatePhysics=false, fixedRotation=false;
+  bool lockX=false,lockY=false,lockZ=false,lockPitch=false,lockYaw=false,lockRoll=false;
+  float massKg=1, friction=.5f, restitution=.05f, gravityFactor=1, linearDamping=.05f, angularDamping=.05f;
+  bool paused=false,restart=false,markerReached=false;
+  float filteredSpeed=0;
+  glm::mat4 socketPose{1};
+  glm::vec3 rootDelta{};
+  Mobility mobility = Mobility::Static;
+  bool castShadows = true;
 };
-BOOST_DESCRIBE_STRUCT(MeshPart, (), (name, shape, offset, rotationDeg, scale, albedo, visible, material, model, triggerBox, collisionBox, overlapBox))
+BOOST_DESCRIBE_STRUCT(MeshPart, (), (name, shape, offset, rotationDeg, scale, albedo, visible, material, model, modelId, triggerBox, collisionBox, overlapBox, mobility, castShadows, pose,stateSignal,animSpeed,aimPitch,layerWeight,ikWeight,ikTarget,playRate,paused,simulatePhysics,fixedRotation,lockX,lockY,lockZ,lockPitch,lockYaw,lockRoll,massKg,friction,restitution,gravityFactor,linearDamping,angularDamping))
 
 enum class MoverMode { PingPong, Loop };
 BOOST_DESCRIBE_ENUM(MoverMode, PingPong, Loop)
@@ -283,8 +302,27 @@ struct LogicRule {
 };
 BOOST_DESCRIBE_STRUCT(LogicRule, (), (name, enabled, event, actions))
 
-enum class Operation { Nearby, Timeline, Smooth, Interpolate, ApplyPose, Select, Intensity, Number, Multiply, Invert, BeginPlay, Tick, EndPlay, DeltaTime, SelfPosition, PlayerPosition, Point, Distance, AtMost, Input, Output, Print, ReadField, WriteField, Reference, Function, TargetTransform, Tween, OverlapBegin, OverlapEnd, Interact, InteractEnd, FilterActor, ActorPosition, GetVariable, SetVariable };
-BOOST_DESCRIBE_ENUM(Operation, Nearby, Timeline, Smooth, Interpolate, ApplyPose, Select, Intensity, Number, Multiply, Invert, BeginPlay, Tick, EndPlay, DeltaTime, SelfPosition, PlayerPosition, Point, Distance, AtMost, Input, Output, Print, ReadField, WriteField, Reference, Function, TargetTransform, Tween, OverlapBegin, OverlapEnd, Interact, InteractEnd, FilterActor, ActorPosition, GetVariable, SetVariable)
+enum class Operation {
+  Nearby, Timeline, Smooth, Interpolate, ApplyPose, Select, Intensity, Number, Multiply, Invert,
+  BeginPlay, Tick, EndPlay, DeltaTime, SelfPosition, PlayerPosition, Point, Distance, AtMost, Input,
+  Output, Print, ReadField, WriteField, Reference, Function, TargetTransform, Tween, OverlapBegin, OverlapEnd,
+  Interact, InteractEnd, FilterActor, ActorPosition, GetVariable, SetVariable, SpawnActor, DestroyActor, ActorValid, SelfActor,
+  FindActor, Entry, Call, Return, Listen, Emit, InlineFragment, TraceActor, TracePoint, TraceNormal,
+  AddImpulse, AddForce, RequestInteraction, Hold, Release, IsHeld, InputAction, Branch, FindComponent, ComponentWorld,
+  Attach, Detach, BodySwitch, LineTrace, AttachActor, ParentActor, RootActor, ChildActor, ChildCount, GetRelative,
+  SetRelative
+};
+// Boost.Describe limits a single variadic list to 64 entries.
+BOOST_DESCRIBE_ENUM_BEGIN(Operation)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, Nearby, Timeline, Smooth, Interpolate, ApplyPose, Select, Intensity, Number, Multiply, Invert)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, BeginPlay, Tick, EndPlay, DeltaTime, SelfPosition, PlayerPosition, Point, Distance, AtMost, Input)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, Output, Print, ReadField, WriteField, Reference, Function, TargetTransform, Tween, OverlapBegin, OverlapEnd)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, Interact, InteractEnd, FilterActor, ActorPosition, GetVariable, SetVariable, SpawnActor, DestroyActor, ActorValid, SelfActor)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, FindActor, Entry, Call, Return, Listen, Emit, InlineFragment, TraceActor, TracePoint, TraceNormal)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, AddImpulse, AddForce, RequestInteraction, Hold, Release, IsHeld, InputAction, Branch, FindComponent, ComponentWorld)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, Attach, Detach, BodySwitch, LineTrace, AttachActor, ParentActor, RootActor, ChildActor, ChildCount, GetRelative)
+  BOOST_DESCRIBE_PP_FOR_EACH(BOOST_DESCRIBE_ENUM_ENTRY, Operation, SetRelative)
+BOOST_DESCRIBE_ENUM_END(Operation)
 
 enum class Port { None, Switch, Number, Pose, Vector, Exec, ComponentRef, ActorRef };
 BOOST_DESCRIBE_ENUM(Port, None, Switch, Number, Pose, Vector, Exec, ComponentRef, ActorRef)
@@ -300,6 +338,13 @@ struct PinDefault {
   Transform pose;
 };
 BOOST_DESCRIBE_STRUCT(PinDefault, (), (number,pose))
+
+struct EventField {
+  std::string name;
+  Port type=Port::Number;
+  PinDefault fallback;
+};
+BOOST_DESCRIBE_STRUCT(EventField, (), (name,type,fallback))
 
 struct BehaviorNode {
   Operation op = Operation::Number;
@@ -318,31 +363,39 @@ struct BehaviorNode {
   int repeats = 0, easing = 0;
   bool pingPong = false, occupancyEdge = false, excludeMatch = false;
   // 0..3 are the original socket IDs. Reserve nine scalar channels per data input.
-  static constexpr int pinCount = 31;
+  uint64_t definitionNode=0;
+  std::string payloadName;
+  std::vector<EventField> eventFields;
+  static constexpr int firstExtra=31, maxExtra=6, pinCount=firstExtra+maxExtra;
   static constexpr int child(int parent,int axis) { return 4+9*(parent == 3 ? 2 : parent)+axis; }
-  static constexpr int parentOf(int pin) { return pin < 4 ? pin : pin >= 22 ? 3 : (pin-4)/9; }
+  static constexpr int parentOf(int pin) { return pin < 4 || pin>=firstExtra ? pin : pin >= 22 ? 3 : (pin-4)/9; }
   static constexpr int channel(int pin) { return (pin-4)%9; }
   static float& axisValue(Transform& t,int k) {
     return (k < 3 ? t.position : k < 6 ? t.rotationDeg : t.scale)[k%3];
   }
   bool split(int pin) const { return pin >= 0 && pin < 4 && (splitInputs & (1u<<pin)); }
   const PinDefault& defaultFor(int pin) const {
+    if (pin>=firstExtra && pin-firstExtra<int(eventFields.size())) return eventFields[pin-firstExtra].fallback;
     return pin == 1 ? second : pin == 3 ? third : first;
   }
   PinDefault& defaultFor(int pin) {
+    if (pin>=firstExtra && pin-firstExtra<int(eventFields.size())) return eventFields[pin-firstExtra].fallback;
     return pin == 1 ? second : pin == 3 ? third : first;
   }
   bool usesThreshold(int pin) const { return op == Operation::AtMost && pin == 1; }
 };
-BOOST_DESCRIBE_STRUCT(BehaviorNode, (), (op,x,y,type,binding,value,alternate,end,target,componentId,instanceId,first,second,third,splitInputs,targetAsset,findName,repeats,easing,pingPong,occupancyEdge,excludeMatch,slotId))
+BOOST_DESCRIBE_STRUCT(BehaviorNode, (), (op,x,y,type,binding,value,alternate,end,target,componentId,instanceId,first,second,third,splitInputs,targetAsset,findName,repeats,easing,pingPong,occupancyEdge,excludeMatch,slotId,definitionNode,payloadName,eventFields))
 struct Behavior {
   static constexpr int limit = 48;
   std::string name = "Behavior";
   std::vector<BehaviorNode> nodes;
   std::vector<Wire> wires;
+  std::string fragmentId,fragmentBase;
+  bool inlineOnly=false;
+  std::vector<uint64_t> privateVariables;
   bool implicitTick = false; // compatibility with saved Phase 9 graphs
 };
-BOOST_DESCRIBE_STRUCT(Behavior, (), (name,nodes,wires,implicitTick))
+BOOST_DESCRIBE_STRUCT(Behavior, (), (name,nodes,wires,implicitTick,fragmentId,inlineOnly,privateVariables,fragmentBase))
 
 struct BoardVariable {
   uint64_t id=NewComponentId();

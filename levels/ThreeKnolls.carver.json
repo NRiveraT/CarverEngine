@@ -1,0 +1,4557 @@
+{
+  "chambers": [
+    {
+      "autoDomeStart": false,
+      "domeStart": 3.200000047683716,
+      "footprint": [],
+      "height": 4.800000190734863,
+      "id": 1,
+      "name": "W | South gallery",
+      "pos": [
+        -29.0,
+        0.0,
+        21.0
+      ],
+      "radius": 4.099999904632568,
+      "shell": {
+        "blend": 1.2000000476837158,
+        "ceiling": 3.200000047683716,
+        "floor": 2.0,
+        "mode": "Exposed",
+        "variation": 0.0,
+        "wall": 2.799999952316284
+      },
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "wallPaths": [],
+      "yawDeg": 0.0
+    },
+    {
+      "autoDomeStart": false,
+      "domeStart": 3.200000047683716,
+      "footprint": [],
+      "height": 4.800000190734863,
+      "id": 2,
+      "name": "W | North gallery",
+      "pos": [
+        -29.0,
+        0.0,
+        9.0
+      ],
+      "radius": 4.099999904632568,
+      "shell": {
+        "blend": 1.2000000476837158,
+        "ceiling": 3.200000047683716,
+        "floor": 2.0,
+        "mode": "Exposed",
+        "variation": 0.0,
+        "wall": 2.799999952316284
+      },
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "wallPaths": [],
+      "yawDeg": 0.0
+    }
+  ],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 15.0,
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 3.0,
+    "slopeDeg": 24.0,
+    "useBaseHeight": false
+  },
+  "nextId": 85,
+  "params": {
+    "blend": 0.41999998688697815,
+    "domeClearance": 0.6000000238418579,
+    "floorFillet": 0.36000001430511475,
+    "floorNoise": 0.0,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.07000000029802322,
+    "noiseOctaves": 2,
+    "seed": 3434,
+    "simplify": true,
+    "simplifyError": 0.11999999731779099,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.5
+  },
+  "passages": [
+    {
+      "from": 1,
+      "fromAttach": {
+        "height": 0.0,
+        "id": 1,
+        "kind": "Chamber",
+        "s": 0.75
+      },
+      "height": 4.449999809265137,
+      "id": 3,
+      "name": "W | Gallery link",
+      "points": [
+        {
+          "height": 4.449999809265137,
+          "pos": [
+            -29.0,
+            0.0,
+            15.0
+          ],
+          "width": 5.800000190734863
+        }
+      ],
+      "shell": {
+        "blend": 1.0,
+        "ceiling": 3.549999952316284,
+        "floor": 2.0,
+        "mode": "Exposed",
+        "variation": 0.0,
+        "wall": 3.4000000953674316
+      },
+      "to": 2,
+      "toAttach": {
+        "height": 0.0,
+        "id": 2,
+        "kind": "Chamber",
+        "s": 0.25
+      },
+      "wallPaths": [],
+      "width": 5.800000190734863
+    }
+  ],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 4,
+      "mode": "Fill",
+      "name": "Field | Basin floor",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        -4.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 3.0,
+          "size": [
+            78.0,
+            4.0,
+            79.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 5,
+      "mode": "Fill",
+      "name": "Field | Continuous perimeter",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 3.5,
+          "size": [
+            78.5999984741211,
+            4.150000095367432,
+            79.5999984741211
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Subtract",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 7.0,
+          "size": [
+            71.0,
+            10.0,
+            72.0
+          ],
+          "smooth": 1.5
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 6,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 01",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -61.0,
+        4.5,
+        -70.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            12.0,
+            6.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 7,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 02",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -38.0,
+        2.0,
+        -74.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            9.0,
+            4.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 8,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 03",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        43.0,
+        3.0,
+        -74.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            11.0,
+            5.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 9,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 04",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        60.0,
+        5.5,
+        -68.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            14.0,
+            7.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 10,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 05",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        74.0,
+        3.5,
+        -42.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            11.0,
+            5.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 11,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 06",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        73.0,
+        2.5,
+        -12.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            9.0,
+            4.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 12,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 07",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        70.0,
+        5.0,
+        14.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            13.0,
+            7.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 13,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 08",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        74.0,
+        2.5,
+        39.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            8.0,
+            4.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 14,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 09",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        65.0,
+        3.0,
+        65.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            13.0,
+            5.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 15,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 10",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -63.0,
+        4.0,
+        64.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            14.0,
+            6.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 16,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 11",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -71.0,
+        2.5,
+        40.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            10.0,
+            4.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 17,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 12",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -73.0,
+        3.0,
+        -14.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            10.0,
+            5.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.7999999523162842,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 18,
+      "mode": "Fill",
+      "name": "Rim | Outcrop 13",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -68.0,
+        4.5,
+        -44.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5999999046325684,
+          "size": [
+            13.0,
+            6.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 19,
+      "mode": "Fill",
+      "name": "Field | Bank 01",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -25.0,
+        -0.8999999761581421,
+        59.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            20.0,
+            4.699999809265137,
+            8.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 20,
+      "mode": "Fill",
+      "name": "Field | Bank 02",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        22.0,
+        -0.8999999761581421,
+        60.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            16.0,
+            4.099999904632568,
+            9.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 21,
+      "mode": "Fill",
+      "name": "Field | Bank 03",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -55.0,
+        -0.8999999761581421,
+        43.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            13.0,
+            5.900000095367432,
+            10.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 22,
+      "mode": "Fill",
+      "name": "Field | Bank 04",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        50.0,
+        -0.8999999761581421,
+        38.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            14.0,
+            5.199999809265137,
+            15.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 23,
+      "mode": "Fill",
+      "name": "Field | Bank 05",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -6.0,
+        -0.8999999761581421,
+        24.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            9.0,
+            2.9000000953674316,
+            8.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 24,
+      "mode": "Fill",
+      "name": "Field | Bank 06",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        11.0,
+        -0.8999999761581421,
+        22.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            9.0,
+            3.5999999046325684,
+            11.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 25,
+      "mode": "Fill",
+      "name": "Field | Bank 07",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -56.0,
+        -0.8999999761581421,
+        -43.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            12.0,
+            6.900000095367432,
+            18.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 26,
+      "mode": "Fill",
+      "name": "Field | Bank 08",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        50.0,
+        -0.8999999761581421,
+        -40.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            15.0,
+            7.900000095367432,
+            12.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 27,
+      "mode": "Fill",
+      "name": "Field | Bank 09",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -37.0,
+        -0.8999999761581421,
+        -56.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            11.0,
+            5.699999809265137,
+            12.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.2000000476837158,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 28,
+      "mode": "Fill",
+      "name": "Field | Bank 10",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        35.0,
+        -0.8999999761581421,
+        -57.0
+      ],
+      "primitives": [
+        {
+          "kind": "Ellipsoid",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            10.0,
+            4.099999904632568,
+            11.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.100000023841858,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 29,
+      "mode": "Fill",
+      "name": "Rim | North divide",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -2.0,
+        14.5,
+        -76.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.5,
+          "size": [
+            30.0,
+            16.5,
+            5.300000190734863
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 30,
+      "mode": "Fill",
+      "name": "Rim | North crest -24",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -24.0,
+        15.5,
+        -77.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7999999523162842,
+          "size": [
+            6.0,
+            17.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 31,
+      "mode": "Fill",
+      "name": "Rim | North crest -11",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -11.0,
+        15.0,
+        -77.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7999999523162842,
+          "size": [
+            5.0,
+            17.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 32,
+      "mode": "Fill",
+      "name": "Rim | North crest 5",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        5.0,
+        16.5,
+        -77.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7999999523162842,
+          "size": [
+            6.0,
+            18.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 33,
+      "mode": "Fill",
+      "name": "Rim | North crest 19",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        19.0,
+        15.25,
+        -77.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7999999523162842,
+          "size": [
+            5.0,
+            17.25,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 34,
+      "mode": "Fill",
+      "name": "W | Apron",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -40.0,
+        3.0,
+        31.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.25,
+          "size": [
+            14.429702758789063,
+            5.0,
+            6.0
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -23.322425842285156,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            18.98049545288086
+          ],
+          "rounding": 0.0,
+          "size": [
+            25.170143127441406,
+            23.0,
+            9.0
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        115.46334838867188,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.8500000238418579,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 35,
+      "mode": "Fill",
+      "name": "W | Arch shelf",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -45.0,
+        3.0,
+        8.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.0,
+          "size": [
+            13.0,
+            5.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 36,
+      "mode": "Fill",
+      "name": "W | Western elbow",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -52.0,
+        3.0,
+        1.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.0,
+          "size": [
+            8.0,
+            5.0,
+            8.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        9.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.550000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 37,
+      "mode": "Fill",
+      "name": "W | Long rise",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -52.0,
+        5.5,
+        -6.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7000000476837158,
+          "size": [
+            9.300000190734863,
+            7.5,
+            5.0
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -22.85677719116211,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            21.037511825561523
+          ],
+          "rounding": 0.0,
+          "size": [
+            21.964155197143555,
+            26.0,
+            8.0
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.6000000238418579,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 38,
+      "mode": "Fill",
+      "name": "W | North bend",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -52.0,
+        5.5,
+        -21.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.0,
+          "size": [
+            7.599999904632568,
+            7.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.4000000059604645,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 39,
+      "mode": "Fill",
+      "name": "W | High meadow",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -39.0,
+        5.5,
+        -21.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.0,
+          "size": [
+            14.0,
+            7.5,
+            6.400000095367432
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.30000001192092896,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 40,
+      "mode": "Fill",
+      "name": "W | Gallery exit",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.0,
+        5.5,
+        -11.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            14.0,
+            7.5,
+            4.0
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -26.294687271118164,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            28.442928314208984
+          ],
+          "rounding": 0.0,
+          "size": [
+            30.92190170288086,
+            24.0,
+            7.0
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.44999998807907104,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 41,
+      "mode": "Fill",
+      "name": "W | Confluence",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.0,
+        5.5,
+        -22.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            7.5,
+            7.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.44999998807907104,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 42,
+      "mode": "Fill",
+      "name": "W | Saddle approach",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -15.0,
+        5.5,
+        -18.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            16.0,
+            7.5,
+            5.900000095367432
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -15.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.6499999761581421,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 43,
+      "mode": "Fill",
+      "name": "W | Bent arch",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -45.0,
+        8.0,
+        10.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            -5.0,
+            4.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            -9.0
+          ],
+          "rounding": 0.6499999761581421,
+          "size": [
+            1.649999976158142,
+            5.5,
+            2.0
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            5.599999904632568,
+            3.799999952316284,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            7.0
+          ],
+          "rounding": 0.75,
+          "size": [
+            1.649999976158142,
+            5.0,
+            2.1500000953674316
+          ],
+          "smooth": 0.8999999761581421
+        },
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            9.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            -6.0
+          ],
+          "rounding": 0.8999999761581421,
+          "size": [
+            6.5,
+            1.600000023841858,
+            2.25
+          ],
+          "smooth": 0.8500000238418579
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -17.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.2800000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 44,
+      "mode": "Carve",
+      "name": "W | South portal",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.0,
+        2.0399999618530273,
+        26.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.0,
+          "size": [
+            2.630000114440918,
+            2.0399999618530273,
+            5.25
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.2800000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 45,
+      "mode": "Carve",
+      "name": "W | North portal",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.0,
+        2.0399999618530273,
+        4.800000190734863
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.0,
+          "size": [
+            2.630000114440918,
+            2.0399999618530273,
+            4.300000190734863
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 46,
+      "mode": "Carve",
+      "name": "W | Sloping slot",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.0,
+        15.208333015441895,
+        -16.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            28.442928314208984,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.800000011920929,
+          "size": [
+            3.700000047683716,
+            5.275752067565918,
+            11.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.550000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 47,
+      "mode": "Fill",
+      "name": "E | Apron",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        17.200000762939453,
+        2.0,
+        38.775001525878906
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.600000023841858,
+          "size": [
+            10.70004653930664,
+            4.0,
+            5.0
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -19.81768226623535,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            24.120834350585938
+          ],
+          "rounding": 0.0,
+          "size": [
+            22.231096267700195,
+            19.0,
+            8.0
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        39.0938606262207,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 48,
+      "mode": "Fill",
+      "name": "E | Launch bank",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        28.0,
+        2.0,
+        29.700000762939453
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.2000000476837158,
+          "size": [
+            5.400000095367432,
+            4.0,
+            4.75
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 49,
+      "mode": "Fill",
+      "name": "E | Far lip",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        28.0,
+        2.9000000953674316,
+        4.199999809265137
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.350000023841858,
+          "size": [
+            6.0,
+            4.900000095367432,
+            4.199999809265137
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3799999952316284,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 50,
+      "mode": "Fill",
+      "name": "E | Climb to tower",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        28.0,
+        5.5,
+        0.75
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.600000023841858,
+          "size": [
+            7.550000190734863,
+            7.5,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -23.600133895874023,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            28.694904327392578
+          ],
+          "rounding": 0.0,
+          "size": [
+            24.291250228881836,
+            25.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.44999998807907104,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 51,
+      "mode": "Fill",
+      "name": "E | Lookout",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        30.0,
+        5.5,
+        -13.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.5,
+          "size": [
+            8.600000381469727,
+            7.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 52,
+      "mode": "Fill",
+      "name": "E | Bridge abutment",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        24.0,
+        5.5,
+        -14.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.0,
+          "size": [
+            4.0,
+            7.5,
+            4.699999809265137
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.6000000238418579,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 53,
+      "mode": "Fill",
+      "name": "E | Watchtower",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        34.599998474121094,
+        16.200000762939453,
+        -12.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.550000011920929,
+          "size": [
+            3.0999999046325684,
+            4.199999809265137,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.30000001192092896,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 54,
+      "mode": "Fill",
+      "name": "E | Parapet",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        34.599998474121094,
+        20.799999237060547,
+        -12.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.3799999952316284,
+          "size": [
+            3.8499999046325684,
+            0.800000011920929,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.25999999046325684,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 55,
+      "mode": "Carve",
+      "name": "E | Tower window",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        34.599998474121094,
+        18.399999618530273,
+        -12.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.3799999952316284,
+          "size": [
+            1.399999976158142,
+            1.159999966621399,
+            5.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -6.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.44999998807907104,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 56,
+      "mode": "Fill",
+      "name": "N | Saddle",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        5.5,
+        -15.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.0,
+          "size": [
+            10.5,
+            7.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.75,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 57,
+      "mode": "Fill",
+      "name": "N | Mountain foot",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        5.0,
+        -43.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 3.0,
+          "size": [
+            23.0,
+            7.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 58,
+      "mode": "Fill",
+      "name": "N | Main drum",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        8.0,
+        -45.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 2.200000047683716,
+          "size": [
+            16.0,
+            10.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.800000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 59,
+      "mode": "Fill",
+      "name": "N | Upper drum",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        11.0,
+        -46.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            12.0,
+            13.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3799999952316284,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 60,
+      "mode": "Fill",
+      "name": "N | Back shelf",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -2.0,
+        11.0,
+        -53.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.100000023841858,
+          "size": [
+            13.399999618530273,
+            13.0,
+            7.300000190734863
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.699999988079071,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 61,
+      "mode": "Fill",
+      "name": "N | Summit green",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        14.0,
+        -46.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.7000000476837158,
+          "size": [
+            8.800000190734863,
+            16.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 62,
+      "mode": "Fill",
+      "name": "N | Traverse 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        6.789813995361328,
+        8.0,
+        -23.28096580505371
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            12.401754379272461,
+            10.0,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -23.741376876831055,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            16.20589256286621
+          ],
+          "rounding": 0.0,
+          "size": [
+            23.63408088684082,
+            30.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        37.87498474121094,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 63,
+      "mode": "Fill",
+      "name": "N | Turn 1",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        18.0,
+        8.0,
+        -32.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            5.900000095367432,
+            10.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 64,
+      "mode": "Fill",
+      "name": "N | Traverse 2",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        18.0,
+        10.5,
+        -40.20000076293945
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            12.0,
+            12.5,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -26.590497970581055,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            16.955312728881836
+          ],
+          "rounding": 0.0,
+          "size": [
+            25.216045379638672,
+            35.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 65,
+      "mode": "Fill",
+      "name": "N | Turn 2",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        18.0,
+        10.5,
+        -54.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            5.900000095367432,
+            12.5,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 66,
+      "mode": "Fill",
+      "name": "N | Traverse 3",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        14.66707992553711,
+        12.0,
+        -56.726932525634766
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            8.106334686279297,
+            14.0,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -27.73928451538086,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            19.20445442199707
+          ],
+          "rounding": 0.0,
+          "size": [
+            23.820341110229492,
+            38.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        140.71058654785156,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 67,
+      "mode": "Fill",
+      "name": "N | Turn 3",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        7.0,
+        12.0,
+        -63.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            5.900000095367432,
+            14.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 68,
+      "mode": "Fill",
+      "name": "N | Traverse 4",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.26573601365089417,
+        13.0,
+        -61.93669509887695
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            10.617691993713379,
+            15.0,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -26.427993774414063,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            8.344483375549316
+          ],
+          "rounding": 0.0,
+          "size": [
+            18.598388671875,
+            40.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -171.02737426757813,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 69,
+      "mode": "Fill",
+      "name": "N | Turn 4",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -12.0,
+        13.0,
+        -60.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            5.900000095367432,
+            15.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 70,
+      "mode": "Fill",
+      "name": "N | Traverse 5",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -13.494858741760254,
+        14.0,
+        -56.11336898803711
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.649999976158142,
+          "size": [
+            7.964193820953369,
+            16.0,
+            4.5
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -28.194063186645508,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            13.503453254699707
+          ],
+          "rounding": 0.0,
+          "size": [
+            20.276601791381836,
+            42.0,
+            7.5
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -111.03751373291016,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 71,
+      "mode": "Fill",
+      "name": "N | Turn 5",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -17.0,
+        14.0,
+        -47.0
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            5.900000095367432,
+            16.0,
+            0.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.47999998927116394,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 72,
+      "mode": "Fill",
+      "name": "N | Inside bank",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        3.289813995361328,
+        8.0,
+        -27.78096580505371
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.2999999523162842,
+          "size": [
+            13.101754188537598,
+            10.0,
+            5.800000190734863
+          ],
+          "smooth": 0.0
+        },
+        {
+          "kind": "Box",
+          "op": "Intersect",
+          "pos": [
+            0.0,
+            -26.44896125793457,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            16.20589256286621
+          ],
+          "rounding": 0.0,
+          "size": [
+            25.11870574951172,
+            32.599998474121094,
+            8.800000190734863
+          ],
+          "smooth": 0.2199999988079071
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        37.87498474121094,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 73,
+      "mode": "Fill",
+      "name": "N | Summit neck",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -10.0,
+        14.0,
+        -46.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.399999976158142,
+          "size": [
+            8.0,
+            16.0,
+            4.400000095367432
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        -3.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 74,
+      "mode": "Fill",
+      "name": "Return | Step 01",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        12.0,
+        -37.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            14.0,
+            3.450000047683716
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 75,
+      "mode": "Fill",
+      "name": "Return | Step 02",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        10.0,
+        -31.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            12.0,
+            3.4000000953674316
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 76,
+      "mode": "Fill",
+      "name": "Return | Step 03",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        8.0,
+        -26.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            10.0,
+            3.4000000953674316
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 77,
+      "mode": "Fill",
+      "name": "Return | Step 04",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        6.699999809265137,
+        -22.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            8.699999809265137,
+            2.5
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 78,
+      "mode": "Fill",
+      "name": "Return | Step 05",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        4.0,
+        -4.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            6.0,
+            4.0
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 79,
+      "mode": "Fill",
+      "name": "Return | Step 06",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        2.5,
+        2.5
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            4.5,
+            3.700000047683716
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 80,
+      "mode": "Fill",
+      "name": "Return | Step 07",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        1.0499999523162842,
+        9.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            3.049999952316284,
+            3.700000047683716
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3499999940395355,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 81,
+      "mode": "Fill",
+      "name": "Return | Step 08",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -4.0,
+        -0.22499999403953552,
+        15.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.949999988079071,
+          "size": [
+            3.450000047683716,
+            1.774999976158142,
+            3.5
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.550000011920929,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 82,
+      "mode": "Carve",
+      "name": "E | Ravine cross cut",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        14.899999618530273,
+        2.5,
+        -12.0
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            -9.64804458618164,
+            0.0,
+            0.0
+          ],
+          "rounding": 1.0,
+          "size": [
+            4.599999904632568,
+            3.94342303276062,
+            9.199999809265137
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 83,
+      "mode": "Carve",
+      "name": "Cylinder 83",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        58.805992126464844,
+        -3.5397210121154785,
+        60.043434143066406
+      ],
+      "primitives": [
+        {
+          "kind": "Cylinder",
+          "op": "Union",
+          "pos": [
+            -0.8656539916992188,
+            4.6974968910217285,
+            2.2376480102539063
+          ],
+          "rotationDeg": [
+            -1.035397986015596e-06,
+            -24.419771194458008,
+            -90.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            5.224240303039551,
+            9.835659980773926,
+            0.0
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 84,
+      "mode": "Fill",
+      "name": "Box 84",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        55.92333221435547,
+        -1.8071651458740234,
+        61.60643005371094
+      ],
+      "primitives": [
+        {
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            3.4820098876953125,
+            -0.0482325553894043,
+            0.0
+          ],
+          "rotationDeg": [
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.0,
+          "size": [
+            22.691875457763672,
+            1.8827250003814697,
+            9.70325756072998
+          ],
+          "smooth": 0.30000001192092896
+        }
+      ],
+      "rotationDeg": [
+        -0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "version": 2
+}

@@ -5,6 +5,7 @@
 
 #include <engine/App.h>
 #include <live/History.h>
+#include <live/LevelSelection.h>
 
 #include <imgui.h>
 
@@ -12,6 +13,8 @@
 
 namespace cave {
 
+void MobilityRow(Mobility& value,bool skeletal=false,bool csg=false);
+bool MeshSlot(Scene& scene,std::string& model,PrimitiveShape& shape,bool allowModels=true);
 void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library,bool inherit=false,bool actor=false);
 class CarverEditor;
 class LiveEditor : public ToolLayer {
@@ -27,6 +30,7 @@ public:
     return app.focusOwner==this && selection_.kind==Kind::Actor ? selection_.id : 0;
   }
   uint32_t openActor=0;
+  std::string openFragment,openEvent;
   int openActorIndex=-2;
   std::string openLevel;
   void Update(App& app, float dt) override;
@@ -38,7 +42,7 @@ public:
   void PlaceItems(App& app, std::vector<PlaceItem>& items) override;
 
 private:
-  enum class Kind { None, Object, Light, Actor, Fog, Reflection };
+  using Kind=LevelKind;
   float savedDensity_=.016f;
   void FogControls(App&);
   ReflectionProbe* SelectedReflection(App&);
@@ -46,10 +50,48 @@ private:
   FogZone* SelectedFog(App&);
   void AddFog(App&,bool duplicate=false);
   ActorInstance* SelectedActor(App& app);
-  struct Selection {
-    Kind kind = Kind::None;
-    uint32_t id = 0;
-  };
+  using Selection=LevelKey;
+  LevelSelection selected_;
+  OperationMove pendingOrder_;
+  Selection hover_;
+  std::vector<Selection> candidates_;
+  ImVec2 marqueeStart_{};
+  bool marquee_=false;
+  double nextPick_=0;
+  glm::vec3 lastEye_{},lastRay_{};
+  bool pickDirty_=true;
+  size_t pickedBuild_=0;
+  bool helpers_=false;
+  void SelectLevel(App&,LevelKey,bool add=false,bool toggle=false);
+  void SyncLevelSelection(App&);
+  void PickLevel(App&);
+  void Highlight(App&,LevelKey,bool);
+  void LevelTree(App&);
+  void LevelGizmo(App&);
+  bool CanBevel(App& app);
+  void ToggleBevel(App& app);
+  void BevelTool(App& app, bool viewport);
+  struct BevelSelection {
+    LevelKey target{};
+    int part = -1, kind = -1;
+    std::vector<int> selected;
+    std::vector<glm::vec3> cutEndpoints;
+    bool cutsOnly = false;
+  } bevel_;
+  void RestoreSelection(App&,LevelSelection);
+  void RestoreLevel(App&,const json&);
+  void ResetLevelHistory(App&);
+  int pivotMode_=0;
+  glm::vec3 customPivot_{};
+  struct DragState {
+    bool active=false, cancelled=false;
+    glm::vec3 pivot{}, scale{1.f};
+    glm::mat3 axes{1.f};
+    LevelSelection start;
+    json before;
+  } levelDrag_;
+  carver::Layout recordedLayout_;
+
 
   void FlyCamera(App& app, float dt);
   void MenuBar(App& app);
@@ -88,6 +130,13 @@ private:
   void ViewportOverlay(App& app);
   void DrawIndirectView(App& app);
   void DrawSurfels(App& app);
+  void StaticProbePlacement(App& app);
+  struct StaticProbeInspector {
+    int channel=0, filter=0, slice=0, radius=2;
+    bool follow=true;
+    float gain=4.f, size=.065f;
+    glm::ivec3 center{};
+  } staticProbeView_;
   int surfelChannel_ = 7, surfelFilter_ = 0;
   float surfelRange_ = 6.f, surfelExposure_ = 1.f;
   bool surfelNormals_ = true, surfelFront_ = true;
@@ -102,6 +151,7 @@ private:
   // Adding things (PlacePanel.cpp): the Place panel, Shift+A menu, the tool
   // palette on the view's left edge, and placing lights and primitives.
   void Arm(App& app, const std::string& id);
+  int meshPlacement_ = 0;
   void PlacePanel(App& app);
   void AddMenu(App& app);
   void ToolPalette(App& app);
@@ -111,7 +161,7 @@ private:
   void InspectorPanel(App& app);
   void SettingsPanel(App& app);
   void AssetsPanel(App& app);
-  bool showAssets_=false;
+  bool restoredPanels_=false;
   std::string importStatus_;
   void SunGizmo(App& app);
   void Viewport(App& app);
@@ -132,9 +182,7 @@ private:
 
   bool initialized_ = false;
   Selection selection_;
-  Selection lastSelection_;
   SnapshotHistory history_;
-  nlohmann::json lastCommitted_;  // the scene at the last undo step (names the next one)
   std::string savedState_;
   std::string status_;
   bool flying_ = false;
@@ -146,6 +194,7 @@ private:
   bool resetLayout_ = false;
   bool viewCovered_ = false;
   glm::vec4 viewRectPoints_{0.0f};  // the 3D view in ImGui points (for overlays)
+  int placementFocus_=-1;
   float toolbarHeight_ = 0.0f;      // the viewport toolbar's height in points
   ImVec2 toolbarWidths_{0.0f, 0.0f};  // its left and right groups with labels (last frame)
   std::string viewState_;           // App::view as last seen (ini dirty check)

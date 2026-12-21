@@ -1,5 +1,6 @@
 #pragma once
 #include "Gpu.h"
+#include "ClusterLod.h"
 #include "ForwardGrid.h"
 #include <engine/scene/Material.h>
 #include <array>
@@ -14,12 +15,19 @@ struct DrivenSettings {
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
   bool fastPCSS=false, useBounds=true;
   bool showTiles=false;
+  // Camera and world-space grids have fixed record budgets. Only the
+  // screen-depth hierarchy indexes a viewport-sized set of cells.
+  static bool FitsPyramid(float w,float h) {return w>0 && h>0 && w<=1920 && h<=1080;}
   int lightView=0;
+  bool clusterView=false,freezeClusters=false,clusterColors=true,importedClusters=true;
   bool Enabled() const {return camera || shadows || lights;}
 };
 struct DrivenStats {
   unsigned records=0,clusters=0,alternates=0,changed=0,commands=0,shadowCommands=0,groups=0;
   bool hiz=false,lights=false,overflow=false;
+  bool cameraActive=false,largeView=false;
+  unsigned terrainSplits=0, drawnRanges=0, partial=0, noClusters=0, transformed=0, excluded=0, batched=0;
+  unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,parents=0;
   unsigned lamps=0,points=0,spots=0;
   const char* status="CPU reference";
 };
@@ -28,11 +36,18 @@ struct SceneRecord {
   glm::mat4 model,normal;
   glm::vec4 lo,hi;
   glm::uvec4 draw; // first/count, coarse first/count
-  glm::uvec4 group; // count, next, owner, active camera head
+  glm::uvec4 group; // count, instance link or parent+1, owner, active camera head
   MaterialParams material;
 };
 static_assert(sizeof(SceneRecord)==320);
-struct SceneSpan {unsigned first=0,count=0;};
+struct SceneSpan {
+  unsigned first=0,count=0;
+  // A multidraw has a single vertex uniform. Only the inspector needs a
+  // distinct remap slot per range. Render and shadow paths stay batched.
+  bool PerRange(bool inspecting) const {return inspecting && count>1;}
+  bool UsesRemap(bool inspecting) const {return count==1 || PerRange(inspecting);}
+  SceneSpan Range(unsigned j) const {return j<count ? SceneSpan{first+j,1} : SceneSpan{};}
+};
 struct SceneTable {
   static constexpr unsigned limit=4096;
   std::vector<SceneRecord> records;
@@ -48,12 +63,18 @@ struct SceneTable {
     used+=count;
     return true;
   }
+  // Keep headroom for later items. Never reserve half a cluster hierarchy.
+  unsigned ReserveDraw(unsigned item,unsigned requested,unsigned following) {
+    if(!requested || following>=limit-used) return 0;
+    const auto n=requested<=limit-used-following ? requested : 1u;
+    return Reserve(item,n) ? n : 0;
+  }
   // Every remapped group must start from a nonempty singleton slot.
   // Do not publish partial chains if a draw ever becomes ineligible.
   bool Link(const unsigned* members,unsigned count) {
     if (!count || count>16 || used>records.size()) return false;
     for(unsigned i=0;i<count;++i) {
-      if(members[i]>=used || records[members[i]].group.x!=1) return false;
+      if(members[i]>=used || records[members[i]].group.x!=1 || records[members[i]].hi.w!=0) return false;
       for(unsigned j=0;j<i;++j) if(members[j]==members[i]) return false;
     }
     for(unsigned i=0;i<count;++i) {
@@ -62,6 +83,29 @@ struct SceneTable {
       group.y=i+1<count ? members[i+1] : 0;
     }
     return true;
+  }
+  // group.w is shared with scene_cull.hlsl. Camera linkage is independent
+  // of preserving the receiver geometry, even for unlinked fallback draws.
+  static constexpr unsigned linked=1, keepLeaves=2;
+  // Both indirect and direct draws use vertex_offset=0. Packed pages
+  // rebase their indices at upload, including for local vertex zero.
+  static constexpr unsigned vertexBias=16385;
+  static constexpr unsigned TerrainCode(unsigned base,unsigned pageFirst) {
+    return base+vertexBias-pageFirst;
+  }
+  static constexpr unsigned ClusterFlags(bool staticSurface,bool bakedTiles,bool mappedLod=false) {
+    return staticSurface && bakedTiles && !mappedLod ? keepLeaves : 0;
+  }
+  // A multi-draw shares one uniform. Split at the first parent only when
+  // all leaf commands precede all parents. Zero keeps the original draw.
+  unsigned TerrainSplit(SceneSpan range,bool lod) const {
+    if(!lod || range.count<2 || range.first>=used || range.count>used-range.first ||
+       used>records.size() || (records[range.first].group.w&keepLeaves)) return 0;
+    unsigned cut=0;
+    while(cut<range.count && records[range.first+cut].hi.w==1.f) ++cut;
+    if(!cut || cut==range.count) return 0;
+    for(unsigned i=cut;i<range.count;++i) if(!(records[range.first+i].hi.w>1.f)) return 0;
+    return cut;
   }
   static bool Coarse(float nearW,float error,float scale,float pixels) {
     return nearW>0 && error>0 && error*scale<=nearW*pixels;
@@ -74,8 +118,12 @@ struct DrivenScene {
   static constexpr unsigned pyramidBytes=(240*136+60*34)*4;
   static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid);
   static constexpr unsigned total=3*recordBytes+commandBytes+idBytes+pyramidBytes+gridBytes;
-  static_assert(total+4*1024*1024<16*1024*1024);
+  static_assert(total+ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
   DrivenSettings options;
+  // Freeze visibility and LOD only. Rasterization still uses the live camera.
+  glm::mat4 frozenVP{1};
+  float frozenScale=0;
+  bool frozen=false;
   DrivenStats stats;
   SceneTable table;
   const DrawItem* base=nullptr;

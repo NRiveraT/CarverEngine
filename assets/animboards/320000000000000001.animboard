@@ -1,0 +1,12 @@
+{
+  "name": "Mannequin Locomotion",
+  "modelId": "571145597863075298",
+  "modelName": "Mannequin",
+  "output": {"clip":"Idle","blendClip":"Walk_F","speed":1,"loop":true},
+  "locomotion":true,
+  "walkAt":2.5,
+  "runAt":4.5,
+  "run":"Run",
+  "transition":0.12,
+  "marker":0.5
+}

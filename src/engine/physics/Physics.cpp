@@ -1,4 +1,5 @@
 #include "Physics.h"
+#include <game/Gameplay.h>
 
 #include <Jolt/Jolt.h>
 
@@ -11,6 +12,7 @@
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <glm/gtc/quaternion.hpp>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
@@ -21,6 +23,9 @@
 #include <meshoptimizer.h>
 
 #include <algorithm>
+#include <map>
+#include <bit>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 #include <cmath>
 #include <cstdarg>
 #include <thread>
@@ -34,7 +39,8 @@ using namespace JPH;
 namespace Layers {
 constexpr ObjectLayer NON_MOVING = 0;
 constexpr ObjectLayer MOVING = 1;
-constexpr ObjectLayer NUM_LAYERS = 2;
+constexpr ObjectLayer GHOST = 2;
+constexpr ObjectLayer NUM_LAYERS = 3;
 }  // namespace Layers
 
 namespace BroadPhaseLayers {
@@ -47,7 +53,7 @@ class ObjectLayerPairFilterImpl : public ObjectLayerPairFilter {
 public:
   bool ShouldCollide(ObjectLayer a, ObjectLayer b) const override
   {
-    return a == Layers::MOVING || b == Layers::MOVING;
+    return a!=Layers::GHOST && b!=Layers::GHOST && (a == Layers::MOVING || b == Layers::MOVING);
   }
 };
 
@@ -114,9 +120,29 @@ struct Physics::Impl {
   ObjectVsBroadPhaseLayerFilterImpl objectVsBp;
   ObjectLayerPairFilterImpl objectPairs;
   PhysicsSystem system;
-  std::vector<BodyID> staticBodies;
-  struct Box { BodyID id; glm::vec3 size; };
+  struct StaticBody {
+    BodyID id;
+    uint64_t hash;
+    size_t vertices,indices;
+  };
+  std::map<StaticKey,StaticBody> staticBodies;
+  StaticBodyStats staticStats;
+  struct Box {
+    BodyID id;
+    glm::vec3 size;
+    glm::mat4 target;
+    bool moving=false;
+  };
   std::vector<Box> boxes;
+  struct Prop {
+    BodyID id;
+    uint32_t instance=0;
+    cave::Transform last;
+    ActorState* owner=nullptr; // valid only within StepActors
+  };
+  std::vector<Prop> props;
+  std::vector<glm::mat4> kinematic;
+  float remainder=0;
   Ref<CharacterVirtual> character;
   float characterRadius = 0.35f, characterHeight = 1.8f;
   Vec3 gravity{0, -9.81f, 0};
@@ -146,6 +172,7 @@ void Physics::Shutdown()
 {
   if (!impl_) return;
   impl_->character = nullptr;
+  ClearActors();
   SetStaticMeshes({});
   impl_.reset();
   UnregisterTypes();
@@ -153,7 +180,148 @@ void Physics::Shutdown()
   Factory::sInstance = nullptr;
 }
 
-void Physics::SyncBoxes(const std::vector<glm::mat4>& boxes)
+void Physics::ClearActors()
+{
+  auto& bodies=impl_->system.GetBodyInterface();
+  for (auto& prop:impl_->props) {
+    bodies.RemoveBody(prop.id);
+    bodies.DestroyBody(prop.id);
+  }
+  impl_->props.clear();
+  impl_->remainder=0;
+  SyncBoxes({});
+}
+
+static int DegreesOfFreedom(const MeshPart& m)
+{
+  int bits=(!m.lockX?1:0)|(!m.lockY?2:0)|(!m.lockZ?4:0);
+  if (!m.fixedRotation) bits|=(!m.lockPitch?8:0)|(!m.lockYaw?16:0)|(!m.lockRoll?32:0);
+  return bits;
+}
+
+static Quat Orientation(glm::mat3 basis)
+{
+  auto q=glm::normalize(glm::quat_cast(basis));
+  return Quat(q.x,q.y,q.z,q.w);
+}
+
+// Compounds are authored relative to the actor pivot, not the center of mass.
+static BodyID CreateProp(BodyInterface& bodies,ActorState& actor,const MeshPart& settings)
+{
+  auto pose=actor.Pose();
+  StaticCompoundShapeSettings compound;
+  const auto& parts=actor.asset.components;
+  int count=0;
+  for (int i=0;i<int(parts.size());++i) {
+    auto* mesh=std::get_if<MeshPart>(&parts[i]);
+    if (!mesh || !mesh->collisionBox) continue;
+    if (++count>32) return {};
+    auto shape=glm::scale(glm::mat4(1),pose.scale)*PartTransform(parts,i);
+    glm::mat3 axes(shape);
+    glm::vec3 half;
+    for (int k=0;k<3;++k) {
+      float size=glm::length(axes[k]);
+      if (!(size>=.002f && size<=10000 && std::abs(shape[3][k])<100000)) return {};
+      half[k]=size*.5f;
+      axes[k]/=size;
+    }
+    if (glm::determinant(axes)<0) axes[0]=-axes[0];
+    compound.AddShape(ToJolt(glm::vec3(shape[3])),Orientation(axes),new BoxShape(ToJolt(half),0));
+  }
+  auto result=compound.Create();
+  if (result.HasError()) return {};
+  BodyCreationSettings body(result.Get(),ToJolt(pose.position),Orientation(RotationMatrix(pose.rotationDeg)),
+                            EMotionType::Dynamic,actor.collisionEnabled?Layers::MOVING:Layers::GHOST);
+  body.mOverrideMassProperties=EOverrideMassProperties::CalculateInertia;
+  body.mMassPropertiesOverride.mMass=std::clamp(settings.massKg,.01f,10000.f);
+  body.mAllowedDOFs=static_cast<EAllowedDOFs>(DegreesOfFreedom(settings));
+  body.mMotionQuality=EMotionQuality::LinearCast;
+  body.mFriction=std::clamp(settings.friction,0.f,1.f);
+  body.mRestitution=std::clamp(settings.restitution,0.f,1.f);
+  body.mLinearDamping=std::clamp(settings.linearDamping,0.f,1.f);
+  body.mAngularDamping=std::clamp(settings.angularDamping,0.f,1.f);
+  body.mGravityFactor=std::clamp(settings.gravityFactor,-10.f,10.f);
+  body.mLinearVelocity=ToJolt(actor.velocity);
+  return bodies.CreateAndAddBody(body,EActivation::Activate);
+}
+
+void Physics::StepActors(ActorWorld& world,float dt)
+{
+  auto& bodies=impl_->system.GetBodyInterface();
+  auto& props=impl_->props;
+  for (auto& prop:props) prop.owner=nullptr;
+  for (auto& actor:world.RuntimeTargets()) {
+    actor.dynamicBody=false;
+    if (!actor.alive || !actor.simulating || actor.holder!=-2 || actor.parented || actor.mobility!=Mobility::Movable) continue;
+    auto pose=actor.Pose();
+    auto it=std::find_if(props.begin(),props.end(),[&](auto& p){return p.instance==actor.instance;});
+    if (it==props.end()) {
+      if (props.size()>=256) continue;
+      const MeshPart* settings=nullptr;
+      for (auto& part:actor.asset.components) {
+        settings=std::get_if<MeshPart>(&part);
+        if (settings && settings->collisionBox) break;
+        settings=nullptr;
+      }
+      if (!settings || !DegreesOfFreedom(*settings)) continue;
+      auto id=CreateProp(bodies,actor,*settings);
+      if (id.IsInvalid()) continue;
+      props.push_back({id,actor.instance,pose});
+      it=props.end()-1;
+    }
+    it->owner=&actor;
+    actor.dynamicBody=true;
+    if (pose.position!=it->last.position || pose.rotationDeg!=it->last.rotationDeg)
+      bodies.SetPositionAndRotation(it->id,ToJolt(pose.position),Orientation(RotationMatrix(pose.rotationDeg)),EActivation::Activate);
+    auto layer=actor.collisionEnabled?Layers::MOVING:Layers::GHOST;
+    if (bodies.GetObjectLayer(it->id)!=layer) bodies.SetObjectLayer(it->id,layer);
+    // Integrate frame forces as momentum even on frames shorter than one tick.
+    actor.impulse+=actor.force*std::clamp(dt,0.f,4.f/60);
+    if (actor.impulse!=glm::vec3(0)) {
+      bodies.AddImpulse(it->id,ToJolt(actor.impulse));
+      actor.impulse={};
+    }
+  }
+  std::erase_if(props,[&](auto& prop){
+    if (prop.owner) return false;
+    bodies.RemoveBody(prop.id);
+    bodies.DestroyBody(prop.id);
+    return true;
+  });
+  world.CollectBoxes(impl_->kinematic);
+  constexpr float step=1.f/60;
+  impl_->remainder=std::clamp(impl_->remainder+dt,0.f,4*step);
+  const float interval=std::floor(impl_->remainder/step)*step;
+  const bool integrate=!props.empty() && interval>0;
+  SyncBoxes(impl_->kinematic,integrate?interval:dt,integrate);
+  while (impl_->remainder>=step) {
+    if (!props.empty()) {
+      impl_->system.Update(step,1,impl_->temp.get(),impl_->jobs.get());
+    }
+    impl_->remainder-=step;
+  }
+  for (auto& prop:props) {
+    auto& actor=*prop.owner;
+    actor.force={};
+    actor.velocity=ToGlm(bodies.GetLinearVelocity(prop.id));
+    auto q=bodies.GetRotation(prop.id);
+    auto angles=RotationDegFromMatrix(glm::mat3_cast(glm::quat(q.GetW(),q.GetX(),q.GetY(),q.GetZ())));
+    actor.base.rotationDeg+=angles-actor.Pose().rotationDeg;
+    actor.base.position+=ToGlm(bodies.GetPosition(prop.id))-actor.Pose().position;
+    prop.last=actor.Pose();
+    prop.owner=nullptr;
+  }
+  if (!props.empty()) {
+    LogicContext frame;
+    frame.actors=&world.Actors();
+    if (world.ResolveParents(frame,true)) {
+      world.CollectBoxes(impl_->kinematic);
+      SyncBoxes(impl_->kinematic,dt,false,true);
+    }
+  }
+}
+
+void Physics::SyncBoxes(const std::vector<glm::mat4>& boxes,float dt,bool integrate,bool afterPhysics)
 {
   auto& pool=impl_->boxes;
   auto& bodies=impl_->system.GetBodyInterface();
@@ -179,14 +347,33 @@ void Physics::SyncBoxes(const std::vector<glm::mat4>& boxes)
                                 EMotionType::Kinematic,Layers::MOVING);
       auto id=bodies.CreateAndAddBody(body,EActivation::DontActivate);
       if (id.IsInvalid()) break;
-      pool.push_back({id,extent});
+      pool.push_back({id,extent,world});
     } else {
       auto& slot=pool[used];
+      if (world==slot.target) {
+        // A second sync for simulated branches must not zero the ground
+        // velocity of an unrelated platform that just moved.
+        if (slot.moving && !afterPhysics) {
+          bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
+          slot.moving=false;
+        }
+        ++used;
+        continue;
+      }
+      slot.target=world;
       if (glm::any(glm::greaterThan(glm::abs(slot.size-extent),glm::vec3(.00001f)))) {
         bodies.SetShape(slot.id,new BoxShape(ToJolt(extent),0),true,EActivation::DontActivate);
         slot.size=extent;
       }
-      bodies.SetPositionAndRotationWhenChanged(slot.id,center,orientation,EActivation::DontActivate);
+      // MoveKinematic provides ground velocity to the character and contacts
+      // to free bodies. Without a rigid-body step publish the pose ourselves.
+      const auto displacement=center-bodies.GetPosition(slot.id);
+      const bool continuous=dt>1.e-6f && displacement.LengthSq()<16.f;
+      slot.moving=continuous;
+      if (continuous) bodies.MoveKinematic(slot.id,center,orientation,dt);
+      else bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
+      if (!integrate || !continuous)
+        bodies.SetPositionAndRotationWhenChanged(slot.id,center,orientation,EActivation::DontActivate);
     }
     ++used;
   }
@@ -198,17 +385,66 @@ void Physics::SyncBoxes(const std::vector<glm::mat4>& boxes)
   }
 }
 
+bool Physics::MatchesStatic(StaticKey key,uint64_t hash,size_t vertices,size_t indices) const
+{
+  if (!impl_ || !hash || key.kind==StaticKey::Anonymous) return false;
+  auto it=impl_->staticBodies.find(key);
+  if (it==impl_->staticBodies.end()) return false;
+  auto& old=it->second;
+  return old.hash==hash && old.vertices==vertices && old.indices==indices;
+}
+
+StaticBodyStats Physics::StaticStats() const {return impl_ ? impl_->staticStats : StaticBodyStats{};}
+
+static uint64_t StaticFingerprint(const StaticMesh& mesh)
+{
+  uint64_t h=1469598103934665603ull;
+  for (auto p:mesh.positions)
+    for (int axis=0;axis<3;++axis) h=(h^std::bit_cast<uint32_t>(p[axis]))*1099511628211ull;
+  for (auto i:mesh.indices) h=(h^i)*1099511628211ull;
+  return h ? h : 1;
+}
+
 void Physics::SetStaticMeshes(const std::vector<StaticMesh>& meshes)
 {
-  BodyInterface& bi = impl_->system.GetBodyInterface();
-  for (BodyID id : impl_->staticBodies) {
+  BodyInterface& bi=impl_->system.GetBodyInterface();
+  auto& current=impl_->staticBodies;
+  auto& stats=impl_->staticStats;
+  stats={};
+  std::map<StaticKey,Impl::StaticBody> next;
+  auto wake=[&](BodyID id) {
+    if (impl_->props.empty()) return;
+    auto bounds=bi.GetTransformedShape(id).GetWorldSpaceBounds();
+    bounds.ExpandBy(Vec3::sReplicate(.05f));
+    bi.ActivateBodiesInAABox(bounds,SpecifiedBroadPhaseLayerFilter(BroadPhaseLayers::MOVING),
+                              SpecifiedObjectLayerFilter(Layers::MOVING));
+  };
+  auto remove=[&](BodyID id) {
+    wake(id);
     bi.RemoveBody(id);
     bi.DestroyBody(id);
-  }
-  impl_->staticBodies.clear();
-
-  for (const StaticMesh& mesh : meshes) {
-    if (mesh.indices.size() < 3) continue;
+    ++stats.removed;
+  };
+  int64_t anonymous=0;
+  for (const StaticMesh& mesh:meshes) {
+    auto key=mesh.key;
+    const bool keyed=key.kind!=StaticKey::Anonymous;
+    if (!keyed) key.x=++anonymous;
+    if (next.contains(key)) { ++stats.rejected; continue; }
+    const uint64_t hash=!keyed ? 0 : mesh.hash ? mesh.hash : StaticFingerprint(mesh);
+    auto old=current.find(key);
+    if (keyed && old!=current.end() && hash==old->second.hash &&
+        (mesh.retain || MatchesStatic(key,hash,mesh.positions.size(),mesh.indices.size()))) {
+      next.insert(current.extract(old));
+      ++stats.reused;
+      continue;
+    }
+    if (mesh.retain || mesh.indices.size()<3 || mesh.indices.size()%3 ||
+        *std::max_element(mesh.indices.begin(),mesh.indices.end())>=mesh.positions.size()) {
+      ++stats.rejected;
+      if (old!=current.end() && keyed) next.insert(current.extract(old));
+      continue;
+    }
     // Weld identical positions first: Jolt finds triangle neighbours through
     // shared vertex indices, and needs them to tell real corners from flat
     // internal edges.
@@ -231,12 +467,28 @@ void Physics::SetStaticMeshes(const std::vector<StaticMesh>& meshes)
     ShapeSettings::ShapeResult result = settings.Create();
     if (result.HasError()) {
       SDL_Log("Jolt mesh shape: %s", result.GetError().c_str());
+      ++stats.rejected;
+      if (old!=current.end() && keyed) next.insert(current.extract(old));
       continue;
     }
     BodyCreationSettings body(result.Get(), RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING);
-    impl_->staticBodies.push_back(bi.CreateAndAddBody(body, EActivation::DontActivate));
+    const BodyID id=bi.CreateAndAddBody(body,EActivation::DontActivate);
+    if (id.IsInvalid()) {
+      ++stats.rejected;
+      if (old!=current.end() && keyed) next.insert(current.extract(old));
+      continue;
+    }
+    if (old!=current.end()) {
+      remove(old->second.id);
+      current.erase(old);
+    }
+    next.emplace(key,Impl::StaticBody{id,hash,mesh.positions.size(),mesh.indices.size()});
+    ++stats.created;
+    wake(id);
   }
-  impl_->system.OptimizeBroadPhase();
+  for (auto& [key,entry]:current) remove(entry.id);
+  current.swap(next);
+  if (stats.created || stats.removed) impl_->system.OptimizeBroadPhase();
 }
 
 // A capsule standing on the origin: the character's position is its feet.
@@ -329,11 +581,14 @@ bool Physics::CharacterOnGround() const
   return impl_ && impl_->character && impl_->character->GetGroundState() == CharacterBase::EGroundState::OnGround;
 }
 
-bool Physics::Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, RayHit& hit) const
+bool Physics::Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, RayHit& hit,bool terrainOnly) const
 {
   RRayCast ray(RVec3(origin.x, origin.y, origin.z), ToJolt(glm::normalize(dir) * maxDistance));
   RayCastResult result;
-  if (!impl_->system.GetNarrowPhaseQuery().CastRay(ray, result)) return false;
+  const auto& query=impl_->system.GetNarrowPhaseQuery();
+  if (terrainOnly) {
+    if (!query.CastRay(ray,result,{},SpecifiedObjectLayerFilter(Layers::NON_MOVING))) return false;
+  } else if (!query.CastRay(ray,result)) return false;
   hit.distance = result.mFraction * maxDistance;
   hit.position = origin + glm::normalize(dir) * hit.distance;
   BodyLockRead lock(impl_->system.GetBodyLockInterface(), result.mBodyID);

@@ -52,6 +52,7 @@ static void SaveRecovery(const std::filesystem::path& root, const cave::App& app
 int main(int argc, char** argv)
 {
   cave::AppOptions options;
+  bool checkLaptop=false, checkLocalFog=false;
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--play")) options.startInPlay = true;
     else if (!std::strcmp(argv[i], "--gpu-debug")) options.gpuDebug = true;
@@ -70,6 +71,17 @@ int main(int argc, char** argv)
         options.cameraPos = {c[0], c[1], c[2]};
         options.cameraYawPitch = {c[3], c[4]};
       }
+    }
+    else if (!std::strcmp(argv[i], "--check-laptop")) checkLaptop=true;
+    else if (!std::strcmp(argv[i], "--check-local-fog")) checkLocalFog=true;
+    else if (!std::strcmp(argv[i], "--static-probe-gi")) options.staticProbeGI=true;
+    else if (!std::strcmp(argv[i], "--tile-clusters")) options.tileClusters=true;
+    else if (!std::strcmp(argv[i], "--tile-check")) {
+      if(++i>=argc) return 2;
+      const auto end=argv[i]+std::strlen(argv[i]);
+      const auto r=std::from_chars(argv[i],end,options.tileCheck);
+      if(r.ec!=std::errc{} || r.ptr!=end || options.tileCheck<0 || options.tileCheck>17 ||
+          (options.tileCheck>1 && options.tileCheck<6)) return 2;
     }
     else if (!std::strcmp(argv[i], "--frames")) {
       if (++i >= argc) return 2;
@@ -92,6 +104,12 @@ int main(int argc, char** argv)
     else options.scenePath = argv[i];
   }
 
+  if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
+     options.tileCheck!=7 && options.tileCheck!=8 && options.tileCheck!=12 && options.tileCheck!=17) return 2;
+  if((checkLaptop && options.tileCheck<0) || (checkLocalFog && options.tileCheck!=1)) return 2;
+  if((options.tileClusters && options.tileCheck<0) || ((options.tileCheck==13 || options.tileCheck>=16) && !options.tileClusters)) return 2;
+  if(options.tileCheck>=0 && (!options.offscreen || !options.exitAfterFrames ||
+      !options.hideUi || options.startInPlay || options.carverDragBench)) return 2;
   cave::AutomationGuard guard;
   if (options.offscreen && !options.exitAfterFrames) {
     std::fprintf(stderr, "Offscreen rendering requires --frames.\n");
@@ -147,7 +165,13 @@ int main(int argc, char** argv)
     app.Shutdown();
     return 1;
   }
+  // Use the same preset and Lit inspection as the editor. Only available
+  // to finite, supervised offscreen checks with read-only lighting.
+  if(checkLaptop) app.renderer.quality=cave::RenderQuality::Laptop();
+  if(checkLocalFog) app.view.mode=cave::ViewMode::FogLocal;
   app.Run();
+  if(checkLocalFog && (!app.renderer.fogDispatched || app.renderer.fogView!=3))
+    app.tileCheckFailed=true;
   const auto& guardError = app.gpu.memory.Failure();
   const bool failed = app.renderer.SubmissionFailed() || app.gpu.UploadFailed() || !guardError.empty();
   if (failed) {
@@ -158,5 +182,5 @@ int main(int argc, char** argv)
 #endif
   }
   app.Shutdown();
-  return failed ? 4 : 0;
+  return failed ? 4 : app.tileCheckFailed ? 5 : 0;
 }

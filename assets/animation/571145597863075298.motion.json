@@ -1,0 +1,20 @@
+{
+  "Run": {
+    "bone": "",
+    "enable": false,
+    "force": true,
+    "origin": 0,
+    "overrideBoard": true,
+    "rotation": false,
+    "vertical": false
+  },
+  "Walk_F": {
+    "bone": "",
+    "enable": false,
+    "force": true,
+    "origin": 0,
+    "overrideBoard": true,
+    "rotation": false,
+    "vertical": false
+  }
+}

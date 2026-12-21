@@ -59,12 +59,20 @@ void LiveEditor::Arm(App& app, const std::string& id)
   app.placeAtPixels = glm::vec2(-1.0f);
 }
 
+static void MeshPlacement(int& meshPlacement_)
+{
+  ImGui::SetNextItemWidth(-1);
+  ImGui::Combo("##Mesh placement",&meshPlacement_,"Default (CSG shapes, static models)\0Static mesh\0Stationary mesh\0Movable mesh\0");
+  ImGui::SetItemTooltip("Choose how new meshes move and receive lighting.");
+}
+
 void LiveEditor::PlacePanel(App& app)
 {
   if (!ImGui::Begin("Place")) {
     ImGui::End();
     return;
   }
+  MeshPlacement(meshPlacement_);
   std::vector<PlaceItem> items;
   app.Tools()->PlaceItems(app, items);
   const ImGuiStyle& style = ImGui::GetStyle();
@@ -112,7 +120,7 @@ void LiveEditor::PlacePanel(App& app)
       app.placing = it.id;  // the ghost follows the cursor while dragging
       dragging_ = true;
     }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s\nClick, then click in the view; or drag it there.", it.tooltip.c_str());
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s\nDrag into the viewport or click to place.", it.tooltip.c_str());
   }
   ImGui::Spacing();
   ImGui::PushTextWrapPos(0.0f);
@@ -124,7 +132,7 @@ void LiveEditor::PlacePanel(App& app)
         ImGui::TextDisabled("Shift+click keeps placing; Esc stops.");
       }
   } else {
-    if (placeCategory_ == "Primitives") ImGui::TextWrapped("Drag to place an additive brush. Set Brush Type in Details. Reorder in Objects.");
+    if (placeCategory_ == "Primitives") ImGui::TextWrapped("Drag to place an Additive brush. Set Brush Type in Details. Reorder in the Outliner.");
     ImGui::TextDisabled("Pick a tile, then click in the view, or drag a tile into the view. "
                         "Shift+A in the view opens the same list at the cursor.");
   }
@@ -150,6 +158,7 @@ void LiveEditor::AddMenu(App& app)
   }
   if (!ImGui::BeginPopup("##addmenu")) return;
   ImGui::TextDisabled("Add");
+  MeshPlacement(meshPlacement_);
   ImGui::Separator();
   std::vector<PlaceItem> items;
   app.Tools()->PlaceItems(app, items);
@@ -324,9 +333,12 @@ void LiveEditor::PlacementInput(App& app)
     if (!click && !app.placeNow) return;
     Object object;
     object.brushType=BrushType::Standalone;
+    if (meshPlacement_) object.mobility=Mobility(meshPlacement_-1);
     object.name=object.model=app.placing.substr(std::string("scene.model.").size());
     object.transform.position=at;
     auto* asset=FindModel(app.scene,object.model);
+    if (asset) object.modelId=asset->assetId;
+    if (IsSkinned(app.scene,object.model)) object.mobility=Mobility::Movable;
     if (!asset || !asset->Geometry()) importStatus_="Missing model revision. Update the level from Project.";
     else if (!ModelPlacementsFit(app.scene,nullptr,&object)) importStatus_="Placement exceeds static geometry budget.";
     else {

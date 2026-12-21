@@ -1,3 +1,4 @@
+#include "terrain_vertex.hlsli"
 // Forward-lit opaque meshes with a triplanar debug look: flat albedo, 1 m grid
 // lines and darker 10 m markers on every surface, sun + point/spot lights,
 // hemisphere ambient, exponential fog.
@@ -17,7 +18,7 @@ struct MeshInstance {
 [[vk::binding(1, 3)]] cbuffer Material : register(b1, space3) {
   float4 albedo;
   float4 materialFlags;  // x: 1 = draw the grid on this surface; y: 1 = unlit, z: solid rock behind the surface, w: static receiver
-  uint4 surfaceOwner;
+  uint4 surfaceOwner; // z bits: 1 = cover, 2 = CSG geometric receiver
   float4 matTint, matPbr, matEmit, matUV, matFloor, matDamp, matVariation;
   int4 matLayers;
   float4x4 matInverse;
@@ -94,6 +95,24 @@ uint PointFace(float3 v)
   return v.z >= 0 ? 4 : 5;
 }
 
+// Rotate the final PCSS disc in small world cells. No frame seed, extra
+// shadow lookups or post filter. Keep the blocker estimate deterministic.
+uint ShadowCellHash(float3 p)
+{
+  uint3 c=asuint(int3(floor(p*256.0)));
+  uint h=c.x*1597334677u ^ c.y*3812015801u ^ c.z*2798796415u;
+  h=(h^(h>>16))*2246822519u;
+  return h ^ (h>>16);
+}
+float2 ShadowRotation(float3 p)
+{
+  float s=(float(ShadowCellHash(p)>>16)/65535.0-.5)*.85;
+  return float2(sqrt(1-s*s),s);
+}
+float2 RotateShadowTap(float2 v,float2 r)
+{
+  return v.x*r+v.y*float2(-r.y,r.x);
+}
 #include "local_pcss.hlsli"
 #include "sun_cover.hlsli"
 [[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float> nearSun : register(t7,space2);
@@ -160,14 +179,21 @@ float2 SunFootprint(float gap,float2 stepXY)
                 SunRadius(gap, frame.sunFilter.w, stepXY.y));
 }
 
-float FilterCascade(float3 worldPos, float3 n, int detail, out bool mapped)
+float FilterCascade(float3 worldPos, float3 n, float3 offsetNormal, int detail, bool smoothFacing, out bool mapped)
 {
   mapped = false;
   if (frame.shadow.x < 0.5) return 1.0;
-  float nl = saturate(dot(n, frame.sunDir.xyz));
-  if (nl <= 0) { mapped = true; return 0; }
-  float3 p = worldPos + n * frame.shadow.z * (1.0 - nl);
-  if(detail) p=worldPos+n*(detail==2 ? frame.middleParams.y : frame.nearParams.z)*(1-nl);
+  // At the terminator a rounded CSG surface can face the light even
+  // when its tessellated facet faces away. Still test the shadow map.
+  // Keep the offset outward and orient the same plane toward the light
+  // for depth correction. Never use the material normal for this test.
+  float facing = dot(n, frame.sunDir.xyz);
+  if (facing <= 0 && !smoothFacing) { mapped = true; return 0; }
+  float nl = saturate(facing);
+  // Interpolate the normal offset across a smooth surface, while
+  // preserving the actual triangle plane for tap depth correction.
+  float bias=detail==0 ? frame.shadow.z : (detail==2 ? frame.middleParams.y : frame.nearParams.z);
+  float3 p=worldPos+offsetNormal*bias*(1-saturate(dot(offsetNormal,frame.sunDir.xyz)));
   float3 c=SunClip(p,detail);
   if (any(abs(c.xy) > 1.0) || c.z < 0 || c.z > 1) return 0.0;
 
@@ -176,6 +202,7 @@ float FilterCascade(float3 worldPos, float3 n, int detail, out bool mapped)
   uint w, h;
   shadowMap.GetDimensions(w, h);
   r.detail=detail;
+  if (facing < 0) { n = -n; nl = -facing; }
   float2 stepXY=SunStep(detail);
   r.size = detail ? frame.nearParams.xx : float2(w, h);
   r.pixel = SunUV(c.xy) * r.size;
@@ -204,12 +231,13 @@ float FilterCascade(float3 worldPos, float3 n, int detail, out bool mapped)
   }
 
   int taps = any(radius > 3.0) ? 32 : 16;
+  float2 rotationPCSS=ShadowRotation(worldPos);
   float prefix = taps == 16 ? 0.37513 : 0.53420;
   float lit = 0, weight = 0;
   [loop] for (int j = 0; j < taps; ++j) {
     float3 tap = disc[j];
     float u = saturate(tap.z / (prefix * prefix));
-    float2 offset = tap.xy * sqrt(u) * radius * 1.2247;
+    float2 offset = RotateShadowTap(tap.xy,rotationPCSS) * sqrt(u) * radius * 1.2247;
     float gap = SunGap(r, offset);
     if (gap < 0) continue;
     if (gap == 0) lit += 1.0 - u;
@@ -217,7 +245,7 @@ float FilterCascade(float3 worldPos, float3 n, int detail, out bool mapped)
   }
   return FilteredSun(lit,weight);
 }
-float SunVisibility(float3 worldPos,float3 n,out bool mapped)
+float SunVisibility(float3 worldPos,float3 n,float3 offsetNormal,bool smoothFacing,out bool mapped)
 {
   float weight=TileWeight(worldPos,1);
   int layer=1, next=frame.middleXY.w>0 ? 2 : 0;
@@ -225,19 +253,23 @@ float SunVisibility(float3 worldPos,float3 n,out bool mapped)
     layer=2; next=0;
     weight=TileWeight(worldPos,2);
   }
-  if(weight<=0) return FilterCascade(worldPos,n,0,mapped);
-  float fine=FilterCascade(worldPos,n,layer,mapped);
+  if(weight<=0) return FilterCascade(worldPos,n,offsetNormal,0,smoothFacing,mapped);
+  float fine=FilterCascade(worldPos,n,offsetNormal,layer,smoothFacing,mapped);
   if(weight>=1 && mapped) return fine;
   bool valid;
-  float coarse=FilterCascade(worldPos,n,next,valid);
+  float coarse=FilterCascade(worldPos,n,offsetNormal,next,smoothFacing,valid);
   if(!mapped) {mapped=valid; return coarse;}
   return valid ? lerp(coarse,fine,weight) : fine;
 }
 struct SurfaceBounce {
+  uint reconstruction;
+  uint projection;
   float3 irradiance;
   float accessibility;
   float coverage;
 };
+
+#include "static_probes.hlsli"
 
 // Matches SurfacePages.cpp. Every table word is one little-endian RGBA8 texel.
 uint PageWord(uint address)
@@ -247,20 +279,63 @@ uint PageWord(uint address)
   return b.x | (b.y<<8) | (b.z<<16) | (b.w<<24);
 }
 
-bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 first, out float4 second)
+uint SurfaceTransfer()
 {
+  // V26 adds an exact eighth to the layout tag.
+  return TileTransfer(frame.surfaceMin.w>4.5 && frac(frame.surfaceMin.w*4)>.25,frame.skyParams.z);
+}
+
+// Complex charts store depth instead of coverage in alpha. Flat tiles use
+// the same footprint, without a plane test. Both interpolate linear light.
+void ReadLayer(uint page, float3 local, float2 slope, float stride, bool depthTest, bool sheet,
+               uint transfer, inout float4 first, inout float4 second, inout bool rejected)
+{
+  uint3 base=uint3(page%12*10,page/12%12*10,8+page/144);
+  float2 uv=local.xy-.5;
+  float2 f=frac(uv);
+  float slopeSum=abs(slope.x)+abs(slope.y);
+  [unroll] for(uint k=0;k<4;k++) {
+    uint2 bit=uint2(k&1,k>>1);
+    float2 delta=float2(bit)-f;
+    float offset=dot(slope,delta);
+    if(depthTest && abs(offset)>2.001) continue;
+    uint3 at=base+uint3((uint2)floor(uv)+bit,0);
+    float4 a=surfaceVolume.Load(int4(at,0));
+    if(a.a==0) continue;
+    float4 b=surfaceVolume.Load(int4(at+uint3(0,0,(uint)stride),0));
+    float plane=1;
+    if(depthTest) {
+      uint low=(uint)round(255*b.a);
+      float z=TILE_DEPTH_MIN+(round(255*a.a)*8+(low>>5)-TILE_DEPTH_BIAS)*TILE_DEPTH_STEP;
+      bool supported=sheet && (low&TILE_SHEET_TAP)!=0;
+      plane=TilePlaneWeight(abs(z-local.z-offset),slopeSum,dot(delta,delta),supported);
+      if(plane==0) {rejected=true; continue;}
+      uint ao=sheet?15u:31u;
+      b.a=(low&ao)/float(ao);
+    }
+    LinearTile(transfer,a,b);
+    float weight=TileTapWeight(abs(delta.x),abs(delta.y),plane);
+    first+=weight*float4(a.rgb,1);
+    second+=weight*b;
+  }
+}
+
+bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 first, out float4 second, out bool rejected)
+{
+  rejected=false;
   first = second = 0;
-  bool continuous = frame.surfaceMin.w > 3.5;
+  bool tiled = frame.surfaceMin.w > 4.5;
+  bool continuous = frame.surfaceMin.w > 3.5 && !tiled;
   bool brick = continuous || frame.surfaceMin.w < 2.5;
   float3 a = abs(n);
   uint axis = a.y > a.x ? 1u : 0u;
   if (a.z > a[axis]) axis = 2;
-  if (continuous) axis = direction;
+  if (continuous || tiled) axis = direction;
   uint face = axis + (n[axis] < 0 ? 3u : 0u);
   uint owner = brick ? 0u : objectId;
   float3 coord = (p-frame.surfaceMin.xyz)*frame.surfaceScale.x;
   if (!brick) coord = axis == 0 ? coord.yzx : axis == 1 ? coord.zxy : coord;
-  float3 span = brick ? float3(4,4,4) : float3(8,8,2);
+  float3 span = brick ? float3(4,4,4) : float3(8,8,tiled ? (frame.surfaceMin.w>5.5 ? 4 : 8) : 2);
   float3 tile = floor(coord/span);
   if (any(tile<0) || any(tile>=1024)) return false;
   uint3 q = (uint3)tile;
@@ -272,7 +347,7 @@ bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 firs
   [loop] for (uint i = 0; i < 16; ++i) {
     uint address = ((h+i)&32767u)*3u;
     uint tag = PageWord(address+2);
-    uint page = tag&65535u;
+    uint page = tag&32767u;
     if (page == 0) return false;
     if (((tag>>16)&7u)!=face || PageWord(address)!=key || PageWord(address+1)!=owner) continue;
     if (page > (uint)frame.surfaceScale.y) return false;
@@ -289,6 +364,17 @@ bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 firs
     uint depth = brick ? 6u : 1u;
     float3 base = float3(page%tiles*side,page/tiles%tiles*side,8u+page/(tiles*tiles)*depth);
     float3 local = coord - tile*span + 1;
+    uint code=tag>>19;
+    uint transfer=SurfaceTransfer();
+    if(tiled && (code!=0 || transfer!=0)) {
+      float2 slope=-(axis==0?n.yz:axis==1?n.zx:n.xy)/n[axis];
+      local.z-=1;
+      float stride=(frame.surfaceScale.z-8)*.5;
+      ReadLayer(page,local,slope,stride,code!=0,(tag&TILE_SHEET_FLAG)!=0,transfer,first,second,rejected);
+      if(code>1 && code<=(uint)frame.surfaceScale.y+1)
+        ReadLayer((uint)frame.surfaceScale.y+1-code,local,slope,stride,true,false,transfer,first,second,rejected);
+      return first.a>0;
+    }
     if (!brick) local.z = 0.5;
     float3 dims = float3(120,120,frame.surfaceScale.z);
     float3 uv = (base+local)/dims;
@@ -314,29 +400,160 @@ bool ReadPage(float3 p, float3 n, uint direction, uint objectId, out float4 firs
       first = lerp(first,fine*scale,blend);
       second = lerp(second,bounce*scale,blend);
     }
-    if (frame.skyParams.z > 8.5) first = float4(blend,0,0,1);
+    if (frame.skyParams.z > 8.5 && frame.skyParams.z < 9.5) first = float4(blend,0,0,1);
     return true;
   }
   return false;
 }
 
-SurfaceBounce SampleSurface(float3 p, float3 n, uint objectId)
+// Coordinates are relative to the donor cell, including its 6-bit offset.
+bool DetailCell(float3 coord,uint3 q,float3 normal,uint owner,uint count,uint stride,
+                bool adjacent,out float4 first,out float4 second)
+{
+  first=second=0;
+  uint xy=q.x+(q.y<<16),h=TileDetailHash(xy,q.z,owner);
+  [loop] for(uint i=0;i<TILE_DETAIL_STEPS;i++) {
+    uint at=8*14400+stride-3*count+3*((h+i)&(count-1));
+    if(PageWord(at)!=xy || PageWord(at+1)!=q.z || PageWord(at+stride)!=owner) continue;
+    uint bits=PageWord(at+stride+1);
+    float3 delta=(coord-float3(q))-float3(bits&63,(bits>>6)&63,(bits>>12)&63)/63;
+    float2 oct=float2((bits>>18)&127,bits>>25)*(2.0/127)-1;
+    float3 n=float3(oct,1-abs(oct.x)-abs(oct.y));
+    float bend=max(-n.z,0);
+    n.xy+=float2(n.x>=0?-bend:bend,n.y>=0?-bend:bend);
+    n=normalize(n);
+    float a=dot(delta,normal),b=dot(delta,n);
+    if(!TileDetailFits(dot(normal,n),abs(a+b)*.5,max(abs(a),abs(b)),dot(delta,delta),adjacent)) continue;
+    at+=2;
+    uint3 pos=uint3(at%120,(at/120)%120,at/14400);
+    first=surfaceVolume.Load(int4(pos,0));
+    if(first.a==0) continue;
+    second=surfaceVolume.Load(int4(pos+uint3(0,0,stride/14400),0));
+    LinearTile(SurfaceTransfer(),first,second);
+    return true;
+  }
+  return false;
+}
+
+float ReadDetail(float3 p,float3 normal,uint owner,out float4 first,out float4 second,out bool neighbour)
+{
+  first=second=0;
+  neighbour=false;
+  uint count=PageWord(TILE_DETAIL_COUNT);
+  uint stride=14400u*((uint(frame.surfaceScale.z)-8)/2);
+  if(!count || count>TILE_DETAIL_LIMIT || count*3>stride) return 0;
+  float3 coord=(p-frame.surfaceMin.xyz)*frame.surfaceScale.x*TILE_DETAIL_SCALE;
+  if(any(coord<0) || any(coord>=65536)) return 0;
+  uint3 q=uint3(coord);
+  bool own=DetailCell(coord,q,normal,owner,count,stride,false,first,second);
+  float3 an=abs(normal), f=frac(coord), edge=min(f,1-f);
+  uint axis=TileAxis(TileAxes(an.x,an.y,an.z));
+  uint u=(axis+1)%3,v=(axis+2)%3;
+  uint j=edge[u]<edge[v]?u:v;
+  float fade=TileNeighbour(edge[j],max(edge[u],edge[v]));
+  [branch] if(fade>0) {
+    int next=int(q[j])+(f[j]<.5?-1:1);
+    if(next>=0 && next<65536) {
+      q[j]=uint(next);
+      float4 a,b;
+      if(DetailCell(coord,q,normal,owner,count,stride,true,a,b)) {
+        float share=TileDonorShare(own,fade);
+        first=lerp(first,a,share);
+        second=lerp(second,b,share);
+        neighbour=true;
+        return TileDonorConfidence(own,fade);
+      }
+    }
+  }
+  return own?1:0;
+}
+
+float3 ResolveBounce(float3 value)
+{
+  // Only preview and legacy lighting remain encoded at this point.
+  return SurfaceTransfer()!=0 ? value : (exp2(12*saturate(value))-1)/64;
+}
+
+SurfaceBounce SampleSurface(float3 p, float3 n, uint objectId,
+                            float4 anchorA,float4 anchorB,float2 traced,bool coarse)
 {
   SurfaceBounce result = (SurfaceBounce)0;
   if (frame.surfaceMin.w < 0.5 || materialFlags.w < 0.5) return result;
   float4 first = 0, second = 0;
+  bool rejected=false;
+  bool tiled=frame.surfaceMin.w>4.5;
   if (frame.surfaceMin.w > 1.5) {
-    if (frame.surfaceMin.w > 3.5) {
+    if (frame.surfaceMin.w > 3.5 && frame.surfaceMin.w < 4.5) {
       // Match Dense before decoding. Missing directions contribute zero coverage.
       [unroll] for (uint axis = 0; axis < 3; ++axis) {
         float weight = n[axis]*n[axis];
         float4 a, b;
-        if (weight > 0 && ReadPage(p,n,axis,objectId,a,b)) {
+        if (weight > 0 && ReadPage(p,n,axis,objectId,a,b,rejected)) {
           first += a*weight;
           second += b*weight;
         }
       }
-    } else if (!ReadPage(p,n,0,objectId,first,second)) return result;
+    } else {
+      bool found=false;
+      // Clip W gives the same perspective scale as the camera cull, without
+      // relying on backend-specific SV_Position.w conventions.
+      // Both traced tags (253 and 254) carry the final endpoint radiance.
+      // A bend can have a valid projection that disagrees with that light.
+      // Use the same linear interpolant on leaves and parents. Fade to the
+      // flat projection by shared vertex weights at the edge of a bend.
+      float complete=smoothstep(.95,1,anchorA.a);
+      float toVertex=coarse ? 1 : complete*smoothstep(0,1,traced.x+traced.y);
+      [branch] if(albedo.a>0 && !coarse && complete>0) {
+        float pitch=albedo.a/max(.0001,mul(frame.viewProj,float4(p,1)).w);
+        toVertex=max(toVertex,complete*(1-smoothstep(TILE_LOD_PITCH,2*TILE_LOD_PITCH,pitch)));
+      }
+      float3 an=abs(n);
+      uint axes=tiled ? TileAxes(an.x,an.y,an.z) : 1u;
+      result.projection=TileAxis(axes);
+      [branch] if(toVertex<1) {
+        [loop] while(axes) {
+          result.projection=TileAxis(axes);
+          found=ReadPage(p,n,result.projection,objectId,first,second,rejected);
+          if(first.a>0 || rejected) break;
+          axes&=~(1u<<result.projection);
+        }
+      }
+      if(tiled) {
+        float primary=TilePrimaryWeight(first.a)*(1-toVertex);
+        bool mapped=anchorA.a>0;
+        float reliable=TileReliability(first.a), confidence=0;
+        float fill=0;
+        bool neighbour=false;
+        [branch] if(!mapped && primary<1 && frame.surfaceMin.w>=5.25 && frame.surfaceMin.w<5.5) {
+          float4 a,b;
+          confidence=ReadDetail(p,n,objectId,a,b,neighbour);
+          fill=TileFillWeight(primary,confidence);
+          if(fill>0) {
+            // Normalize both bands before combining the two estimates.
+            float scale=TilePrimaryShare(reliable,primary,confidence)*TileReciprocal(first.a);
+            first=first*scale+a*fill;
+            second=second*scale+b*fill;
+          }
+        }
+        result.coverage=TileCoverage(reliable,confidence);
+        // On coarse indices the triangle plane may be unrelated to any
+        // projected page. Interpolate only the original surface vertices.
+        // On leaves keep the high-resolution texture in well-covered areas.
+        if(mapped && primary<1) {
+          float share=primary*TileReciprocal(first.a);
+          first=first*share+anchorA*(1-primary);
+          second=second*share+anchorB*(1-primary);
+          result.coverage=saturate(first.a);
+          result.reconstruction=TILE_VERTEX;
+          if(frame.skyParams.z==16) return result;
+        }
+        if(frame.skyParams.z==16) {
+          result.reconstruction=TileClass(primary,fill,neighbour,rejected);
+          return result;
+        }
+        if(result.coverage<=0) return result;
+      } else if(!found || first.a<=TILE_SUPPORT_MIN) return result;
+    }
   } else {
     float3 uvw = (p - frame.surfaceMin.xyz) * frame.surfaceScale.xyz;
     if (any(uvw < 0) || any(uvw > 1)) return result;
@@ -353,14 +570,32 @@ SurfaceBounce SampleSurface(float3 p, float3 n, uint objectId)
       second += surfaceVolume.SampleLevel(surfaceSampler,uv+float3(0,0,0.5),0)*weight;
     }
   }
-  if (frame.skyParams.z > 7.5) {
+  float choice = frame.skyParams.z;
+  if (choice > 9.5 && frame.surfaceMin.w > 4.5) {
+    if(choice==19) {
+      result.irradiance=first.rgb/first.a;
+      return result;
+    }
+    if (choice < 11.5 || choice == 15) {
+      // New diagnostic words are assembled at each tap. Legacy words
+      // retain their original order of operations.
+      result.irradiance = SurfaceTransfer()==TILE_LINEAR_WORD ? first.rgb/first.a :
+          ResolveBounce((256*first.rgb+second.rgb)/(257*first.a));
+      return result;
+    }
+    if (choice < 12.5 || choice==18) {
+      result.irradiance = ResolveBounce(first.rgb/first.a)+ResolveBounce(second.rgb/first.a);
+      return result;
+    }
+  }
+  if (choice > 7.5 && choice < 9.5) {
     result.coverage = first.r/max(0.0001,first.a);
     return result;
   }
-  result.coverage = SurfaceWeight(first.a);
+  if(!tiled) result.coverage = SurfaceWeight(first.a);
   if (result.coverage <= 0) return result;
-  float3 a = (exp2(12*saturate(first.rgb/first.a))-1)/64;
-  float3 b = (exp2(12*saturate(second.rgb/first.a))-1)/64;
+  float3 a = ResolveBounce(first.rgb/first.a);
+  float3 b = ResolveBounce(second.rgb/first.a);
   result.irradiance = (a*frame.transport.x + b*frame.transport.y)*frame.surfaceScale.w;
   result.accessibility = saturate(second.a/first.a);
   return result;
@@ -396,12 +631,16 @@ Indirect SkyLight(float3 p)
   result.reflected = v.bbb / v.a;
   if (layers < 4) return result;
 
+  // Both bytes are filtered with the same weights and probe validity.
+  float4 plane = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.75), 0);
+  result.sky = saturate((256*v.r + plane.a) / (257*v.a));
+
   float4 color = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.25), 0);
   result.reflected = color.rgb / v.a;
   if (frame.params.z < 1) return result;
   float4 surface = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.5), 0);
   if (surface.a < 0.015) return result;
-  float3 encoded = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.75), 0).rgb;
+  float3 encoded = plane.rgb;
   float3 mean = 2 * encoded / surface.a - 1;
   float coherence = length(mean);
   if (coherence < 0.25) return result;
@@ -466,13 +705,21 @@ struct VSOut {
   float2 uv : TEXCOORD3;
   float3 localPos : TEXCOORD4;
   nointerpolation uint objectId : TEXCOORD5;
+  nointerpolation uint detail : TEXCOORD6;
+  float4 anchorA : TEXCOORD7;
+  float4 anchorB : TEXCOORD8;
+  float2 traced : TEXCOORD9;
 };
 
-VSOut VSMain(VSIn v, uint id : SV_InstanceID)
+#include "cluster_detail.hlsli"
+VSOut VSMain(VSIn v, uint id : SV_InstanceID,uint vertex:SV_VertexID)
 {
   VSOut o;
   o.localPos=v.position;
   o.objectId=objects[id].identity.x;
+  uint3 address=objects[id].identity.yzw;
+  o.detail=(address.z>>31)!=0u ? ClusterParentLevel(false) : 0u;
+  TerrainLight(vertex,address.x,address.y,address.z&0x7fffffffu,o.anchorA,o.anchorB,o.traced);
   float4 wp = mul(objects[id].model, float4(v.position, 1.0));
   o.worldPos = wp.xyz;
   o.localNormal = v.normal;
@@ -583,7 +830,7 @@ float3 DirectBRDF(Surface m,float3 v,float3 l)
 // Split-sum GGX approximation. The environment excludes the solar disk,
 // already integrated by DirectBRDF with visibility and colored transmission.
 #include "reflections.hlsli"
-float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,float3 world)
+float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,float3 world,float3 planeNormal,float bakedCoverage)
 {
   float nv=saturate(dot(m.normal,view));
   // Inspect the incoming environment before Fresnel, AO and diffuse.
@@ -604,7 +851,7 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
   // Probe mip levels follow perceptual roughness, including fractional LODs.
   float probeWeight=0,screenWeight=0;
   [branch] if(frame.lightAudit.z>0 && rough<1)
-    radiance=LocalReflection(world,r,rough,radiance,env*frame.params.y,probeWeight);
+    radiance=LocalReflection(world,planeNormal,r,rough,radiance,env*frame.params.y,bakedCoverage,probeWeight);
   [branch] if(frame.lightAudit.w>0 && rough<.38)
     radiance=ScreenReflection(world+m.normal*.03,r,rough,radiance,screenWeight);
 
@@ -626,6 +873,22 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
 {
 
   float opacity=SurfaceOpacity(i,int(surfaceOwner.w)-1);
+  if (frame.lightAudit.x==7 || frame.lightAudit.x==8) {
+    uint level=i.detail&7u;
+    float3 color=level==1 ? float3(.06,.85,.31) :
+                 level==2 ? float3(.055,.29,1) :
+                 level==4 ? float3(.65,.21,.92) :
+                 level==3 ? float3(1,.52,.045) : float3(.24,.26,.30);
+    if(level && frame.lightAudit.x==8) {
+      uint id=(i.detail>>3)+1u;
+      id=(id^(id>>16))*0x7feb352du;
+      id=(id^(id>>15))*0x846ca68bu;
+      float3 rgb=float3(id&255u,(id>>8)&255u,(id>>16)&255u)/255.0;
+      color=.12+.84*rgb;
+    }
+    float shade=.68+.32*abs(dot(normalize(i.normal),float3(.36,.8,.48)));
+    return float4(color*shade,opacity);
+  }
   // Compare identical air samples before integration, filtering or tonemapping.
   if (frame.fogVolume.y==6 && frame.fogVolume.x>0) {
     uint w,h,d;
@@ -643,11 +906,13 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     return raster.z>.5 ? float4(.1,.9,.35,1) : float4(.75,.1,.06,1);
   }
   float3 n = normalize(i.normal) * (frontFace ? 1.0 : -1.0);
+  float3 vertexNormal = n;
   float3 receiverNormal = ReceiverNormal(i.worldPos, n);
   // Paged samples were classified by geometric triangle orientation.
   float3 geometric = cross(ddx(i.worldPos),ddy(i.worldPos));
   float3 pageNormal = dot(geometric,geometric) > 1e-18
       ? normalize(geometric) * (dot(geometric,n) < 0 ? -1 : 1) : receiverNormal;
+  if (surfaceOwner.z & 2u) receiverNormal = pageNormal;
   if (frame.shadow.w > 5.5) {
     float3 side = frontFace ? float3(0.1,0.9,0.75) : float3(1,0.35,0.08);
     return float4(side * (surfaceOwner.y != 0u ? 0.45 : 1.0),1);
@@ -659,8 +924,66 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // 4 probe bounce plus ambient sky. Never decode a surfel atlas as probes.
   float mode = frame.skyParams.z;
   SurfaceBounce surfaceLight = (SurfaceBounce)0;
-  if (mode < 0.5 || mode > 4.5 || (mode > 1.5 && mode < 2.5))
-    surfaceLight = SampleSurface(i.worldPos,frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5 ? pageNormal : receiverNormal,i.objectId);
+  const bool staticGI=frame.surfaceMin.w==7;
+  [branch] if(staticGI) {
+    if(mode<.5 || mode>4.5 || (mode>1.5 && mode<2.5))
+      surfaceLight=StaticDiffuse(i.worldPos,vertexNormal);
+    if(mode>4.5 || (mode>1.5 && mode<2.5)) {
+      if(surfaceLight.coverage<=0) return float4(1,0,1,1);
+      if(mode==16) return float4(1-surfaceLight.coverage,surfaceLight.coverage,.2,1);
+      return float4(ToDisplay(surfaceLight.irradiance*surfaceLight.coverage,frame.params.x),1);
+    }
+  } else if (mode < 0.5 || mode > 4.5 || (mode > 1.5 && mode < 2.5)) {
+    // Only the projected contribution needs a chart normal.
+    float3 chartNormal=(frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5) || frame.surfaceMin.w > 4.5 ? pageNormal : receiverNormal;
+    surfaceLight = SampleSurface(i.worldPos,chartNormal,i.objectId,i.anchorA,i.anchorB,i.traced,
+        i.anchorA.a>0 && (i.objectId!=0 || ClusterIsParent(i.detail)));
+  }
+  if (mode==18 || mode==19) {
+    if(frame.surfaceMin.w<4.5 || materialFlags.w<.5) return float4(.25,.25,.25,1);
+    if(surfaceLight.coverage<=0) return float4(1,0,1,1);
+    float3 rgb=surfaceLight.irradiance;
+    if(mode==19) return float4(rgb,1);
+    float peak=max(rgb.r,max(rgb.g,rgb.b));
+    if(peak<=0) return float4(0,0,0,1);
+    if(peak<.00025) return float4(.15,.45,1,1);
+    if(peak<.01) return float4(.1,.94,.78,1);
+    return float4(1,.82,.2,1);
+  }
+  if (mode == 16) {
+    uint source=surfaceLight.reconstruction;
+    if(source==TILE_VERTEX) return float4(.12,.63,1,1);
+    if(source==TILE_PRIMARY) return float4(.12,.91,.34,1);
+    if(source==TILE_DETAIL) return float4(.1,.79,1,1);
+    if(source==TILE_NEIGHBOUR) return float4(.58,.34,1,1);
+    if(source==TILE_PARTIAL) return float4(1,.75,.05,1);
+    if(source==TILE_REJECTED) return float4(1,.16,.07,1);
+    if(source==TILE_MISSING) return float4(1,0,1,1);
+    return float4(.25,.25,.25,1);
+  }
+  if (mode > 9.5) {
+    if (frame.surfaceMin.w < 4.5) return float4(.15,.05,.18,1);
+    if (mode > 12.5 && mode < 13.5) {
+      Indirect probe = SkyLight(i.worldPos + n * frame.skyParams.w);
+      float3 fallback = frame.sunColor.rgb * frame.sunDir.w * probe.reflected * frame.skyVolumeScale.w;
+      return float4(ToDisplay(lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage),frame.params.x),1);
+    }
+    if (surfaceLight.coverage <= 0) return float4(1,0,1,1);
+    if (mode > 14.5) {
+      float error = saturate(4 * sqrt(max(0,surfaceLight.irradiance.r))*frame.params.x);
+      return float4(error,sqrt(error)*(1-error),1-error,1);
+    }
+    if (mode > 13.5) {
+      uint axis = surfaceLight.projection;
+      float3 q = (i.worldPos-frame.surfaceMin.xyz)*frame.surfaceScale.x;
+      float2 tileUV = axis==2 ? q.xy : axis==1 ? q.zx : q.yz;
+      float2 edge = abs(frac(tileUV)-.5);
+      float2 grid = smoothstep(.5-max(fwidth(tileUV),.001),.5,edge);
+      float density = saturate(log2(1+frame.surfaceScale.x)*.35);
+      return float4(lerp(float3(.09,density,.85-density*.5),float3(1,.85,.5),max(grid.x,grid.y)),1);
+    }
+    return float4(ToDisplay(surfaceLight.irradiance,frame.params.x),1);
+  }
   if (mode > 4.5) {
     if (frame.surfaceMin.w < 0.5) return float4(1,0,1,1);
     float coverage = saturate(surfaceLight.coverage);
@@ -718,24 +1041,51 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   bool mapped = false;
   float pcss = 0;
   bool blocked=surfaceOwner.y!=0u;
-  if (!blocked && surfaceOwner.z!=0u && ndotl>0 && frame.shadow.w<1.5)
+  if (!blocked && (surfaceOwner.z&1u)!=0u && ndotl>0 && frame.shadow.w<1.5)
     blocked=Contained(i.worldPos,frame.sunDir.xyz,frame.sunFilter.w);
-  if ((!blocked && ndotl > 0) || frame.shadow.w > 1.5)
-    pcss = SunVisibility(i.worldPos, pageNormal, mapped);
+  // Smooth Carver cuts carry interpolated SDF normals. At grazing angles
+  // they can face the sun while a single facet faces away. Test the map
+  // there too, with a stable receiver plane at the terminator.
+  bool brush=(surfaceOwner.z&2u)!=0u;
+  float facing=dot(vertexNormal,frame.sunDir.xyz);
+  float alignment=dot(vertexNormal,pageNormal);
+  float curved=0;
+  if (brush || materialFlags.z>.5) {
+    float3 slope=fwidth(i.normal);
+    if (dot(slope,slope)>1e-12)
+      curved=brush ? 1.0 : smoothstep(.866,.94,alignment);
+  }
+  if ((!blocked && ndotl > 0) || frame.shadow.w > 1.5) {
+    bool smoothFacing = (brush || curved>0) && alignment>.866 && facing>0;
+    float3 offsetNormal=pageNormal;
+    if(!brush && curved>0) offsetNormal=normalize(lerp(pageNormal,vertexNormal,curved));
+    float3 plane=pageNormal;
+    if (!brush && smoothFacing) {
+      // Use the interpolated field normal only where the facet slope
+      // exceeds the correction limit. Never use the material normal.
+      float facet=SunFacetWeight(dot(pageNormal,frame.sunDir.xyz));
+      plane=normalize(lerp(vertexNormal,pageNormal,facet));
+    }
+    pcss = SunVisibility(i.worldPos, plane, offsetNormal, smoothFacing, mapped);
+  }
   if (frame.shadow.w > 2.5) return float4(vol.sun.xxx,1);
   if (frame.shadow.w > 1.5) return mapped ? float4(pcss.xxx,1) : float4(1,0,1,1);
   // Carver can prove an entire chunk has no path to exterior air.
   // Keep raw PCSS available in debug. Local lights still reach the interior.
   float sun = blocked ? 0.0 : ndotl * pcss;
+  // Ease only the grazing terminator. Flat cut planes retain their
+  // exact response and a steep normal discontinuity gets no smoothing.
+  sun *= lerp(1.0,smoothstep(0,.2,facing),curved);
   if (frame.shadow.w > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
   float3 direct = SunTint(i.worldPos) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   // The bake applies ambient occlusion to sky and reflected sunlight only.
   float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
-  float3 bounce=lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
+  float3 bounce=staticGI ? surfaceLight.irradiance*surfaceLight.coverage :
+                           lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;
   float2 geometry=BounceGeometry(vol,i.worldPos,receiverNormal);
-  bool bounceEnabled=!frame.localDebug.y && geometry.y>0;
+  bool bounceEnabled=!staticGI && !frame.localDebug.y && geometry.y>0;
   int cell=Cluster(i.worldPos);
   int donor=bounceEnabled ? Cluster(vol.position) : cell;
   uint overlap=0,litCount=0,shadowCount=0,occupancy=0;
@@ -791,13 +1141,16 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     return float4(saturate(float3(2*u-1,1-abs(2*u-1),min(8*u,2-4*u))),1);
   }
 
+  // Use the continuous air-facing normal for probe visibility on rock.
+  // Material normal maps still steer reflection rays independently.
+  float3 probeNormal=materialFlags.z>.5 ? vertexNormal : pageNormal;
   if(frame.lightAudit.x<=-4)
-    return float4(clamp(IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos),0,60000),1);
+    return float4(clamp(IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage),0,60000),1);
   // Unassigned Carver surfaces still have the default rough dielectric
   // response from ReadSurface. Respect the same debug views as painted rock.
   bool legacy=matPbr.w==0 && materialFlags.z==0;
   float3 ambient=legacy ? base*(sky*frame.params.y*skyVisibility+bounce)
-                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos);
+                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage);
   if(frame.lightAudit.x==-3) return float4(surface.roughness,surface.metal,legacy?1:0,1);
   if(frame.lightAudit.x<0) return float4(legacy?float3(.15,.15,.15):ambient,1);
   float3 color=direct+ambient+surface.emission;

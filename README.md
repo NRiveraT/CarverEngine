@@ -1,5 +1,7 @@
 # CarverEngine
 
+[Development roadmap and fragment design](ROADMAP.md) · [Animation workflow](ANIMATION_BOARD.md)
+
 ## Windows build
 
 Install Visual Studio 2022 with Desktop development with C++, CMake, Ninja,
@@ -146,10 +148,40 @@ downloaded to `bin/fonts` at configure) with IconFontCppHeaders' `IconsLucide.h`
 | Play | WASD, mouse, Space | walk, look, jump (player capsule from World Settings) |
 | Play | Esc | back to Edit |
 | Edit | hold RMB + WASD / Q E, Shift, wheel | fly, down/up, faster, change speed |
-| Edit | LMB | select a light or object (or place what is armed) |
+| Edit | LMB, Shift-click, Ctrl-click | Select a surface, add, toggle |
+| Edit | Drag from empty space, Tab, F | Box select fully enclosed bounds, cycle candidates, frame selection |
+| Edit | Ctrl+G, Ctrl+Shift+G | Group, ungroup |
+| Edit | Alt + transform gizmo drag, Ctrl+D | Duplicate while transforming, duplicate with offset |
+| Edit | Delete or Backspace | Delete the selection or the active sub-element in Edit points |
 | Edit | Shift+A, Esc | add menu at the cursor, stop placing |
 | Edit | W / E / R, L, hold Ctrl | gizmo move / rotate / scale, local/world, snap |
 | Edit | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, F | undo / redo, save, duplicate, delete, focus |
+
+## Level editing
+
+Drag a row onto another object to parent it. Drop on **World root** to detach. The attachment keeps the current world pose. Movable children follow the parent in Edit and Play. **Fixed in Play** flags a child that cannot move. Select it and choose **Make child movable** in Details where supported. Folders and groups remain editor-only. Use the row context menu for CSG order changes. **Folder** organizes selected rows. **Group** lets you select items together. Right-click a member to select it alone.
+
+Choose the pivot in the Outliner. The default is selection center. The last selected item drives Details. Q keeps face handles available and Alt on a face handle resizes symmetrically. Use W, E or R for duplicate drags. Cyan marks the hover candidate, orange marks selection. Imported meshes and actors use bounds for feedback. In diagnostic views hold Alt to include helper icons and wires.
+
+The editor resolves player, placed actor and preview mesh dependencies through the project catalog. A failed resolution appears at the top of the Outliner with a retry button. Existing levels keep their material overrides and mesh revisions.
+
+See [Carver terrain](TERRAIN.md) for world background modes and point editing.
+
+### Test parenting in Play
+
+Run **SmokeTest.cmd** from the project root to build and run the CPU smoke tests. This path never creates a window or a graphics device. It covers loading, player movement on a platform, parent transforms, actor logic, collision, a standalone light, fog and return to Edit. For a built test binary run **ctest --test-dir build/Release -R PlaySmoke --output-on-failure**.
+
+Open **PlatformSmoke** from the Content Browser or run **OpenPlatformSmoke.cmd** for a visual check. Select **Shuttle platform** and expand it in the Outliner. **Traveling spot** is a separate level light. Press F1 to enter Play. The deck travels and rotates, with its lamp housing, spotlight and mist attached. The blue fill stays in the room. Stop and the authored poses return. Try detaching the spotlight by dropping its row on **World root**, then enter Play again.
+
+See [Runtime parenting](RUNTIME_PARENTING.md) for attachment rules, limitations and Logic Board nodes.
+
+### Try a mixed edit on the battlefield
+
+1. Run `OpenBobOmbBattlefield.cmd`. In the Outliner, drag **01 / Wooden bridge | deck** onto **01 / Basin | central dirt hollow**. The deck should keep its world position.
+2. Select the basin. Press **W** and drag an axis. The deck should follow once. Undo with **Ctrl+Z**.
+3. Expand the basin row. Select the basin and Shift-click the deck, then press **Ctrl+G**. Click either member. Both should highlight.
+4. Hold **Alt** while dragging a move axis. Both copies should move together. Undo once to remove the pair.
+5. Use **Ctrl+Shift+G** to ungroup both selected members. Drag the deck to **World root** to detach it. Close without saving to leave the level unchanged.
 
 ## Carver (spike)
 
@@ -158,13 +190,13 @@ The cave layout lives next to the scene, in `levels\spike.carver.json` (written 
 reload or reset just the cave).
 Use the Release build for Carver: Debug is about 10x slower at regenerating.
 
-- **Outliner > Cave**: chambers, passages and shapes in folders; click one to select it (F frames it in the view).
+- **Outliner** lists chambers, passages and shapes alongside scene objects. Click one to select it and press F to frame it.
   **Details** edits the selection: numbers, footprint, wall paths, **Connect** (a chamber to another chamber or
   a passage), passage points and ends, shape primitives. Add chambers, passages, wall paths and shapes from
   **Place**, **Shift+A** or the tool palette (see Editor layout).
   **World Settings > Cave Generation** holds voxel size, blend, floor fillet, noise, mesher (Surface Nets / Dual
   Contouring) and simplification; **Cave Exterior** the ground over the cave.
-- **In the view:** click a chamber's centre dot, one of its footprint points, or a passage point, then drag the gizmo.
+- **In the view**, double-click a Carver surface or enable **Edit points** in the Outliner before manipulating individual points. Escape returns to object selection.
   - Chamber: **W** move, **E** rotate (yaw and tilt); **PageUp/PageDown** raise/lower 0.5 m (Shift: 0.1 m).
     Passage ends attached to the chamber follow it.
   - Footprint: select a chamber and its outline shows white points; drag one to reshape (a circle becomes

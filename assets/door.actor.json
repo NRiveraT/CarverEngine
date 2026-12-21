@@ -1,17 +1,41 @@
 {
   "components": [
     {
+      "aimPitch": 0.0,
       "albedo": {
         "rgb": [
-          0.8500000238418579,
-          0.44999998807907104,
-          0.20000000298023224
+          1.0,
+          1.0,
+          1.0
         ]
       },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
       "collisionBox": true,
       "componentId": 17976205207532608,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
       "material": "",
+      "mobility": "Stationary",
       "model": "",
+      "modelId": "",
       "name": "Mesh",
       "offset": [
         0.0,
@@ -20,6 +44,24 @@
       ],
       "overlapBox": false,
       "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
       "rotationDeg": [
         0.0,
         0.0,
@@ -31,44 +73,11 @@
         4.0
       ],
       "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
       "visible": true
-    },
-    {
-      "albedo": {
-        "rgb": [
-          0.8500000238418579,
-          0.44999998807907104,
-          0.20000000298023224
-        ]
-      },
-      "collisionBox": false,
-      "componentId": 17976270199562680,
-      "material": "",
-      "model": "",
-      "name": "Trigger",
-      "offset": [
-        0.0,
-        -0.6236295104026794,
-        0.0
-      ],
-      "overlapBox": false,
-      "parentId": 0,
-      "rotationDeg": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        3.799999952316284,
-        2.225749969482422,
-        4.980000019073486
-      ],
-      "shape": "Box",
-      "triggerBox": true,
-      "type": "MeshPart",
-      "visible": false
     }
   ],
   "input": {
@@ -78,13 +87,17 @@
   "logic": {
     "behaviors": [
       {
+        "fragmentBase": "{\"nodes\":[{\"alternate\":0.0,\"binding\":\"event/33101\",\"componentId\":0,\"definitionNode\":33910101,\"easing\":0,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Hit Part\",\"type\":\"ComponentRef\"},{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Point\",\"type\":\"Vector\"},{\"fallback\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"name\":\"Normal\",\"type\":\"Vector\"}],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Listen\",\"payloadName\":\"Initiator\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"Interact\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"ActorRef\",\"value\":1.0,\"x\":20.0,\"y\":30.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910102,\"easing\":1,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Tween\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.100000023841858,\"x\":255.0,\"y\":15.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910103,\"easing\":0,\"end\":{\"position\":[0.0,4.099999904632568,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"Interpolate\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":480.0,\"y\":210.0},{\"alternate\":0.0,\"binding\":\"\",\"componentId\":0,\"definitionNode\":33910104,\"easing\":0,\"end\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]},\"eventFields\":[],\"excludeMatch\":false,\"findName\":\"\",\"first\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"instanceId\":0,\"occupancyEdge\":false,\"op\":\"ApplyPose\",\"payloadName\":\"\",\"pingPong\":false,\"repeats\":0,\"second\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"slotId\":0,\"splitInputs\":0,\"target\":\"\",\"targetAsset\":\"\",\"third\":{\"number\":0.0,\"pose\":{\"position\":[0.0,0.0,0.0],\"rotationDeg\":[0.0,0.0,0.0],\"scale\":[1.0,1.0,1.0]}},\"type\":\"Number\",\"value\":1.0,\"x\":725.0,\"y\":15.0}],\"wires\":[{\"fields\":511,\"from\":0,\"pin\":2,\"signal\":0,\"to\":1},{\"fields\":511,\"from\":1,\"pin\":2,\"signal\":0,\"to\":3},{\"fields\":511,\"from\":1,\"pin\":0,\"signal\":0,\"to\":2},{\"fields\":511,\"from\":2,\"pin\":0,\"signal\":0,\"to\":3}]}",
+        "fragmentId": "339101",
         "implicitTick": false,
-        "name": "Behavior 1",
+        "inlineOnly": false,
+        "name": "Raise gate",
         "nodes": [
           {
             "alternate": 0.0,
-            "binding": "",
-            "componentId": 17976270199562680,
+            "binding": "event/33101",
+            "componentId": 0,
+            "definitionNode": 33910101,
             "easing": 0,
             "end": {
               "position": [
@@ -103,6 +116,80 @@
                 1.0
               ]
             },
+            "eventFields": [
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Hit Part",
+                "type": "ComponentRef"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Point",
+                "type": "Vector"
+              },
+              {
+                "fallback": {
+                  "number": 0.0,
+                  "pose": {
+                    "position": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rotationDeg": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ]
+                  }
+                },
+                "name": "Normal",
+                "type": "Vector"
+              }
+            ],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -127,7 +214,8 @@
             },
             "instanceId": 0,
             "occupancyEdge": false,
-            "op": "OverlapBegin",
+            "op": "Listen",
+            "payloadName": "Initiator",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -152,7 +240,7 @@
             },
             "slotId": 0,
             "splitInputs": 0,
-            "target": "Self / Trigger",
+            "target": "Interact",
             "targetAsset": "",
             "third": {
               "number": 0.0,
@@ -174,16 +262,17 @@
                 ]
               }
             },
-            "type": "Number",
+            "type": "ActorRef",
             "value": 1.0,
-            "x": 94.34930419921875,
-            "y": 850.769775390625
+            "x": 20.0,
+            "y": 30.0
           },
           {
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
-            "easing": 0,
+            "definitionNode": 33910102,
+            "easing": 1,
             "end": {
               "position": [
                 0.0,
@@ -201,6 +290,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -226,6 +316,108 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Tween",
+            "payloadName": "",
+            "pingPong": false,
+            "repeats": 0,
+            "second": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "slotId": 0,
+            "splitInputs": 0,
+            "target": "",
+            "targetAsset": "",
+            "third": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "type": "Number",
+            "value": 1.100000023841858,
+            "x": 255.0,
+            "y": 15.0
+          },
+          {
+            "alternate": 0.0,
+            "binding": "",
+            "componentId": 0,
+            "definitionNode": 33910103,
+            "easing": 0,
+            "end": {
+              "position": [
+                0.0,
+                4.099999904632568,
+                0.0
+              ],
+              "rotationDeg": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "eventFields": [],
+            "excludeMatch": false,
+            "findName": "",
+            "first": {
+              "number": 0.0,
+              "pose": {
+                "position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rotationDeg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              }
+            },
+            "instanceId": 0,
+            "occupancyEdge": false,
+            "op": "Interpolate",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -274,405 +466,14 @@
             },
             "type": "Number",
             "value": 1.0,
-            "x": 432.8778991699219,
-            "y": 832.1522216796875
-          },
-          {
-            "alternate": 0.0,
-            "binding": "Lerp vector",
-            "componentId": 0,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "Function",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  8.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Number",
-            "value": 1.0,
-            "x": 742.4964599609375,
-            "y": 1068.1531982421875
-          },
-          {
-            "alternate": 0.0,
-            "binding": "",
-            "componentId": 17976270199562680,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "OverlapEnd",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Trigger",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Number",
-            "value": 1.0,
-            "x": 97.35403442382813,
-            "y": 1023.62451171875
-          },
-          {
-            "alternate": 0.0,
-            "binding": "MeshPart.offset",
-            "componentId": 17976205207532608,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "WriteField",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Mesh",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Vector",
-            "value": 1.0,
-            "x": 1129.8006591796875,
-            "y": 829.7601318359375
-          },
-          {
-            "alternate": 0.0,
-            "binding": "Add vectors",
-            "componentId": 0,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "Function",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  6.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 2,
-            "target": "",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Number",
-            "value": 1.0,
-            "x": 546.83349609375,
-            "y": 1317.4273681640625
+            "x": 480.0,
+            "y": 210.0
           },
           {
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 33910104,
             "easing": 0,
             "end": {
               "position": [
@@ -691,6 +492,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -715,7 +517,8 @@
             },
             "instanceId": 0,
             "occupancyEdge": false,
-            "op": "BeginPlay",
+            "op": "ApplyPose",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -764,519 +567,16 @@
             },
             "type": "Number",
             "value": 1.0,
-            "x": 37.5,
-            "y": 37.5
-          },
-          {
-            "alternate": 0.0,
-            "binding": "MeshPart.offset",
-            "componentId": 17976205207532608,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "ReadField",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Mesh",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Vector",
-            "value": 1.0,
-            "x": 54.090911865234375,
-            "y": 277.38629150390625
-          },
-          {
-            "alternate": 0.0,
-            "binding": "",
-            "componentId": 0,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "Input",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Value",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Number",
-            "value": 1.0,
-            "x": -172.33087158203125,
-            "y": 1210.694580078125
-          },
-          {
-            "alternate": 0.0,
-            "binding": "",
-            "componentId": 17976282263725798,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "SetVariable",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Variable 1",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Vector",
-            "value": 1.0,
-            "x": 355.7469482421875,
-            "y": 25.34677505493164
-          },
-          {
-            "alternate": 0.0,
-            "binding": "",
-            "componentId": 17976282263725798,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "GetVariable",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Variable 1",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Vector",
-            "value": 1.0,
-            "x": 444.5377502441406,
-            "y": 1110.1964111328125
-          },
-          {
-            "alternate": 0.0,
-            "binding": "",
-            "componentId": 17976282263725798,
-            "easing": 0,
-            "end": {
-              "position": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "rotationDeg": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "scale": [
-                1.0,
-                1.0,
-                1.0
-              ]
-            },
-            "excludeMatch": false,
-            "findName": "",
-            "first": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "instanceId": 0,
-            "occupancyEdge": false,
-            "op": "GetVariable",
-            "pingPong": false,
-            "repeats": 0,
-            "second": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "slotId": 0,
-            "splitInputs": 0,
-            "target": "Variable 1",
-            "targetAsset": "",
-            "third": {
-              "number": 0.0,
-              "pose": {
-                "position": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "rotationDeg": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "scale": [
-                  1.0,
-                  1.0,
-                  1.0
-                ]
-              }
-            },
-            "type": "Vector",
-            "value": 1.0,
-            "x": 312.8710021972656,
-            "y": 1343.530517578125
+            "x": 725.0,
+            "y": 15.0
           }
         ],
+        "privateVariables": [],
         "wires": [
           {
             "fields": 511,
             "from": 0,
-            "pin": 0,
-            "signal": 0,
-            "to": 1
-          },
-          {
-            "fields": 511,
-            "from": 1,
-            "pin": 3,
-            "signal": 0,
-            "to": 2
-          },
-          {
-            "fields": 511,
-            "from": 3,
-            "pin": 1,
+            "pin": 2,
             "signal": 0,
             "to": 1
           },
@@ -1285,12 +585,12 @@
             "from": 1,
             "pin": 2,
             "signal": 0,
-            "to": 4
+            "to": 3
           },
           {
             "fields": 511,
-            "from": 5,
-            "pin": 1,
+            "from": 1,
+            "pin": 0,
             "signal": 0,
             "to": 2
           },
@@ -1299,35 +599,7 @@
             "from": 2,
             "pin": 0,
             "signal": 0,
-            "to": 4
-          },
-          {
-            "fields": 511,
-            "from": 7,
-            "pin": 0,
-            "signal": 0,
-            "to": 9
-          },
-          {
-            "fields": 511,
-            "from": 6,
-            "pin": 2,
-            "signal": 0,
-            "to": 9
-          },
-          {
-            "fields": 511,
-            "from": 10,
-            "pin": 0,
-            "signal": 0,
-            "to": 2
-          },
-          {
-            "fields": 511,
-            "from": 11,
-            "pin": 0,
-            "signal": 0,
-            "to": 5
+            "to": 3
           }
         ]
       }
@@ -1361,7 +633,7 @@
         "initialAsset": "",
         "initialComponent": 0,
         "initialPlayer": false,
-        "name": "Variable 1",
+        "name": "InitialPosition",
         "owner": "",
         "slotId": 0,
         "type": "Vector"

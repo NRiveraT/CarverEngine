@@ -2,6 +2,7 @@
 // view mode, the Show flags on the left; transform tools, snapping and camera
 // speed on the right. The settings (App::view) are kept in imgui.ini.
 #include "LiveEditor.h"
+#include <carver_ui/CarverEditor.h>
 
 #include <live/EditorUi.h>
 #include <live/Icons.h>
@@ -163,27 +164,42 @@ void LiveEditor::ViewportToolbar(App& app)
       ImGui::SliderFloat("Handle size", &app.handleSize, 0.5f, 3.0f, "%.2fx");
       ImGui::SetItemTooltip("Thickness of overlay lines, handle points and the gizmo");
       ImGui::Checkbox("Gizmo in local axes (L)", &v.gizmoLocal);
+      const char* keys[] = {"Ctrl+B", "V", "Unbound"};
+      ImGui::SetNextItemWidth(160.f);
+      ImGui::Combo("Bevel shortcut", &v.bevelShortcut, keys, 3);
       ImGui::EndPopup();
     }
     ImGui::SameLine();
 
+    auto viewTitle=[&](ViewMode m) {
+      if(app.options.staticProbeGI && m==ViewMode::Surfels) return "Static Probe Placement";
+      if(app.options.staticProbeGI && m==ViewMode::LightingProbes) return "Sky Probe Placement";
+      if(app.options.staticProbeGI && m==ViewMode::BakeReconstruction) return "Static Probe Coverage";
+      if(app.options.staticProbeGI && m==ViewMode::SurfelLighting) return "Static Probe Bounce";
+      return ModeName(m);
+    };
     char label[96];
     if (compact) std::snprintf(label, sizeof(label), "%s" ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode));
-    else std::snprintf(label, sizeof(label), "%s %s " ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode), ModeName(v.mode));
-    if (ui::IconButton(label, ModeName(v.mode))) ImGui::OpenPopup("##viewmode");
+    else std::snprintf(label, sizeof(label), "%s %s " ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode), viewTitle(v.mode));
+    if (ui::IconButton(label, viewTitle(v.mode))) ImGui::OpenPopup("##viewmode");
     debugOpen("viewmode");
     if (BeginToolbarPopup("##viewmode")) {
       auto item=[&](ViewMode m) {
-        std::snprintf(label, sizeof(label), "%s  %s", ModeIcon(m), ModeName(m));
+        const char* title=viewTitle(m);
+        std::snprintf(label, sizeof(label), "%s  %s", ModeIcon(m), title);
         if (ImGui::MenuItem(label, nullptr, v.mode == m)) v.mode = m;
-        if (m == ViewMode::ChunkColors) ImGui::SetItemTooltip("Each cave mesh chunk in its own colour");
-        if (m == ViewMode::SunContact) ImGui::SetItemTooltip("Single corrected tap before PCSS and sealed-rock masking. White = lit, black = blocked, amber = rejected, blue = facing away, magenta = unmapped.");
-        if (m == ViewMode::SunDepthGap) ImGui::SetItemTooltip("Raw receiver minus stored depth. Red = blocker, cyan = behind, full scale at 10 cm. Amber = empty, magenta = unmapped.");
+        if(app.options.staticProbeGI && m==ViewMode::Surfels)
+          ImGui::SetItemTooltip("Inspect static GI probes in 3D, including rejected locations.");
+        if(app.options.staticProbeGI && m==ViewMode::SurfelLighting)
+          ImGui::SetItemTooltip("Show indirect light from the static probes alone.");
+        if (m == ViewMode::ChunkColors) ImGui::SetItemTooltip("Show terrain sections in different colors.");
+        if (m == ViewMode::SunContact) ImGui::SetItemTooltip("Check unfiltered sunlight. White is lit, black is blocked.\nAmber is rejected, blue faces away, magenta has no data.");
+        if (m == ViewMode::SunDepthGap) ImGui::SetItemTooltip("Red shows a blocker. Cyan shows a surface behind it.\nAmber is empty. Magenta has no data.");
         if (m == ViewMode::FaceSides) ImGui::SetItemTooltip("Teal = front, orange = back. Brightness is reduced on sealed rock.");
-        if (m == ViewMode::RawSunShadow) ImGui::SetItemTooltip("Per-pixel sun shadow before cosine. Magenta = no shadow map coverage.");
+        if (m == ViewMode::RawSunShadow) ImGui::SetItemTooltip("Show sun shadows alone. Magenta means no data.");
         if (m == ViewMode::BakedSun) ImGui::SetItemTooltip("Sun visibility from the baked probes.");
-        if (m == ViewMode::SunVisibility) ImGui::SetItemTooltip("How much sun reaches each surface: shadow map debug");
-        if (m == ViewMode::SkyVisibility) ImGui::SetItemTooltip("How much sky each surface sees (the sky visibility volume)");
+        if (m == ViewMode::SunVisibility) ImGui::SetItemTooltip("Show how much sunlight reaches each surface.");
+        if (m == ViewMode::SkyVisibility) ImGui::SetItemTooltip("Show how much sky each surface can see.");
       };
       for(auto m:{ViewMode::Lit,ViewMode::Unlit,ViewMode::Wireframe,ViewMode::LitWireframe}) item(m);
       ImGui::SeparatorText("Diagnostics");
@@ -191,8 +207,10 @@ void LiveEditor::ViewportToolbar(App& app)
         if(!ImGui::BeginMenu(name)) return;
         for(auto m:modes) item(m);
         for(const auto& d:diagnosticViews) if(std::strcmp(d.category,name)==0) {
+          if(app.options.staticProbeGI && (d.mode==ViewMode::BakePrecision || d.mode==ViewMode::BakeLoss)) continue;
           item(d.mode);
-          ImGui::SetItemTooltip("%s",d.hint);
+          ImGui::SetItemTooltip("%s",app.options.staticProbeGI && d.mode==ViewMode::BakeReconstruction ?
+            "Green has support. Red has weak support. Pink has none." : d.hint);
         }
         ImGui::EndMenu();
       };
@@ -245,13 +263,15 @@ void LiveEditor::ViewportToolbar(App& app)
                           ImVec2(1.0f, 0.0f));
   if (ImGui::Begin("##viewtools_right", nullptr, flags)) {
     Im3d::GizmoMode& mode = Im3d::GetContext().m_gizmoMode;
-    if (ui::IconButton(ICON_LC_MOUSE_POINTER_2, "Select and resize faces (Q)", app.pointerMode)) {
+    if (ui::IconButton(ICON_LC_MOUSE_POINTER_2, "Select and resize faces (Q)", app.pointerMode && !carver_.bevelMode_)) {
+      carver_.bevelMode_ = false;
       app.pointerMode = true;
       Arm(app, {});
     }
     auto transformButton = [&](const char* icon, const char* label, Im3d::GizmoMode tool) {
       ImGui::SameLine();
-      if (ui::IconButton(icon, label, !app.pointerMode && mode == tool)) {
+      if (ui::IconButton(icon, label, !carver_.bevelMode_ && !app.pointerMode && mode == tool)) {
+        carver_.bevelMode_ = false;
         app.pointerMode = false;
         mode = tool;
         Arm(app, {});
@@ -260,6 +280,12 @@ void LiveEditor::ViewportToolbar(App& app)
     transformButton(ICON_LC_MOVE, "Move (W)", Im3d::GizmoMode_Translation);
     transformButton(ICON_LC_ROTATE_CW, "Rotate (E)", Im3d::GizmoMode_Rotation);
     transformButton(ICON_LC_SCALE_3D, "Scale (R)", Im3d::GizmoMode_Scale);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!CanBevel(app));
+    const char* bevelHint = v.bevelShortcut == 0 ? "Bevel edges and corners (Ctrl+B)" :
+                            v.bevelShortcut == 1 ? "Bevel edges and corners (V)" : "Bevel edges and corners";
+    if (ui::IconButton(ICON_LC_SPLINE "##bevel", bevelHint, carver_.bevelMode_)) ToggleBevel(app);
+    ImGui::EndDisabled();
     ImGui::SameLine(0.0f, 10.0f);
     if (ui::IconButton(v.gizmoLocal ? ICON_LC_BOX : ICON_LC_GLOBE, v.gizmoLocal ? "Local axes (L)" : "World axes (L)"))
       v.gizmoLocal = !v.gizmoLocal;
@@ -287,7 +313,7 @@ void LiveEditor::ViewportToolbar(App& app)
     }
     ImGui::SameLine(0.0f, 10.0f);
     std::snprintf(label, sizeof(label), compact ? ICON_LC_VIDEO "##speedb" : ICON_LC_VIDEO " %.1f##speedb", v.flySpeed);
-    if (ui::IconButton(label, "Camera speed, m/s (mouse wheel while flying; Shift x4)")) ImGui::OpenPopup("##speed");
+    if (ui::IconButton(label, "Scroll while flying to change speed. Hold Shift to fly faster.")) ImGui::OpenPopup("##speed");
     if (BeginToolbarPopup("##speed")) {
       ImGui::SetNextItemWidth(160.0f);
       ImGui::SliderFloat("##flyspeed", &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);

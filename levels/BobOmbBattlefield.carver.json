@@ -1,0 +1,3470 @@
+{
+  "background": "Legacy",
+  "chambers": [],
+  "exterior": {
+    "baseHeight": 0.0,
+    "meshRadius": 25.0,
+    "noiseAmp": 1.5,
+    "noiseFreq": 0.029999999329447746,
+    "rockThickness": 6.0,
+    "slopeDeg": 40.0,
+    "useBaseHeight": false
+  },
+  "nextId": 35,
+  "orderedShapes": false,
+  "params": {
+    "blend": 0.3499999940395355,
+    "domeClearance": 0.5,
+    "floorFillet": 0.25,
+    "floorNoise": 0.10000000149011612,
+    "mesher": "SurfaceNets",
+    "noiseAmp": 0.0,
+    "noiseFreq": 0.11999999731779099,
+    "noiseOctaves": 3,
+    "seed": 3434,
+    "simplify": true,
+    "simplifyError": 0.11999999731779099,
+    "simplifyRegularize": "Full",
+    "voxelSize": 0.5
+  },
+  "passages": [],
+  "shapes": [
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.2800000011920929,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 1,
+      "mode": "Fill",
+      "name": "01 / Basin | central dirt hollow",
+      "pathPoints": [
+        [
+          -75.0,
+          0.0,
+          -75.0
+        ],
+        [
+          75.0,
+          0.0,
+          -75.0
+        ],
+        [
+          75.0,
+          0.0,
+          75.0
+        ],
+        [
+          -75.0,
+          0.0,
+          75.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        0.0,
+        -0.550000011920929,
+        0.0
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 5.25,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-dirt",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 1.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.1599999964237213,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 2,
+      "mode": "Fill",
+      "name": "01 / South green | start approach",
+      "pathPoints": [
+        [
+          -75.0,
+          0.0,
+          -22.0
+        ],
+        [
+          -40.0,
+          0.0,
+          -22.0
+        ],
+        [
+          -30.0,
+          0.0,
+          -15.5
+        ],
+        [
+          -8.5,
+          0.0,
+          -8.5
+        ],
+        [
+          -8.0,
+          0.0,
+          2.0
+        ],
+        [
+          1.0,
+          0.0,
+          6.0
+        ],
+        [
+          13.0,
+          0.0,
+          -0.5
+        ],
+        [
+          28.5,
+          0.0,
+          -7.0
+        ],
+        [
+          75.0,
+          0.0,
+          -5.5
+        ],
+        [
+          75.0,
+          0.0,
+          22.0
+        ],
+        [
+          -75.0,
+          0.0,
+          22.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        40.60036087036133,
+        0.0,
+        34.06774139404297
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-meadow",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.47999998927116394,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.25,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 3,
+      "mode": "Fill",
+      "name": "02 / East field | Chomp and bridge head",
+      "pathPoints": [
+        [
+          -48.5,
+          0.0,
+          -66.0
+        ],
+        [
+          48.5,
+          0.0,
+          -68.5
+        ],
+        [
+          48.5,
+          0.0,
+          64.5
+        ],
+        [
+          14.0,
+          0.0,
+          68.5
+        ],
+        [
+          0.5,
+          0.0,
+          64.0
+        ],
+        [
+          -18.649999618530273,
+          0.0,
+          63.5
+        ],
+        [
+          -18.649999618530273,
+          0.0,
+          53.5
+        ],
+        [
+          -13.5,
+          0.0,
+          50.0
+        ],
+        [
+          -14.5,
+          0.0,
+          47.5
+        ],
+        [
+          -43.0,
+          0.0,
+          24.5
+        ],
+        [
+          -41.0,
+          0.0,
+          14.5
+        ],
+        [
+          -38.5,
+          0.0,
+          6.0
+        ],
+        [
+          -41.0,
+          0.0,
+          -12.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        12.054579734802246,
+        5.0,
+        -24.478300094604492
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.599999904632568,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-turf",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.4000000059604645,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.18000000715255737,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 4,
+      "mode": "Fill",
+      "name": "03 / West bench | four stakes",
+      "pathPoints": [
+        [
+          -23.5,
+          0.0,
+          -20.0
+        ],
+        [
+          23.5,
+          0.0,
+          -20.0
+        ],
+        [
+          23.5,
+          0.0,
+          10.5
+        ],
+        [
+          13.0,
+          0.0,
+          20.0
+        ],
+        [
+          -23.5,
+          0.0,
+          20.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -20.080810546875,
+        4.400000095367432,
+        50.37868118286133
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 5.599999904632568,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-meadow",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.20000000298023224,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.25999999046325684,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 5,
+      "mode": "Fill",
+      "name": "04 / Upper meadow | seesaw landing",
+      "pathPoints": [
+        [
+          -30.25,
+          0.0,
+          -39.5
+        ],
+        [
+          23.25,
+          0.0,
+          -39.5
+        ],
+        [
+          21.75,
+          0.0,
+          -11.5
+        ],
+        [
+          27.25,
+          0.0,
+          0.0
+        ],
+        [
+          30.25,
+          0.0,
+          15.0
+        ],
+        [
+          28.75,
+          0.0,
+          28.0
+        ],
+        [
+          16.25,
+          0.0,
+          39.5
+        ],
+        [
+          7.75,
+          0.0,
+          38.5
+        ],
+        [
+          -30.25,
+          0.0,
+          39.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -55.959320068359375,
+        5.849999904632568,
+        11.461529731750488
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 7.449999809265137,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-turf",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.1599999964237213,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.2800000011920929,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 6,
+      "mode": "Fill",
+      "name": "04 / North saddle | rolling stone channel",
+      "pathPoints": [
+        [
+          -23.5,
+          0.0,
+          -17.0
+        ],
+        [
+          23.5,
+          0.0,
+          -16.5
+        ],
+        [
+          13.0,
+          0.0,
+          7.5
+        ],
+        [
+          -2.0,
+          0.0,
+          17.0
+        ],
+        [
+          -10.0,
+          0.0,
+          12.5
+        ],
+        [
+          -17.0,
+          0.0,
+          10.0
+        ],
+        [
+          -23.5,
+          0.0,
+          4.5
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -55.03657150268555,
+        5.849999904632568,
+        -24.641950607299805
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 7.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-turf",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.15000000596046448,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 7,
+      "mode": "Fill",
+      "name": "01 / Start | octagonal launch pad",
+      "pathPoints": [
+        [
+          7.852980136871338,
+          0.0,
+          3.252810001373291
+        ],
+        [
+          3.252810001373291,
+          0.0,
+          7.852980136871338
+        ],
+        [
+          -3.252810001373291,
+          0.0,
+          7.852980136871338
+        ],
+        [
+          -7.852980136871338,
+          0.0,
+          3.252810001373291
+        ],
+        [
+          -7.852980136871338,
+          0.0,
+          -3.252810001373291
+        ],
+        [
+          -3.252810001373291,
+          0.0,
+          -7.852980136871338
+        ],
+        [
+          3.252810001373291,
+          0.0,
+          -7.852980136871338
+        ],
+        [
+          7.852980136871338,
+          0.0,
+          -3.252810001373291
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        5.643310070037842,
+        0.6399999856948853,
+        72.6164779663086
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.3899999856948853,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-stone",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 1.4500000476837158,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.17000000178813934,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 8,
+      "mode": "Fill",
+      "name": "02 / Far cannon | keystone mound",
+      "pathPoints": [
+        [
+          -5.0,
+          0.0,
+          -5.0
+        ],
+        [
+          5.0,
+          0.0,
+          -5.0
+        ],
+        [
+          5.0,
+          0.0,
+          5.0
+        ],
+        [
+          -5.0,
+          0.0,
+          5.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        63.67045974731445,
+        7.199999809265137,
+        -10.53909969329834
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.9000000953674316,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-rock",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 1.649999976158142,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.23999999463558197,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 9,
+      "mode": "Fill",
+      "name": "04 / Upper cannon | west shoulder",
+      "pathPoints": [
+        [
+          6.14877986907959,
+          0.0,
+          3.549999952316284
+        ],
+        [
+          0.0,
+          0.0,
+          7.099999904632568
+        ],
+        [
+          -6.14877986907959,
+          0.0,
+          3.549999952316284
+        ],
+        [
+          -6.14877986907959,
+          0.0,
+          -3.549999952316284
+        ],
+        [
+          0.0,
+          0.0,
+          -7.099999904632568
+        ],
+        [
+          6.14877986907959,
+          0.0,
+          -3.549999952316284
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -54.02001953125,
+        7.199999809265137,
+        15.373259544372559
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.899999976158142,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-stone",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 1.7799999713897705,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3100000023841858,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 10,
+      "mode": "Fill",
+      "name": "05 / Mountain | foot and gate shelf",
+      "pathPoints": [
+        [
+          -39.75,
+          0.0,
+          -4.25
+        ],
+        [
+          9.75,
+          0.0,
+          -33.25
+        ],
+        [
+          39.75,
+          0.0,
+          -19.75
+        ],
+        [
+          39.75,
+          0.0,
+          15.25
+        ],
+        [
+          11.75,
+          0.0,
+          33.25
+        ],
+        [
+          -27.75,
+          0.0,
+          20.25
+        ],
+        [
+          -36.75,
+          0.0,
+          15.25
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -19.040790557861328,
+        10.899999618530273,
+        -39.148101806640625
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.5,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-cliff",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 1.100000023841858,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3199999928474426,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 11,
+      "mode": "Fill",
+      "name": "06 / Mountain | middle terrace",
+      "pathPoints": [
+        [
+          -24.0,
+          0.0,
+          -7.0
+        ],
+        [
+          2.5,
+          0.0,
+          -24.0
+        ],
+        [
+          24.0,
+          0.0,
+          -14.0
+        ],
+        [
+          24.0,
+          0.0,
+          11.0
+        ],
+        [
+          3.0,
+          0.0,
+          24.0
+        ],
+        [
+          -18.0,
+          0.0,
+          16.5
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -14.572090148925781,
+        19.600000381469727,
+        -44.86262130737305
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 9.699999809265137,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-cliff",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.3400000035762787,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.3199999928474426,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 12,
+      "mode": "Fill",
+      "name": "07 / Mountain | summit arena",
+      "pathPoints": [
+        [
+          -15.25,
+          0.0,
+          -8.375
+        ],
+        [
+          0.25,
+          0.0,
+          -17.125
+        ],
+        [
+          15.25,
+          0.0,
+          -8.875
+        ],
+        [
+          15.25,
+          0.0,
+          8.625
+        ],
+        [
+          0.25,
+          0.0,
+          17.125
+        ],
+        [
+          -15.25,
+          0.0,
+          10.625
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -15.136679649353027,
+        30.100000381469727,
+        -48.273529052734375
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 11.550000190734863,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-cliff",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.4399999976158142,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.1899999976158142,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 13,
+      "mode": "Fill",
+      "name": "06 / Mountain | cannon turnout",
+      "pathPoints": [
+        [
+          2.9795100688934326,
+          0.0,
+          1.2341500520706177
+        ],
+        [
+          1.2341500520706177,
+          0.0,
+          2.9795100688934326
+        ],
+        [
+          -1.2341500520706177,
+          0.0,
+          2.9795100688934326
+        ],
+        [
+          -2.9795100688934326,
+          0.0,
+          1.2341500520706177
+        ],
+        [
+          -2.9795100688934326,
+          0.0,
+          -1.2341500520706177
+        ],
+        [
+          -1.2341500520706177,
+          0.0,
+          -2.9795100688934326
+        ],
+        [
+          1.2341500520706177,
+          0.0,
+          -2.9795100688934326
+        ],
+        [
+          2.9795100688934326,
+          0.0,
+          -1.2341500520706177
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -2.165339946746826,
+        24.260000228881836,
+        -25.966970443725586
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 5.710000038146973,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-cliff",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.15000000596046448,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.23000000417232513,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 14,
+      "mode": "Fill",
+      "name": "02 / Pale ridge | west slope",
+      "pathPoints": [
+        [
+          -6.25,
+          5.800000190734863,
+          -18.25
+        ],
+        [
+          12.25,
+          8.100000381469727,
+          -8.25
+        ],
+        [
+          12.25,
+          6.5,
+          3.75
+        ],
+        [
+          -12.25,
+          0.15000000596046448,
+          18.25
+        ],
+        [
+          -4.75,
+          1.100000023841858,
+          -3.25
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -3.8742899894714355,
+        5.0,
+        0.3389599919319153
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-white",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.5600000023841858,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.18000000715255737,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 15,
+      "mode": "Fill",
+      "name": "02 / Pale ridge | crown",
+      "pathPoints": [
+        [
+          -19.75,
+          5.800000190734863,
+          -13.5
+        ],
+        [
+          10.25,
+          7.099999904632568,
+          -5.0
+        ],
+        [
+          19.75,
+          1.100000023841858,
+          1.5
+        ],
+        [
+          5.75,
+          5.400000095367432,
+          13.5
+        ],
+        [
+          -1.75,
+          6.599999904632568,
+          9.0
+        ],
+        [
+          -10.25,
+          5.400000095367432,
+          4.5
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        1.1646300554275513,
+        5.0,
+        -13.055879592895508
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.2999999523162842,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-white",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.550000011920929,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.2199999988079071,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 16,
+      "mode": "Fill",
+      "name": "02 / Pale ridge | stone lintel",
+      "pathPoints": [
+        [
+          -7.5,
+          5.900000095367432,
+          -5.349999904632568
+        ],
+        [
+          7.5,
+          6.099999904632568,
+          -4.849999904632568
+        ],
+        [
+          6.349999904632568,
+          5.050000190734863,
+          5.349999904632568
+        ],
+        [
+          -5.099999904632568,
+          5.050000190734863,
+          4.849999904632568
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        6.114830017089844,
+        5.0,
+        -5.965010166168213
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 0.550000011920929,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-white",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.1599999964237213,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.15000000596046448,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 17,
+      "mode": "Fill",
+      "name": "02 / Pale ridge | east spur",
+      "pathPoints": [
+        [
+          -6.75,
+          6.599999904632568,
+          -5.75
+        ],
+        [
+          -2.25,
+          7.900000095367432,
+          -20.25
+        ],
+        [
+          7.75,
+          1.2999999523162842,
+          -14.75
+        ],
+        [
+          -7.75,
+          0.20000000298023224,
+          20.25
+        ],
+        [
+          -6.75,
+          3.9000000953674316,
+          -1.25
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        21.264680862426758,
+        5.0,
+        -12.507539749145508
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.2000000476837158,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-white",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.5,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.1899999976158142,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 18,
+      "mode": "Fill",
+      "name": "08 / Floating island | inverted crag",
+      "pathPoints": [
+        [
+          7.798550128936768,
+          0.0,
+          -1.7893999814987183
+        ],
+        [
+          6.1527099609375,
+          0.0,
+          4.145510196685791
+        ],
+        [
+          -0.1463100016117096,
+          0.0,
+          6.713510036468506
+        ],
+        [
+          -6.355199813842773,
+          0.0,
+          3.980839967727661
+        ],
+        [
+          -7.798550128936768,
+          0.0,
+          -1.9947500228881836
+        ],
+        [
+          -3.3894898891448975,
+          0.0,
+          -6.713510036468506
+        ],
+        [
+          3.551870107650757,
+          0.0,
+          -6.622119903564453
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        29.64996910095215,
+        24.299999237060547,
+        -37.162330627441406
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 8.199999809265137,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-turf",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": -6.050000190734863,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 1.0,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 19,
+      "mode": "Fill",
+      "name": "Rim / West",
+      "pathPoints": [
+        [
+          -2.5,
+          12.0,
+          -75.0
+        ],
+        [
+          3.0,
+          8.0,
+          -68.0
+        ],
+        [
+          5.0,
+          6.199999809265137,
+          -41.0
+        ],
+        [
+          5.5,
+          6.0,
+          -6.0
+        ],
+        [
+          3.0,
+          4.650000095367432,
+          17.0
+        ],
+        [
+          3.5,
+          0.25,
+          38.0
+        ],
+        [
+          2.0,
+          0.11999999731779099,
+          69.0
+        ],
+        [
+          -2.5,
+          7.599999904632568,
+          75.0
+        ],
+        [
+          -5.0,
+          10.0,
+          47.0
+        ],
+        [
+          -4.5,
+          14.0,
+          11.5
+        ],
+        [
+          -5.5,
+          10.0,
+          -33.5
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -46.60210037231445,
+        0.0,
+        55.5382194519043
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-hill",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.5,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.6499999761581421,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 20,
+      "mode": "Fill",
+      "name": "Rim / South",
+      "pathPoints": [
+        [
+          -75.0,
+          7.599999904632568,
+          3.75
+        ],
+        [
+          -71.0,
+          0.11999999731779099,
+          -3.25
+        ],
+        [
+          -30.0,
+          0.15000000596046448,
+          -5.75
+        ],
+        [
+          -0.5,
+          0.1599999964237213,
+          -2.25
+        ],
+        [
+          31.0,
+          0.47999998927116394,
+          -5.75
+        ],
+        [
+          75.0,
+          3.0999999046325684,
+          -6.75
+        ],
+        [
+          75.0,
+          9.0,
+          4.75
+        ],
+        [
+          34.0,
+          6.0,
+          4.75
+        ],
+        [
+          -15.0,
+          9.0,
+          6.75
+        ],
+        [
+          -57.0,
+          6.0,
+          6.25
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        54.58066940307617,
+        0.0,
+        45.79861831665039
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-hill",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.44999998807907104,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.699999988079071,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 21,
+      "mode": "Fill",
+      "name": "Rim / East",
+      "pathPoints": [
+        [
+          -6.75,
+          5.400000095367432,
+          -71.5
+        ],
+        [
+          5.25,
+          11.0,
+          -75.5
+        ],
+        [
+          5.75,
+          9.0,
+          -40.5
+        ],
+        [
+          7.25,
+          13.100000381469727,
+          -3.5
+        ],
+        [
+          4.75,
+          11.0,
+          39.5
+        ],
+        [
+          5.25,
+          9.0,
+          75.5
+        ],
+        [
+          -3.75,
+          3.0,
+          64.0
+        ],
+        [
+          -4.75,
+          5.099999904632568,
+          28.5
+        ],
+        [
+          -7.25,
+          5.139999866485596,
+          -8.5
+        ],
+        [
+          -4.25,
+          5.159999847412109,
+          -41.5
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        45.86024856567383,
+        0.0,
+        -53.876251220703125
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-hill",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.6000000238418579,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.4000000059604645,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 22,
+      "mode": "Fill",
+      "name": "Rim / North",
+      "pathPoints": [
+        [
+          -75.5,
+          12.0,
+          -3.0
+        ],
+        [
+          -38.0,
+          11.600000381469727,
+          -6.5
+        ],
+        [
+          -8.5,
+          9.0,
+          -3.0
+        ],
+        [
+          27.5,
+          8.0,
+          -5.5
+        ],
+        [
+          53.5,
+          10.0,
+          -5.0
+        ],
+        [
+          75.5,
+          11.0,
+          -3.0
+        ],
+        [
+          65.0,
+          5.119999885559082,
+          4.5
+        ],
+        [
+          48.5,
+          5.099999904632568,
+          5.5
+        ],
+        [
+          25.0,
+          5.199999809265137,
+          -1.0
+        ],
+        [
+          -16.0,
+          6.110000133514404,
+          6.5
+        ],
+        [
+          -52.0,
+          6.25,
+          5.5
+        ],
+        [
+          -70.0,
+          7.0,
+          4.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -54.83380889892578,
+        0.0,
+        -46.66373062133789
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.100000023841858,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-hill",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.23000000417232513,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5799999833106995,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 23,
+      "mode": "Fill",
+      "name": "Field / Low outcrop 1",
+      "pathPoints": [
+        [
+          1.806190013885498,
+          0.0,
+          0.3510900139808655
+        ],
+        [
+          0.599049985408783,
+          0.0,
+          1.7397500276565552
+        ],
+        [
+          -1.2071499824523926,
+          0.0,
+          1.3886699676513672
+        ],
+        [
+          -1.806190013885498,
+          0.0,
+          -0.3510900139808655
+        ],
+        [
+          -0.599049985408783,
+          0.0,
+          -1.7397500276565552
+        ],
+        [
+          1.2071499824523926,
+          0.0,
+          -1.3886699676513672
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -22.334550857543945,
+        8.029999732971191,
+        16.50507926940918
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.819999933242798,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-shale",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 2.559999942779541,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5799999833106995,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 24,
+      "mode": "Fill",
+      "name": "Field / Low outcrop 2",
+      "pathPoints": [
+        [
+          1.5804200172424316,
+          0.0,
+          0.30720001459121704
+        ],
+        [
+          0.5241600275039673,
+          0.0,
+          1.522279977798462
+        ],
+        [
+          -1.0562599897384644,
+          0.0,
+          1.2150800228118896
+        ],
+        [
+          -1.5804200172424316,
+          0.0,
+          -0.30720001459121704
+        ],
+        [
+          -0.5241600275039673,
+          0.0,
+          -1.522279977798462
+        ],
+        [
+          1.0562599897384644,
+          0.0,
+          -1.2150800228118896
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -70.68811798095703,
+        8.029999732971191,
+        3.345180034637451
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.819999933242798,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-shale",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 2.240000009536743,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.5799999833106995,
+      "closedPath": true,
+      "floorCut": false,
+      "id": 25,
+      "mode": "Fill",
+      "name": "Field / Low outcrop 3",
+      "pathPoints": [
+        [
+          1.693310022354126,
+          0.0,
+          0.32914999127388
+        ],
+        [
+          0.5616099834442139,
+          0.0,
+          1.631019949913025
+        ],
+        [
+          -1.131700038909912,
+          0.0,
+          1.3018699884414673
+        ],
+        [
+          -1.693310022354126,
+          0.0,
+          -0.32914999127388
+        ],
+        [
+          -0.5616099834442139,
+          0.0,
+          -1.631019949913025
+        ],
+        [
+          1.131700038909912,
+          0.0,
+          -1.3018699884414673
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        23.89777946472168,
+        7.179999828338623,
+        -43.259639739990234
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.819999933242798,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "Landmass",
+        "material": "asset://bob34-shale",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 2.4000000953674316,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 26,
+      "mode": "Fill",
+      "name": "01 / Hollow | return slope",
+      "pathPoints": [
+        [
+          -1.75,
+          0.0,
+          -5.75
+        ],
+        [
+          0.25,
+          0.1899999976158142,
+          -1.25
+        ],
+        [
+          1.25,
+          0.550000011920929,
+          2.75
+        ],
+        [
+          1.75,
+          0.550000011920929,
+          5.75
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        16.02499008178711,
+        -0.4699999988079071,
+        41.186458587646484
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 1.25,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-dirt",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 0.9200000166893005,
+          "right": 0.9200000166893005,
+          "width": 4.5
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": true
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 27,
+      "mode": "Fill",
+      "name": "01 / Approach | pad to bridge",
+      "pathPoints": [
+        [
+          -17.75,
+          0.0,
+          0.0
+        ],
+        [
+          -3.25,
+          0.0,
+          0.0
+        ],
+        [
+          17.75,
+          0.0,
+          0.0
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        21.55229949951172,
+        0.10000000149011612,
+        53.65687942504883
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-sand",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 0.550000011920929,
+          "right": 0.550000011920929,
+          "width": 3.6500000953674316
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 28,
+      "mode": "Fill",
+      "name": "02 / Shelf trail | river bend",
+      "pathPoints": [
+        [
+          5.0,
+          0.0,
+          17.75
+        ],
+        [
+          12.0,
+          0.0,
+          15.75
+        ],
+        [
+          17.0,
+          0.0,
+          11.25
+        ],
+        [
+          16.5,
+          0.0,
+          7.25
+        ],
+        [
+          9.5,
+          0.0,
+          1.75
+        ],
+        [
+          -3.0,
+          0.0,
+          -7.25
+        ],
+        [
+          -17.0,
+          0.0,
+          -17.75
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        27.07794952392578,
+        5.099999904632568,
+        19.45758056640625
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-sand",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 0.44999998807907104,
+          "right": 0.44999998807907104,
+          "width": 3.7200000286102295
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 29,
+      "mode": "Fill",
+      "name": "04 / Meadow | cannon rise",
+      "pathPoints": [
+        [
+          -3.0,
+          0.0,
+          9.25
+        ],
+        [
+          -2.5,
+          0.0,
+          -1.25
+        ],
+        [
+          0.0,
+          0.029999999329447746,
+          -9.25
+        ],
+        [
+          3.0,
+          0.10000000149011612,
+          -6.75
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -53.51573944091797,
+        5.909999847412109,
+        -1.1738899946212769
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 2.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-dirt",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 0.699999988079071,
+          "right": 0.6399999856948853,
+          "width": 4.25
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 30,
+      "mode": "Fill",
+      "name": "05 / Approach | stone ramp",
+      "pathPoints": [
+        [
+          -4.625,
+          0.0,
+          -9.75
+        ],
+        [
+          -1.125,
+          2.430000066757202,
+          -2.25
+        ],
+        [
+          2.375,
+          4.840000152587891,
+          5.25
+        ],
+        [
+          4.625,
+          4.909999847412109,
+          9.75
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -44.90752029418945,
+        6.059999942779541,
+        -5.2098798751831055
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 5.340000152587891,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-stone",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 0.47999998927116394,
+          "right": 0.47999998927116394,
+          "width": 8.119999885559082
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": true
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 31,
+      "mode": "Fill",
+      "name": "05 / Mountain | gate entry",
+      "pathPoints": [
+        [
+          -4.5,
+          0.0,
+          -1.875
+        ],
+        [
+          -3.0,
+          0.05999999865889549,
+          -0.125
+        ],
+        [
+          -0.5,
+          0.05999999865889549,
+          0.875
+        ],
+        [
+          4.5,
+          0.1599999964237213,
+          1.875
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -29.784610748291016,
+        10.960000038146973,
+        -4.758440017700195
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 5.800000190734863,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-dirt",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 1.0,
+          "right": 1.0,
+          "width": 7.300000190734863
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": true
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 32,
+      "mode": "Fill",
+      "name": "06 / Spiral | gate to summit",
+      "pathPoints": [
+        [
+          -33.5,
+          0.0,
+          15.399999618530273
+        ],
+        [
+          -27.0,
+          0.3400000035762787,
+          17.899999618530273
+        ],
+        [
+          -11.0,
+          1.350000023841858,
+          23.299999237060547
+        ],
+        [
+          3.5,
+          2.319999933242798,
+          27.899999618530273
+        ],
+        [
+          8.0,
+          2.640000104904175,
+          28.899999618530273
+        ],
+        [
+          12.5,
+          3.0799999237060547,
+          26.399999618530273
+        ],
+        [
+          29.5,
+          4.519999980926514,
+          15.899999618530273
+        ],
+        [
+          33.5,
+          4.880000114440918,
+          12.899999618530273
+        ],
+        [
+          33.5,
+          5.28000020980835,
+          6.900000095367432
+        ],
+        [
+          33.5,
+          6.630000114440918,
+          -10.600000381469727
+        ],
+        [
+          33.5,
+          6.980000019073486,
+          -16.100000381469727
+        ],
+        [
+          27.5,
+          7.480000019073486,
+          -19.100000381469727
+        ],
+        [
+          11.5,
+          8.489999771118164,
+          -27.399999618530273
+        ],
+        [
+          8.0,
+          8.6899995803833,
+          -28.899999618530273
+        ],
+        [
+          2.5,
+          9.020000457763672,
+          -26.200000762939453
+        ],
+        [
+          -18.5,
+          10.020000457763672,
+          -14.300000190734863
+        ],
+        [
+          -25.5,
+          10.479999542236328,
+          -10.100000381469727
+        ],
+        [
+          -23.5,
+          10.949999809265137,
+          -2.5999999046325684
+        ],
+        [
+          -18.0,
+          11.869999885559082,
+          8.899999618530273
+        ],
+        [
+          -15.0,
+          12.229999542236328,
+          12.649999618530273
+        ],
+        [
+          -8.0,
+          12.65999984741211,
+          15.399999618530273
+        ],
+        [
+          5.0,
+          13.680000305175781,
+          19.899999618530273
+        ],
+        [
+          8.0,
+          13.84000015258789,
+          20.600000381469727
+        ],
+        [
+          12.0,
+          14.09000015258789,
+          18.25
+        ],
+        [
+          23.0,
+          14.880000114440918,
+          11.399999618530273
+        ],
+        [
+          26.5,
+          15.220000267028809,
+          8.399999618530273
+        ],
+        [
+          26.649999618530273,
+          15.529999732971191,
+          3.9000000953674316
+        ],
+        [
+          26.5,
+          16.520000457763672,
+          -9.100000381469727
+        ],
+        [
+          26.5,
+          16.959999084472656,
+          -13.350000381469727
+        ],
+        [
+          22.0,
+          17.469999313354492,
+          -16.100000381469727
+        ],
+        [
+          11.0,
+          18.309999465942383,
+          -21.649999618530273
+        ],
+        [
+          7.5,
+          18.530000686645508,
+          -23.049999237060547
+        ],
+        [
+          2.5,
+          18.75,
+          -20.25
+        ],
+        [
+          -8.5,
+          19.09000015258789,
+          -13.850000381469727
+        ],
+        [
+          -11.449999809265137,
+          19.18000030517578,
+          -11.100000381469727
+        ],
+        [
+          -11.0,
+          19.139999389648438,
+          -7.099999904632568
+        ],
+        [
+          -6.5,
+          19.1299991607666,
+          -4.599999904632568
+        ],
+        [
+          -3.0,
+          19.09000015258789,
+          -4.599999904632568
+        ]
+      ],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        -17.70941925048828,
+        11.100000381469727,
+        -40.968109130859375
+      ],
+      "primitives": [],
+      "rotationDeg": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 10.460000038146973,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "SurfacePath",
+        "material": "asset://bob34-dirt",
+        "noise": 0.0,
+        "overrides": [
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.699999809265137
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.300000190734863
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.449999809265137
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.400000095367432
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.550000190734863
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 5.449999809265137
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": true,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.299999952316284,
+              "right": 0.3199999928474426,
+              "width": 6.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          },
+          {
+            "corner": 0.0,
+            "cornerSegments": 1,
+            "enabled": false,
+            "profile": {
+              "bankDeg": 0.0,
+              "left": 2.0,
+              "right": 2.0,
+              "width": 4.0
+            },
+            "rim": 0.0,
+            "rimSegments": 1
+          }
+        ],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.299999952316284,
+          "right": 0.3199999928474426,
+          "width": 7.300000190734863
+        },
+        "reach": 3.4000000953674316,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": true
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 33,
+      "mode": "Carve",
+      "name": "02 / Star alcove | barred pocket",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        6.666039943695068,
+        7.079999923706055,
+        -6.1551899909973145
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.7200000286102295,
+          "size": [
+            4.349999904632568,
+            2.180000066757202,
+            5.630000114440918
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        48.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    },
+    {
+      "alignToNormal": true,
+      "aroundDeg": 90.0,
+      "attach": {
+        "height": 0.0,
+        "id": 0,
+        "kind": "None",
+        "s": 0.0
+      },
+      "blend": 0.0,
+      "closedPath": false,
+      "floorCut": false,
+      "id": 34,
+      "mode": "Carve",
+      "name": "06 / Trail alcove | mountain niche",
+      "pathPoints": [],
+      "pathRadius": 1.600000023841858,
+      "pos": [
+        1.3167099952697754,
+        15.899999618530273,
+        -29.572219848632813
+      ],
+      "primitives": [
+        {
+          "bevels": [],
+          "kind": "Box",
+          "op": "Union",
+          "pos": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rounding": 0.8799999952316284,
+          "size": [
+            2.2799999713897705,
+            2.5199999809265137,
+            5.239999771118164
+          ],
+          "smooth": 0.0
+        }
+      ],
+      "rotationDeg": [
+        0.0,
+        33.0,
+        0.0
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
+    }
+  ],
+  "standaloneBase": false,
+  "version": 4
+}

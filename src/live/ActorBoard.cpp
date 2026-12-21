@@ -3,6 +3,8 @@
 #include "PlayerEditor.h"
 #include "ActorEdits.h"
 #include "LiveEditor.h"
+#include <game/Fragments.h>
+#include "RootMotion.h"
 
 #include <game/Gameplay.h>
 #include <live/EditorUi.h>
@@ -260,7 +262,7 @@ void TransformHandles(const PreviewView& view, Component& component, glm::vec3 p
   int hit = -1;
   glm::vec2 tangent(0.f);
   for (int axis = 0; axis < 3; ++axis) {
-    if (camera && axis != 1) continue;
+
     const auto color = dragAxis == axis ? IM_COL32(255,224,75,255) : colors[axis];
     const auto& basis=frame.basis;
     const int segments = mode == 2 ? 48 : 1;
@@ -303,7 +305,7 @@ void TransformHandles(const PreviewView& view, Component& component, glm::vec3 p
     const auto offset=frame.Offset(dragAxis,step);
     if (mesh) mesh->offset+=offset;
     if (lamp) lamp->offset+=offset;
-    if (camera) camera->eyeHeight += step;
+    if (camera) {camera->offsetX+=offset.x;camera->eyeHeight+=offset.y;camera->offsetZ+=offset.z;}
     if (mover) mover->travel[dragAxis] += step;
   } else if (mode == 2) {
     auto& angles = mesh ? mesh->rotationDeg : lamp->rotationDeg;
@@ -313,23 +315,54 @@ void TransformHandles(const PreviewView& view, Component& component, glm::vec3 p
   }
 }
 
-// The asset preview is a CPU wire drawing. Bound work across all parts.
-void DrawPreviewMesh(const PreviewView& view,const Scene& scene,const std::string& asset,
-                     PrimitiveShape shape,const glm::mat4& matrix,ImU32 color,size_t& remaining)
+// CPU shaded preview with per-part depth sorting. Bound work across all parts.
+void DrawPreviewMesh(const PreviewView& view,App& app,const std::string& asset,
+                     PrimitiveShape shape,const glm::mat4& matrix,ImU32 color,size_t& remaining,const JointPose& pose,float seconds)
 {
-  if (asset.empty()) { view.Shape(shape,matrix,color); return; }
-  auto* model=FindModel(scene,asset);
-  const auto* mesh=model ? model->Geometry() : nullptr;
+
+  auto* model=FindModel(app.scene,asset);
+  const auto* mesh=asset.empty()?&UnitMesh(shape):model ? model->Geometry() : nullptr;
   if (!mesh || !remaining) return;
+  std::vector<glm::mat4> palette;
+  auto sample=model?EvaluatePose(*model,pose):pose;
+  bool posed=mesh->skin && mesh->skin->Pose(sample,palette,sample.cursor>=0?sample.cursor:seconds*sample.speed);
+  if (posed && model) {
+    auto tint=ImGui::ColorConvertU32ToFloat4(color);
+    if (auto* texture=app.gpu.PosePreview(ImGui::GetFrameCount(),*model,palette,view.viewProj*matrix,
+        matrix,{tint.x,tint.y,tint.z,1})) {
+      view.dl->AddImage((ImTextureID)(intptr_t)texture,view.min,{view.min.x+view.size.x,view.min.y+view.size.y});
+      // The CPU triangle allowance remains available for other attachments.
+      return;
+    }
+  }
+  struct Face {ImVec2 a,b,c;float depth;ImU32 tint;};
+  std::vector<Face> faces;
+  faces.reserve(remaining);
+  auto tint=ImGui::ColorConvertU32ToFloat4(color);
   const size_t triangles=mesh->indices.size()/3;
   const size_t stride=std::max(size_t(1),(triangles+remaining-1)/remaining);
   for (size_t i=0;i<triangles && remaining;i+=stride,--remaining) {
     auto corner=[&](int k) {
-      return glm::vec3(matrix*glm::vec4(mesh->vertices[mesh->indices[3*i+k]].position,1));
+      auto index=mesh->indices[3*i+k];
+      Vertex v;
+      auto p=posed && mesh->skin->Deform(index,palette,v) ? v.position : mesh->vertices[index].position;
+      return glm::vec3(matrix*glm::vec4(p,1));
     };
     auto a=corner(0),b=corner(1),c=corner(2);
-    view.Line(a,b,color); view.Line(b,c,color); view.Line(c,a,color);
+    Face f;
+    if (!view.Project(a,f.a) || !view.Project(b,f.b) || !view.Project(c,f.c)) continue;
+    auto n=glm::cross(b-a,c-a);
+    if (glm::dot(n,n)<1e-16f) continue;
+    float light=.53f+.45f*glm::dot(glm::normalize(n),glm::vec3(.36f,.8f,.47f));
+    f.tint=ImGui::ColorConvertFloat4ToU32({tint.x*light,tint.y*light,tint.z*light,tint.w});
+    f.depth=(view.viewProj*glm::vec4((a+b+c)/3.f,1)).w;
+    faces.push_back(f);
   }
+  std::sort(faces.begin(),faces.end(),[](auto& a,auto& b){return a.depth>b.depth;});
+  auto flags=view.dl->Flags;
+  view.dl->Flags&=~ImDrawListFlags_AntiAliasedFill;
+  for (auto& f:faces) view.dl->AddTriangleFilled(f.a,f.b,f.c,f.tint);
+  view.dl->Flags=flags;
 }
 
 }  // namespace
@@ -447,6 +480,90 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
     if (gizmoMode_==3) ImGui::TextDisabled("Local scale");
     else ImGui::Checkbox("Local axes (L)",&app.view.gizmoLocal);
   }
+  auto* selectedMesh=hasSelection ? std::get_if<MeshPart>(&comps[selected_]) : nullptr;
+  const auto* asset=selectedMesh ? FindModel(app.scene,selectedMesh->model) : nullptr;
+  const auto* geometry=asset ? asset->Geometry() : nullptr;
+  const auto* rig=geometry ? geometry->skin.get() : nullptr;
+  if (rig && !rig->clips.empty()) {
+    ImGui::BeginDisabled(simulate_);
+    BoardPicker(*asset,selectedMesh->pose);
+    if (!selectedMesh->pose.board.empty()) {
+      if (auto* movement=Find<CharacterMovement>(actor)) {
+        bool bound=false;
+        for (auto& g:actor.logic.behaviors) for (auto& n:g.nodes)
+          if (n.op==Operation::WriteField && n.binding=="MeshPart.animSpeed" &&
+              n.componentId==selectedMesh->componentId) bound=true;
+        if (!bound && actor.logic.behaviors.size()<LogicBoard::maxBehaviors &&
+            ImGui::Button("Bind Ground Speed in Logic Board"))
+          actor.logic.behaviors.push_back(MovementBinding(movement->componentId,selectedMesh->componentId));
+      }
+    }
+    ImGui::EndDisabled();
+    auto previewPose=selectedMesh->pose;
+    previewPose.travel=selectedMesh->animSpeed;
+    JointPose resolved=EvaluatePose(*asset,previewPose);
+    bool board=!selectedMesh->pose.board.empty();
+    auto& pose=board?resolved:selectedMesh->pose;
+    ImGui::BeginDisabled(board);
+    auto select=[&](const char* label,std::string& name,const char* empty) {
+      ImGui::SetNextItemWidth(std::max(100.f,ImGui::GetContentRegionAvail().x*.34f));
+      if (ImGui::BeginCombo(label,name.empty()?empty:name.c_str())) {
+        if (ImGui::Selectable(empty,name.empty())) name.clear();
+        for (const auto& c:rig->clips) if (ImGui::Selectable(c.name.c_str(),name==c.name)) name=c.name;
+        ImGui::EndCombo();
+      }
+    };
+    ImGui::BeginDisabled(simulate_);
+    select("Clip",pose.clip,"Rest pose");
+    ImGui::SameLine();
+    select("Blend to",pose.blendClip,"None");
+    RootMotionPicker(*rig,pose);
+    if (!pose.blendClip.empty()) ImGui::SliderFloat("Blend",&pose.blend,0,1,"%.2f");
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    auto key=actor.name+"/"+std::to_string(selected_)+"/"+asset->revision+"/"+pose.clip+"/"+pose.blendClip;
+    if (key!=previewClipKey_) {
+      previewClipKey_=key;
+      clipPlaying_=!pose.clip.empty() || !pose.blendClip.empty();
+      clipTime_=0;
+    }
+    auto* a=rig->FindClip(pose.clip);
+    auto* b=rig->FindClip(pose.blendClip);
+    const float duration=std::max(a?a->duration:0.f,b?b->duration:0.f);
+    if ((!pose.clip.empty() && !a) || (!pose.blendClip.empty() && !b))
+      ImGui::TextWrapped("Missing animation. Select a clip from the current revision.");
+    ImGui::BeginDisabled(simulate_);
+    if (ImGui::Button(clipPlaying_?"Pause":"Play")) {
+      if (!clipPlaying_ && clipTime_*pose.speed>=duration) clipTime_=0;
+      clipPlaying_=!clipPlaying_;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Restart")) {clipTime_=0;clipPlaying_=true;}
+    ImGui::SameLine();
+    ImGui::BeginDisabled(board);
+    ImGui::Checkbox("Loop",&pose.loop);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(90);
+    const float previousSpeed=pose.speed;
+    if (ImGui::SliderFloat("Speed",&pose.speed,.05f,4.f,"%.2fx",ImGuiSliderFlags_AlwaysClamp))
+      clipTime_*=previousSpeed/pose.speed;
+    ImGui::EndDisabled();
+    if (duration>0 && !simulate_) {
+      if (clipPlaying_) clipTime_+=dt;
+      float t=clipTime_*pose.speed;
+      if (pose.loop && clipPlaying_) t=std::fmod(t,duration);
+      else if (t>=duration) {t=duration;clipPlaying_=false;}
+      ImGui::SetNextItemWidth(std::max(70.f,ImGui::GetContentRegionAvail().x-120.f));
+      if (ImGui::SliderFloat("##Clip time",&t,0,duration,"%.3f s",ImGuiSliderFlags_AlwaysClamp)) {
+        clipPlaying_=false;
+        if (pose.loop && t==duration) t=std::nextafter(t,0.f);
+        clipTime_=t/std::max(.05f,pose.speed);
+      }
+      ImGui::SameLine();
+      ImGui::Text("%.2f / %.2f",t,duration);
+    }
+    ImGui::EndDisabled();
+  }
   if (simulate_ && !actor.logic.behaviors.empty())
     ImGui::Checkbox("Simulate player at actor",&previewNear_);
   ImVec2 size = ImGui::GetContentRegionAvail();
@@ -478,6 +595,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
     if (!player) for (auto& p:placements) if (p.enabled && p.asset==actor.name && (!focus || p.id==selected)) focus=&p;
     const std::string source=json(actor).dump()+json(placements).dump()+json(app.scene.playerBindings).dump()+std::to_string(selected);
     LogicContext context;
+    context.scene=&app.scene;
     context.objects=&app.scene.objects;
     context.placements=&placements;
     context.classes=&app.actorAssets;
@@ -485,6 +603,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
     context.hasPlayer=previewNear_;
     context.playerPosition=focus ? focus->transform.position : glm::vec3(0);
     if (source!=previewSource_) {
+      clipTime_=0;
       previewSource_=source;
       auto roster=placements;
       if (focus) std::rotate(roster.begin(),roster.begin()+(focus-placements.data()),roster.end());
@@ -499,6 +618,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
       previewPlayer_.End();
     }
     if (!simulatePaused_) {
+      clipTime_+=dt;
       context.actors=&previewWorld_.Actors();
       context.targets=&previewWorld_.RuntimeTargets();
       if (hovered) {
@@ -522,12 +642,14 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
   glm::vec3 middle(0.0f, player ? dims.height * 0.5f : 0.0f, 0.0f);
   for (const Component& c : comps)
     if (const Mover* mover = std::get_if<Mover>(&c)) middle += mover->travel * 0.5f;
-  const glm::vec3 eyePoint(0.f, player ? (camera ? camera->eyeHeight : dims.eyeHeight) : 0.f, 0.f);
+  glm::vec3 eyePoint(player && camera?camera->offsetX:0.f, player ? (camera ? camera->eyeHeight : dims.eyeHeight) : 0.f, player && camera?camera->offsetZ:0.f);
   const ActorState* state = !simulate_ ? nullptr : player ? &previewPlayer_.State() :
                             previewWorld_.Actors().empty() ? nullptr : &previewWorld_.Actors().front();
   const auto& visibleParts = state && state->asset.components.size() == comps.size() ? state->asset.components : comps;
   Transform root = state ? state->Pose() : Transform{};
   if (state && !player) root.position-=state->base.position;
+  for (int i=0;player && i<int(visibleParts.size());++i)
+    if (std::holds_alternative<PlayerCamera>(visibleParts[i])) {eyePoint=glm::vec3(PartTransform(visibleParts,i)[3]);break;}
   root.position += eyePoint;
   const auto model = ToMatrix(root);
 
@@ -535,8 +657,8 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
   const auto componentPoint = [&](int i) -> glm::vec3 {
     const Component& c = comps[static_cast<size_t>(i)];
     if (std::holds_alternative<PlayerLight>(c) || std::holds_alternative<MeshPart>(c))
-      return glm::vec3((model*PartTransform(visibleParts,i))[3]);
-    if (const auto* cam = std::get_if<PlayerCamera>(&c)) return {0,cam->eyeHeight,0};
+      return glm::vec3(((player && UsesBodyRoot(visibleParts,i)?glm::mat4(1):model)*PartTransform(visibleParts,i))[3]);
+    if (std::holds_alternative<PlayerCamera>(c)) return glm::vec3(PartTransform(visibleParts,i)[3]);
     if (std::holds_alternative<CharacterMovement>(c)) return glm::vec3(0.0f, dims.height * 0.5f, 0.0f);
 
     glm::vec3 from = eyePoint;  // a mover: the middle of its own leg of the path
@@ -570,6 +692,12 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
       const glm::vec3 up = glm::cross(right, -away);
       previewPan_ += (-right * drag.x + up * drag.y) * previewDistance_ * 0.0015f;
     }
+  }
+  if (hovered && ImGui::IsMouseDown(ImGuiMouseButton_Right) && !io.WantTextInput) {
+    auto move=[&](ImGuiKey key){return ImGui::IsKeyDown(key)?1.f:0.f;};
+    auto right=glm::normalize(glm::cross(-away,glm::vec3(0,1,0)));
+    previewPan_+=(right*(move(ImGuiKey_D)-move(ImGuiKey_A))+
+      away*(move(ImGuiKey_S)-move(ImGuiKey_W))+glm::vec3(0,move(ImGuiKey_E)-move(ImGuiKey_Q),0))*dt*previewDistance_;
   }
   if (hovered) previewDistance_ = std::clamp(previewDistance_ * (1.0f - 0.1f * io.MouseWheel), 0.6f, 60.0f);
   const glm::vec3 target = middle + previewPan_;
@@ -669,7 +797,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
 
     // The camera: a small frustum at the eye, looking forward.
     if (camera) {
-      const glm::vec3 eyePoint(0,camera->eyeHeight,0);
+      const glm::vec3 eyePoint=componentPoint(cameraIndex);
       const bool selected = cameraIndex >= 0 && isSelected(cameraIndex);
       const ImU32 color = selected ? IM_COL32(170, 255, 170, 255) : IM_COL32(110, 190, 110, 255);
       const float depth = selected ? 0.7f : 0.4f;
@@ -709,7 +837,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
       if (!light) continue;
       const bool selected = isSelected(i);
       const bool on = state && i < int(state->lights.size()) ? bool(state->lights[i]) : light->startEnabled;
-      const auto attached = NestedLight(visibleParts,i,root);
+      const auto attached = NestedLight(visibleParts,i,player && UsesBodyRoot(visibleParts,i)?Transform{}:root);
       const glm::vec3 p = attached.position;
       const glm::mat3 rotation = RotationMatrix(attached.rotationDeg);
       const glm::vec3 forward = rotation * glm::vec3(0, 0, -1);
@@ -791,11 +919,11 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
       pick(to, Node::Component, i);
       from = to;
     }
-    size_t remaining=4096;
+    size_t remaining=12000;
     if (simulate_) {
       std::vector<ActorDraw> draws;
       if (state && state->visible) AppendActorDraws(state->asset,model,0,draws);
-      for (const ActorDraw& draw : draws) DrawPreviewMesh(view,app.scene,draw.modelAsset,draw.shape,draw.model,LineColor(draw.albedo),remaining);
+      for (const ActorDraw& draw : draws) DrawPreviewMesh(view,app,draw.modelAsset,draw.shape,draw.model,LineColor(draw.albedo),remaining,draw.pose,clipTime_);
     } else {
       bool any = false;
       for (int i = 0; i < count; ++i) {
@@ -804,8 +932,14 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
         any = true;
         const bool selected = isSelected(i);
         view.weight = selected ? 2.5f : 1.5f;
-        const auto nested=model*PartTransform(visibleParts,i);
-        DrawPreviewMesh(view,app.scene,mesh->model,mesh->shape,nested,LineColor(mesh->albedo.rgb,mesh->visible ? 1.f : .3f),remaining);
+        const auto nested=(player && UsesBodyRoot(visibleParts,i)?glm::mat4(1):model)*PartTransform(visibleParts,i);
+        auto preview=mesh->pose;
+        preview.travel=mesh->animSpeed;
+        preview.aim=mesh->aimPitch;
+        preview.layerWeight=mesh->layerWeight;
+        preview.ikTarget=mesh->ikTarget;
+        preview.ikWeight=mesh->ikWeight;
+        DrawPreviewMesh(view,app,mesh->model,mesh->shape,nested,LineColor(mesh->albedo.rgb,mesh->visible ? 1.f : .3f),remaining,preview,clipTime_);
         view.weight = 1.5f;
         if (selected) {
           view.Triad(componentPoint(i), glm::mat3(nested), 0.5f);
@@ -844,7 +978,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
   }
 
   // What the mouse does, top right; the simulation's state under it.
-  const char* hint = simulate_ ? "Simulating: this actor's keys work here" : "Drag: orbit   Right-drag: pan   Wheel: zoom   Click: select   F: frame";
+  const char* hint = simulate_ ? "Simulating: this actor's keys work here" : "Drag: orbit   Right-drag: pan   RMB + WASD/QE: move   Wheel: zoom   F: frame";
   view.dl->AddText(ImVec2(max.x - 10.0f - ImGui::CalcTextSize(hint).x, min.y + 8.0f), simulate_ ? IM_COL32(120, 220, 120, 255) : IM_COL32(120, 120, 120, 255),
                    hint);
 
@@ -938,8 +1072,8 @@ void PlayerEditor::Compile(App& app)
       if (m->stamina.enabled && m->stamina.minToSprint > m->stamina.max) warn(name + ": Min To Sprint is above the stamina max.", i);
     } else if (const PlayerCamera* cam = std::get_if<PlayerCamera>(&c)) {
       ++cameras;
-      if (cam->eyeHeight <= 0.0f) error(name + ": eye height must be above the feet.", i);
-      else if (movement && cam->eyeHeight > movement->capsule.height)
+      if (!cam->parentId && cam->eyeHeight <= 0.0f) error(name + ": eye height must be above the feet.", i);
+      else if (!cam->parentId && movement && cam->eyeHeight > movement->capsule.height)
         warn(name + ": the eye (" + number(cam->eyeHeight) + " m) is above the capsule (" + number(movement->capsule.height) + " m), it can pass through ceilings.", i);
       if (cam->fovDeg < 10.0f || cam->fovDeg > 170.0f) warn(name + ": field of view should be between 10 and 170 degrees.", i);
       if (cam->mouseSensitivity <= 0.0f) warn(name + ": mouse sensitivity is 0, the view cannot turn.", i);

@@ -31,7 +31,7 @@ static void SurfacePreview(MaterialLibrary& library,const SurfaceMaterial& m)
   auto origin=ImGui::GetCursorScreenPos();
   ImGui::InvisibleButton("##relight",{size,size});
   if (ImGui::IsItemActive()) angle+=ImGui::GetIO().MouseDelta.x*.02f;
-  ImGui::SetItemTooltip("Drag to rotate the key light. Approximate studio lighting using resident texture previews.");
+  ImGui::SetItemTooltip("Drag to rotate the preview light.");
   constexpr int side=88;
   static ImU32 pixels[side*side];
   static std::string last;

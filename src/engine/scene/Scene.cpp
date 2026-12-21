@@ -1,6 +1,11 @@
 #include "Scene.h"
+#include "BakeFile.h"
 #include "ModelUse.h"
 #include "Material.inl"
+#include <engine/core/Files.h>
+#include <engine/Paths.h>
+#include <fstream>
+#include "Skinning.inl"
 #include "ImportModel.inl"
 
 #include <engine/core/Files.h>
@@ -90,6 +95,24 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
     const json j = json::parse(*text);
     j.get_to(s);
     ExpandLegacyBrushes(s, j);
+    auto& render=s.render;
+    const auto block=j.find("render");
+    if(block==j.end() || !block->contains("lightingMode")) {
+      // Old hybrid levels without a bake keep the interactive solver.
+      // Never infer a mode from disk after the author has saved a choice.
+      bakefile::Header header{};
+      if(render.hybridLighting && bakefile::ReadHeader(path+".lighttiles",header)) {
+        render.lightingMode=LightingMode::PathTraced;
+        render.pathBake={int(std::lround(100*header.spacing)),int(header.paths),
+                         int(header.depth),render.bounceSmoothing};
+      }
+    }
+    if(!render.PathTraced()) render.lightingMode=LightingMode::Approximate;
+    auto& settings=render.pathBake;
+    settings.spacingCm=std::clamp(settings.spacingCm,5,1000);
+    settings.samples=std::clamp(settings.samples,1,4096);
+    settings.bounces=std::clamp(settings.bounces,1,12);
+    settings.smoothing=std::clamp(settings.smoothing,0.f,1.f);
     modelio::Require(s.render.reflectionProbes.size()<=ReflectionProbe::limit,"Reflection volume limit exceeded");
     for(const auto& probe:s.render.reflectionProbes) {
       const auto& tr=probe.transform;
@@ -107,7 +130,7 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
       modelio::Require(!m.revision.empty() && m.revision.size()<=20 &&
                        m.revision.find_first_not_of("0123456789")==std::string::npos,"Invalid mesh cache key");
       std::error_code ec;
-      auto size=std::filesystem::file_size(modelio::Revision(m.revision),ec);
+      auto size=modelio::ResidentBytes(modelio::Revision(m.revision),ec);
       if (!ec) {
         modelio::Require(size<=modelio::projectLimit-total,"Model memory budget exceeded");
         total+=size;

@@ -1,4 +1,6 @@
 #include <cstdio>
+#include <engine/scene/AnimBoard.h>
+#include <game/Gameplay.h>
 #include <glm/gtc/packing.hpp>
 #include <engine/gpu/ProbeDebug.h>
 #include <engine/ViewOptions.h>
@@ -113,6 +115,359 @@ TEST_CASE("Carver paint survives retessellation and signed tile seams with six i
   CHECK(full.Stamps().size()==89);
 }
 
+
+TEST_CASE("Project conversion player mannequin board against a pinned level revision")
+{
+  auto root=ProjectRoot();
+  if (!std::filesystem::exists(root/"phase32-fixture.txt")) return;
+  ActorAsset player;
+  std::string loadIssue;
+  REQUIRE_MESSAGE(LoadActor((root/"assets/player.actor.json").string(),player,&loadIssue),loadIssue);
+  Scene scene;
+  auto models=json::parse(std::ifstream(root/"levels/main.scene.json")).at("models");
+  for (auto& m:models) if (m.at("name")=="Mannequin") scene.models.push_back(m.get<ModelAsset>());
+  REQUIRE(scene.models.size()==1);
+  auto& model=scene.models.front();
+  REQUIRE(model.Geometry());
+  REQUIRE(model.Geometry()->skin);
+  const auto& board=Boards().entries.at("320000000000000001");
+  REQUIRE(board.Matches(model));
+  REQUIRE(board.Valid(*model.Geometry()->skin));
+  const auto& rig=*model.Geometry()->skin;
+  const auto* runClip=rig.FindClip("Run");
+  REQUIRE(runClip);
+  const auto original=runClip->motion;
+  runClip->motion.overrideBoard=true;
+  runClip->motion.force=true;
+  runClip->motion.enable=false;
+  REQUIRE(rig.MotionNode(*runClip,{})>=0);
+  REQUIRE(rig.MotionFile("33001",true));
+  runClip->motion={};
+  REQUIRE(rig.MotionFile("33001",false));
+  CHECK(runClip->motion.force);
+  CHECK_FALSE(runClip->motion.enable);
+  runClip->motion=original;
+  auto* movement=Find<CharacterMovement>(player);
+  REQUIRE(movement);
+  int index=-1;
+  for (int i=0;i<int(player.components.size());++i)
+    if (auto* mesh=std::get_if<MeshPart>(&player.components[i]);mesh && mesh->model==model.name) {
+      index=i;
+      mesh->pose.board="320000000000000001";
+      player.logic.behaviors.push_back(MovementBinding(movement->componentId,mesh->componentId));
+      break;
+    }
+  REQUIRE(index>=0);
+  REQUIRE(CheckBehavior(player.logic.behaviors.back(),player).empty());
+  PlayerLogic logic;
+  LogicContext context;
+  context.scene=&scene;
+  for (auto speed:{0.f,movement->walk.speed,movement->sprint.speed,0.f}) {
+    context.groundSpeed=speed;
+    bool notified=false;
+    auto* expected=model.Geometry()->skin->FindClip(speed==0?"Idle":speed==movement->walk.speed?"Walk_F":"Run");
+    REQUIRE(expected);
+    INFO(speed);
+    INFO(expected->duration);
+    REQUIRE(expected->duration>0);
+    REQUIRE(expected->duration<60);
+    // Let the movement filter settle and observe at least one full authored cycle.
+    for (int frame=0;frame<120+int(std::ceil(expected->duration*60));++frame) {
+      logic.Step(player,1.f/60,context);
+      notified|=std::get<MeshPart>(logic.State().asset.components[index]).markerReached;
+    }
+    auto sample=EvaluatePose(model,std::get<MeshPart>(logic.State().asset.components[index]).pose);
+    CHECK((sample.blend>.5f?sample.blendClip:sample.clip)==(speed==0?"Idle":speed==movement->walk.speed?"Walk_F":"Run"));
+    std::vector<glm::mat4> palette;
+    REQUIRE(model.Geometry()->skin->Pose(sample,palette,sample.cursor));
+    CHECK(notified);
+  }
+}
+
+TEST_CASE("Project conversion external animation round trip on a supplied mannequin")
+{
+  auto folder=ProjectRoot()/"assets/models";
+  if (!std::filesystem::exists(folder/"Mannequin.gltf") || !std::filesystem::exists(ProjectRoot()/"phase20-fixture.txt")) return;
+  ImportProgress progress;
+  auto base=ConvertContent(folder/"Mannequin.gltf","Mannequin",1,"",false,progress);
+  INFO(base.error);
+  REQUIRE(base.error.empty());
+  auto id=base.asset.model.assetId;
+  std::string error;
+  REQUIRE(PublishContent(base.asset,error));
+  for (const char* file:{"Idle.glb","Run.glb","Walk_F.glb"}) {
+    auto update=AttachAnimation(folder/file,id,progress);
+    INFO(update.error);
+    REQUIRE(update.error.empty());
+    REQUIRE(PublishContent(update.asset,error));
+  }
+  auto a=ReadContent(id);
+  auto* mesh=a.model.Geometry();
+  REQUIRE(mesh);
+  REQUIRE(mesh->skin);
+  auto& rig=*mesh->skin;
+  REQUIRE(rig.clips.size()==3);
+  AnimBoard board;
+  board.name="Locomotion";
+  board.modelId=id;
+  board.output.clip="Idle";
+  board.output.blendClip="Run";
+  board.output.blend=.6f;
+  REQUIRE(board.Valid(rig));
+  REQUIRE(Boards().Save("123",board));
+  AnimLibrary loaded;
+  REQUIRE(loaded.entries.at("123").output==board.output);
+  JointPose binding;
+  binding.board="123";
+  CHECK(ResolveBoard(a.model,binding)==board.output);
+  board.locomotion=true; board.transition=0;
+  board.output.blendClip="Walk_F";
+  board.run="Run";
+  REQUIRE(board.Valid(rig));
+  REQUIRE(Boards().Save("123",board));
+  Scene level;
+  level.models.push_back(a.model);
+  auto player=MakeDefaultPlayer();
+  MeshPart body;
+  body.model=a.model.name;
+  body.pose.board="123";
+  body.mobility=Mobility::Movable;
+  player.components.push_back(body);
+  auto& graph=player.logic.behaviors.emplace_back(MovementBinding(Find<CharacterMovement>(player)->componentId,body.componentId));
+  REQUIRE(CheckBehavior(graph,player).empty());
+  PlayerLogic logic;
+  LogicContext context;
+  context.scene=&level;
+  for (float speed:{0.f,2.f,5.f,0.f}) {
+    context.groundSpeed=speed;
+    logic.Step(player,.05f,context);
+    auto sample=EvaluatePose(a.model,std::get<MeshPart>(logic.State().asset.components.back()).pose);
+    CHECK((sample.blend>.5f?sample.blendClip:sample.clip)==(speed==0?"Idle":speed==2?"Walk_F":"Run"));
+    std::vector<glm::mat4> bones;
+    REQUIRE(rig.Pose(sample,bones,sample.cursor));
+  }
+  CHECK(logic.State().asset.components.size()==player.components.size());
+  PlayerLogic paused;
+  auto copy=player;
+  std::get<MeshPart>(copy.components.back()).paused=true;
+  paused.Step(copy,.1f,context);
+  CHECK(std::get<MeshPart>(paused.State().asset.components.back()).pose.cursor==0);
+  CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.cursor>0);
+  board.states.push_back({"Air","Run"});
+  board.edges={{0,1,2,false,.5f,.1f},{1,0,2,true,.5f,0}};
+  REQUIRE(board.Valid(rig));
+  REQUIRE(Boards().Save("123",board));
+  context.falling=true;
+  logic.Step(player,.05f,context);
+  CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.state==1);
+  logic.Step(player,.1f,context);
+  auto air=EvaluatePose(a.model,std::get<MeshPart>(logic.State().asset.components.back()).pose);
+  CHECK(air.clip=="Run");
+  context.falling=false;
+  logic.Step(player,.05f,context);
+  CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.state==0);
+  board.edges[0].to=99;
+  CHECK_FALSE(board.Valid(rig));
+  binding.board="missing";
+  CHECK(ResolveBoard(a.model,binding)==binding);
+  auto reimport=ConvertContent(folder/"Mannequin.gltf","Mannequin",1,id,false,progress);
+  INFO(reimport.error);
+  REQUIRE(reimport.error.empty());
+  REQUIRE(reimport.asset.model.Geometry()->skin->clips.size()==3);
+  JointPose p;
+  p.clip="Idle";
+  p.blendClip="Run";
+  std::vector<glm::mat4> palette;
+  std::vector<Vertex> vertices;
+  glm::vec3 previous{};
+  for (float weight:{0.f,.5f,1.f}) {
+    p.blend=weight;
+    REQUIRE(rig.Pose(p,palette,.35f));
+    REQUIRE(rig.Apply(palette,vertices));
+    glm::vec3 lo(1e9f),hi(-1e9f);
+    for (auto& v:vertices) {
+      lo=glm::min(lo,v.position);
+      hi=glm::max(hi,v.position);
+    }
+    CHECK(glm::length(hi-lo)<4.f);
+    CHECK(glm::length(hi-lo)>1.f);
+    if (weight>0) CHECK(glm::distance(previous,vertices.front().position)>.00001f);
+    previous=vertices.front().position;
+  }
+}
+
+TEST_CASE("Animation sampling supports STEP, shortest quaternion paths and cubic tangents")
+{
+  Skeleton::Track track;
+  track.times={0,2};
+  track.mode=Skeleton::Track::Step;
+  track.values={{1,0,0,0},{3,0,0,0}};
+  CHECK(track.Sample(1).x==1);
+  CHECK(track.Sample(2).x==3);
+  track.mode=Skeleton::Track::Cubic;
+  track.values={{},{},{2,0,0,0},{},{2,0,0,0},{}};
+  CHECK(track.Sample(1).x==doctest::Approx(1.5f));
+  track.mode=Skeleton::Track::Linear;
+  track.path=Skeleton::Track::Rotation;
+  track.values={{0,0,0,1},{0,0,0,-1}};
+  CHECK(std::abs(track.Sample(1).w)==doctest::Approx(1.f));
+  track.times={0,0};
+  CHECK_FALSE(track.Valid(1));
+}
+
+TEST_CASE("Project conversion skins matching glTF and GLB through cache and actor components")
+{
+  auto folder=std::filesystem::temp_directory_path()/("CarverRig-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(folder);
+  auto doc=json::parse(R"({
+    "asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1]}],
+    "nodes":[{"mesh":0,"skin":0,"translation":[99,0,0]},{"name":"Root","children":[2]},
+             {"name":"Elbow","translation":[1,0,0]}],
+    "skins":[{"joints":[1,2],"inverseBindMatrices":3}],
+    "materials":[{"name":"Bronze","pbrMetallicRoughness":{"metallicFactor":0.7}}],
+    "meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2},"material":0}]}],
+    "animations":[{"name":"Slide","samplers":[{"input":4,"output":5}],"channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}]}],
+    "buffers":[{"byteLength":220,"uri":"Rig.bin"}],
+    "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":12},
+      {"buffer":0,"byteOffset":48,"byteLength":12},{"buffer":0,"byteOffset":60,"byteLength":128},
+      {"buffer":0,"byteOffset":188,"byteLength":8},{"buffer":0,"byteOffset":196,"byteLength":24}],
+    "accessors":[{"bufferView":0,"componentType":5126,"type":"VEC3","count":3,"min":[0,0,0],"max":[2,1,0]},
+      {"bufferView":1,"componentType":5121,"type":"VEC4","count":3},
+      {"bufferView":2,"componentType":5121,"type":"VEC4","count":3,"normalized":true},
+      {"bufferView":3,"componentType":5126,"type":"MAT4","count":2},
+      {"bufferView":4,"componentType":5126,"type":"SCALAR","count":2,"min":[0],"max":[1]},
+      {"bufferView":5,"componentType":5126,"type":"VEC3","count":2}]})");
+  float positions[]={0,0,0,2,0,0,1,1,0};
+  uint8_t joints[]={0,0,0,0,1,0,0,0,0,1,0,0};
+  uint8_t weights[]={255,0,0,0,255,0,0,0,128,127,0,0};
+  glm::mat4 bind[]={glm::mat4(1),glm::mat4(1)};
+  bind[1][3].x=-1;
+  auto write=[&](std::ostream& f) {
+    f.write(reinterpret_cast<char*>(positions),sizeof(positions));
+    f.write(reinterpret_cast<char*>(joints),sizeof(joints));
+    f.write(reinterpret_cast<char*>(weights),sizeof(weights));
+    f.write(reinterpret_cast<char*>(bind),sizeof(bind));
+    float keys[]={0,1,0,0,0,0,2,0};
+    f.write(reinterpret_cast<char*>(keys),sizeof(keys));
+  };
+  { std::ofstream f(folder/"Rig.bin",std::ios::binary); write(f); }
+  std::ofstream(folder/"Rig.gltf")<<doc.dump();
+  doc["buffers"][0].erase("uri");
+  auto text=doc.dump();
+  while(text.size()%4) text.push_back(' ');
+  uint32_t size=uint32_t(text.size());
+  uint32_t header[]={0x46546c67,2,28+size+220,size,0x4e4f534a},bin[]={220,0x004e4942};
+  {
+    std::ofstream f(folder/"Rig.glb",std::ios::binary);
+    f.write(reinterpret_cast<char*>(header),sizeof(header));
+    f.write(text.data(),size);
+    f.write(reinterpret_cast<char*>(bin),sizeof(bin));
+    write(f);
+  }
+  ImportProgress progress;
+  std::string revision;
+  for (auto filename:{"Rig.gltf","Rig.glb"}) {
+    auto report=ConvertContent(folder/filename,"Rig",2,"",false,progress);
+    INFO(report.error);
+    REQUIRE(report.error.empty());
+    auto& model=report.asset.model;
+    if (revision.empty()) revision=model.revision;
+    CHECK(model.revision==revision);
+    REQUIRE(model.slots.size()==1);
+    CHECK(model.slots.front().key=="Bronze");
+    model.mesh.reset();
+    model.attempted=false;
+    auto mesh=model.Geometry();
+    REQUIRE(mesh);
+    REQUIRE(mesh->skin);
+    REQUIRE(mesh->vertices.size()==3);
+    CHECK(mesh->vertices[1].position==glm::vec3(4,0,0));
+    std::vector<glm::mat4> palette;
+    JointPose slide;
+    slide.clip="Slide";
+    REQUIRE(mesh->skin->Pose(slide,palette,1.5f));
+    Vertex vertex;
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(2));
+    slide.lockedRoot=mesh->skin->nodes[mesh->skin->FindClip("Slide")->tracks.front().node].name;
+    REQUIRE(!slide.lockedRoot.empty());
+    REQUIRE(mesh->skin->Pose(slide,palette,1.5f));
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(0));
+    glm::mat4 socket(1);
+    REQUIRE(mesh->skin->Pose(slide,palette,.5f,&socket,"Elbow"));
+    CHECK(socket[3].x==doctest::Approx(2));
+    slide.aimBone="Root";slide.aim=30;
+    slide.layerClip="Slide";slide.layerBone="Root";slide.layerWeight=.5f;
+    slide.ikTip="Elbow";slide.ikTarget={0,2,0};slide.ikWeight=1;
+    REQUIRE(mesh->skin->Pose(slide,palette,.5f,&socket,"Elbow"));
+    CHECK(glm::distance(glm::vec3(socket[3]),slide.ikTarget)<.001f);
+    slide.aimBone.clear();slide.layerWeight=0;slide.ikWeight=0;
+    slide.lockedRoot.clear();
+    auto* slideClip=mesh->skin->FindClip("Slide");
+    slideClip->motion.overrideBoard=true;
+    slideClip->motion.force=true;
+    REQUIRE(mesh->skin->Pose(slide,palette,.5f));
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(0));
+    slideClip->motion.vertical=true;
+    REQUIRE(mesh->skin->Pose(slide,palette,.5f));
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(2));
+    slideClip->motion={};
+    slide.loop=false;
+    REQUIRE(mesh->skin->Pose(slide,palette,2));
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(4));
+    slide.clip.clear();
+    slide.blendClip="Slide";
+    slide.blend=.25f;
+    REQUIRE(mesh->skin->Pose(slide,palette,1));
+    REQUIRE(mesh->skin->Deform(0,palette,vertex));
+    CHECK(vertex.position.y==doctest::Approx(1));
+    JointPose pose{"Elbow",{0,0,90}};
+    REQUIRE(mesh->skin->Pose(pose,palette));
+    std::vector<Vertex> output;
+    REQUIRE(mesh->skin->Apply(palette,output));
+    CHECK(glm::distance(output[1].position,glm::vec3(2,2,0))<.001f);
+    CHECK(glm::distance(output[2].position,glm::vec3(1,1,0))<.01f);
+    Scene scene;
+    std::string error;
+    REQUIRE(AttachContent(scene,report.asset,error));
+    auto actor=MakeObjectActor("Robot");
+    auto& part=std::get<MeshPart>(actor.components[0]);
+    part.model=model.name;
+    part.pose=pose;
+    std::vector<ActorDraw> draws;
+    AppendActorDraws(json(actor).get<ActorAsset>(),glm::mat4(1),1,draws);
+    REQUIRE(draws.size()==1);
+    CHECK(draws.front().pose==pose);
+    CHECK(draws.front().mobility==Mobility::Movable);
+    draws[0].mobility=Mobility::Static;
+    CHECK(WorldLighting(scene,{},draws).TriangleCount()==0);
+    auto& o=scene.objects.emplace_back();
+    o.brushType=BrushType::Standalone;
+    o.model=model.name;
+    o.autoClip=false;
+    o.playback.clip="Slide";
+    o.playback.lockedRoot="Root";
+    o.playback.speed=1.25f;
+    o.playback.loop=false;
+    auto saved=json(o);
+    auto restored=saved.get<Object>();
+    CHECK_FALSE(restored.autoClip);
+    CHECK(restored.playback==o.playback);
+    saved.erase("autoClip");
+    saved.erase("playback");
+    CHECK(saved.get<Object>().autoClip);
+    CHECK(WorldLighting(scene,{}).TriangleCount()==0);
+  }
+  joints[0]=9;
+  { std::ofstream f(folder/"Rig.bin",std::ios::binary); write(f); }
+  CHECK_FALSE(ConvertContent(folder/"Rig.gltf","Rig",1,"",false,progress).error.empty());
+  for (auto file:{"Rig.bin","Rig.gltf","Rig.glb"}) std::filesystem::remove(folder/file);
+  std::filesystem::remove(folder);
+}
 
 TEST_CASE("Project conversion keeps cache identity, scene overrides and cancellation isolated")
 {
@@ -518,6 +873,29 @@ TEST_CASE("Standalone-only and CSG-only levels bake without a cave")
   CHECK(reordered.channel({150, 2, -20}) == 0);
 }
 
+TEST_CASE("A moving door samples the same baked world without contributing triangles")
+{
+  Scene scene;
+  scene.objects.push_back(Box(1,BrushType::Standalone,{0,0,0},{12,1,8}));
+  scene.objects.push_back(Box(2,BrushType::Standalone,{-3,4,0},{4,1,6}));
+  Result room(scene);
+  auto door=Box(3,BrushType::Standalone,{-3,2,0},{1,3,1});
+  door.mobility=Mobility::Movable;
+  scene.objects.push_back(door);
+  Result closed(scene,{},&room);
+  CHECK(closed.stats.traced==0);
+  CHECK(closed.channel(door.transform.position)==0);
+  scene.objects.back().transform.position.x=3;
+  Result open(scene,{},&closed);
+  CHECK(open.stats.traced==0);
+  CHECK(open.channel(scene.objects.back().transform.position)==255);
+  CHECK(open.stats.triangles==room.stats.triangles);
+  scene.objects.back().mobility=Mobility::Stationary;
+  CHECK(WorldLighting(scene,{}).TriangleCount()>room.stats.triangles);
+  scene.objects.back().castShadows=false;
+  CHECK(WorldLighting(scene,{}).TriangleCount()==room.stats.triangles);
+}
+
 TEST_CASE("World volume bounds, cancellation and cache validation")
 {
   Scene scene;
@@ -837,7 +1215,9 @@ TEST_CASE("Probe inspector decodes exact centers, reflected color, face and reli
   CHECK(p.valid);
   CHECK(p.state == ProbeState::Air);
   CHECK(p.sun == 1);
-  CHECK(p.sky == doctest::Approx(floor.channel(p.position, 0) / 255.f));
+  const auto index=(size_t(q.z)*v.dims.y+q.y)*v.dims.x+q.x;
+  const auto low=v.texels[12*v.probes.size()+4*index+3];
+  CHECK(p.sky == doctest::Approx((256*floor.channel(p.position,0)+low)/65535.f));
   CHECK(p.reflected.g > 0);
   CHECK(p.reflected.r == 0);
   CHECK(p.tint.g > 0);
@@ -1418,6 +1798,166 @@ TEST_CASE("Open surface receives sunlight and sky without self reflection")
   CHECK(v.first == glm::vec3(0));
   CHECK(v.second == glm::vec3(0));
 }
+TEST_CASE("35W fine depth boundary keeps overlapping parallel Carver sheets strict")
+{
+  // At 50 cm spacing the sheets are just 0.1 cells apart. The distant box
+  // aligns y=0 with a fine depth cut, and x=z=0 with a four-page corner.
+  for(float overlap:{2.f,.44f}) {
+    CAPTURE(overlap);
+    Scene scene;
+    scene.objects.push_back(Box(scene.NewId(),BrushType::Standalone,{4,-1.75f,0},{.2f,.2f,.2f}));
+    ChunkMap chunks;
+    auto& m=chunks[{0,0,0}].mesh;
+    auto panel=[&](float lo,float hi,float y) {
+      const auto i=unsigned(m.vertices.size());
+      m.vertices.push_back({{lo,y,-2},up});
+      m.vertices.push_back({{lo,y, 2},up});
+      m.vertices.push_back({{hi,y, 2},up});
+      m.vertices.push_back({{hi,y,-2},up});
+      m.indices.insert(m.indices.end(),{i,i+1,i+2,i,i+2,i+3});
+    };
+    // Full overlap tests occupied depth pads. Staggered ends also put
+    // incompatible depth copies next to real samples on each side.
+    panel(-2,overlap,-.025f);
+    panel(-overlap,2,.025f);
+    SurfelLighting env;
+    env.pathSamples=2;
+    env.pathDepth=1;
+    env.smoothing=0;
+    env.tiles=std::make_shared<TileRequest>();
+    auto set=WorldLighting(scene,chunks).BakeTiles(.5f,env);
+    REQUIRE(set);
+    REQUIRE(set->preview);
+    const auto& field=*set->preview;
+    REQUIRE(field.fineDepthBands);
+    REQUIRE(field.origin==glm::vec3(-8));
+    for(float x:{-.02f,.02f}) for(float z:{-.02f,.02f}) for(float sign:{-1.f,1.f}) {
+      CAPTURE(x);
+      CAPTURE(z);
+      CAPTURE(sign);
+      SurfelLight sample;
+      TileReconstruction fit;
+      REQUIRE(ReadSurfacePage(field,{x,sign*.025f,z},up,0,sample,false,&fit));
+      CHECK(fit.coverage>.99f);
+      // Still in the same band, but in empty space. A relaxed curve tap
+      // would accept this point and blend across the separation.
+      CHECK_FALSE(ReadSurfacePage(field,{x,sign*.005f,z},up,0,sample,false,&fit));
+      CHECK(fit.rejected);
+      CHECK(fit.support==0.f);
+    }
+  }
+}
+
+TEST_CASE("35W guided first bounce preserves energy through a small skylight and respects a sealed roof")
+{
+  // Square well, black walls, red floor, vertical sun. The only possible
+  // first bounce on the roof underside is from the 50 cm sunlit square.
+  auto measure=[](bool guided, unsigned paths, bool sealed, unsigned depth=1) {
+    Scene scene;
+    auto panel=[&](glm::vec3 center, glm::vec3 size, glm::vec3 rotation={}) {
+      auto o=Box(scene.NewId(),BrushType::Standalone,center,size);
+      o.shape=PrimitiveShape::Plane;
+      o.transform.rotationDeg=rotation;
+      o.albedo.rgb=glm::vec3(depth>1 ? .55f : 0.f);
+      scene.objects.push_back(o);
+      return o.id;
+    };
+    panel({0,0,0},{4,1,4});
+    scene.objects.back().albedo.rgb={.6f,0,0};
+    const auto left=panel({-1.125f,2,0},{1.75f,1,4});
+    const auto right=panel({1.125f,2,0},{1.75f,1,4});
+    for(float sign:{-1.f,1.f}) {
+      panel({0,2,sign*1.125f},{.5f,1,1.75f});
+      panel({0,1,sign*2},{4,1,2},{90,0,0});
+      panel({sign*2,1,0},{2,1,4},{0,0,90});
+    }
+    if(sealed) panel({0,2,0},{.5f,1,.5f});
+    SurfelLighting env;
+    auto request=std::make_shared<TileRequest>();
+    request->guideSun=guided;
+    env.tiles=request;
+    env.pathDepth=depth;
+    env.pathSamples=paths;
+    env.smoothing=0;
+    env.sunlight=glm::vec3(1);
+    env.sunDirection=up;
+    auto set=WorldLighting(scene,{}).BakeTiles(.5f,env);
+    REQUIRE(set);
+    REQUIRE(set->preview);
+    struct Result { double mean=0, reference=0, variance=0, later=0, laterSquared=0; unsigned covered=0,lit=0; };
+    Result result;
+    // Use texel centers. Compare against an independent quadrature of
+    // cos(theta_floor)*cos(theta_roof)/(pi*distance^2) on the opening.
+    for(float x:{-1.75f,-1.25f,-.75f,.75f,1.25f,1.75f}) {
+      for(float z:{-1.25f,-.75f,-.25f,.25f,.75f,1.25f}) {
+        SurfelLight sample;
+        REQUIRE(ReadSurfacePage(*set->preview,{x,2,z},-up,x<0?left:right,sample));
+        if(depth==1 || sealed) CHECK(sample.second==glm::vec3(0));
+        CHECK(sample.second.y==0);
+        CHECK(sample.second.z==0);
+        result.later+=sample.second.x;
+        result.laterSquared+=double(sample.second.x)*sample.second.x;
+        CHECK(sample.first.y==0);
+        CHECK(sample.first.z==0);
+        double target=0;
+        if(!sealed) for(int i=0;i<32;++i) for(int j=0;j<32;++j) {
+          const double dx=(i+.5)/64-.25-x,dz=(j+.5)/64-.25-z;
+          const double r2=4+dx*dx+dz*dz;
+          target+=.6*4/(3.141592653589793*64*64*r2*r2);
+        }
+        const double error=sample.first.x-target;
+        result.mean+=sample.first.x;
+        result.reference+=target;
+        result.variance+=error*error;
+        result.lit+=sample.first.x>0;
+        ++result.covered;
+      }
+    }
+    result.later/=result.covered;
+    result.laterSquared/=result.covered;
+    result.mean/=result.covered;
+    result.reference/=result.covered;
+    const double bias=result.mean-result.reference;
+    result.variance=result.variance/result.covered-bias*bias;
+    std::printf("35W %s %s paths %u covered %u lit %u mean %.7f reference %.7f error variance %.9g\n",
+                sealed?"sealed":"open",guided?"guided":"cosine",paths,result.covered,result.lit,
+                result.mean,result.reference,result.variance);
+    return result;
+  };
+  const auto low=measure(false,16,false),guided=measure(true,16,false);
+  CHECK(guided.lit>low.lit);
+  CHECK(guided.lit>=32);
+  CHECK(guided.variance<.25*low.variance);
+  CHECK(std::abs(guided.mean-guided.reference)<.20*guided.reference);
+  const auto reference=measure(false,2048,false),high=measure(true,2048,false);
+  CHECK(std::abs(reference.mean-reference.reference)<.12*reference.reference);
+  CHECK(std::abs(high.mean-high.reference)<.05*high.reference);
+  CHECK(std::abs(high.mean-reference.mean)<.12*reference.reference);
+  for(bool guide:{false,true}) {
+    const auto closed=measure(guide,16,true);
+    CHECK(closed.covered==guided.covered);
+    CHECK(closed.lit==0);
+    CHECK(closed.mean==0);
+  }
+
+  // With neutral walls the red square can also light the roof via the
+  // walls. Check the later band against an independent cosine trace.
+  const auto indirect=measure(true,16,false,3);
+  const auto control=measure(false,16,false,3);
+  const auto converged=measure(false,2048,false,3);
+  const auto guidedHigh=measure(true,2048,false,3);
+  CAPTURE(indirect.later);
+  CAPTURE(control.later);
+  CAPTURE(converged.later);
+  CAPTURE(guidedHigh.later);
+  REQUIRE(converged.later>0);
+  CHECK(std::abs(guidedHigh.later-converged.later)<.20*converged.later);
+  CHECK(std::abs(indirect.later-converged.later)<.40*converged.later);
+  CHECK(indirect.laterSquared-indirect.later*indirect.later <
+        control.laterSquared-control.later*control.later);
+  CHECK(measure(true,16,true,3).later==0);
+}
+
 TEST_CASE("Hybrid volume separates sheet sides, bounce layers and black coverage")
 {
   SurfelSet set;
@@ -1931,6 +2471,16 @@ TEST_CASE("Baked reflection fields retain manual priority, geometry distances an
   ReflectionProbe probe;
   probe.transform.position={0,1,0};
   env.captures.push_back(probe);
+  auto independent=env;
+  independent.standalone=true;
+  auto solo=WorldLighting(scene,chunks).SolveSurfels(.35f,independent);
+  REQUIRE(solo);
+  REQUIRE(solo->reflections);
+  CHECK(solo->reflections->Valid());
+  CHECK(solo->reflections->count==1);
+  CHECK(solo->reflections->carverHits[0]>0);
+  CHECK_FALSE(solo->preview);
+  CHECK_FALSE(solo->transport);
   auto data=WorldLighting(scene,chunks).SolveSurfels(.35f,env);
   REQUIRE(data);
   REQUIRE(data->reflections);
@@ -1947,6 +2497,8 @@ TEST_CASE("Baked reflection fields retain manual priority, geometry distances an
   CHECK(texel(2,16,8).w<1.3f);
   CHECK(texel(2,16,24).w<1.3f);
   CHECK(field.data.back().w>0);
+  const auto* cube=field.data.data()+ReflectionField::header;
+  CHECK(cube[REFLECTION_MEAN_INDEX].w==doctest::Approx(cave::carver::probe::MeanLuminance(cube)));
   env.capturesOnly=true;
   env.captures[0].transform.rotationDeg.y=45;
   probe.transform.position.x=1;
@@ -1967,10 +2519,209 @@ TEST_CASE("Baked reflection fields retain manual priority, geometry distances an
   auto automatic=WorldLighting(scene,chunks).SolveSurfels(.35f,env);
   REQUIRE(automatic->reflections);
   CHECK(automatic->reflections->Valid());
-  CHECK(automatic->reflections->data[0].w==0);
+  CHECK(automatic->reflections->data[0].w<=0);
   CHECK(automatic->reflections->count<=ReflectionField::limit);
   std::atomic<bool> cancel=true;
   CHECK_FALSE(WorldLighting(scene,chunks).SolveSurfels(.35f,env,nullptr,&cancel));
+}
+
+TEST_CASE("35W sparse Carver chunks get repeatable spherical captures beyond twelve") {
+  Scene scene;
+  ChunkMap chunks;
+  for(int i=0;i<14;++i) AddPanel(scene,chunks,SurfelSource::Carver,1+i,12.f*i,0,4,true);
+  AddPanel(scene,chunks,SurfelSource::Carver,15,0,22,4,false);
+  SurfelLighting env;
+  env.automatic=true;
+  env.standalone=true;
+  WorldLighting world(scene,chunks);
+  auto set=world.SolveSurfels(.5f,env);
+  REQUIRE(set);
+  REQUIRE(set->reflections);
+  const auto& f=*set->reflections;
+  REQUIRE(f.Valid());
+  CHECK(f.rockChunks==15);
+  CHECK(f.coveredChunks==f.rockChunks);
+  CHECK(f.gridPlaced>12);
+  REQUIRE(f.count>12);
+  CHECK(f.UploadBytes()<=16*1024*1024);
+  ReflectionGrid grid;
+  REQUIRE(grid.Build(f));
+  for(unsigned i=0;i<f.count;++i) {
+    const auto origin=f.data[4*i];
+    CHECK(origin.w<0);
+    const float radius=1.f/glm::length(glm::vec3(f.data[4*i+1]));
+    for(auto direction:{glm::vec3(0),up,-up,glm::vec3(1,0,0),glm::vec3(-1,0,0)}) {
+      const unsigned cell=grid.Cell(glm::vec3(origin)+direction*(radius*.99f));
+      REQUIRE(cell<grid.masks.size());
+      CHECK((grid.masks[cell][i/32]&(1u<<(i%32)))!=0);
+    }
+  }
+  env.capturesOnly=true;
+  auto again=world.SolveSurfels(.5f,env,set.get());
+  REQUIRE(again);
+  REQUIRE(again->reflections);
+  REQUIRE(again->reflections->count==f.count);
+  for(unsigned i=0;i<f.count;++i) CHECK(again->reflections->data[4*i]==f.data[4*i]);
+}
+
+TEST_CASE("35S probes separate disconnected floors and fit supported air") {
+  Scene scene;
+  ChunkMap chunks;
+  AddPanel(scene,chunks,SurfelSource::Carver,1,-3,0,5,true);
+  AddPanel(scene,chunks,SurfelSource::Carver,2,3,0,5,true);
+  scene.objects.push_back(Box(3,BrushType::Standalone,{0,2,0},{.2f,12.f,20.f}));
+  SurfelLighting input;
+  input.automatic=true;
+  input.standalone=true;
+  auto set=WorldLighting(scene,chunks).SolveSurfels(.3f,input);
+  REQUIRE(set);
+  REQUIRE(set->reflections);
+  const auto& f=*set->reflections;
+  REQUIRE(f.Valid());
+  CHECK(f.demand<=192);
+  CHECK(f.demand==f.candidates+f.rejected);
+  CHECK(f.regions>=2);
+  unsigned left=0,right=0,covered=0;
+  for(unsigned i=0;i<f.count;++i) {
+    const auto* rows=f.data.data()+4*i;
+    const glm::vec3 p(rows[0]),center(rows[1].w,rows[2].w,rows[3].w);
+    const auto& info=f.placement[i];
+    CHECK(info.added>0);
+    CHECK(info.glossy<=info.added);
+    CHECK(info.type!=ReflectionField::Space::Placed);
+    covered+=info.added;
+    for(int j=1;j<=3;++j)
+      CHECK(std::abs(glm::dot(p-center,glm::vec3(rows[j])))<1.f);
+    if(p.x<0) left=info.region;
+    if(p.x>0) right=info.region;
+  }
+  CHECK(left);
+  CHECK(right);
+  CHECK(left!=right);
+  CHECK(covered==f.covered);
+  CHECK(covered<=f.demand);
+}
+
+TEST_CASE("Passage captures follow curved air, respect manual coverage and reject blocked routes") {
+  Layout layout;
+  Passage tunnel;
+  tunnel.id=layout.NewId();
+  tunnel.points={{{-9,0,-8},4,3},{{0,0,1},4,3},{{9,0,-5},4,3}};
+  layout.passages.push_back(tunnel);
+  CaveMesher mesher;
+  mesher.Update(layout);
+  REQUIRE(mesher.Error().empty());
+  REQUIRE(mesher.LastSdf());
+  const auto sites=mesher.LastSdf()->PassageSites();
+  REQUIRE(sites.size()>2);
+  CHECK(sites.size()<=CaveSdf::PassageSite::limit);
+  Scene scene;
+  WorldLighting world(scene,mesher.Chunks());
+  world.CapturePassages(mesher.LastSdf().get());
+  SurfelLighting input;
+  input.automatic=true;
+  input.standalone=true;
+  auto first=world.SolveSurfels(.75f,input);
+  REQUIRE(first);
+  REQUIRE(first->reflections);
+  const auto& f=*first->reflections;
+  REQUIRE(f.Valid());
+  CHECK(f.demand<=192);
+  CHECK(f.demand==f.candidates+f.rejected);
+  CHECK(f.passageAttempted==sites.size());
+  CHECK(f.passageCovered>0);
+  CHECK(f.passageCovered<=f.passageValid);
+  CHECK(f.passageValid<=f.passageAttempted);
+  CHECK(f.placement[0].type==ReflectionField::Space::Passage);
+  CHECK(f.carverHits[0]>0);
+  const glm::vec3 p(f.data[0]);
+  bool aligned=false;
+  for(const auto& site:sites) if(site.p==p) {
+    const auto forward=RotationMatrix({0,site.yaw,0})[2];
+    aligned=glm::dot(forward,glm::normalize(glm::vec3(f.data[3])))>.999f;
+  }
+  CHECK(aligned);
+  input.capturesOnly=true;
+  auto same=world.SolveSurfels(.75f,input,first.get());
+  REQUIRE(same);
+  REQUIRE(same->reflections);
+  CHECK(same->reflections->data==f.data);
+  CHECK(same->reflections->reused==f.count);
+  auto& manual=input.captures.emplace_back();
+  manual.id=7;
+  manual.transform.position=p;
+  manual.transform.scale=glm::vec3(80);
+  auto changed=world.SolveSurfels(.75f,input,same.get());
+  REQUIRE(changed);
+  REQUIRE(changed->reflections);
+  CHECK(changed->reflections->probeId[0]==manual.id);
+  for(unsigned k=1;k<changed->reflections->count;++k)
+    CHECK(glm::distance(p,glm::vec3(changed->reflections->data[4*k]))>=2.f);
+
+  // Hints never force a capture through a solid. If all sites fail,
+  // the ordinary surface distribution and its budget must be identical.
+  Scene blocked;
+  ChunkMap chunks;
+  AddPanel(blocked,chunks,SurfelSource::Carver,1,24,0,5,true);
+  blocked.objects.push_back(Box(2,BrushType::Standalone,{0,1,0},{25,5,22}));
+  input.captures.clear();
+  input.capturesOnly=false;
+  WorldLighting full(blocked,chunks);
+  const auto original=full.SolveSurfels(.75f,input);
+  REQUIRE(original);
+  REQUIRE(original->reflections);
+  full.CapturePassages(mesher.LastSdf().get());
+  const auto result=full.SolveSurfels(.75f,input);
+  REQUIRE(result);
+  REQUIRE(result->reflections);
+  CHECK(original->reflections->passageAttempted==0);
+  CHECK(result->reflections->passageAttempted==sites.size());
+  CHECK(result->reflections->passageValid==0);
+  CHECK(result->reflections->passageCovered==0);
+  CHECK(result->reflections->demand==original->reflections->demand);
+  CHECK(result->reflections->data==original->reflections->data);
+}
+
+TEST_CASE("Passage priority leaves free probes for high demand surfaces") {
+  Layout layout;
+  Scene scene;
+  ChunkMap chunks;
+  // Four independent routes with equal length and support, far enough
+  // apart that a single box cannot cover two. The broad floor has by far
+  // the greatest surface demand but no authored route.
+  for(int i=0;i<4;++i) {
+    const float x=10.f+22.f*i;
+    Passage route;
+    route.id=layout.NewId();
+    route.points={{{x-2,0,0},3,3},{{x+2,0,0},3,3}};
+    layout.passages.push_back(route);
+    AddPanel(scene,chunks,SurfelSource::Carver,10+i,x,0,2,true);
+  }
+  AddPanel(scene,chunks,SurfelSource::Carver,1,-20,0,16,true);
+  CaveSdf sdf(layout);
+  WorldLighting world(scene,chunks);
+  world.CapturePassages(&sdf);
+  SurfelLighting input;
+  input.automatic=true;
+  input.standalone=true;
+  constexpr unsigned manual=ReflectionField::limit-3;
+  for(unsigned i=0;i<manual;++i) {
+    auto& probe=input.captures.emplace_back();
+    probe.id=i+1;
+    probe.transform.position={float(i),5,30};
+    probe.transform.scale=glm::vec3(1);
+  }
+  const auto result=world.SolveSurfels(.6f,input);
+  REQUIRE(result);
+  REQUIRE(result->reflections);
+  const auto& f=*result->reflections;
+  REQUIRE(f.count==ReflectionField::limit);
+  CHECK(f.passageAttempted==4);
+  CHECK(f.passageValid==4);
+  CHECK(f.passageCovered==2);
+  CHECK(f.placement[manual].type==ReflectionField::Space::Passage);
+  CHECK(f.placement[manual+1].type==ReflectionField::Space::Passage);
+  CHECK(f.data[4*(manual+2)].x<0);
 }
 
 TEST_CASE("Baked reflection moves an enclosed origin without moving its influence box") {
@@ -1999,8 +2750,15 @@ TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
   CHECK(DiagnosticFor(ViewMode::Lit)==nullptr);
   CHECK(DiagnosticFor(ViewMode::ReflectionEnvironment)->reflection==4);
   CHECK(DiagnosticFor(ViewMode::CapturedFaces)->reflection==5);
+  REQUIRE(DiagnosticFor(ViewMode::ReflectionPlacement));
+  CHECK(std::string_view(DiagnosticFor(ViewMode::ReflectionPlacement)->category)=="Reflections");
   CHECK(DiagnosticFor(ViewMode::FogDepth)->fog==6);
   CHECK(DiagnosticFor(ViewMode::LightSamples)->light==4);
+  CHECK(DiagnosticFor(ViewMode::ClusterLod)->geometry);
+  CHECK(DiagnosticFor(ViewMode::BakeReconstruction)->bake);
+  CHECK(DiagnosticFor(ViewMode::BakePrecision)->bake);
+  CHECK(DiagnosticFor(ViewMode::BakeLoss)->bake);
+  CHECK(std::string_view(DiagnosticFor(ViewMode::BakeReconstruction)->category)=="Indirect Lighting");
   for(const auto& d:diagnosticViews) {
     ViewportSettings settings;
     settings.mode=d.mode;
@@ -2008,7 +2766,7 @@ TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
     auto loaded=json::parse(saved).get<ViewportSettings>();
     REQUIRE(loaded.mode==d.mode);
     CHECK(DiagnosticFor(loaded.mode)==&d);
-    CHECK((int(d.reflection!=0)+int(d.light!=0)+int(d.fog!=0))==1);
+    CHECK((int(d.reflection!=0)+int(d.light!=0)+int(d.fog!=0)+int(d.geometry)+int(d.bake))==1);
   }
 }
 
@@ -2034,6 +2792,42 @@ static float CheckCubeEdges(const glm::vec4* cube,float roughness)
     }
   CHECK(worst<.00025f);
   return worst;
+}
+
+TEST_CASE("Automatic probes respect solid receivers and the local indirect field in a dark bend") {
+  using namespace cave::probe_weight;
+  CHECK(ProbeFacing(-1.f)==0);
+  CHECK(ProbeFacing(0.f)==0);
+  CHECK(ProbeFacing(.325f)==doctest::Approx(.5));
+  CHECK(ProbeFacing(1.f)==1);
+  CHECK(ProbeSupport(.25f)==0);
+  CHECK(ProbeSupport(.7f)==doctest::Approx(.5));
+  CHECK(ProbeSupport(1.f)==1);
+  // A distant room is much brighter than the passage. Keep its directional
+  // response on rough surfaces but match the local light at either LOD.
+  for(float room:{.1f,.3f,1.f}) {
+    constexpr float bend=.001f;
+    CHECK(room*ProbeEnergy(room,bend,.75f,1.f)==doctest::Approx(bend).epsilon(.0001));
+    CHECK(ProbeEnergy(room,0,.75f,1.f)==0);
+    CHECK(ProbeEnergy(room,bend,0,1.f)==1);
+    CHECK(ProbeEnergy(room,bend,.75f,0)==1);
+    CHECK(ProbeEnergy(bend,room,.75f,1.f)==1);
+  }
+  CHECK(ProbeEnergy(0,0,.75f,1.f)==1);
+}
+
+TEST_CASE("Reflection mean integrates solid angle and ignores the depth and filtered mips") {
+  std::vector<glm::vec4> cube(ReflectionField::stride,glm::vec4(0,0,0,60000));
+  cube[REFLECTION_MEAN_INDEX]=glm::vec4(100);
+  CHECK(probe::MeanLuminance(cube.data())==0);
+  cube[0]=glm::vec4(1);
+  const float corner=probe::MeanLuminance(cube.data());
+  cube[0]=glm::vec4(0);
+  cube[16*32+16]=glm::vec4(1);
+  CHECK(corner>0);
+  CHECK(probe::MeanLuminance(cube.data())>4*corner);
+  std::fill_n(cube.begin(),1024,glm::vec4(6));
+  CHECK(probe::MeanLuminance(cube.data())==doctest::Approx(1));
 }
 
 TEST_CASE("GGX preserves uniform HDR and depth and filters across cube faces") {
@@ -2245,6 +3039,7 @@ TEST_CASE("Carver chamber captures contain rock and nonzero reflected light") {
   env.lights=scene.lights;
   env.automatic=true;
   env.captures=r.reflectionProbes;
+  world.CapturePassages(mesher.LastSdf().get());
   auto data=world.SolveSurfels(world.PreviewSpacing(r.surfelSpacing),env,nullptr,nullptr,SurfaceLayout::Continuous);
   REQUIRE(data);
   REQUIRE(data->reflections);
@@ -2258,7 +3053,7 @@ TEST_CASE("Carver chamber captures contain rock and nonzero reflected light") {
       if(texel.w<60000 && texel.x+texel.y+texel.z>.00001f) ++bright;
     }
     std::printf("Probe %u: Carver hits %u, lit geometry %u\n",k,field.carverHits[k],bright);
-    if(field.data[k*4].w==0) {
+    if(field.data[k*4].w<=0) {
       rock+=field.carverHits[k];
       lit+=bright;
     }

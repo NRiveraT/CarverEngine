@@ -1,11 +1,8 @@
 #pragma once
-// An actor placed in a level: which actor asset (game/ActorAsset.h, by name)
-// and where. Kept apart from Scene::objects on purpose: objects are static
-// world geometry (collision, CSG, baked lighting); actor instances are runtime
-// things that may move in Play, so they are never baked and never collide.
+// Placed actors default to movable for compatibility with existing gameplay.
 
 #include <engine/reflect/Reflect.h>
-#include <engine/scene/Types.h>
+#include <engine/scene/Object.h>
 
 #include <cstdint>
 #include <string>
@@ -24,6 +21,19 @@ struct ActorBinding {
 BOOST_DESCRIBE_STRUCT(ActorBinding, (), (slot,instance,asset,component))
 using ActorBindings=std::vector<ActorBinding>;
 
+// One primitive to draw this frame.
+struct ActorDraw {
+  uint32_t instance = 0;  // ActorInstance::id
+  PrimitiveShape shape = PrimitiveShape::Box;
+  glm::mat4 model{1.0f};
+  glm::vec3 albedo{0.6f};
+  std::string material, modelAsset;
+  Mobility mobility = Mobility::Movable;
+  bool castShadows = true;
+  JointPose pose;
+  bool operator==(const ActorDraw&) const = default;
+};
+
 struct ActorInstance {
   uint32_t id = 0;
   std::string name = "Actor";
@@ -31,7 +41,9 @@ struct ActorInstance {
   Transform transform;
   bool enabled = true;  // off: not spawned in Play, not drawn
   ActorBindings bindings;
+  Mobility mobility = Mobility::Movable;
+  bool castShadows = true;
 };
-BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings))
+BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings, mobility, castShadows))
 
 }  // namespace cave

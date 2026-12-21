@@ -1,6 +1,7 @@
 {
   "components": [
     {
+      "aimPitch": 0.0,
       "albedo": {
         "rgb": [
           0.8500000238418579,
@@ -8,10 +9,33 @@
           0.20000000298023224
         ]
       },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
       "collisionBox": false,
       "componentId": 17976167036016598,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
       "material": "",
+      "mobility": "Static",
       "model": "",
+      "modelId": "",
       "name": "Mesh",
       "offset": [
         0.0,
@@ -20,6 +44,24 @@
       ],
       "overlapBox": false,
       "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
       "rotationDeg": [
         0.0,
         0.0,
@@ -31,6 +73,8 @@
         0.3499999940395355
       ],
       "shape": "Box",
+      "simulatePhysics": false,
+      "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
       "visible": true
@@ -77,13 +121,17 @@
   "logic": {
     "behaviors": [
       {
+        "fragmentBase": "",
+        "fragmentId": "",
         "implicitTick": false,
+        "inlineOnly": false,
         "name": "Patrol and alert",
         "nodes": [
           {
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -102,6 +150,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -127,6 +176,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Timeline",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -182,6 +232,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -200,6 +251,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -225,6 +277,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Smooth",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -280,6 +333,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -298,6 +352,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -323,6 +378,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Interpolate",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -378,6 +434,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -396,6 +453,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -421,6 +479,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "ApplyPose",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -476,6 +535,7 @@
             "alternate": 5.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -494,6 +554,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -519,6 +580,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Select",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -574,6 +636,7 @@
             "alternate": 0.0,
             "binding": "PlayerLight.intensity",
             "componentId": 17976167036016600,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -592,6 +655,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -617,6 +681,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "WriteField",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -672,6 +737,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -690,6 +756,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -715,6 +782,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Tick",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -770,6 +838,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -788,6 +857,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -813,6 +883,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "SelfPosition",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -868,6 +939,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -886,6 +958,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -911,6 +984,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "PlayerPosition",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -966,6 +1040,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -984,6 +1059,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -1009,6 +1085,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Distance",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -1064,6 +1141,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -1082,6 +1160,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -1107,6 +1186,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "AtMost",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -1162,6 +1242,7 @@
             "alternate": 0.0,
             "binding": "",
             "componentId": 0,
+            "definitionNode": 0,
             "easing": 0,
             "end": {
               "position": [
@@ -1180,6 +1261,7 @@
                 1.0
               ]
             },
+            "eventFields": [],
             "excludeMatch": false,
             "findName": "",
             "first": {
@@ -1205,6 +1287,7 @@
             "instanceId": 0,
             "occupancyEdge": false,
             "op": "Input",
+            "payloadName": "",
             "pingPong": false,
             "repeats": 0,
             "second": {
@@ -1257,6 +1340,7 @@
             "y": 309.7726745605469
           }
         ],
+        "privateVariables": [],
         "wires": [
           {
             "fields": 511,

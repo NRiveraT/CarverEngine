@@ -139,6 +139,19 @@ ContentAsset ReadContent(const std::string& id) {
   return asset;
 }
 
+ContentResult AttachAnimation(const std::filesystem::path& path,const std::string& assetId,ImportProgress& progress) {
+  ContentResult out;
+  try {
+    Scene isolated;
+    out.asset=ReadContent(assetId);
+    out.clipBaseRevision=out.asset.model.revision;
+    ConvertModel(isolated,path,out.asset.model.name,1,out.error,&out.asset,&progress,false,true);
+  } catch (const std::exception& e) {out.error=e.what();}
+  return out;
+}
+
+static std::atomic<size_t> catalogGeneration{1};
+size_t CatalogGeneration() {return catalogGeneration.load();}
 bool PublishContent(const ContentAsset& asset,std::string& error) {
   using namespace modelio;
   try {
@@ -148,6 +161,7 @@ bool PublishContent(const ContentAsset& asset,std::string& error) {
     Require(text.size()<=2*MiB,"Asset manifest exceeds 2 MiB");
     fs::create_directories(path.parent_path());
     Require(WriteFileAtomic(path.string(),text),"Cannot publish project asset");
+    ++catalogGeneration;
     error.clear();
     return true;
   } catch (const std::exception& e) {error=e.what(); return false;}
@@ -172,11 +186,11 @@ bool AttachContent(Scene& scene,const ContentAsset& asset,std::string& status,bo
       if (other.assetId==next.assetId) continue;
       Require(other.name!=next.name,"A different model already uses that level name");
       Require(ContentId(other.revision),"Invalid model revision");
-      auto bytes=fs::file_size(Revision(other.revision));
+      auto bytes=ResidentBytes(Revision(other.revision));
       Require(bytes<=remaining,"Level geometry exceeds 64 MiB");
       remaining-=bytes;
     }
-    Require(fs::file_size(Revision(next.revision))<=remaining,"Level geometry exceeds 64 MiB");
+    Require(ResidentBytes(Revision(next.revision))<=remaining,"Level geometry exceeds 64 MiB");
     Require(ModelPlacementsFit(scene,&next),"Updated model exceeds placement limits");
 
     for (size_t i=0;i<next.slots.size();i++) {

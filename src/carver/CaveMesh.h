@@ -21,6 +21,7 @@
 #include <carver/Layout.h>
 #include <carver/Sdf.h>
 #include <engine/scene/MeshData.h>
+#include <carver/PaintField.h>
 
 #include <glm/glm.hpp>
 
@@ -51,7 +52,15 @@ struct ChunkKeyHash {
 };
 
 struct ChunkMesh {
+  std::vector<PaintRun> terrainSlots;
   MeshData mesh;  // normals point into open space; front faces face open space
+  // Collision shares render positions. Empty means use the validated render
+  // topology, including when the independent reduction exceeds its budget.
+  std::vector<uint32_t> collisionIndices;
+  uint64_t collisionHash = 0;
+  const std::vector<uint32_t>& CollisionIndices() const {
+    return collisionIndices.empty() ? mesh.indices : collisionIndices;
+  }
   uint32_t rawTriangles = 0;
   double buildMs = 0.0;
   uint32_t bricksEvaluated = 0, bricksSkipped = 0;
@@ -79,7 +88,7 @@ using ChunkMap = std::unordered_map<ChunkKey, ChunkMesh, ChunkKeyHash>;
 
 // Meshes one chunk (exposed for tests).
 ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const ChunkKey& key, RegenStats* stats = nullptr,
-                     bool keepDebug = false);
+                     bool keepDebug = false, bool cullBricks = true);
 
 // World-space bounds of a chunk's cells.
 Aabb ChunkBounds(const ChunkKey& key, float voxelSize);
@@ -102,6 +111,7 @@ public:
   bool Busy() const { return job_ != nullptr; }
   bool Poll();
   const RegenStats& LastStats() const { return lastStats_; }
+  const std::string& Error() const { return error_; }
   // The SDF of the last applied build (for editor queries; read-only).
   const std::vector<Aabb>& DirtyBounds() const { return dirtyBounds_; }
   bool FullBuild() const { return fullBuild_; }
@@ -133,6 +143,7 @@ private:
   std::vector<ChunkKey> changed_;
   std::unordered_map<uint32_t, ElementState> elements_;
   std::string paramsJson_;
+  std::string error_;
   RegenStats lastStats_;
   std::vector<Aabb> dirtyBounds_;
   bool fullBuild_ = true;

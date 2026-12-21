@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -17,16 +18,22 @@ struct SDL_Window;
 
 namespace cave {
 
+struct ModelAsset;
 struct MeshPage;
 struct ClusterRange;
+struct ClusterLod;
 struct GpuMesh {
   // Offsets are in indices. Bounds and face samples stay mesh-local.
   std::shared_ptr<MeshPage> page;
   uint32_t pageFirst=0;
+  uint32_t pageVertexFirst=0,vertexCount=0;
   std::shared_ptr<const std::vector<ClusterRange>> clusters;
   SDL_GPUBuffer* vertexBuffer = nullptr;
   SDL_GPUBuffer* indexBuffer = nullptr;
   uint32_t indexCount = 0;
+  SDL_GPUBuffer *skinSource=nullptr,*skinPalette=nullptr;
+  uint32_t skinBytes=0,skinCount=0,skinBones=0;
+  float skinRadius=0;
   uint64_t shadowRevision=0;
   FaceSamples occluders;
   glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
@@ -59,12 +66,26 @@ public:
   SDL_GPUBuffer* CreateBuffer(SDL_GPUBufferUsageFlags usage, uint32_t size);
   bool UploadFailed() const { return uploadFailed_; }
 
+  SDL_GPUTexture* PosePreview(int frame,const ModelAsset&,const std::vector<glm::mat4>&,
+                              glm::mat4 vp,glm::mat4 normal,glm::vec4 tint);
+  bool DispatchSkin(GpuMesh&,const Skeleton&,const std::vector<glm::mat4>&);
+  bool UpdateSkin(GpuMesh& mesh,const std::vector<Vertex>& vertices);
   GpuMesh CreateMesh(const MeshData& mesh);
   // Many meshes in one transfer buffer, one copy pass and one submit.
-  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false,const std::vector<uint8_t>& privateIndices={});
+  std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false,const std::vector<uint8_t>& privateIndices={},
+                                    std::span<const ClusterLod> imports={}, std::span<const Object* const> brushes={});
   void DestroyMesh(GpuMesh& mesh);
 
 private:
+  SDL_GPUGraphicsPipeline* previewPipeline_=nullptr;
+  SDL_GPUTexture *previewColor_=nullptr,*previewDepth_=nullptr;
+  GpuMesh previewMesh_;
+  std::string previewRevision_;
+  int previewFrame_=-1;
+  bool previewFailed_=false;
+  SDL_GPUComputePipeline* skinPipeline_=nullptr;
+  bool skinAttempted_=false;
+  size_t skinBytes_=0;
   size_t packedBytes_=0;
   bool uploadFailed_ = false;
   SDL_GPUDevice* device_ = nullptr;

@@ -30,7 +30,6 @@ void Scatter(std::vector<Surfel>& out, glm::vec3 a, glm::vec3 b, glm::vec3 c,
 std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
     float spacing, const SurfelSet* previous, const std::atomic<bool>* cancel, bool planDensity) const
 {
-  if (!nodes_.empty()) throw std::logic_error("Generate surfels before BVH partitioning");
   if (!std::isfinite(spacing) || spacing <= 0) throw std::invalid_argument("Invalid surfel spacing");
   auto result = std::make_shared<SurfelSet>();
   result->targetSpacing = spacing;
@@ -39,7 +38,7 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
 
   size_t minimum = 0;
   for (const auto& [owner, part] : sources_) {
-    const int sides = triangles_[part.first].surface == Surface::Sheet ? 2 : 1;
+    const int sides = part.surface == Surface::Sheet ? 2 : 1;
     minimum += sides;
     result->area += part.area * sides;
   }
@@ -111,8 +110,7 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
   index = 0;
   for (const auto& [owner, part] : sources_) {
     if (cancel && cancel->load()) return {};
-    const auto& first = triangles_[part.first];
-    const bool sheet = first.surface == Surface::Sheet;
+    const bool sheet = part.surface == Surface::Sheet;
     const double weight = weights.empty() ? 1.0 : weights[index];
     const size_t quota = frozen ? previous->batches[index]->samples.size()/(sheet ? 2 : 1) :
         std::max<size_t>(1, size_t(std::ceil(part.area*density*weight)));
@@ -136,7 +134,7 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
     batch->owner = owner;
     batch->bounds = parts_.at(part.signature);
     batch->signature = part.signature;
-    const auto& material = materials_[first.material];
+    const auto& material = materials_[part.material];
     batch->albedo = glm::vec3(material.params.tint);
     batch->twoSided = sheet;
     batch->samples.reserve(count);
@@ -144,9 +142,10 @@ std::shared_ptr<const SurfelSet> WorldLighting::GenerateSurfels(
     // of forcing the density to follow tessellation.
     double cumulative = 0;
     size_t emitted = 0;
-    for (size_t i = part.first; i < part.end; ++i) {
+    for (uint32_t i = 0; i < part.end; ++i) {
       if (cancel && cancel->load()) return {};
-      const auto& t = triangles_[i];
+      const auto t = At(part,i);
+      if(t.airNormal==glm::vec3(0)) continue;
       cumulative += 0.5 * glm::length(glm::dvec3(glm::cross(t.b-t.a, t.c-t.a)));
       const size_t target = i+1 == part.end ? quota :
           std::min(quota, size_t(std::round(cumulative / part.area * quota)));

@@ -38,19 +38,18 @@ float3 Fogged(float3 color,float3 dir,float distanceM,float2 pixel)
   float endY=eye+dir.y*distanceM;
   float reach=frame.fogVolume.x;
   if (reach<=0) return ApplyFog(color,distanceM,eye,endY,frame.fog,frame.fogHeight);
-  if(frame.fogVolume.w>0) {
-    float4 value=ScreenFog(pixel,dir,distanceM);
-    return color*value.a+value.rgb;
-  }
   float2 uv=(pixel-frame.fogViewport.xy)*frame.fogViewport.zw;
   float slice=FogSliceCoordinate(distanceM,reach);
-  float4 fog=fogField.SampleLevel(fogSampler,float3(uv,slice),0);
+  bool screen=frame.fogVolume.w>0;
+  float4 fog;
+  if(screen) fog=ScreenFog(pixel,dir,distanceM);
+  else fog=fogField.SampleLevel(fogSampler,float3(uv,slice),0);
   if (frame.fogVolume.y==5 && abs(uv.x-.5)<frame.fogViewport.z) return float3(1,1,1);
   // Clamp-to-edge returns the first full cell right at the eye.
-  if (slice<.5/64.) fog=lerp(float4(0,0,0,1),fog,saturate(slice*64.+.5));
+  if (!screen && slice<.5/64.) fog=lerp(float4(0,0,0,1),fog,saturate(slice*64.+.5));
   if (frame.fogVolume.y>1.5 && frame.fogVolume.y<4.5) return fog.rgb;
   if (frame.fogVolume.y==1) return (1.0-saturate(fog.a)).xxx;
-  if (distanceM>reach) {
+  if (!screen && distanceM>reach) {
     float4 h=frame.fogHeight;
     h.z=max(0,h.z-reach);
     float4 tail=frame.fog;

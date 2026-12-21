@@ -222,7 +222,7 @@ TEST_CASE("Layout files from before version 1 still load")
   const json old = json::parse(R"({ "chambers": [ { "id": 1, "name": "A", "pos": [0,0,0], "radius": 6 } ], "nextId": 2 })");
   Layout l;
   old.get_to(l);
-  CHECK(l.version == 2);  // missing fields keep their defaults (LoadLayout reads the file's own version for migration)
+  CHECK(l.version == 3);  // missing fields keep their defaults (LoadLayout reads the file's own version for migration)
   CHECK(l.chambers[0].radius == doctest::Approx(6.0f));
   CHECK(l.chambers[0].yawDeg == doctest::Approx(0.0f));
   CHECK(l.params.floorFillet == doctest::Approx(0.4f));

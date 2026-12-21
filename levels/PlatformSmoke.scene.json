@@ -1,0 +1,173 @@
+{
+  "objects": [
+    {
+      "id": 1,
+      "name": "Floor",
+      "brushType": "Standalone",
+      "transform": {
+        "position": [
+          0,
+          -0.5,
+          -5
+        ],
+        "scale": [
+          32,
+          1,
+          22
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Lamp housing",
+      "brushType": "Standalone",
+      "mobility": "Movable",
+      "transform": {
+        "position": [
+          -2,
+          4.2,
+          -5
+        ],
+        "scale": [
+          0.5,
+          0.22,
+          0.5
+        ]
+      },
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.46,
+          0.1
+        ]
+      }
+    }
+  ],
+  "actors": [
+    {
+      "id": 2,
+      "name": "Shuttle platform",
+      "asset": "Test Platform",
+      "mobility": "Movable",
+      "transform": {
+        "position": [
+          -3,
+          1,
+          -5
+        ]
+      }
+    }
+  ],
+  "lights": [
+    {
+      "id": 5,
+      "name": "Fixed fill",
+      "type": "Point",
+      "position": [
+        0,
+        5,
+        -1
+      ],
+      "intensity": 2,
+      "color": {
+        "rgb": [
+          0.1,
+          0.45,
+          1
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "name": "Traveling spot",
+      "type": "Spot",
+      "position": [
+        -2,
+        4,
+        -5
+      ],
+      "rotationDeg": [
+        -72,
+        90,
+        0
+      ],
+      "range": 10,
+      "spotAngleDeg": 29,
+      "castShadows": true,
+      "lightsFog": true,
+      "intensity": 75,
+      "color": {
+        "rgb": [
+          1,
+          0.61,
+          0.21
+        ]
+      }
+    }
+  ],
+  "render": {
+    "volumetricFog": true,
+    "sun": {
+      "sunIntensity": 0.14
+    },
+    "fogZones": [
+      {
+        "id": 6,
+        "name": "Local mist",
+        "transform": {
+          "position": [
+            -3,
+            2.6,
+            -5
+          ],
+          "scale": [
+            4,
+            4,
+            4
+          ]
+        },
+        "followFloor": false,
+        "density": 0.055,
+        "noise": 0
+      }
+    ]
+  },
+  "playerStart": [
+    0,
+    0.1,
+    2
+  ],
+  "nextId": 7,
+  "organization": [
+    {
+      "key": {
+        "kind": "Light",
+        "id": 4
+      },
+      "parent": {
+        "kind": "Actor",
+        "id": 2
+      }
+    },
+    {
+      "key": {
+        "kind": "Object",
+        "id": 3
+      },
+      "parent": {
+        "kind": "Actor",
+        "id": 2
+      }
+    },
+    {
+      "key": {
+        "kind": "Fog",
+        "id": 6
+      },
+      "parent": {
+        "kind": "Actor",
+        "id": 2
+      }
+    }
+  ]
+}

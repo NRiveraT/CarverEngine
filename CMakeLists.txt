@@ -116,7 +116,7 @@ set(SHADER_OUTPUTS)
 foreach(src IN LISTS SHADER_SOURCES)
   get_filename_component(name ${src} NAME_WE)
   set(stages vert frag)
-  if(name MATCHES "^(fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid)$")
+  if(name MATCHES "^(fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose)$")
     set(stages comp)
   elseif(name STREQUAL "scene_mesh")
     set(stages vert)
@@ -136,9 +136,11 @@ foreach(src IN LISTS SHADER_SOURCES)
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
       COMMAND ${DXC} -spirv -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
+      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/fog_interval.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/static_probes.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
       COMMENT "dxc ${name}.${stage}"
       VERBATIM)
     list(APPEND SHADER_OUTPUTS ${out})
@@ -200,7 +202,12 @@ if(CAVE_TESTS)
   add_executable(CarverEngineTests ${TEST_SOURCES})
   target_link_libraries(CarverEngineTests PRIVATE engine $<TARGET_NAME_IF_EXISTS:carver>)
   add_test(NAME CarverEngineTests COMMAND CarverEngineTests)
+  add_test(NAME PlaySmoke COMMAND CarverEngineTests --test-case=35F*)
+  set_tests_properties(PlaySmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 60)
   # Isolated CPU checks. No app entry point, renderer startup or shader target.
+  add_executable(TerrainTests tests/test_main.cpp tests/test_carver.cpp tests/test_shapes.cpp tests/test_terrain.cpp)
+  target_link_libraries(TerrainTests PRIVATE carver)
+  add_test(NAME TerrainTests COMMAND TerrainTests)
   add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
   target_link_libraries(WorldLightingTests PRIVATE carver)
   # Actors, logic board and the runtime actor world: engine only, no Carver or lighting code.

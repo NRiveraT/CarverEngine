@@ -15,7 +15,7 @@ void RegisterFields(std::vector<BoardField>& fields, const std::string& owner,
     if constexpr (scalar || flag || color || std::is_same_v<V,glm::vec3>) {
       const Port type = scalar ? Port::Number : flag ? Port::Switch : Port::Vector;
       const auto key = owner+"."+path;
-      std::string label = path == "offset" ? "Position" : path == "rotationDeg" ? "Rotation" :
+      std::string label = path == "animSpeed" ? "Animation Speed (m/s)" : path == "offset" ? "Position" : path == "rotationDeg" ? "Rotation" :
                           path == "startEnabled" ? "Enabled" : path == "startMoving" ? "Moving" : path;
       label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
       // Capsule dimensions require rebuilding a physics shape.
@@ -80,6 +80,20 @@ const std::vector<BoardField>& BoardFields()
     boost::mp11::mp_for_each<boost::mp11::mp_iota_c<std::variant_size_v<Component>>>([&](auto index) {
       RegisterComponent<std::variant_alternative_t<index,Component>>(list);
     });
+    list.push_back({"PlayerCamera.offset","PlayerCamera","Position","Player Camera",Port::Vector,true,
+      [](Component& c,BoardValue& v,bool write,unsigned mask){
+        auto& cam=std::get<PlayerCamera>(c);
+        if (!write) {v.pose.position=cam.Position();return;}
+        float* axes[]={&cam.offsetX,&cam.eyeHeight,&cam.offsetZ};
+        for (int k=0;k<3;++k)
+          if ((mask&(1u<<k)) && std::isfinite(v.pose.position[k])) *axes[k]=v.pose.position[k];
+      }});
+    list.push_back({"CharacterMovement.groundSpeed","CharacterMovement","Ground Speed","Character Movement",Port::Number,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<CharacterMovement>(c).groundSpeed;}});
+    list.push_back({"MeshPart.markerReached","MeshPart","Animation Marker","Mesh",Port::Switch,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<MeshPart>(c).markerReached;}});
+    list.push_back({"MeshPart.restart","MeshPart","Restart Animation","Mesh",Port::Switch,true,
+      [](Component& c,BoardValue& v,bool write,unsigned){if(write) std::get<MeshPart>(c).restart=v.number!=0;}});
     return list;
   }();
   return fields;
@@ -106,6 +120,8 @@ static int ResolvePart(const ActorAsset& asset,const BehaviorNode& n)
 
 std::string NodeTitle(const BehaviorNode& n)
 {
+  if (n.op>=Operation::Entry && !n.target.empty())
+    return std::string(DescribeCard(n).label)+" "+n.target;
   if (IsVariable(n.op)) return std::string(n.op==Operation::GetVariable ? "Get " : "Set ")+n.target;
   if (const auto* f = FieldFor(n)) return std::string(n.op == Operation::ReadField ? "Get Component " : "Set Component ")+f->label;
   if (n.op==Operation::ApplyPose) return "Set Actor Local Pose";
@@ -162,28 +178,11 @@ static glm::vec3 Unit(glm::vec3 v)
   float len = glm::length(v);
   return len > 1e-6f ? v/len : glm::vec3(0);
 }
-static glm::vec3 SafeDivide(glm::vec3 x,glm::vec3 y)
-{
-  for (int k=0;k<3;++k) x[k] = std::abs(y[k]) > 1e-6f ? x[k]/y[k] : 0;
-  return x;
-}
 static glm::vec3 Aim(glm::vec3 dir)
 {
   const auto d = Unit(dir);
   if (glm::dot(d,d) == 0) return {};
   return glm::degrees(glm::vec3(std::asin(glm::clamp(d.y,-1.f,1.f)),std::atan2(-d.x,-d.z),0));
-}
-static Transform Compose(const Transform& parent,const Transform& child)
-{
-  const auto r = RotationMatrix(parent.rotationDeg);
-  return {parent.position+r*(parent.scale*child.position),
-          RotationDegFromMatrix(r*RotationMatrix(child.rotationDeg)),parent.scale*child.scale};
-}
-static Transform Relative(const Transform& parent,const Transform& world)
-{
-  const auto inv = glm::transpose(RotationMatrix(parent.rotationDeg));
-  return {SafeDivide(inv*(world.position-parent.position),parent.scale),
-          RotationDegFromMatrix(inv*RotationMatrix(world.rotationDeg)),SafeDivide(world.scale,parent.scale)};
 }
 static Transform Blend(const Transform& a,const Transform& b,float t)
 {
@@ -380,9 +379,9 @@ std::vector<BehaviorNode> NodePalette(const ActorAsset& actor, bool contextual, 
   auto offer = [&](BehaviorNode n) {
     if (contextual && from != Port::None) {
       bool accepts = false;
-      for (int pin : {0,1,2,3}) accepts |= InputPort(n,pin) == from;
+      for (int pin=0;pin<BehaviorNode::pinCount;++pin) accepts |= InputPort(n,pin) == from;
       if (!accepts) return;
-      if (from == Port::ComponentRef && !fromClass.empty() &&
+      if (from == Port::ComponentRef && n.op!=Operation::Attach && n.op!=Operation::ComponentWorld && !fromClass.empty() &&
           (n.op==Operation::SetVariable ? n.binding!=fromClass : !FieldFor(n) || FieldFor(n)->owner!=fromClass)) return;
     }
     palette.push_back(std::move(n));
@@ -395,9 +394,31 @@ std::vector<BehaviorNode> NodePalette(const ActorAsset& actor, bool contextual, 
     if (n.op == Operation::Output && from != Port::None && from != Port::Exec && from != Port::ComponentRef) n.type = from;
     offer(n);
   }
-  for (auto op : {Operation::Tween,Operation::OverlapBegin,Operation::OverlapEnd,Operation::Interact,Operation::InteractEnd,Operation::FilterActor,Operation::ActorPosition}) {
+  for (auto& graph:actor.logic.behaviors) for (auto& source:graph.nodes) {
+    if (source.target.empty() || (source.op!=Operation::Entry && source.op!=Operation::Listen)) continue;
+    BehaviorNode n;
+    n.op=source.op==Operation::Listen?Operation::Emit:graph.inlineOnly?Operation::InlineFragment:Operation::Call;
+    if (source.binding.starts_with("event/")) continue;
+    n.target=source.target;n.type=source.type;
+    n.eventFields=source.eventFields;
+    n.payloadName=source.payloadName;
+    offer(n);
+  }
+  for (const auto& name:ActionNames(actor)) {
+    BehaviorNode n;n.op=Operation::InputAction;n.target=name;offer(n);
+  }
+  for (auto setting:{"Collision","Simulation"}) {
+    BehaviorNode n;n.op=Operation::BodySwitch;n.binding=setting;offer(n);
+  }
+  for (auto op : {Operation::InputAction,Operation::Branch,Operation::FindComponent,Operation::ComponentWorld,
+       Operation::Attach,Operation::AttachActor,Operation::Detach,
+       Operation::ParentActor,Operation::RootActor,Operation::ChildActor,Operation::ChildCount,
+       Operation::GetRelative,Operation::SetRelative,Operation::LineTrace,Operation::TraceActor,Operation::TracePoint,Operation::TraceNormal,Operation::AddImpulse,Operation::AddForce,Operation::Entry,Operation::Return,Operation::Call,Operation::Listen,Operation::Emit,Operation::InlineFragment,Operation::SpawnActor,Operation::DestroyActor,Operation::ActorValid,Operation::SelfActor,Operation::FindActor,Operation::Tween,Operation::OverlapBegin,Operation::OverlapEnd,Operation::Interact,Operation::InteractEnd,Operation::FilterActor,Operation::ActorPosition}) {
     BehaviorNode n;
     n.op=op;
+    if (contextual && actor.kind==ActorKind::Player &&
+        (op==Operation::Attach || op==Operation::AttachActor || op==Operation::Detach || op==Operation::SetRelative)) continue;
+    if (op==Operation::Attach || op==Operation::AttachActor) n.binding="Keep World";
     if (op==Operation::FilterActor) n.binding="Any";
     if (VolumeEvent(op)) {
       for (const auto& c:actor.components) {

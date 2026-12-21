@@ -2,16 +2,24 @@
 #include "CarverEditor.h"
 #include <live/Inspector.h>
 #include <carver/WorldLighting.h>
+#include <carver/LightTiles.h>
+#include <engine/scene/BakeFile.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 
 namespace cave {
 using namespace carver;
 
 namespace {
+// Hardware checks always read private copies, never the author's caches.
+std::string CheckPrefix(const std::string& scene) {
+  return "build/Release/"+std::filesystem::path(scene).filename().stem().stem().string();
+}
+
 bool SameEmitter(const Light& a, const Light& b)
 {
   return a.enabled == b.enabled && a.type == b.type && a.position == b.position &&
@@ -23,6 +31,7 @@ bool SameEmitter(const Light& a, const Light& b)
 bool SameOccluder(const Object& a, const Object& b)
 {
   return a.id == b.id && a.model==b.model && inspect::Same(a.overrides,b.overrides) && inspect::Same(a.faceMaterials,b.faceMaterials) && a.material == b.material && a.albedo.rgb == b.albedo.rgb && a.shape == b.shape && a.brushType == b.brushType &&
+         a.bevels == b.bevels && a.cutBevels == b.cutBevels &&
          a.transform.position == b.transform.position && a.transform.scale == b.transform.scale &&
          a.transform.rotationDeg == b.transform.rotationDeg;
 }
@@ -30,20 +39,56 @@ bool SameOccluder(const Object& a, const Object& b)
 
 std::string CarverEditor::BakeStatus() const
 {
-  if (skyJob_) return "Baking world probes";
-  if (skyKey_!=skyRevision_) return "Waiting for stable world geometry";
+  if (skyJob_) return "Preparing lighting for moving objects";
+  if (skyKey_!=skyRevision_) return "Waiting for level changes";
   if (!skyError_.empty()) return skyError_;
+  if (finalQueued_) return "Waiting to bake";
+  if (finalRunning_) {
+    if(surfelCancel_->load()) return "Stopping bake";
+    if(restoring_) return "Loading lighting";
+    if(estimating_) return "Checking memory";
+    auto percent=traceProgress_->load();
+    if(percent>=98) return "Finishing bake";
+    return "Baking   "+std::to_string(percent)+"%";
+  }
   if (surfelJob_.valid()) {
+    if(pathMode_ && !finalRunning_) return "Updating reflections";
     if(refreshingProbes_) return "Updating reflection probes";
     unsigned p=traceProgress_->load();
-    if (tracingPreview_) return "Large scene preview   "+std::to_string(p)+"%";
-    return p==100 ? "Filtering and packing surface lighting" :
-      "Tracing surface lighting   "+std::to_string(p)+"%";
+    if (tracingPreview_) return "Preparing preview   "+std::to_string(p)+"%";
+    return p==100 ? "Finishing preview" :
+      "Updating preview   "+std::to_string(p)+"%";
   }
   if (!surfelError_.empty()) return surfelError_;
+  if(pathMode_) {
+    if(auto* result=Surfels();result && result->tiles)
+      return result->tiles->restored ? "Saved lighting loaded" : "Lighting baked and saved";
+    return missingTiles_.empty() ? "Checking saved lighting" : missingTiles_;
+  }
   if(probeUpdates_.Pending()) return "Reflection update queued";
-  if (!Surfels()) return "Waiting for surface lighting";
-  return "Probes ready. Surface passes completed   "+std::to_string(Surfels()->completedPasses);
+  if (surfelInput_.standalone && Surfels()) return "Reflections ready";
+  if (!Surfels()) return "Preparing preview";
+  return probeMode_ ? "Static probes ready" : "Approximate lighting ready";
+}
+
+void CarverEditor::SelectTileView(App& app)
+{
+  const int mode=app.view.mode==ViewMode::BakeLoss ? 15 : app.view.mode==ViewMode::SurfelLighting ? app.surfaceDiagnostic:0;
+  if(!app.surfelPreview || !surfels_ || !surfels_->tiles || (mode!=6 && mode!=7 && mode!=11 && mode!=15)) {
+    diagnosticSource_.reset();
+    app.tileView.reset();
+    app.tileViewMode=0;
+    return;
+  }
+  if(app.tileViewMode==mode && diagnosticSource_.lock()==surfels_) return;
+  app.tileView.reset();
+  diagnosticSource_=surfels_;
+  app.tileViewMode=mode;
+  try {
+    app.tileView=TileDiagnostic(*surfels_,mode);
+  } catch(const std::exception& e) {
+    SDL_Log("Lighting diagnostic unavailable: %s",e.what());
+  }
 }
 
 void CarverEditor::UpdateSkyVolume(App& app)
@@ -59,23 +104,49 @@ void CarverEditor::UpdateSkyVolume(App& app)
     for (auto& stamp:skyPaint_) if (!field.Add(stamp)) break;
     paintRuns_.clear();
     paintedTriangles=0;
-    if (!skyPaint_.empty()) for (auto& [key,chunk]:mesher_.Chunks()) {
-      auto runs=PaintRuns(chunk.mesh,field);
+    for (auto& [key,chunk]:mesher_.Chunks()) {
+      if (skyPaint_.empty() && chunk.terrainSlots.empty()) continue;
+      auto runs=PaintRuns(chunk.mesh,field,chunk.terrainSlots);
       for (auto& run:runs) if (!run.slot.empty()) paintedTriangles+=run.count/3;
       if (!runs.empty()) paintRuns_.emplace(key,std::move(runs));
     }
   }
-  if (repaint || !skyRevision_ || !inspect::Same(skyModels_,app.scene.models) || skyMaterials_.cached != pages || !inspect::Same(skyMaterials_,app.scene.materials) || skyScene_ != app.options.scenePath || skyBuild_ != buildCount_ ||
-      skySun_ != sun || !std::equal(objects.begin(), objects.end(), skyObjects_.begin(), skyObjects_.end(), SameOccluder)) {
-    skyObjects_ = objects;
+  AppendBakeDraws(app.scene.actors,app.actorAssets,pendingActors_);
+  std::erase_if(pendingActors_,[&](const ActorDraw& a){return IsSkinned(app.scene,a.modelAsset);});
+  auto contributes=[&](const Object& o){ return o.Baked() && o.castShadows && !IsSkinned(app.scene,o.model); };
+  auto previous=skyObjects_.begin();
+  bool changed=false;
+  for (const auto& o:objects) if (contributes(o)) {
+    if (previous==skyObjects_.end() || !SameOccluder(o,*previous++)) { changed=true; break; }
+  }
+  // Clip imports change immutable model revisions, never baked geometry.
+  auto bakeModel=[](const ModelAsset& asset) {
+    const auto* mesh=asset.Geometry();
+    return !mesh || !mesh->skin;
+  };
+  auto priorModel=skyModels_.begin();
+  for (const auto& asset:app.scene.models) if (bakeModel(asset)) {
+    if (priorModel==skyModels_.end() || !inspect::Same(*priorModel++,asset)) {
+      changed=true;
+      break;
+    }
+  }
+  if (changed || previous!=skyObjects_.end() || pendingActors_!=skyActors_ ||
+      repaint || !skyRevision_ || priorModel!=skyModels_.end() || skyMaterials_.cached != pages || !inspect::Same(skyMaterials_,app.scene.materials) || skyScene_ != app.options.scenePath || skyBuild_ != buildCount_ ||
+      skySun_ != sun) {
+    skyObjects_.clear();
+    std::copy_if(objects.begin(),objects.end(),std::back_inserter(skyObjects_),contributes);
+    skyActors_=pendingActors_;
     skyMaterials_ = app.scene.materials;
-    skyModels_=app.scene.models;
+    skyModels_.clear();
+    std::copy_if(app.scene.models.begin(),app.scene.models.end(),std::back_inserter(skyModels_),bakeModel);
     for (auto& m:skyModels_) m.mesh.reset();
     skySun_ = sun;
     skyScene_ = app.options.scenePath;
     skyBuild_ = buildCount_;
     skySettleAt_ = now + 120;
     ++skyRevision_;
+    finalError_.clear();
   }
   const bool settled = now >= skySettleAt_ && now >= settleAt_ && !mesher_.Busy() &&
                        layoutRevision_ == requestedRevision_;
@@ -87,11 +158,79 @@ void CarverEditor::UpdateSkyVolume(App& app)
     }
     if (now>=floorSettleAt_) app.renderer.fogFloors.Update(skyRevision_,app.scene,mesher_.Chunks());
   }
+  if(app.options.tileCheck>=0) {
+    // Automation is read-only. No background preview, sky bake or capture
+    // jobs compete with the measured frames. Verify against the live scene.
+    if(!settled || app.tileCheckReady || app.tileCheckFailed) return;
+    try {
+      // A static imported scene can have no terrain at all. Its world
+      // signature and both checksums are still required below.
+      if(!mesher_.Error().empty()) throw std::runtime_error(mesher_.Error());
+      if(skyKey_!=skyRevision_) {
+        WorldLighting world(app.scene,mesher_.Chunks(),skyActors_);
+        SkyVisibilitySettings settings;
+        settings.cell=.5f;
+        settings.maxCells=500000;
+        SkyUpdate update;
+        app.skyVolume=world.Bake(sun,settings,nullptr,skyStats_,update,CheckPrefix(skyScene_)+".lighting",true);
+        if(!app.skyVolume || !skyStats_.diskHit) throw std::runtime_error("Missing matching sky probe cache");
+        skyKey_=skyRevision_;
+      }
+      // Exercise normal editor scheduling and publication. The only test
+      // override is the isolated read-only path. Static probes run in
+      // memory during startup. Neither check writes a lighting cache.
+      UpdateSurfels(app,settled);
+      if(surfelJob_.valid()) return;
+      if(app.options.staticProbeGI) {
+        if(!surfelError_.empty()) throw std::runtime_error(surfelError_);
+        if(!Surfels()) return;
+        if(!surfels_->preview || surfels_->preview->layout!=SurfaceLayout::StaticProbes)
+          throw std::runtime_error("Static probes unavailable");
+      } else if(!Surfels() || !surfels_->tiles || !surfels_->tiles->restored)
+        throw std::runtime_error(missingTiles_.empty() ? "Automatic tile restore failed" : missingTiles_);
+      if(app.options.tileCheck!=0) app.surfelPreview=surfels_->preview;
+      if(app.options.tileCheck>=16) {
+        const auto& f=surfels_->reflections;
+        if(!f || !f->Valid()) throw std::runtime_error("No reflection captures");
+        app.renderer.SetReflections(f);
+        // Check 17 exercises the same Lit composition as the editor, including probes.
+        if(app.options.tileCheck==16) app.view.mode=ViewMode::ReflectionCoverage;
+        if(!app.renderer.ProbesResident()) return;
+      } else if(app.options.staticProbeGI && app.options.tileCheck==8) {
+        app.view.mode=ViewMode::Surfels;
+      } else if(app.options.tileCheck==13) {
+        app.view.mode=ViewMode::ClusterLod;
+        app.renderer.driven.options.clusterColors=false;
+      } else if(app.options.tileCheck>=6) {
+        app.view.mode=app.options.tileCheck==12 ? ViewMode::BakeReconstruction :
+                      app.options.tileCheck==14 ? ViewMode::BakePrecision :
+                      app.options.tileCheck==15 ? ViewMode::BakeLoss : ViewMode::SurfelLighting;
+        app.surfaceDiagnostic=app.options.tileCheck<12 ? app.options.tileCheck:0;
+        app.indirectGain=2.f;
+        SelectTileView(app);
+      }
+      app.view.show.grid=false;
+      app.tileCheckReady=true;
+      if(!app.options.staticProbeGI) SDL_Log("Validated %.0f cm, %u paths, %u tiles, %zu placed triangles",
+              100*surfels_->targetSpacing,surfels_->pathSamples,surfels_->preview->pageCount,skyStats_.triangles);
+    } catch(const std::exception& e) {
+      SDL_Log("Tile validation failed: %s",e.what());
+      // The supervised process has no console. Keep the failed check
+      // next to the requested capture without touching authoring data.
+      if(!app.options.screenshotPath.empty())
+        std::ofstream(app.options.screenshotPath+".timing.txt")<<"Tile validation failed. "<<e.what()<<"\n";
+      app.tileCheckFailed=true;
+      app.quit=true;
+    }
+    return;
+  }
   UpdateSurfels(app, settled);
   // Keep the last complete atlas resident through a lighting-only edit.
   // An obsolete geometry snapshot must never shade newly placed surfaces.
   app.surfelPreview = settled && surfels_ && publishedGeometry_ == skyRevision_ ? surfels_->preview : nullptr;
-  if(!app.surfelPreview || !app.scene.render.hybridLighting) app.renderer.SetReflections(nullptr);
+  SelectTileView(app);
+  if(!settled || !surfels_ || publishedGeometry_!=skyRevision_ ||
+     (!app.options.staticProbeGI && !app.scene.render.UsesSurfaces() && !surfelInput_.standalone)) app.renderer.SetReflections(nullptr);
   else if(!probeUpdates_.Pending()) app.renderer.SetReflections(surfels_->reflections);
   if (skyJob_) {
     if (!settled || skyJob_->key != skyRevision_) skyJob_->cancel->store(true);
@@ -115,83 +254,149 @@ void CarverEditor::UpdateSkyVolume(App& app)
   }
   if (!settled || skyKey_ == skyRevision_ || surfelJob_.valid()) return;
 
-  auto job = std::make_unique<SkyJob>();
-  job->key = skyRevision_;
-  job->cancel = std::make_shared<std::atomic<bool>>(false);
-  job->stats = std::make_shared<SkyVisibilityStats>();
-  job->update = std::make_shared<SkyUpdate>();
-  job->update->previous = skyCache_;
-  std::string path;
-  skyError_.clear();
-  if (!forceBake_ && !skyScene_.empty() && !app.options.exitAfterFrames)
-    path = skyScene_ + ".lighting";
-  WorldLighting snapshot(app.scene, mesher_.Chunks());
-  job->result = std::async(std::launch::async,
-      [world = std::move(snapshot), path, sun, update = job->update, cancel = job->cancel, stats = job->stats]() mutable {
-        SkyVisibilitySettings settings;
-        settings.cell = 0.5f;
-        settings.maxCells = 500000;
-        return world.Bake(sun, settings, cancel.get(), *stats, *update, path);
-      });
-  skyJob_ = std::move(job);
+  try {
+    auto job = std::make_unique<SkyJob>();
+    job->key = skyRevision_;
+    job->cancel = std::make_shared<std::atomic<bool>>(false);
+    job->stats = std::make_shared<SkyVisibilityStats>();
+    job->update = std::make_shared<SkyUpdate>();
+    job->update->previous = skyCache_;
+    std::string path;
+    skyError_.clear();
+    if (!skyScene_.empty() && !app.options.exitAfterFrames)
+      path = skyScene_ + ".lighting";
+    WorldLighting snapshot(app.scene, mesher_.Chunks(), skyActors_);
+    bakeCounts_=snapshot.Counts();
+    job->result = std::async(std::launch::async,
+        [world = std::move(snapshot), path, sun, force=forceBake_, update = job->update, cancel = job->cancel, stats = job->stats]() mutable {
+          SkyVisibilitySettings settings;
+          settings.cell = 0.5f;
+          settings.maxCells = 500000;
+          return world.Bake(sun, settings, cancel.get(), *stats, *update, path,false,force);
+        });
+    skyJob_ = std::move(job);
+  } catch(const std::exception& e) {
+    bakeCounts_={};
+    skyError_=e.what();
+    skyKey_=skyRevision_;
+  }
 }
 
 void CarverEditor::UpdateSurfels(App& app, bool settled)
 {
+  const auto& render=app.scene.render;
+  const bool check=app.options.tileCheck>=0;
+  const bool probes=app.options.staticProbeGI;
+  const bool path=!probes && (check || render.PathTraced());
+  const bool switching=path!=pathMode_ || probes!=probeMode_;
+  const bool edited=path && requestedBake_!=render.pathBake;
+  if(switching || edited) {
+    // Drain the old future before starting another snapshot. A completed
+    // preview is never a valid path result, or vice versa.
+    if(surfelCancel_) surfelCancel_->store(true);
+    pathMode_=path;
+    probeMode_=probes;
+    requestedBake_=render.pathBake;
+    tileEstimate.clear();
+    missingTiles_.clear();
+    finalError_.clear();
+    surfelError_.clear();
+    restoreAttempt_=0;
+    ++lightingRevision_;
+    surfelSettleAt_=SDL_GetTicks()+120;
+    if(switching || !Surfels() || !surfels_->tiles) {
+      surfels_.reset();
+      surfelKey_=publishedGeometry_=0;
+      surfelRepack_=publishedPreview_=false;
+    } else {
+      // The inspector edits the NEXT bake. Keep showing a valid result
+      // while the author tries different settings or checks memory.
+      restoreAttempt_=skyRevision_;
+      restoreLight_=lightingRevision_;
+    }
+  }
+  if(publishedGeometry_!=skyRevision_ && restoreAttempt_!=skyRevision_) tileEstimate.clear();
   // Keep a completed solve while comparing with probes. Opening the probe
   // view alone should never schedule a surfel solve.
   const bool comparing = app.view.mode == ViewMode::ProbeLighting && (surfels_ || surfelJob_.valid());
-  const bool active = app.scene.render.hybridLighting || (app.CurrentMode() == Mode::Edit &&
+  const bool standalone=!probes && !path && !render.UsesSurfaces() && std::any_of(
+      app.scene.render.reflectionProbes.begin(),app.scene.render.reflectionProbes.end(),
+      [](const ReflectionProbe& p){ return p.enabled; });
+  const bool active = probes || path || standalone || render.UsesSurfaces() || (app.CurrentMode() == Mode::Edit &&
       (app.view.mode == ViewMode::Surfels || app.view.mode == ViewMode::SurfelLighting || comparing));
   // Lighting-only edits invalidate transport without invalidating the volume
   // or discarding reusable geometry. Never publish a superseded job.
   if (active) {
     const auto& scene = app.scene;
     const auto& sun = scene.render.sun;
+    if (standalone!=surfelInput_.standalone) {
+      if (surfelCancel_) surfelCancel_->store(true);
+      surfels_.reset();
+      surfelKey_=publishedGeometry_=0;
+      surfelRepack_=false;
+      surfelError_.clear();
+    }
     const auto sunlight = sun.sunColor.rgb * sun.sunIntensity;
     const auto top = sun.skyTop.rgb * scene.render.ambient;
     const auto horizon = sun.skyHorizon.rgb * scene.render.ambient;
     const auto ground = sun.ground.rgb * scene.render.ambient;
     const auto layout = static_cast<SurfaceLayout>(std::clamp(scene.render.surfaceLayout,0,3));
-    const float spacing = std::clamp(scene.render.surfelSpacing,0.05f,0.5f);
-    if (layout != surfelLayout_) {
+    const float spacing = (probes || standalone || path) ? .35f : std::clamp(scene.render.surfelSpacing,0.05f,0.5f);
+    if (!probes && !path && !standalone && layout != surfelLayout_) {
       surfelLayout_ = layout;
       // Repack only if the immutable solve still represents this scene.
-      if (Surfels()) surfelRepack_ = true;
+      surfelRepack_=Surfels() && !surfels_->pathSamples;
+      ++lightingRevision_;
       if (surfelCancel_) surfelCancel_->store(true);
       surfelKey_ = 0;
     }
+    // Keep moving emitters out of both the bake key and the bake itself.
+    std::vector<Light> baked;
+    app.Motion().AppendLights(scene.lights,baked,false);
     const auto& old = surfelInput_.lights;
-    const float smoothing = std::clamp(scene.render.bounceSmoothing,0.f,1.f);
-    const bool adaptive = scene.render.adaptiveLighting && layout == SurfaceLayout::Continuous;
-    const unsigned capturePass=1u<<std::clamp(scene.render.refinementLevel,0,3);
+    // Path filtering is an authoring parameter applied only by the next job.
+    const float smoothing = (probes || path) ? 1.f : std::clamp(scene.render.bounceSmoothing,0.f,1.f);
+    const bool adaptive = !probes && !path && !standalone && scene.render.adaptiveLighting && layout == SurfaceLayout::Continuous;
+    const unsigned capturePass=(probes || standalone || path) ? 1u : 1u<<std::clamp(scene.render.refinementLevel,0,3);
     if(probeUpdates_.Observe(scene.render,SDL_GetTicks())) {
-      surfelInput_.automatic=probeUpdates_.automatic;
+      surfelInput_.automatic=!standalone && probeUpdates_.automatic;
       surfelInput_.captures=probeUpdates_.probes;
       // Do not throw away a lighting solve when a probe is dragged.
       if(refreshingProbes_ && surfelCancel_) surfelCancel_->store(true);
     }
-    const bool lightingChanged=capturePass!=surfelInput_.capturePass ||
+    const bool lightingChanged=switching || standalone!=surfelInput_.standalone || capturePass!=surfelInput_.capturePass ||
         adaptive != surfelInput_.adaptive || smoothing != surfelInput_.smoothing || spacing != surfelSpacing_ || surfelInput_.sunDirection != skySun_ || surfelInput_.sunlight != sunlight ||
         surfelInput_.skyTop != top || surfelInput_.skyHorizon != horizon || surfelInput_.ground != ground ||
-        !std::equal(old.begin(), old.end(), scene.lights.begin(), scene.lights.end(), SameEmitter);
+        !std::equal(old.begin(), old.end(), baked.begin(), baked.end(), SameEmitter);
     if(lightingChanged) {
+      if(path || probes) {
+        surfels_.reset();
+        publishedGeometry_=0;
+        missingTiles_.clear();
+        tileEstimate.clear();
+      }
+      ++lightingRevision_;
+      finalError_.clear();
       publishedPreview_=false;
       surfelSpacing_ = spacing;
       surfelRepack_ = false;
-      surfelInput_ = {skySun_, sunlight, top, horizon, scene.lights, smoothing, adaptive,scene.render.autoReflections,scene.render.reflectionProbes,capturePass,false,ground};
+      surfelInput_ = {skySun_, sunlight, top, horizon, std::move(baked), smoothing, adaptive,!standalone && scene.render.autoReflections,scene.render.reflectionProbes,capturePass,false,ground,standalone};
       if (surfelCancel_) surfelCancel_->store(true);
       surfelKey_ = 0;
       surfelSettleAt_ = SDL_GetTicks() + 120;
     }
   }
+  if(!path) CancelFinal();
+  if (!skyError_.empty()) finalQueued_=false;
   if (!active) {
+    restoreAttempt_=0;
+    surfelInput_.standalone=false;
     surfels_.reset();
     surfelKey_ = 0;
     surfelError_.clear();
     surfelRepack_ = false;
   }
-  const unsigned target = 1u << std::clamp(app.scene.render.refinementLevel,0,3);
+  const unsigned target = (probes || standalone || path) ? 1u : 1u << std::clamp(app.scene.render.refinementLevel,0,3);
   if (Surfels() && surfels_->completedPasses > target) {
     // A lower target is also useful for comparing against the preview.
     if (surfelCancel_) surfelCancel_->store(true);
@@ -199,14 +404,36 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
     surfelSettleAt_ = SDL_GetTicks() + 120;
   }
   if (surfelJob_.valid()) {
-    if (!refreshingProbes_ && Surfels() && (surfels_->completedPasses >= target || app.CurrentMode() != Mode::Edit))
+    if (!finalRunning_ && !refreshingProbes_ && Surfels() && (surfels_->completedPasses >= target || app.CurrentMode() != Mode::Edit))
       surfelCancel_->store(true);
-    if (!active || !settled || surfelPending_ != skyRevision_) surfelCancel_->store(true);
-    if (surfelJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (!active || !settled || surfelPending_ != skyRevision_ || pendingLight_!=lightingRevision_) surfelCancel_->store(true);
+    // A read-only probe check rebuilds the captures after loading the
+    // diffuse cache. Yield to the worker during unmeasured startup only.
+    // Interactive frames never wait. The process and frame guards still apply.
+    const auto wait=std::chrono::milliseconds(app.options.tileCheck>=16 || (check && probes) ? 175 : 0);
+    if (surfelJob_.wait_for(wait) != std::future_status::ready) return;
+    const bool wasFinal=finalRunning_,wasEstimate=estimating_,wasRestore=restoring_;
+    restoring_=estimating_=false;
+    finalRunning_=false;
     try {
       auto data = surfelJob_.get();
       if (!surfelCancel_->load() && data) {
+        if(wasFinal && (!path || skyRevision_!=surfelPending_ ||
+                        pendingLight_!=lightingRevision_)) return;
+        if(wasEstimate) {
+          const auto percent=(100*data->preview->pageCount+8639)/8640;
+          tileEstimate="Uses "+std::to_string(percent)+"% of the lighting map.";
+          if(data->tiles && data->tiles->projectedChunks)
+            tileEstimate+=" Some terrain will use lower detail lighting. Curved surfaces may show seams.";
+          return;
+        }
+        if(wasFinal) missingTiles_.clear();
+        if(path && data->preview && !data->tiles) {
+          finalError_="Cannot use this surface lighting. Bake again.";
+          return;
+        }
         if(!repacking_) probeUpdates_.Publish();
+        if(wasFinal) { finalError_.clear(); surfelError_.clear(); }
         publishedPreview_=tracingPreview_;
         publishedGeometry_ = surfelPending_;
         surfels_ = std::move(data);
@@ -216,6 +443,14 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
       }
     } catch (const std::exception& e) {
       if (!surfelCancel_->load()) {
+        if(wasRestore) {
+          missingTiles_=e.what();
+          return;
+        }
+        if(wasFinal) {
+          finalError_=e.what();
+          return;
+        }
         if (tracingPreview_ && !refreshingProbes_) {
           SDL_Log("Coarse lighting unavailable, continuing at requested resolution: %s",e.what());
           return;
@@ -227,22 +462,46 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
     }
   }
   // Serialize snapshots with the lighting worker to bound transient memory.
-  if (!active || !settled || skyJob_ || skyKey_ != skyRevision_) return;
+  if (!active || !settled || skyJob_ || skyKey_ != skyRevision_ || !skyError_.empty()) return;
   const auto now=SDL_GetTicks();
-  // A coarse preview is a valid capture source at its own spacing.
-  const bool refresh=probeUpdates_.Pending() && surfels_ && publishedGeometry_==skyRevision_ &&
+  auto tilePath=[&] {return (check?CheckPrefix(skyScene_):skyScene_)+".lighttiles";};
+  bool restore=false;
+  if(!finalQueued_ && path && (!app.options.exitAfterFrames || check) &&
+      (restoreAttempt_!=skyRevision_ || restoreLight_!=lightingRevision_)) {
+    if(!check && now<surfelSettleAt_) return;
+    restoreAttempt_=skyRevision_;
+    restoreLight_=lightingRevision_;
+    std::error_code ec;
+    restore=!skyScene_.empty() && std::filesystem::is_regular_file(tilePath(),ec);
+    if(!restore) missingTiles_="No saved bake. Choose Bake lighting.";
+    if(restore) {
+      finalQueued_=true;
+      estimateQueued_=false;
+    }
+  }
+  if(check && !probes && !restore) return;
+  // A missing or invalid path bake never starts the interactive solver.
+  // Direct-only reflection captures may still run independently.
+  const bool directOnly=path && !finalQueued_ && (!Surfels() || !surfels_->tiles);
+  if(directOnly) {
+    if(!surfelInput_.automatic && surfelInput_.captures.empty()) return;
+    if(surfelKey_==skyRevision_ && (!probeUpdates_.Pending() || !surfelError_.empty())) return;
+  }
+  const bool refresh=!directOnly && !finalQueued_ && probeUpdates_.Pending() && surfels_ && publishedGeometry_==skyRevision_ &&
       (Surfels() || publishedPreview_) && !surfelRepack_ && surfelError_.empty();
-  if(refresh ? !probeUpdates_.Ready(now) : now<surfelSettleAt_) return;
-  const bool refine = !refresh && surfelKey_ == skyRevision_;
+  if(!finalQueued_ && !refresh && Surfels() && surfels_->pathSamples) return;
+  if(!restore && !(probes && check) && (refresh ? !probeUpdates_.Ready(now) : now<surfelSettleAt_)) return;
+  const bool refine = !path && !finalQueued_ && !refresh && surfelKey_ == skyRevision_;
   if (refine && (!surfels_ || !surfels_->completedPasses || surfels_->completedPasses >= target ||
                  app.CurrentMode() != Mode::Edit || !surfelError_.empty())) return;
   surfelError_.clear();
-  const bool repack = surfelRepack_ && surfels_ && surfelPending_ == skyRevision_;
+  const bool repack = !finalQueued_ && surfelRepack_ && surfels_ && surfelPending_ == skyRevision_;
   surfelRepack_ = false;
   refreshingProbes_=refresh;
   repacking_=repack;
   probeUpdates_.Begin();
   surfelPending_ = skyRevision_;
+  pendingLight_=lightingRevision_;
   surfelCancel_ = std::make_shared<std::atomic<bool>>(false);
   traceProgress_=std::make_shared<std::atomic<unsigned>>(repack?100u:0u);
   tracingPreview_=false;
@@ -256,22 +515,80 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
         });
     return;
   }
-  WorldLighting snapshot(app.scene, mesher_.Chunks());
-  float spacing=refresh ? surfels_->targetSpacing : surfelSpacing_;
-  if (surfelLayout_==SurfaceLayout::Continuous && !refine && previewRevision_!=skyRevision_ &&
-      publishedGeometry_!=skyRevision_) {
-    spacing=snapshot.PreviewSpacing(spacing);
-    tracingPreview_=spacing>surfelSpacing_;
-    if (tracingPreview_) previewRevision_=skyRevision_;
+  finalRunning_=finalQueued_;
+  restoring_=restore;
+  estimating_=finalRunning_ && !restore && estimateQueued_;
+  if(finalRunning_ && !estimating_) {
+    restoreAttempt_=skyRevision_;
+    restoreLight_=lightingRevision_;
+    if(!Surfels() || !surfels_->tiles) missingTiles_="No active bake. Choose Bake lighting.";
   }
-  surfelInput_.capturesOnly=refresh;
-  if(refresh) tracingPreview_=publishedPreview_;
-  auto prior=surfels_;
-  if (!refresh && (tracingPreview_ || (prior && prior->targetSpacing!=spacing))) prior.reset();
-  surfelJob_ = std::async(std::launch::async,
-      [world = std::move(snapshot), prior = std::move(prior), cancel = surfelCancel_, input = surfelInput_,
-       spacing, layout = surfelLayout_, refine, progress=traceProgress_]() mutable {
-        return world.SolveSurfels(spacing,input,prior.get(),cancel.get(),layout,refine,progress.get());
-      });
+  finalQueued_=false;
+  try {
+    WorldLighting snapshot(app.scene, mesher_.Chunks(), skyActors_);
+    float spacing=refresh ? surfels_->targetSpacing : surfelSpacing_;
+    if(finalRunning_) spacing=std::clamp(requestedBake_.spacingCm,5,1000)*.01f;
+    if (!probes && !path && !finalRunning_ && !standalone && surfelLayout_==SurfaceLayout::Continuous && !refine && previewRevision_!=skyRevision_ &&
+        publishedGeometry_!=skyRevision_) {
+      spacing=snapshot.PreviewSpacing(spacing);
+      tracingPreview_=spacing>surfelSpacing_;
+      if (tracingPreview_) previewRevision_=skyRevision_;
+    }
+    surfelInput_.capturesOnly=refresh;
+    if(refresh) tracingPreview_=publishedPreview_;
+    auto input=surfelInput_;
+    if(probes && check && app.options.tileCheck<16) {
+      input.automatic=false;
+      input.captures.clear();
+    }
+    if(finalRunning_) {
+      bakefile::Header header{};
+      const bool mappedMeshes=!restore || (bakefile::ReadHeader(tilePath(),header) && header.version>=bakefile::precise);
+      snapshot.CaptureTerrain(mesher_.Chunks(),mappedMeshes ? &app.scene:nullptr,restore ? header.spacing:spacing,
+                              mesher_.LastSdf().get(),restore ? header.version:bakefile::current);
+      input.pathSamples=std::clamp(requestedBake_.samples,1,4096);
+      input.pathDepth=std::clamp(requestedBake_.bounces,1,12);
+      input.smoothing=std::clamp(requestedBake_.smoothing,0.f,1.f);
+      if(skyScene_.empty() || (app.options.exitAfterFrames && !check))
+        throw std::runtime_error("Save the level before baking.");
+      input.tiles=std::make_shared<TileRequest>(TileRequest{tilePath(),restore,estimating_,!check});
+      if(check && app.options.tileCheck<16) {input.automatic=false;input.captures.clear();}
+    } else if(directOnly) input.standalone=true;
+    // Placement must see the same routes during a capture-only refresh,
+    // interactive solve, new bake and cache restore.
+    if(input.automatic && !estimating_) snapshot.CapturePassages(mesher_.LastSdf().get());
+    auto prior=surfels_;
+    if(directOnly || finalRunning_ || (!refresh && prior && prior->pathSamples)) prior.reset();
+    if (!refresh && (tracingPreview_ || (prior && prior->targetSpacing!=spacing))) prior.reset();
+    surfelJob_ = std::async(std::launch::async,
+        [world = std::move(snapshot), prior = std::move(prior), cancel = surfelCancel_, input = std::move(input),
+         probes, spacing, layout = surfelLayout_, refine, progress=traceProgress_]() mutable -> std::shared_ptr<const SurfelSet> {
+          if(probes) {
+            // Share the existing serialized worker and revision checks. Moving
+            // a reflection box can reuse the field without tracing it again.
+            auto field=input.capturesOnly && prior ? std::make_shared<SurfelSet>(*prior) :
+                        world.BakeStaticProbes(input,cancel.get(),progress.get());
+            if(!field || cancel->load()) return {};
+            field->reflections.reset();
+            if(input.automatic || !input.captures.empty()) {
+              input.standalone=true;
+              input.capturesOnly=false;
+              auto captures=world.SolveSurfels(.5f,input,nullptr,cancel.get());
+              if(captures) field->reflections=captures->reflections;
+            }
+            return field;
+          }
+          return world.SolveSurfels(spacing,input,prior.get(),cancel.get(),layout,refine,progress.get());
+        });
+  } catch(const std::exception& e) {
+    if(finalRunning_) {
+      finalRunning_=false;
+      finalError_=e.what();
+      if(restore) missingTiles_="Lighting unavailable.";
+      return;
+    }
+    surfelError_=e.what();
+    surfelKey_=surfelPending_;
+  }
 }
 }  // namespace cave

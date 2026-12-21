@@ -198,6 +198,7 @@ void CarverEditor::Connect(App& app, uint32_t fromChamber, AttachKind kind, uint
     p.fromAttach = {AttachKind::Chamber, a.id, FacingS(a, at), 0.0f};
     p.toAttach = {AttachKind::Passage, host.id, dist, 0.0f};
   }
+  if (layout_.background==Background::Empty && a.shell.Exposed()) p.shell.mode=RockMode::Exposed;
   Route(app, p);
   layout_.passages.push_back(p);
   passage_ = p.id;
