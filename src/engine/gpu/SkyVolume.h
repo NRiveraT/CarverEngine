@@ -70,6 +70,8 @@ struct SkyVolume {
   glm::vec3 origin{0.0f};  // world position of the grid's min corner
   float cell = 1.0f;       // metres per texel
   glm::ivec3 dims{0};
+  // Nonzero only for an indexed static grid. dims is always the upload shape.
+  glm::ivec3 probeGrid{0};
   // Four RGBA8 slabs stacked in Z. The reference SDF bake uses only slab 0.
   static constexpr int worldStride = 16;
   // 1: sun bounce RGB, weighted plane distance. 2: weighted albedo and weight.
@@ -108,7 +110,14 @@ inline bool ValidSurfaceVolume(const SkyVolume& v)
   if (v.layout==SurfaceLayout::StaticProbes) {
     // Each grid point owns a 4x4 tile of directional irradiance and visibility.
     const size_t pixels=size_t(d.x)*d.y*d.z;
-    return d.x>=8 && d.y>=8 && d.z>=2 && d.x%4==0 && d.y%4==0 &&
+    const auto g=v.probeGrid;
+    if(g!=glm::ivec3(0)) {
+      if(d.x!=256 || d.y!=256 || d.z>16 || glm::any(glm::lessThan(g,glm::ivec3(2))) ||
+         glm::any(glm::greaterThan(g,glm::ivec3(1023)))) return false;
+      const size_t points=size_t(g.x)*g.y*g.z;
+      if(points>262144 || points+24ull*v.occupiedCells>pixels) return false;
+    } else if(d.x<8 || d.y<8 || d.z<2 || d.x%4 || d.y%4) return false;
+    return
            pixels<=12*kSurfaceCells && pixels<=16*65536 && v.texels.size()==4*pixels &&
            !v.pageCount && !v.detailPages && v.probes.empty() &&
            v.occupiedCells>0 && v.occupiedCells<=pixels/16 && !v.preciseBounce && !v.fineDepthBands &&

@@ -787,7 +787,7 @@ void App::Run()
   int measuredFrames = 0;
   int readyFrames=0;
   uint64_t peakLocal=0, peakShared=0;
-  std::vector<double> tileTimes;
+  std::vector<double> tileTimes, featureDisabled;
   while (!quit) {
     if (!gpu.memory.Sample()) break;
     // Input.
@@ -982,6 +982,11 @@ void App::Run()
     if (tools_) tools_->AddDrawItems(*this, items);
     if (!options.screenshotPath.empty() && options.exitAfterFrames > 0 && frame + 1 == options.exitAfterFrames)
       renderer.RequestCapture(options.screenshotPath);
+    // Alternate ABBA within a single guarded run. Exclude warmup and
+    // the final screenshot. Restore all features for the capture.
+    const auto& compare=options.compareCost;
+    const bool omitFeature=!compare.empty() && tileCheckReady &&
+        frame+1<options.exitAfterFrames && ((readyFrames+1)&2);
     const uint64_t renderStart = SDL_GetPerformanceCounter();
     std::vector<Light> lights;
     RenderDebug debug;
@@ -1023,9 +1028,25 @@ void App::Run()
       Motion().ApplyFog(*movingFog);
       settings=&*movingFog;
     }
+    if(omitFeature) {
+      if(compare=="local") renderer.driven.options.isolateLocal=true;
+      else if(compare=="hiz") renderer.driven.options.hiz=false;
+      else if(compare=="lod") renderer.driven.options.lod=false;
+      else {
+        if(!movingFog) movingFog=scene.render;
+        if(compare=="gather") movingFog->indirectIntensity=0;
+        if(compare=="fog") movingFog->volumetricFog=false;
+        settings=&*movingFog;
+      }
+    }
     renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
+    if(omitFeature) {
+      if(compare=="local") renderer.driven.options.isolateLocal=false;
+      if(compare=="hiz") renderer.driven.options.hiz=true;
+      if(compare=="lod") renderer.driven.options.lod=true;
+    }
     if (renderer.SubmissionFailed()) {
       if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("Stopping after GPU failure: %s", SDL_GetError());
@@ -1041,7 +1062,7 @@ void App::Run()
       const double elapsed=(SDL_GetPerformanceCounter()-renderStart)*tickMs;
       peakLocal=std::max(peakLocal,gpu.memory.local.used);
       peakShared=std::max(peakShared,gpu.memory.shared.used);
-      if(++readyFrames>8 && frame+1<options.exitAfterFrames) tileTimes.push_back(elapsed);
+      if(++readyFrames>8 && frame+1<options.exitAfterFrames) (omitFeature ? featureDisabled : tileTimes).push_back(elapsed);
     }
     ++frame;
     if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit = true;
@@ -1077,6 +1098,16 @@ void App::Run()
               <<" fog view "<<renderer.fogView<<" ray divisor "<<renderer.quality.divisor
               <<" step cap "<<renderer.quality.maxSteps<<" lamps "<<renderer.fogLampCount<<" zones "<<renderer.fogZoneCount<<"\n";
         if(options.staticProbeGI && surfelPreview) {
+          if(!options.compareCost.empty()) {
+            if(featureDisabled.empty()) tileCheckFailed=true;
+            else {
+              std::sort(featureDisabled.begin(),featureDisabled.end());
+              const auto n=featureDisabled.size();
+              report<<"Without "<<options.compareCost<<" frames "<<n<<" median ms "<<
+                (featureDisabled[n/2]+featureDisabled[(n-1)/2])*.5<<"\n";
+            }
+          }
+          report<<"Rays "<<options.probeRays<<" bounces "<<options.probeBounces<<"\n";
           report<<"Static probes "<<surfelPreview->occupiedCells<<" active, "<<surfelPreview->texels.size()
                 <<" bytes, spacing "<<surfelPreview->cell<<" m\n";
         }

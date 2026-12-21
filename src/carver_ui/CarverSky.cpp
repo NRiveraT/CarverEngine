@@ -364,7 +364,9 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
       // Do not throw away a lighting solve when a probe is dragged.
       if(refreshingProbes_ && surfelCancel_) surfelCancel_->store(true);
     }
-    const bool lightingChanged=switching || standalone!=surfelInput_.standalone || capturePass!=surfelInput_.capturePass ||
+    const bool changedProbes=probes && (app.options.probeRays!=surfelInput_.probeRays ||
+        app.options.probeBounces!=surfelInput_.probeBounces || app.options.probeSpacingCm!=surfelInput_.probeSpacingCm);
+    const bool lightingChanged=switching || changedProbes || standalone!=surfelInput_.standalone || capturePass!=surfelInput_.capturePass ||
         adaptive != surfelInput_.adaptive || smoothing != surfelInput_.smoothing || spacing != surfelSpacing_ || surfelInput_.sunDirection != skySun_ || surfelInput_.sunlight != sunlight ||
         surfelInput_.skyTop != top || surfelInput_.skyHorizon != horizon || surfelInput_.ground != ground ||
         !std::equal(old.begin(), old.end(), baked.begin(), baked.end(), SameEmitter);
@@ -381,6 +383,9 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
       surfelSpacing_ = spacing;
       surfelRepack_ = false;
       surfelInput_ = {skySun_, sunlight, top, horizon, std::move(baked), smoothing, adaptive,!standalone && scene.render.autoReflections,scene.render.reflectionProbes,capturePass,false,ground,standalone};
+      surfelInput_.probeRays=app.options.probeRays;
+      surfelInput_.probeBounces=app.options.probeBounces;
+      surfelInput_.probeSpacingCm=app.options.probeSpacingCm;
       if (surfelCancel_) surfelCancel_->store(true);
       surfelKey_ = 0;
       surfelSettleAt_ = SDL_GetTicks() + 120;
@@ -537,6 +542,7 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
     surfelInput_.capturesOnly=refresh;
     if(refresh) tracingPreview_=publishedPreview_;
     auto input=surfelInput_;
+    input.forceCaptures=probeUpdates_.force;
     if(probes && check && app.options.tileCheck<16) {
       input.automatic=false;
       input.captures.clear();

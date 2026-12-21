@@ -467,7 +467,7 @@ for(unsigned k=0;k<field->count;++k) {
   const V p(field->data[k*4]);
   // Orientation and extent affect projection only. Reuse world-axis rays
   // for identical centres when the lighting and geometry are unchanged.
-  if(refresh && previous->reflections && previous->reflections->Valid()) {
+  if(refresh && !env.forceCaptures && previous->reflections && previous->reflections->Valid()) {
     const auto& old=*previous->reflections;
     unsigned match=0;
     while(match<old.count && (V(old.data[4*match])!=p ||

@@ -22,7 +22,7 @@ void LiveEditor::DrawIndirectView(App& app)
                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     if (surface) {
       if(app.options.staticProbeGI) {
-        app.surfaceDiagnostic=0;
+        if(app.options.tileCheck!=9) app.surfaceDiagnostic=0;
         ImGui::TextDisabled("Use Static Probe Coverage in Lit to check for gaps.");
       } else if(data && data->layout==SurfaceLayout::BakedTiles) {
         ImGui::Combo("Display",&app.surfaceDiagnostic,"Indirect RGB\0Coverage\0Probe fallback\0Cell grid\0Page occupancy\0Adaptive detail (preview only)\0Raw paths\0Filtered paths\0Packed bounces\0Displayed bounce + probe fallback\0Texel density\0Path variance\0");

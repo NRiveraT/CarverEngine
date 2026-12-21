@@ -67,6 +67,8 @@ struct SurfelLighting {
   bool standalone=false;
   unsigned pathSamples=0, pathDepth=4; // zero retains the interactive preview
   std::shared_ptr<const TileRequest> tiles;
+  int probeRays=96, probeBounces=1, probeSpacingCm=0;
+  bool forceCaptures=false;
 };
 struct TransportCache;
 struct SurfelSet {

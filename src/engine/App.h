@@ -192,6 +192,8 @@ struct AppOptions {
   static constexpr int MaxAutomationFps = 30;
   bool tileClusters=false;
   bool staticProbeGI=false; // session-only, never persisted into the level
+  int probeRays=96, probeBounces=1, probeSpacingCm=0; // zero keeps automatic spacing
+  std::string compareCost; // paired offscreen measurements only
   int tileCheck=-1; // opt-in, guarded, offscreen comparisons only
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
   bool startInPlay = false;

@@ -308,6 +308,8 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
     if(it==sources_.end() || it->second.signature!=batch->signature) {refresh=false;break;}
   }
   std::shared_ptr<SurfelSet> result;
+  if(env.forceCaptures && env.capturesOnly && previous && !refresh)
+    throw std::runtime_error("Geometry changed. Wait for lighting to finish before refreshing reflections.");
   if(refresh) {
     result=std::make_shared<SurfelSet>(*previous);
     result->reflections.reset();

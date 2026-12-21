@@ -1441,6 +1441,11 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     fu.surfaceScale = glm::vec4(1.f/extent,glm::clamp(rs.indirectIntensity,0.f,4.f));
     if (v.layout != SurfaceLayout::Dense)
       fu.surfaceScale = glm::vec4(1.f/v.cell, float(v.pageCount), float(v.dims.z), fu.surfaceScale.w);
+    if(v.layout==SurfaceLayout::StaticProbes && v.probeGrid.x) {
+      // Negative Y marks a compact field. Two ten-bit dimensions fit exactly.
+      fu.surfaceScale.y=-float(v.probeGrid.x+1024*v.probeGrid.y);
+      fu.surfaceScale.z=float(v.probeGrid.z);
+    }
     fu.transport = glm::vec4(glm::clamp(rs.firstBounce,0.f,4.f),glm::clamp(rs.secondBounce,0.f,4.f),
                              float(debug.sceneLightBegin),float(debug.sceneLightEnd));
   }
@@ -2302,8 +2307,17 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
 
   SDL_GPUTransferBufferCreateInfo ti{};
   ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-  if (!gpu_->memory.Allow(4ull * w * h)) return abandonFrame();
-  ti.size = w * h * 4;
+  // Only the final offscreen cluster check reads the camera commands.
+  // Reuse the screenshot's transfer and fence. Region zero is the camera.
+  const bool inspect=tileClusters_ && indirect;
+  const auto slots=inspect ? driven.table.used : 0u;
+  if(inspect && (!driven.commands || driven.stats.overflow || !slots ||
+      slots>DrivenScene::slots || slots>driven.table.records.size())) return abandonFrame();
+  const uint64_t bytes=uint64_t(slots)*sizeof(SDL_GPUIndexedIndirectDrawCommand);
+  if(bytes>DrivenScene::commandBytes/DrivenScene::views || !w || !h ||
+     uint64_t(w)*h>(UINT32_MAX-bytes)/4) return abandonFrame();
+  ti.size=uint32_t(4ull*w*h+bytes);
+  if(!gpu_->memory.Allow(ti.size)) return abandonFrame();
   SDL_GPUTransferBuffer* download = SDL_CreateGPUTransferBuffer(dev, &ti);
   if (!download) return abandonFrame();
   SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
@@ -2319,6 +2333,11 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   SDL_GPUTextureTransferInfo dst{};
   dst.transfer_buffer = download;
   SDL_DownloadFromGPUTexture(copy, &src, &dst);
+  if(inspect) {
+    SDL_GPUBufferRegion region{driven.commands,0,uint32_t(bytes)};
+    SDL_GPUTransferBufferLocation args{download,4*w*h};
+    SDL_DownloadFromGPUBuffer(copy,&region,&args);
+  }
   SDL_EndGPUCopyPass(copy);
   SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
   if (!fence || !SDL_WaitForGPUFences(dev, true, &fence, 1)) {
@@ -2343,6 +2362,48 @@ void Renderer::SaveCapture(SDL_GPUTransferBuffer* download, uint32_t w, uint32_t
   if (!pixels) {
     submissionFailed_ = true;
     return;
+  }
+  if(tileClusters_ && driven.stats.cameraActive) {
+    // Only linked clusters are submitted. Parent and child records overlap,
+    // so only leaves contribute to the pre-LOD source triangle count.
+    const auto* data=static_cast<const uint8_t*>(pixels)+4ull*w*h;
+    uint64_t source=0,drawn=0,other=0;
+    unsigned leaves=0,parents=0,liveLeaves=0,liveParents=0,locked=0;
+    for(unsigned i=0;i<driven.table.used;++i) {
+      const auto& row=driven.table.records[i];
+      if(!(row.group.w&SceneTable::linked)) continue;
+      SDL_GPUIndexedIndirectDrawCommand arg{};
+      std::memcpy(&arg,data+i*sizeof(arg),sizeof(arg));
+      if(row.hi.w==0) {
+        other+=uint64_t(arg.num_indices/3)*arg.num_instances;
+        continue;
+      }
+      const bool parent=row.hi.w>1;
+      if(parent) ++parents;
+      else {
+        ++leaves;
+        source+=row.draw.y/3;
+        if(row.group.w&SceneTable::keepLeaves) ++locked;
+      }
+      if(!arg.num_instances) continue;
+      if(arg.num_instances!=1 || arg.num_indices%3 ||
+         arg.num_indices!=(parent ? row.draw.w : row.draw.y) ||
+         arg.first_index!=(parent ? row.draw.z : row.draw.x)) {
+        submissionFailed_=true;
+        break;
+      }
+      ++(parent ? liveParents : liveLeaves);
+      drawn+=arg.num_indices/3;
+    }
+    std::ofstream out(capturePath_+".clusters.txt");
+    out<<"Camera clusters after culling, HiZ "<<driven.stats.hiz<<" LOD "<<driven.options.lod
+       <<" declined "<<driven.stats.declined<<" invalid "<<submissionFailed_<<"\n"
+       <<"Linked leaves "<<leaves<<" locked "<<locked<<" parents "<<parents
+       <<" live leaves "<<liveLeaves<<" live parents "<<liveParents<<"\n"
+       <<"Source cluster triangles "<<source<<" drawn cluster triangles "<<drawn
+       <<" other indirect triangles "<<other<<"\n";
+    out.close();
+    if(!out) submissionFailed_=true;
   }
   SDL_Surface* surface = SDL_CreateSurfaceFrom(static_cast<int>(w), static_cast<int>(h), format, pixels, static_cast<int>(w * 4));
   SDL_Surface* rgb = surface ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGB24) : nullptr;  // drop alpha

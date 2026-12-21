@@ -34,22 +34,26 @@ void TwoRooms(Scene& scene,glm::vec3 center) {
 }
 
 void CheckRooms(const SkyVolume& v,glm::vec3 center) {
-  const auto dim=v.dims/glm::ivec3(4,4,1);
+  const auto dim=StaticProbeDebug::Grid(v);
   unsigned dark=0,bright=0,blocked=0;
   int peak=0,leak=0;
   for(int z=0;z<dim.z;++z) for(int y=0;y<dim.y;++y) for(int x=0;x<dim.x;++x) {
-    const auto p=v.origin+glm::vec3(x,y,z)*v.cell-center;
+    const auto sample=StaticProbeDebug::Read(v,{x,y,z});
+    if(!sample.valid) continue;
+    const auto p=sample.position-center;
     if(std::abs(p.x)>=3.95f || std::abs(p.y)>=1.95f || std::abs(p.z)>=2.95f) continue;
-    const auto start=((z*v.dims.y+4*y)*v.dims.x+x*4)*4;
-    if(!v.texels[start+3]) continue;
+    const bool compact=v.probeGrid.x!=0;
+    const auto id=(z*dim.y+y)*dim.x+x;
+    const auto slot=compact?v.texels[4*id]+256*v.texels[4*id+1]:0;
+    const auto start=compact?4*(dim.x*dim.y*dim.z+24*(slot-1)):((z*v.dims.y+4*y)*v.dims.x+x*4)*4;
     ++(p.x<0?dark:bright);
     if(std::abs(p.x)<v.cell && std::abs(p.y)<1.75f && std::abs(p.z)<2.75f) {
-      const auto code=v.texels[start+(p.x<0?4*(2+v.dims.x*3):3)];
+      const auto code=v.texels[start+(p.x<0?(compact?4*6+2:4*(2+v.dims.x*3)):3)];
       CHECK(std::abs(code*(1.5f*v.cell/255)-(std::abs(p.x)-.01f))<.004f*v.cell);
       ++blocked;
     }
     for(int k=0;k<6;++k) {
-      const int value=v.texels[start+4*(k%4+v.dims.x*(k/4))];
+      const int value=v.texels[start+4*(compact?k:k%4+v.dims.x*(k/4))];
       if(p.x<0) leak=std::max(leak,value);
       else peak=std::max(peak,value);
     }
@@ -78,7 +82,7 @@ void Study(Scene& scene,const ChunkMap& chunks,glm::vec3 center,bool controls) {
   REQUIRE(set);
   REQUIRE(set->preview);
   auto& v=*set->preview;
-  MESSAGE("Field "<<v.occupiedCells<<" / "<<v.texels.size()/64<<" probes, "<<v.cell<<" m, paged "<<world.Paged()<<" solve "<<std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count()<<" s");
+  MESSAGE("Field "<<v.occupiedCells<<" / "<<(StaticProbeDebug::Grid(v).x*StaticProbeDebug::Grid(v).y*StaticProbeDebug::Grid(v).z)<<" probes, "<<v.cell<<" m, paged "<<world.Paged()<<" solve "<<std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count()<<" s");
   CHECK(ValidSurfaceVolume(v));
   CHECK(TerrainCount(v)==0);
   CHECK(TileDetailSlots(v)==0);
@@ -87,22 +91,25 @@ void Study(Scene& scene,const ChunkMap& chunks,glm::vec3 center,bool controls) {
   // Compare the inspector against raw GPU storage across the entire
   // field. An empty point and a black but valid probe must stay distinct.
   auto d=StaticProbeDebug::Grid(v);
-  REQUIRE(d==v.dims/glm::ivec3(4,4,1));
+  const bool compact=v.probeGrid.x!=0;
+  REQUIRE(d==(compact?v.probeGrid:v.dims/glm::ivec3(4,4,1)));
   unsigned valid=0,missing=0,wrong=0;
   for(int z=0;z<d.z;++z) for(int y=0;y<d.y;++y) for(int x=0;x<d.x;++x) {
     const glm::ivec3 q(x,y,z);
     const auto p=StaticProbeDebug::Read(v,q);
-    const auto offset=4*((z*v.dims.y+4*y)*v.dims.x+4*x);
+    const auto id=(z*d.y+y)*d.x+x;
+    const auto slot=compact?v.texels[4*id]+256*v.texels[4*id+1]:0;
+    const auto offset=compact?4*(d.x*d.y*d.z+24*(slot-1)):4*((z*v.dims.y+4*y)*v.dims.x+4*x);
     valid+=p.valid;
     missing+=p.state==StaticProbeDebug::Unknown || p.state==StaticProbeDebug::Error;
-    if(p.valid!=(v.texels[offset+3]!=0) || p.position!=v.origin+glm::vec3(q)*v.cell) ++wrong;
+    if(p.valid!=(compact?slot!=0:v.texels[offset+3]!=0) || glm::length(p.position-(v.origin+glm::vec3(q)*v.cell))>.451f*v.cell) ++wrong;
     if(!p.valid) continue;
     for(int k=0;k<6;++k) {
       glm::vec3 dir(0);
       dir[k/2]=k&1?-1.f:1.f;
       const auto rgb=p.Evaluate(dir);
       for(int c=0;c<3;++c) {
-        float value=v.texels[offset+4*(k%4+v.dims.x*(k/4))+c]/255.f;
+        float value=v.texels[offset+4*(compact?k:k%4+v.dims.x*(k/4))+c]/255.f;
         const float expected=(std::exp2(16.f*value)-1)/256;
         if(std::abs(rgb[c]-expected)>.00001f*(1+expected)) ++wrong;
       }
@@ -134,6 +141,121 @@ void Study(Scene& scene,const ChunkMap& chunks,glm::vec3 center,bool controls) {
 TEST_CASE("Static probe GI stays bounded and blocks a subcell divider") {
   Scene scene;
   Study(scene,{},glm::vec3(0),true);
+}
+
+TEST_CASE("Static probe GI preserves constant emission and the diffuse bounce series") {
+  Scene scene;
+  TwoRooms(scene,{});
+  auto& m=scene.materials.entries.emplace_back();
+  m.baseColor.rgb=glm::vec3(.5f);
+  m.emission.rgb={1,0,0};
+  for(auto& o:scene.objects) o.material=m.name;
+  WorldLighting world(scene,{});
+  SurfelLighting env;
+  // Every ray in a closed cavity sees the same emission and reflectance.
+  // At depth N the red radiance is 1 + 1/2 + ... + 1/2^N. The last
+  // cosine continuation must still collect emission from its endpoint.
+  for(int rays:{32,64,96,128,192}) for(int depth:{1,2,3,4}) {
+    CAPTURE(rays);
+    CAPTURE(depth);
+    env.probeRays=rays;
+    env.probeBounces=depth;
+    const auto set=world.BakeStaticProbes(env);
+    REQUIRE(set);
+    REQUIRE(set->preview);
+    const auto& field=*set->preview;
+    const auto d=StaticProbeDebug::Grid(field);
+    const float expected=2.f-std::ldexp(1.f,-depth);
+    int interior=0;
+    float maxError=0;
+    for(int z=0;z<d.z;++z) for(int y=0;y<d.y;++y) for(int x=0;x<d.x;++x) {
+      const auto probe=StaticProbeDebug::Read(field,{x,y,z});
+      const auto a=glm::abs(probe.position);
+      if(!probe.valid || a.x>=3.95f || a.y>=1.95f || a.z>=2.95f) continue;
+      ++interior;
+      CHECK(probe.hits==unsigned(rays));
+      CHECK(probe.rays==unsigned(rays));
+      CHECK(probe.bounces==unsigned(depth));
+      for(const auto& c:probe.lobes)
+        maxError=std::max(maxError,glm::length(c-glm::vec3(expected,0,0)));
+    }
+    REQUIRE(interior>0);
+    CHECK(maxError<.03f*expected); // Half a log-encoded step is about 2.2%.
+  }
+}
+
+TEST_CASE("Static probe GI compacts empty space and preserves both ends of the grid") {
+  Scene scene;
+  TwoRooms(scene,{});
+  Box(scene,{40,40,40},{4,4,4});
+  SurfelLighting env;
+  env.probeSpacingCm=100;
+  env.probeRays=64;
+  env.probeBounces=2;
+  env.skyTop=env.skyHorizon=glm::vec3(1);
+  WorldLighting world(scene,{});
+  const auto set=world.BakeStaticProbes(env);
+  REQUIRE(set);
+  REQUIRE(set->preview);
+  const auto& v=*set->preview;
+  REQUIRE(ValidSurfaceVolume(v));
+  CHECK(v.cell==doctest::Approx(1.f));
+  CHECK(v.texels.size()<=4u*1024*1024);
+  const auto d=StaticProbeDebug::Grid(v);
+  REQUIRE(d==v.probeGrid);
+  const size_t count=size_t(d.x)*d.y*d.z;
+  REQUIRE(count>65536);
+  REQUIRE(count<=262144);
+  std::vector<bool> seen((v.texels.size()/4-count)/24);
+  unsigned active=0,errors=0;
+  bool close=false,distant=false;
+  for(int z=0;z<d.z;++z) for(int y=0;y<d.y;++y) for(int x=0;x<d.x;++x) {
+    const auto probe=StaticProbeDebug::Read(v,{x,y,z});
+    const auto* entry=&v.texels[4*((z*d.y+y)*d.x+x)];
+    const unsigned slot=entry[0]+256u*entry[1];
+    if(probe.valid!=(slot!=0) || probe.state==StaticProbeDebug::Error ||
+       probe.state==StaticProbeDebug::Unknown) ++errors;
+    if(!slot) continue;
+    REQUIRE(slot<=seen.size());
+    CHECK_FALSE(bool(seen[slot-1]));
+    seen[slot-1]=true;
+    ++active;
+    const auto* data=&v.texels[4*(count+24*(slot-1))];
+    CHECK(data[4*22]==StaticProbeDebug::Active);
+    // Every moment carries the same pair of X/Z bounds. Bin nine
+    // aliases the old dense diagnostic slot without compact addressing.
+    for(int b=1;b<16;++b)
+      if(data[4*(6+b)+2]!=data[4*6+2] || data[4*(6+b)+3]!=data[4*6+3]) ++errors;
+    CHECK(probe.rays==64);
+    CHECK(probe.bounces==2);
+    CHECK(probe.hits==data[4*22+1]);
+    for(int k=0;k<6;++k) for(int c=0;c<3;++c) {
+      const float expected=(std::exp2(16.f*data[4*k+c]/255.f)-1)/256;
+      if(std::abs(probe.lobes[k][c]-expected)>.00001f*(1+expected)) ++errors;
+    }
+    close|=glm::length(probe.position)<10;
+    distant|=glm::length(probe.position-glm::vec3(40))<8;
+  }
+  CHECK(active==v.occupiedCells);
+  CHECK(errors==0);
+  CHECK(close);
+  CHECK(distant);
+  auto bad=v;
+  bad.texels[0]=bad.texels[1]=255;
+  CHECK(StaticProbeDebug::Read(bad,{}).state==StaticProbeDebug::Error);
+  bad.probeGrid=glm::ivec3(1023);
+  CHECK_FALSE(ValidSurfaceVolume(bad));
+  const auto again=world.BakeStaticProbes(env);
+  REQUIRE(again);
+  REQUIRE(again->preview);
+  CHECK(again->preview->texels==v.texels);
+  env.probeSpacingCm=25;
+  const auto limited=world.BakeStaticProbes(env);
+  REQUIRE(limited);
+  REQUIRE(limited->preview);
+  CHECK(limited->preview->cell>.25f);
+  CHECK(limited->preview->texels.size()<=4u*1024*1024);
+  CHECK(ValidSurfaceVolume(*limited->preview));
 }
 
 TEST_CASE("Static probe GI inspector separates diagnostics from validity") {
@@ -177,11 +299,12 @@ TEST_CASE("Static probe GI ignores movable geometry and fits distant fixed surfa
   const auto& field=*c->preview;
   CHECK(field.cell>a->preview->cell);
   CHECK(field.texels.size()<=4u*1024*1024);
-  auto d=field.dims/glm::ivec3(4,4,1);
+  auto d=StaticProbeDebug::Grid(field);
   bool near=false,far=false;
   for(int z=0;z<d.z;++z) for(int y=0;y<d.y;++y) for(int x=0;x<d.x;++x) {
-    if(!field.texels[4*((z*field.dims.y+4*y)*field.dims.x+4*x)+3]) continue;
-    const auto p=field.origin+glm::vec3(x,y,z)*field.cell;
+    const auto probe=StaticProbeDebug::Read(field,{x,y,z});
+    if(!probe.valid) continue;
+    const auto p=probe.position;
     near|=glm::length(p)<12;
     far|=glm::length(p-glm::vec3(110))<12;
   }

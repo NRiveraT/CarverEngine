@@ -926,12 +926,19 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   SurfaceBounce surfaceLight = (SurfaceBounce)0;
   const bool staticGI=frame.surfaceMin.w==7;
   [branch] if(staticGI) {
-    if(mode<.5 || mode>4.5 || (mode>1.5 && mode<2.5))
+    [branch] if((mode<.5 && frame.surfaceScale.w>0) || mode>4.5 || (mode>1.5 && mode<2.5))
       surfaceLight=StaticDiffuse(i.worldPos,vertexNormal);
     if(mode>4.5 || (mode>1.5 && mode<2.5)) {
+      if(mode==13) {
+        if(surfaceLight.coverage>0) return float4(0,surfaceLight.coverage,0,1);
+        if(surfaceLight.reconstruction==3) return float4(1,0,0,1); // slab
+        if(surfaceLight.reconstruction==2) return float4(1,1,0,1); // moments or weight
+        if(surfaceLight.reconstruction==1) return float4(0,0,1,1); // inactive
+        return float4(1,0,1,1); // outside grid or hemisphere
+      }
       if(surfaceLight.coverage<=0) return float4(1,0,1,1);
       if(mode==16) return float4(1-surfaceLight.coverage,surfaceLight.coverage,.2,1);
-      return float4(ToDisplay(surfaceLight.irradiance*surfaceLight.coverage,frame.params.x),1);
+      return float4(ToDisplay(surfaceLight.irradiance,frame.params.x),1);
     }
   } else if (mode < 0.5 || mode > 4.5 || (mode > 1.5 && mode < 2.5)) {
     // Only the projected contribution needs a chart normal.
@@ -1080,7 +1087,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 direct = SunTint(i.worldPos) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   // The bake applies ambient occlusion to sky and reflected sunlight only.
   float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
-  float3 bounce=staticGI ? surfaceLight.irradiance*surfaceLight.coverage :
+  float3 bounce=staticGI ? surfaceLight.irradiance :
                            lerp(fallback,surfaceLight.irradiance,surfaceLight.coverage);
 
   uint count = (uint)frame.params.z;

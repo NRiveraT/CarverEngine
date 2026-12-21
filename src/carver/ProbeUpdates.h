@@ -7,7 +7,8 @@ namespace cave::carver {
 // of the input. An older GI pass can finish without consuming newer edits.
 struct ProbeUpdates {
   uint64_t requested=0, running=0, published=0, due=0;
-  bool automatic=false;
+  bool automatic=false, force=false;
+  void RequestAll() {++requested;due=0;force=true;}
   std::vector<ReflectionProbe> probes;
 
   bool Observe(const RenderSettings& settings,uint64_t now) {
@@ -32,6 +33,7 @@ struct ProbeUpdates {
   bool Publish() {
     if(running!=requested) return false;
     published=running;
+    force=false;
     return true;
   }
 };

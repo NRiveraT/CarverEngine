@@ -40,7 +40,7 @@ void Inspect(const Sample& p,I cell) {
   ImGui::Text("Grid  %d  %d  %d     %s",cell.x,cell.y,cell.z,Reason(p.state));
   ImGui::Text("World  %.2f  %.2f  %.2f m",p.position.x,p.position.y,p.position.z);
   if(p.valid) {
-    if(p.state==Sample::Active) ImGui::Text("%u of 96 rays hit geometry",p.hits);
+    if(p.state==Sample::Active) ImGui::Text("%u of %u rays hit geometry",p.hits,p.rays);
     ImGui::SeparatorText("Stored light (linear RGB)");
     for(int i=0;i<6;++i) {
       const auto c=p.lobes[i];
@@ -76,7 +76,7 @@ void Sphere(const Dot& dot,V eye,V right,float radius,int channel,float gain,boo
       return glm::sqrt(l/(V(1)+l));
     }
     const float shade=.45f+.55f*std::max(0.f,glm::dot(n,z*.8f+y*.6f));
-    if(channel==2) return shade*glm::mix(V(1,.22f,.15f),V(.1f,.8f,1),float(p.hits)/96);
+    if(channel==2) return shade*glm::mix(V(1,.22f,.15f),V(.1f,.8f,1),float(p.hits)/p.rays);
     return shade*rim;
   };
   constexpr int sides=12;

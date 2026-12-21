@@ -1875,9 +1875,27 @@ void LiveEditor::SettingsPanel(App& app)
     const auto status=carver_.BakeStatus();
     if(changing) ImGui::TextDisabled("Switching method...");
     else if(probes) {
-      ImGui::TextWrapped("Preview only. Static surfaces and lights contribute one bounce. Your saved bake is unchanged.");
-      if(result && result->preview)
-        ImGui::Text("%u probes   %.2f m spacing",result->preview->occupiedCells,result->preview->cell);
+      ImGui::TextWrapped("Static lighting preview. Settings last for this session. Your saved bake stays unchanged.");
+      auto choice=[](const char* label,int& current,std::initializer_list<int> values,const char* suffix="") {
+        const auto name=[&](int n) {return n?std::to_string(n)+suffix:std::string("Auto");};
+        if(ImGui::BeginCombo(label,name(current).c_str())) {
+          for(int value:values)
+            if(ImGui::Selectable(name(value).c_str(),value==current)) current=value;
+          ImGui::EndCombo();
+        }
+      };
+      choice(ui::Label("Spacing"),app.options.probeSpacingCm,{0,25,50,75,100,125,150,200,250,300,400,500}," cm");
+      ImGui::SetItemTooltip("Smaller spacing adds detail. The grid widens if it would exceed memory limits.");
+      choice(ui::Label("Rays per probe"),app.options.probeRays,{32,64,96,128,192});
+      ImGui::SetItemTooltip("More rays reduce noise and take longer to bake.");
+      choice(ui::Label("Bounces"),app.options.probeBounces,{1,2,3,4});
+      ImGui::SetItemTooltip("How many surfaces light can bounce off before reaching a probe.");
+      if(result && result->preview) {
+        const auto& field=*result->preview;
+        ImGui::Text("%u active probes   %.1f cm apart",field.occupiedCells,field.cell*100);
+        if(app.options.probeSpacingCm && field.cell*100>app.options.probeSpacingCm+.01f)
+          ImGui::TextWrapped("Spacing increased to stay within the memory limit.");
+      }
     }
     else if(!path && !r.hybridLighting) ImGui::TextWrapped("In use   Probes only");
     else if(loaded) {
@@ -1959,9 +1977,9 @@ void LiveEditor::SettingsPanel(App& app)
     if(probes || r.UsesSurfaces()) {
       gain("Brightness",r.indirectIntensity,d.indirectIntensity);
       ImGui::SetItemTooltip("Change reflected light without baking again.");
-      if(ImGui::TreeNode("Bounce strength")) {
+      if(!probes && ImGui::TreeNode("Bounce strength")) {
         gain("First bounce",r.firstBounce,d.firstBounce);
-        if(!probes) gain("Later bounces",r.secondBounce,d.secondBounce);
+        gain("Later bounces",r.secondBounce,d.secondBounce);
         ImGui::TreePop();
       }
     }
@@ -2012,6 +2030,17 @@ void LiveEditor::SettingsPanel(App& app)
     ImGui::BeginDisabled(!autoPlacement);
     ImGui::Checkbox("Automatic placement",&r.autoReflections);
     ImGui::EndDisabled();
+    const bool available=(autoPlacement && r.autoReflections) ||
+      std::any_of(r.reflectionProbes.begin(),r.reflectionProbes.end(),[](const auto& p){return p.enabled;});
+    const bool queued=carver_.probeUpdates_.force && carver_.SurfelError().empty();
+    ImGui::BeginDisabled(!available || queued || carver_.BakingFinal());
+    if(ImGui::Button("Rebake All Reflection Probes")) {
+      carver_.surfelError_.clear();
+      carver_.probeUpdates_.RequestAll();
+    }
+    ImGui::SetItemTooltip("Capture every enabled reflection probe again. Keep the current diffuse lighting.");
+    ImGui::EndDisabled();
+    if(queued) ImGui::TextDisabled("Updating reflections...");
     ImGui::Checkbox("Screen-space reflections",&r.screenReflections);
     ImGui::SetItemTooltip("Reflect nearby objects visible on screen.");
     if(!autoPlacement) ImGui::TextWrapped("Enable surface lighting or static probes for automatic placement.");

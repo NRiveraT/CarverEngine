@@ -2509,6 +2509,15 @@ TEST_CASE("Baked reflection fields retain manual priority, geometry distances an
   CHECK(moved->reflections->count==2);
   CHECK(moved->preview==data->preview);
   CHECK(moved->transport==data->transport);
+  env.forceCaptures=true;
+  auto all=WorldLighting(scene,chunks).SolveSurfels(.35f,env,moved.get());
+  REQUIRE(all);
+  REQUIRE(all->reflections);
+  CHECK(all->reflections->count==2);
+  CHECK(all->reflections->reused==0);
+  CHECK(all->preview==moved->preview);
+  CHECK(all->transport==moved->transport);
+  env.forceCaptures=false;
   CHECK(moved->reflections->data[1]!=field.data[1]);
   CHECK(std::equal(field.data.begin()+ReflectionField::header,field.data.end(),
                    moved->reflections->data.begin()+ReflectionField::header));
@@ -2944,6 +2953,15 @@ TEST_CASE("Probe edits coalesce and stale completion cannot consume a new reques
   CHECK(updates.Observe(settings,170));
   settings.autoReflections=false;
   CHECK(updates.Observe(settings,180));
+  updates.Begin();
+  updates.RequestAll();
+  CHECK(updates.Ready(180));
+  CHECK_FALSE(updates.Publish());
+  CHECK(updates.force);
+  updates.Begin();
+  CHECK(updates.Publish());
+  CHECK_FALSE(updates.force);
+  CHECK_FALSE(updates.Pending());
 }
 
 TEST_CASE("Local Sponza probe add and move reuse the preview without a world rebake") {
