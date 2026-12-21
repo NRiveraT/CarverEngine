@@ -18,9 +18,9 @@
       "lightsFog": true,
       "name": "Light",
       "position": [
-        35.3370361328125,
-        4.282317161560059,
-        -11.555344581604004
+        15.205663681030273,
+        2.6892306804656982,
+        -4.372496128082275
       ],
       "range": 12.0,
       "rotationDeg": [
@@ -2296,9 +2296,9 @@
       "shape": "Sphere",
       "transform": {
         "position": [
-          31.823610305786133,
-          0.633162796497345,
-          -8.60875415802002
+          13.356731414794922,
+          0.6331630349159241,
+          -3.4486076831817627
         ],
         "rotationDeg": [
           0.0,
@@ -2513,7 +2513,7 @@
     "adaptiveFog": true,
     "adaptiveLighting": false,
     "ambient": 1.0,
-    "autoReflections": false,
+    "autoReflections": true,
     "bounceSmoothing": 1.0,
     "coloredSun": true,
     "exposure": 0.800000011920929,
@@ -2590,7 +2590,7 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
-    "lightingMode": "PathTraced",
+    "lightingMode": "Approximate",
     "localShafts": 1.0,
     "nearSunShadows": true,
     "normalizedFog": true,
