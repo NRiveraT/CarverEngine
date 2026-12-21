@@ -4,6 +4,8 @@
 
 Pull main and run `scripts\build.cmd Release CarverEngine`. Use **World Settings → Indirect Lighting → Method → Static Probes (Preview)**. Check Main Chamber B, Test Chamber 9 and Beacon Crag at 1920 × 1080. Under **Lit → Indirect Lighting**, use **Static Probe Placement** to inspect sample positions and ray hits. Compare **Static Probe Coverage** and **Static Probe Bounce** at the same camera. See [the test guide](STATIC_PROBE_GI.md) for camera coordinates. Preview is session-only. Saved surface lighting stays intact.
 
+The preview now has **Spacing**, **Rays per probe** and **Bounces** controls. Auto starts at 75 cm, with 96 rays and one bounce. The effective spacing can increase to stay under 4 MiB. Check the smooth sphere beside the pink wall and the cut sphere by the pillar in Test. Use **World Settings → Reflections → Rebake All Reflection Probes** for a capture-only refresh.
+
 Phase 36 remains paused. Check [the roadmap](ROADMAP.md) for current gameplay, editor and rendering work. Keep local imports, including the mannequin, on the laptop. Git omits the import cache, source model catalog, generated lighting and build products. The earlier notes below are historical.
 
 ## December 19 baseline
