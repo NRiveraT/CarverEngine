@@ -45,19 +45,19 @@ float3 ApplyFog(float3 color,float distanceM,float eyeY,float endY,float4 fog,fl
 }
 
 // ACES filmic fit (Narkowicz 2015), then gamma for the UNORM swapchain.
-float3 ToDisplay(float3 hdr, float exposure)
+float3 ToDisplay(float3 hdr, float exposure, float gamma=2.2)
 {
   float3 x = hdr * exposure;
   x = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
-  return pow(x, 1.0 / 2.2);
+  return pow(x, 1.0 / gamma);
 }
 
 // Stable sub-code-value dither in SDR display space. A shared offset
 // preserves neutral greys and avoids temporal shimmer in still views.
-float3 DisplayPixel(float3 hdr,float exposure,float2 pixel)
+float3 DisplayPixel(float3 hdr,float exposure,float2 pixel,float gamma=2.2)
 {
   float noise=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
-  return saturate(ToDisplay(hdr,exposure)+(noise-.5)/255.0);
+  return saturate(ToDisplay(hdr,exposure,gamma)+(noise-.5)/255.0);
 }
 
 float3 SkyColor(float3 dir, FrameUniforms f)

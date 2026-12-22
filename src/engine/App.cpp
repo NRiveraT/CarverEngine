@@ -1002,7 +1002,10 @@ void App::Run()
     ImGui::NewFrame();
     const auto& io=ImGui::GetIO();
     const bool meterKey=input.Pressed(SDL_SCANCODE_F4) && (mode_==Mode::Play || LevelShortcuts()) && !io.WantTextInput && !io.KeyAlt && !io.KeyCtrl && !io.KeySuper;
-    if (meterKey && !io.KeyShift) view.performanceOverlay=!view.performanceOverlay;
+    if (meterKey && !io.KeyShift) {
+      view.performanceOverlay=!view.performanceOverlay;
+      if (tools_) ImGui::MarkIniSettingsDirty();
+    }
     const auto gameStart=SDL_GetPerformanceCounter();
     BeginIm3dFrame(dt);
 
@@ -1165,6 +1168,8 @@ void App::Run()
       debug.grid=grid;
     } else CollectLights(lights,debug);
     const auto* inspection=!drafting && mode_==Mode::Edit && tools_ && !gameView ? DiagnosticFor(view.mode) : nullptr;
+    renderer.displayGamma=(!drafting && (mode_==Mode::Play || gameView || view.mode==ViewMode::Lit))
+        ? std::clamp(view.displayGamma,1.6f,2.8f) : 2.2f;
     renderer.fogView=inspection ? inspection->fog : 0;
     renderer.reflectionView=inspection ? inspection->reflection : 0;
     renderer.driven.options.lightView=inspection ? inspection->light : 0;

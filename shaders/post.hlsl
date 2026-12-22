@@ -55,5 +55,5 @@ float4 PSMain(float4 pos:SV_Position):SV_Target0 {
   float luma=dot(color,float3(.2126,.7152,.0722));
   color=max(0,lerp(luma.xxx,color,grade.y));
   if(grade.x!=1) color*=pow(max(luma/.18,.00001),grade.x-1);
-  return float4(DisplayPixel(min(color,60000),1,pos.xy),1);
+  return float4(DisplayPixel(min(color,60000),1,pos.xy,settings.x),1);
 }

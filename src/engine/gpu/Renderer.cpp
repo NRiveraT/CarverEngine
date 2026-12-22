@@ -2597,6 +2597,8 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     if (!pass) return abandonFrame();
     SDL_SetGPUViewport(pass, &view3d);
     SDL_SetGPUScissor(pass, &scissor3d);
+    // settings.x was the bloom threshold. Only the final pass needs gamma.
+    params.settings.x=displayGamma;
     params.settings.z=0;
     DrawPost(cmd,pass,post_,sceneColor_,params.grade.w>0 ? bloom_[0] : sceneColor_,skySampler_,params);
     if (!im3dDraws.empty()) {

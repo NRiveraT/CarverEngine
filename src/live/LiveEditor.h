@@ -225,6 +225,7 @@ private:
   bool flying_ = false;
   bool showDemo_ = false;
   bool showPerformance_ = false;
+  bool showCalibration_ = false;
   Scene savedScene_, recordedScene_;
   void PerformancePanel(App& app);
   bool showLog_ = true;

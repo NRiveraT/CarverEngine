@@ -201,6 +201,7 @@ public:
   const char* cloudStatus="Off";
   bool FogUnsupported() const { return fogUnsupported_; }
   // Inspector settings never change the camera cut or the saved material.
+  float displayGamma=2.2f;
   bool adaptiveView=false,adaptiveEdges=true,adaptiveHeat=true;
   float adaptiveRangeMm=5.f;
   bool TerrainWireAvailable() const {return wirePipeline_!=nullptr;}

@@ -20,6 +20,24 @@ inline bool LevelPickAllowed(bool points, bool bevels, bool click, bool shift, b
 struct LevelSelection {
   std::vector<LevelKey> keys;
   LevelKey Primary() const {return keys.empty() ? LevelKey{} : keys.back();}
+  bool SameKind() const {
+    return !keys.empty() && std::all_of(keys.begin(),keys.end(),[&](auto k){return k.kind==keys.back().kind;});
+  }
+  // Resolve in selection order, including the primary at the end. A stale
+  // or mixed selection must never partially update a different collection.
+  template<class T>
+  std::vector<T*> Resolve(LevelKind kind,std::vector<T>& source) const {
+    if (!SameKind() || Primary().kind!=kind) return {};
+    std::map<uint32_t,size_t> indices;
+    for (auto k:keys) indices.emplace(k.id,indices.size());
+    std::vector<T*> rows(keys.size());
+    for (auto& item:source) {
+      auto it=indices.find(item.id);
+      if (it!=indices.end()) rows[it->second]=&item;
+    }
+    if (std::find(rows.begin(),rows.end(),nullptr)!=rows.end()) return {};
+    return rows;
+  }
   bool Has(LevelKey k) const {return std::find(keys.begin(),keys.end(),k)!=keys.end();}
   void Pick(LevelKey key,bool add=false,bool toggle=false) {
     if (!add && !toggle) keys.clear();

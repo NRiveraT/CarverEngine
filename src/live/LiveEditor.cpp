@@ -335,6 +335,48 @@ void LiveEditor::BeginFrame(App& app)
 }
 
 // ---------------------------------------------------------------------------
+// These are SDR code values at the default gamma. Preview the same
+// exponent change as the final scene pass while leaving the UI untouched.
+static void DisplayCalibration(ViewportSettings& view,bool& open)
+{
+  ImGui::SetNextWindowSize({410,0},ImGuiCond_Appearing);
+  if (ImGui::Begin("Display calibration",&open,ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoCollapse)) {
+    auto& gamma=view.displayGamma;
+    gamma=std::clamp(gamma,1.6f,2.8f);
+    ImGui::TextWrapped("Adjust brightness until the first square is barely visible and the next two are distinct.");
+    ImGui::Spacing();
+    auto patches=[&](int base,int a,int b,int c) {
+      const auto p=ImGui::GetCursorScreenPos();
+      const float w=ImGui::GetContentRegionAvail().x;
+      const float h=ImGui::GetFrameHeight()*3.f;
+      auto color=[&](int code) {
+        const int v=int(255*std::pow(code/255.f,2.2f/gamma)+.5f);
+        return IM_COL32(v,v,v,255);
+      };
+      auto* draw=ImGui::GetWindowDrawList();
+      draw->AddRectFilled(p,{p.x+w,p.y+h},color(base));
+      int i=0;
+      for (int code:{a,b,c}) {
+        const float x=p.x+w*(1+2*i++)/6;
+        const float d=std::min(w/8,h*.30f);
+        draw->AddRectFilled({x-d,p.y+h*.5f-d},{x+d,p.y+h*.5f+d},color(code));
+      }
+      ImGui::Dummy({w,h});
+    };
+    patches(0,5,12,24);
+    ImGui::TextWrapped("Check that the lighter squares stay visible against white.");
+    patches(255,248,236,216);
+    ImGui::Spacing();
+    ImGui::SliderFloat("Brightness",&gamma,1.6f,2.8f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("Higher gamma makes dark and mid tones brighter. Pure black and white stay fixed.");
+    if (ImGui::Button("Reset to 2.20")) gamma=2.2f;
+    ImGui::SameLine();
+    if (ImGui::Button("Done")) open=false;
+    ImGui::TextWrapped("Saved on this computer for Lit and Play. Adjust again if you switch displays.");
+  }
+  ImGui::End();
+}
+
 void LiveEditor::Update(App& app, float dt)
 {
   if (!initialized_) {
@@ -373,6 +415,7 @@ void LiveEditor::Update(App& app, float dt)
   SettingsPanel(app);
   if (showLog_) LogPanel();
   if (showPerformance_) PerformancePanel(app);
+  if (showCalibration_) DisplayCalibration(app.view,showCalibration_);
   if (app.view.contentOpen) AssetsPanel(app);
   app.view.logOpen=showLog_;
   app.view.performanceOpen=showPerformance_;
@@ -655,6 +698,7 @@ void LiveEditor::MenuBar(App& app)
   if (ImGui::BeginMenu("View")) {
     ImGui::MenuItem("1 m grid / 10 m markers", nullptr, &app.view.show.grid);
     ImGui::MenuItem("Stats in the viewport", nullptr, &app.view.show.stats);
+    ImGui::MenuItem("Display calibration",nullptr,&showCalibration_);
     ImGui::Separator();
     if (ImGui::MenuItem("Reset layout")) resetLayout_ = true;
     ImGui::MenuItem("ImGui demo", nullptr, &showDemo_);
@@ -1683,6 +1727,8 @@ static void ParentDetails(App& app,LevelCommands& edit,LevelKey child)
   ImGui::TreePop();
 }
 
+#include "BatchDetails.inl"
+
 void LiveEditor::InspectorPanel(App& app)
 {
   if (!ImGui::Begin("Details")) {
@@ -1692,6 +1738,13 @@ void LiveEditor::InspectorPanel(App& app)
   ui::ResetColumn resets;
   LevelCommands edit{app.scene,carver_.layout_};
   auto primary=selected_.Primary();
+  if (selected_.keys.size()>1 && !carver_.HasPoint() && selected_.SameKind()) {
+    ImGui::PushID("MultiEdit");
+    BatchDetails(app,edit,selected_);
+    ImGui::PopID();
+    ImGui::End();
+    return;
+  }
   auto before=edit.Anchor(primary);
   if (primary && !carver_.HasPoint()) ParentDetails(app,edit,primary);
   BevelTool(app,false);

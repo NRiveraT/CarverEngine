@@ -4,6 +4,31 @@
 #include <live/History.h>
 #include <engine/scene/Content.h>
 using namespace cave;
+
+TEST_CASE("Batch details resolve in pick order and never edit stale or mixed selections")
+{
+  std::vector<Light> lights(3);
+  lights[0].id=1;lights[1].id=2;lights[2].id=3;
+  lights[0].range=7;lights[2].range=19;
+  LevelSelection picked;
+  picked.Pick({LevelKind::Light,3});
+  picked.Pick({LevelKind::Light,1},true);
+  auto group=picked.Resolve(LevelKind::Light,lights);
+  REQUIRE(group.size()==2);
+  CHECK(group.back()==&lights[0]);
+  for (auto* light:group) light->castShadows=false;
+  CHECK_FALSE(lights[0].castShadows);
+  CHECK(lights[1].castShadows);
+  CHECK_FALSE(lights[2].castShadows);
+  CHECK(lights[0].range==7);
+  CHECK(lights[2].range==19);
+  picked.Pick({LevelKind::Object,2},true);
+  CHECK(picked.Resolve(LevelKind::Light,lights).empty());
+  picked.Pick({LevelKind::Object,2},false,true);
+  lights.pop_back();
+  CHECK(picked.Resolve(LevelKind::Light,lights).empty());
+}
+
 TEST_CASE("35A mixed level selection uses typed IDs and centers bounds on real geometry")
 {
   LevelSelection s;

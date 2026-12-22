@@ -115,11 +115,12 @@ struct ViewportSettings {
   bool gizmoLocal = false;
   int bevelShortcut = 0;  // Ctrl+B, V, unbound
   bool contentOpen=false, performanceOpen=false, logOpen=true, performanceOverlay=false;
+  float displayGamma=2.2f;    // local SDR calibration, outside the level and all bake keys
   int layoutVersion = 0;      // the editor's default dock layout this imgui.ini was made with
 
   // Any layout overlay at all (the old "Layout overlay" switch).
   bool AnyLayout() const { return show.chambers || show.passages || show.wallPaths || show.passageWalls || show.shapes; }
 };
-BOOST_DESCRIBE_STRUCT(ViewportSettings, (), (mode, show, snap, snapMove, snapRotateDeg, snapScale, flySpeed, gizmoLocal, layoutVersion, contentOpen, performanceOpen, logOpen, bevelShortcut, performanceOverlay))
+BOOST_DESCRIBE_STRUCT(ViewportSettings, (), (mode, show, snap, snapMove, snapRotateDeg, snapScale, flySpeed, gizmoLocal, layoutVersion, contentOpen, performanceOpen, logOpen, bevelShortcut, performanceOverlay, displayGamma))
 
 }  // namespace cave
