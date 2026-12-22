@@ -72,7 +72,7 @@
       "componentId": 17976451920796291,
       "emitterRadius": 0.6000000238418579,
       "fogScattering": 1.0,
-      "heightFieldShadows": true,
+      "heightFieldShadows": false,
       "intensity": 10.0,
       "lightType": "Point",
       "lightsFog": false,
@@ -83,7 +83,7 @@
         -0.024492964148521423
       ],
       "parentId": 17976451920796289,
-      "range": 15.0,
+      "range": 5.0,
       "rotationDeg": [
         0.0,
         0.0,
@@ -92,10 +92,11 @@
       "spotAngleDeg": 85.0,
       "spotSoftness": 2.0,
       "startEnabled": true,
-      "toggleAction": "",
+      "toggleAction": "ToggleLight",
       "type": "PlayerLight"
     },
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -172,9 +173,11 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     },
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -251,7 +254,8 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     }
   ],
   "input": {

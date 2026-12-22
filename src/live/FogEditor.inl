@@ -131,8 +131,12 @@ void LiveEditor::FogControls(App& app)
       r.fogColor.rgb={.24f,.30f,.37f};
       r.fogReach=60; r.sunShafts=.6f; r.localShafts=.5f; r.flashlightShafts=.5f;
     }
-    if (app.renderer.fogDispatched)
-      ImGui::TextWrapped("Volume pass active. Sun shadows %s. %d local volumes, %d shadowed lamps.",app.renderer.fogSunActive?"active":"off",app.renderer.fogZoneCount,app.renderer.fogLampCount);
+    if (!app.renderer.quality.volumetricFog)
+      ImGui::TextWrapped("Volumetric fog is off in Render Settings.");
+    else if (!app.renderer.fogDispatched && app.renderer.Stats().screenFogWarning)
+      ImGui::TextWrapped("%s",app.renderer.Stats().screenFogWarning);
+    else if (app.renderer.fogDispatched)
+      ImGui::TextWrapped("Volume pass active. Sun shadows %s. %d local volumes, %d lights in fog.",app.renderer.fogSunActive?"active":"off",app.renderer.fogZoneCount,app.renderer.fogLampCount);
     else ImGui::TextWrapped("Volume pass inactive. Check Lit view and fog density.");
     if (r.fogFalloff>0 && (app.camera.position.y-r.fogBaseHeight)*r.fogFalloff>3)
       ImGui::TextWrapped("Camera above the mist. Disable Thin with height for uniform haze.");
@@ -161,8 +165,12 @@ void LiveEditor::FogControls(App& app)
     ImGui::SetItemTooltip("Add detail to nearby sun shadows.");
     ImGui::Checkbox("Colored sunlight through glass",&r.coloredSun);
     ImGui::SetItemTooltip("Tint sunlight and fog behind glass.");
-    if (r.screenSpaceFog) ImGui::TextDisabled("%s",app.renderer.screenFogActive ?
-      "High / depth-aware scattering" : "High inactive / check Lit mode, depth support and viewport size (max 1920 x 1080)");
+    if (r.screenSpaceFog && app.renderer.fogDispatched) {
+      const auto rays=app.renderer.Stats().screenRays;
+      if (app.renderer.screenFogActive) ImGui::TextDisabled("Screen-space fog   %d x %d rays",rays.x,rays.y);
+      else if (auto warning=app.renderer.Stats().screenFogWarning) ImGui::TextWrapped("Using the fog grid. %s",warning);
+      else ImGui::TextWrapped("Using the fog grid. Screen-space fog needs depth sampling and a compatible view.");
+    }
     FogDistance("Volumetric render distance",r.fogReach,2,150);
     ImGui::SetItemTooltip("Shorter distances give nearby fog more detail.");
     ImGui::SliderFloat("Sun shafts",&r.sunShafts,0,5);

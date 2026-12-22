@@ -1,0 +1,240 @@
+#include <doctest/doctest.h>
+#include <engine/gpu/ForwardGrid.h>
+#include <engine/gpu/RenderPreferences.h>
+#include <engine/gpu/RockShell.h>
+#include <limits>
+#include <memory>
+
+using namespace cave;
+
+TEST_CASE("Device render settings round-trip independently of a level and import v27")
+{
+  RenderPreferences p;
+  p.vsync=false;
+  p.fpsLimit=60;
+  p.quality=RenderQuality::Laptop();
+  p.quality.displacement=p.quality.bloom=p.quality.specularAA=false;
+  p.quality.volumetricFog=p.quality.screenReflections=false;
+  p.path.useBounds=false;
+  p.path.error=1.75f;
+  p.distances={90,50,12};
+  p.scale={RenderScale::Custom,72,.66f};
+  CHECK(RenderPreferences::Parse(p.Serialize())==p);
+
+  const auto old=RenderPreferences::Parse("4 8 1 1 0 1 6 1 1 0 27 0 1 1 0 0\n");
+  RenderPreferences expected;
+  expected.quality=RenderQuality::Laptop();
+  expected.quality.tessellation=true; // Older profiles had no independent switch.
+  expected.path.fastPCSS=true;
+  expected.path.camera=expected.path.lod=expected.path.lights=expected.path.importedClusters=false;
+  CHECK(old==expected);
+}
+
+TEST_CASE("Invalid device settings fall back safely and cannot raise resource ceilings")
+{
+  for (const char* text:{"", "{", R"({"version":2,"vsync":false})", R"({"version":1,"fpsLimit":"bad"})",
+                         "4 8 1 1 0 1 6 1 1 0 27 0 1 1"})
+    CHECK(RenderPreferences::Parse(text)==RenderPreferences{});
+  CHECK(RenderPreferences::Parse(std::string(16384,' ')+R"({"version":1,"vsync":false})")==RenderPreferences{});
+  auto p=RenderPreferences::Parse(R"({"version":1,"fpsLimit":999,"quality":{"divisor":0,"maxSteps":100,"detailPages":90},
+    "scale":{"mode":9,"percent":10,"sharpness":6},"path":{"error":-1},"distances":{"lightEnd":-3,"shadowEnd":90000,"fade":0}})");
+  CHECK(p.fpsLimit==240);
+  CHECK(p.scale.mode==RenderScale::Native);
+  CHECK(p.scale.percent==50);
+  CHECK(p.scale.sharpness==1);
+  CHECK(p.quality.divisor==2);
+  CHECK(p.quality.maxSteps==64);
+  CHECK(p.quality.detailPages==22);
+  CHECK(p.path.error==.25f);
+  CHECK(p.distances.lightEnd==0);
+  CHECK(p.distances.shadowEnd==10000);
+  CHECK(p.distances.fade==.1f);
+  p.distances={std::numeric_limits<float>::infinity(),0,std::numeric_limits<float>::quiet_NaN()};
+  p.Sanitize();
+  CHECK(p.distances==LocalLightDistances{});
+}
+
+TEST_CASE("Fog uses the selected ratio at native, wide and odd scene sizes") {
+  RenderQuality q;
+  CHECK(q.ScreenSize(1920,1080)==glm::ivec2(960,540));
+  CHECK(q.ScreenSize(2724,1067)==glm::ivec2(1362,534));
+  CHECK(q.ScreenSize(3440,1440)==glm::ivec2(1720,720));
+  CHECK(q.ScreenSize(3840,2160)==glm::ivec2(1920,1080));
+  CHECK(RenderQuality::ScreenBytes(960,540)+12*1024*1024<=36*1024*1024);
+  CHECK(RenderQuality::ScreenBytes(1720,720)>=48ull*1720*720);
+  CHECK(RenderQuality::ScreenBytes(1720,720)<48ull*1720*720+3*65536);
+  CHECK(RenderQuality::Balanced().ScreenSize(3440,1440)==glm::ivec2(1147,480));
+  CHECK(RenderQuality::Laptop().ScreenSize(3440,1440)==glm::ivec2(860,360));
+  CHECK(q.maxSteps==64);
+}
+
+TEST_CASE("Fog storage drops spare capacity before declining an exact grid")
+{
+  using Size=glm::ivec2;
+  constexpr uint64_t MiB=1024*1024;
+  const Size wide{1720,720}, base{960,540}, dock{1001,511};
+  const auto plan=[&](Size rays,uint64_t headroom,Size current={},bool telemetry=true,bool glass=false) {
+    return RenderQuality::ScreenCapacity(rays,wide,current,telemetry,glass,
+        [&](uint64_t charge){return charge<=headroom;});
+  };
+  const auto full=RenderQuality::ScreenBytes(wide.x,wide.y);
+  const auto exact=RenderQuality::ScreenBytes(dock.x,dock.y);
+  CHECK(plan(wide,full+20*MiB)==wide);
+  CHECK(plan(wide,full+20*MiB-1)==Size(0));
+  CHECK(plan(wide,full+8*MiB,{},true,true)==wide);
+  CHECK(plan(wide,0,wide)==wide);
+  CHECK(plan(wide,0,base)==Size(0));
+  CHECK(plan(wide,256*MiB,{},false)==Size(0));
+  CHECK(plan(base,0,{},false)==base);
+  CHECK(plan(dock,exact+20*MiB)==dock);
+  CHECK(plan(dock,exact+20*MiB-1)==Size(0));
+  const auto padded=plan(dock,256*MiB);
+  CHECK(glm::all(glm::greaterThanEqual(padded,dock)));
+  CHECK(glm::all(glm::lessThan(padded,wide)));
+  CHECK(plan(dock,0,padded)==padded);
+  CHECK(plan(base,256*MiB,wide).x==base.x);
+  CHECK(plan(Size(1721,720),256*MiB)==Size(0));
+}
+
+TEST_CASE("FSR input stays within the window and determines the screen fog size") {
+  RenderScale scale;
+  CHECK(scale.Input(1920,1080)==glm::ivec2(1920,1080));
+  scale.mode=RenderScale::UltraQuality;
+  CHECK(scale.Input(1920,1080)==glm::ivec2(1477,831));
+  scale.mode=RenderScale::Quality;
+  const auto scene=scale.Input(1920,1080);
+  CHECK(scene==glm::ivec2(1280,720));
+  CHECK(RenderQuality{}.ScreenSize(scene.x,scene.y)==glm::ivec2(640,360));
+  scale.mode=RenderScale::Balanced;
+  CHECK(scale.Input(1920,1080)==glm::ivec2(1129,635));
+  scale.mode=RenderScale::Performance;
+  CHECK(scale.Input(1920,1080)==glm::ivec2(960,540));
+  scale.mode=RenderScale::Custom;
+  CHECK(scale.Input(1920,1080)==glm::ivec2(1440,810));
+  for (scale.mode=RenderScale::Native;scale.mode<=RenderScale::Custom;++scale.mode) {
+    glm::ivec2 previous{0};
+    for (int i=1;i<=3840;i+=7) {
+      const auto current=scale.Input(i,i/2+1);
+      REQUIRE(glm::all(glm::greaterThanEqual(current,previous)));
+      REQUIRE(glm::all(glm::lessThanEqual(current,glm::ivec2(i,i/2+1))));
+      REQUIRE(glm::all(glm::greaterThan(current,glm::ivec2(0))));
+      previous=current;
+    }
+  }
+  CHECK(RenderScale::TargetBytes(1920,1080)>=4ull*1920*1080);
+  CHECK(RenderScale::TargetBytes(1920,1080)<4ull*1920*1080+65536);
+}
+
+TEST_CASE("Local lights and shadows fade independently and stop at their cutoff")
+{
+  LocalLightDistances d;
+  CHECK(d.Evaluate(20000).light==1);
+  CHECK(d.Evaluate(20000).shadow==1);
+  d={80,40,10};
+  CHECK(d.Evaluate(30).shadow==1);
+  CHECK(d.Evaluate(32.5f).shadow==.84375f); // Smoothstep at 75%.
+  CHECK(d.Evaluate(40).shadow==0);
+  CHECK(d.Evaluate(40).light==1);
+  CHECK(d.Evaluate(75).light==.5f);
+  CHECK(d.Evaluate(80).light==0);
+  d={0,5,10};
+  CHECK(d.Evaluate(0).shadow==1);
+  CHECK(d.Evaluate(2.5f).shadow==.5f);
+  CHECK(d.Evaluate(50).shadow==0);
+  CHECK(d.Evaluate(50).light==1);
+}
+
+TEST_CASE("Culled lamps preserve player priority, baked range and atlas addresses")
+{
+  SubmittedLights kept;
+  // Player 0..1, actors 2..3, baked 4..7, then editor lights.
+  for (unsigned i:{1u,3u,4u,7u,8u}) CHECK(kept.Keep(i,2,4,8)==(i==1));
+  CHECK(kept.players==1);
+  CHECK(kept.sceneBegin==2);
+  CHECK(kept.sceneEnd==4);
+  for (int face=0;face<=52;++face) for (float strength:{0.f,.13f,.5f,.99f,1.f}) {
+    float address=SubmittedLights::ShadowAddress(face,strength);
+    CHECK(int(address)==face);
+    CHECK(std::abs(1.f-2.f*glm::fract(address)-strength)<.00001f);
+  }
+}
+
+TEST_CASE("Distant axis masks retain all 256 lights at bin boundaries and reject unrelated bins")
+{
+  const auto domain=DistantLightDomain::Fit({-512,-32,2048},{512,96,2304});
+  auto grid=std::make_unique<ForwardGrid>();
+  auto position=[](unsigned i) {
+    return glm::vec3(-512+float(i%16)*64+32,-32+float(i/16)*8+4,2048+float(i%32)*8+4);
+  };
+  for (unsigned i=0;i<256;++i) grid->InsertDistant(domain,glm::vec4(position(i),2.f),i);
+  auto candidates=[&](glm::vec3 p,unsigned word) {
+    const auto b=glm::ivec3(glm::clamp(domain.Project(p),0.f,63.f));
+    return grid->distant[b.x][word] & grid->distant[64+b.y][word] & grid->distant[128+b.z][word];
+  };
+  for (unsigned i=0;i<256;++i) {
+    const auto p=position(i);
+    const unsigned bit=1u<<(i%32);
+    for (int axis=0;axis<3;++axis) for (float offset:{-2.f,0.f,2.f}) {
+      auto q=p;
+      q[axis]+=offset;
+      CHECK(candidates(q,i/32)==bit);
+    }
+    CHECK(candidates(p+glm::vec3(0,0,p.z<2176 ? 12.f : -12.f),i/32)==0);
+  }
+}
+
+TEST_CASE("Terrain relief switches preserve authored height, normal maps and instance inheritance")
+{
+  MaterialLibrary lib;
+  lib.entries.resize(2);
+  auto& base=lib.entries[0];
+  base=json::parse(R"({"name":"Base","assetId":"1","ormMap":"rock","ormHeight":true,
+                      "normalMap":"normal","reliefCm":4})").get<SurfaceMaterial>();
+  CHECK(base.displacement); // Legacy level.
+  auto& cliff=lib.entries[1];
+  cliff.name="Cliff";
+  cliff.parentId="1";
+  cliff.reliefCm=8;
+  cliff.SetOverride("reliefCm",true);
+  lib.cliff.enabled=true;
+  lib.cliff.material=cliff.name;
+  TexturePages pages;
+  pages.names={"l:rock","l:normal"};
+  auto material=[&] {return lib.Resolve("Base",{1,1,1},Projection::Triplanar,0,glm::mat4(1),pages).params;};
+  auto shell=[&] {return RockShellUniforms::Make({},material(),lib.ResolveCliff(pages),{});};
+  CHECK(shell().Pad()==doctest::Approx(.02f));
+  base.displacement=false;
+  CHECK(shell().Pad()==0);
+  CHECK(material().layers.y==1);
+  CHECK(material().emission.w==doctest::Approx(.04f)); // Same stone shading, no negative relief depth.
+  CHECK(material().variation.z<0); // Height blending stays available.
+  cliff.displacement=true;
+  cliff.SetOverride("displacement",true);
+  CHECK(shell().baseInfo.x==0);
+  CHECK(shell().Pad()==doctest::Approx(.02f));
+  const auto saved=json(lib).get<MaterialLibrary>();
+  CHECK_FALSE(saved.entries.front().displacement);
+  CHECK(saved.entries.front().reliefCm==4);
+  CHECK(saved.Effective(saved.entries.back()).displacement);
+  base.displacement=true;
+  cliff.displacement=false;
+  CHECK(shell().cliffInfo.x==0);
+  CHECK(shell().Pad()==doctest::Approx(.01f));
+}
+
+TEST_CASE("Tessellation can stop while displacement stays enabled")
+{
+  RenderQuality q;
+  CHECK(q.SubdivisionActive());
+  q.tessellation=false;
+  CHECK(q.ReliefActive());
+  CHECK_FALSE(q.SubdivisionActive());
+  q.tessellation=true;
+  q.displacement=false;
+  CHECK_FALSE(q.ReliefActive());
+  CHECK_FALSE(q.SubdivisionActive());
+  q.displacement=true;
+  q.detail=false;
+  CHECK_FALSE(q.ReliefActive());
+  CHECK_FALSE(q.SubdivisionActive());
+}

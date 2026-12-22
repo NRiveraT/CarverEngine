@@ -1,6 +1,7 @@
 #include <game/Fragments.h>
 #include "App.h"
 #include "FrameMeter.h"
+#include "GpuPassMeter.h"
 #include <engine/gpu/ClusterLod.h>
 #include <numeric>
 #include <functional>
@@ -54,20 +55,37 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
     SDL_Log("SDL_Init failed: %s", SDL_GetError());
     return false;
   }
+  const auto prefs=RenderPreferences::Load();
+  preferredVSync=prefs.vsync;
+  if (!options.exitAfterFrames && !options.offscreen) {
+    fpsLimit=prefs.fpsLimit;
+    options.noVsync|=!preferredVSync;
+  }
+  renderer.quality=prefs.quality;
+  static_cast<RenderPathQuality&>(renderer.driven.options)=prefs.path;
+  // Reference comparisons must cover identical geometry at native 1080p.
+  if (options.tileCheck<0) {
+    renderer.lightDistances=prefs.distances;
+    renderer.scale=prefs.scale;
+  }
   SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
   if (options.offscreen) flags |= SDL_WINDOW_HIDDEN;
-  window = SDL_CreateWindow("CarverEngine", options.tileCheck>=0?1920:1600, options.tileCheck>=0?1080:900, flags);
+  const auto size=options.offscreenSize.x ? options.offscreenSize :
+                  options.tileCheck>=0 ? glm::ivec2(1920,1080) : glm::ivec2(1600,900);
+  if (options.offscreenSize.x) flags&=~SDL_WINDOW_HIGH_PIXEL_DENSITY;
+  window = SDL_CreateWindow("CarverEngine", size.x, size.y, flags);
   if (!window || !gpu.Init(window, options.gpuDebug, !options.noVsync)) return false;
+  options.noVsync=!gpu.VSync();
   const auto props = SDL_GetGPUDeviceProperties(gpu.Device());
   const char* name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "");
-  if(options.tileCheck>=0) {
+  if(options.tileCheck>=0 || options.offscreenSize.x) {
     int w=0,h=0;
     SDL_GetWindowSizeInPixels(window,&w,&h);
-    SDL_Log("Tile comparison device %s, %d x %d",name,w,h);
-    if(w!=1920 || h!=1080) return false;
+    SDL_Log("%s device %s, %d x %d",options.tileCheck>=0 ? "Tile comparison" : "Offscreen",name,w,h);
+    if(w!=size.x || h!=size.y) return false;
   }
   if (!gpu.memory.Init(name, options.exitAfterFrames > 0) || !renderer.Init(gpu)) return false;
-  renderer.SetOffscreen(options.offscreen,options.tileClusters && options.tileCheck>=0);
+  renderer.SetOffscreen(options.offscreen,options.tileClusters && options.tileCheck>=0,options.offscreenSize.x!=0);
 
   // ImGui with the SDL3 platform and SDL GPU renderer backends.
   IMGUI_CHECKVERSION();
@@ -143,9 +161,18 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
   return true;
 }
 
+void App::SaveRenderPreferences()
+{
+  if (!renderPreferencesDirty || options.offscreen || options.exitAfterFrames) return;
+  renderPreferencesDirty=false;
+  renderPreferencesFailed=!CurrentRenderPreferences().Save();
+  if (renderPreferencesFailed) SDL_Log("Unable to save device render settings");
+}
+
 void App::Shutdown()
 {
   if (!window) return;
+  SaveRenderPreferences();
   if (mode_ == Mode::Play) {
     player_.EndPlay();
     actorWorld.End();
@@ -780,7 +807,7 @@ bool App::LevelShortcuts() const
   static const ImGuiID primary[]={
     ImHashStr("Place"),ImHashStr("Outliner"),ImHashStr("Details"),ImHashStr("World Settings"),
     ImHashStr("Output Log"),ImHashStr("Content Browser"),ImHashStr("Checks"),ImHashStr("Cave Stats"),
-    ImHashStr("Performance"),ImHashStr("Terrain Layers"),ImHashStr("Sculpt terrain"),
+    ImHashStr("Performance"),ImHashStr("Render Settings"),ImHashStr("Terrain Layers"),ImHashStr("Sculpt terrain"),
     ImHashStr("##Toolbar"),ImHashStr("##StatusBar"),ImHashStr("##MainMenuBar"),
     ImHashStr("##viewtools_left"),ImHashStr("##viewtools_right"),ImHashStr("##toolpalette")
   };
@@ -901,12 +928,20 @@ void App::CollectLights(std::vector<Light>& lights,RenderDebug& debug)
 void App::Run()
 {
   FrameMeter meter;
+  GpuPassMeter gpuMeter,checkMeter[2];
+  std::vector<float> checkCosts[2];
+  uint64_t checkStart=0;
+  int profileFrame=0;
+  static constexpr std::array benchLabels{"Frame interval","Game","Tools","Brush sync","Render submit","Wait for GPU",
+    "  setup + lights","  visibility + batches + records","  sun shadows","  local shadows","  depth prepass","  fog","  main pass","  post + UI"};
+  std::array<std::vector<float>,benchLabels.size()> benchCpu;
   FrameMeter::Times previous{};
   Mode measuredMode=mode_;
   glm::vec2 measuredSize{};
   std::string measuredScene;
   int measuredLimit=-1;
   bool measuredSync=false, sampling=false;
+  RenderPreferences measuredSettings{};
   uint64_t last = SDL_GetPerformanceCounter();
   int frame = 0;
   double measuredMs = 0.0;
@@ -936,6 +971,7 @@ void App::Run()
       if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button < input.mousePressed.size()) input.mousePressed.set(e.button.button);
       if (tools_) tools_->OnEvent(*this, e);
     }
+    glm::vec4 full;
     {
       float mx = 0, my = 0;
       SDL_GetMouseState(&mx, &my);
@@ -945,7 +981,7 @@ void App::Run()
       input.mousePixels = glm::vec2(mx * pw / static_cast<float>(ww), my * ph / static_cast<float>(wh));
       // The 3D view: the whole window unless the editor (Edit mode, UI shown)
       // has set its dock area; always inside the window.
-      const glm::vec4 full(0.0f, 0.0f, static_cast<float>(std::max(pw, 1)), static_cast<float>(std::max(ph, 1)));
+      full={0.0f, 0.0f, static_cast<float>(std::max(pw, 1)), static_cast<float>(std::max(ph, 1))};
       if (mode_ == Mode::Play || !tools_ || options.hideUi || viewRect.z < 1.0f || viewRect.w < 1.0f) viewRect = full;
       viewRect.x = std::clamp(viewRect.x, 0.0f, full.z - 1.0f);
       viewRect.y = std::clamp(viewRect.y, 0.0f, full.w - 1.0f);
@@ -965,7 +1001,7 @@ void App::Run()
     }
 
     float limiterMs=0;
-    const int limit = options.exitAfterFrames ? AppOptions::MaxAutomationFps : fpsLimit;
+    const int limit = options.bench ? 0 : options.exitAfterFrames ? AppOptions::MaxAutomationFps : fpsLimit;
     if (limit > 0) {
       const double elapsed = double(SDL_GetPerformanceCounter() - last) / SDL_GetPerformanceFrequency();
       const double remaining = 1.0 / limit - elapsed;
@@ -997,6 +1033,8 @@ void App::Run()
       else quit = true;
     }
 
+    // F1 and the toolbar can enter Play after the input viewport was read.
+    if (mode_==Mode::Play) viewRect=full;
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -1020,30 +1058,37 @@ void App::Run()
     if (tools_) {
       tools_->BeginFrame(*this);
       tools_->Update(*this, dt);
+      if (renderPreferencesDirty && !ImGui::IsAnyItemActive()) SaveRenderPreferences();
       if (mode_==Mode::Edit) ResolveModels();
     }
     const double tickMs = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
     toolsMs = static_cast<float>((SDL_GetPerformanceCounter() - toolsStart) * tickMs);
 
     const bool showMeter=view.performanceOverlay && !options.hideUi && (mode_==Mode::Play || !viewportCovered);
+    renderer.measureGPU=showMeter || (options.offscreenSize.x && !options.screenshotPath.empty());
     if (showMeter) {
       // The interval ending at "now" belongs to the previous submitted frame.
       // Discard transitions rather than combining two levels or resolutions.
       const auto size=ViewportPixels();
       if(!sampling || measuredMode!=mode_ || size!=measuredSize || measuredScene!=options.scenePath ||
-         measuredLimit!=limit || measuredSync!=options.noVsync || (meterKey && io.KeyShift)) {
+         measuredLimit!=limit || measuredSync!=options.noVsync || measuredSettings!=CurrentRenderPreferences() ||
+         (meterKey && io.KeyShift)) {
         meter={};
+        gpuMeter={};
+        renderer.gpuTimers.Reset();
         measuredMode=mode_;
         measuredSize=size;
         measuredScene=options.scenePath;
         measuredLimit=limit;
         measuredSync=options.noVsync;
+        measuredSettings=CurrentRenderPreferences();
       } else {
         previous.frame=rawDt*1000.f;
         previous.limiter=limiterMs;
         meter.Record(previous);
       }
-      DrawPerformanceOverlay(*this,meter);
+      gpuMeter.Record(renderer.gpuTimers.Latest(),float(rawDt*1000.0));
+      DrawPerformanceOverlay(*this,meter,gpuMeter.report);
     }
     sampling=showMeter;
     Im3d::EndFrame();
@@ -1149,8 +1194,12 @@ void App::Run()
     // Alternate ABBA within a single guarded run. Exclude warmup and
     // the final screenshot. Restore all features for the capture.
     const auto& compare=options.compareCost;
-    const bool omitFeature=!compare.empty() && tileCheckReady &&
-        frame+1<options.exitAfterFrames && ((readyFrames+1)&2);
+    const bool profiling=options.offscreenSize.x && !options.screenshotPath.empty();
+    const bool ready=profiling && (!options.ReadOnlyProbes() ||
+        (renderer.SurfaceReady() && (!scene.render.skyOcclusion || skyVolume) &&
+         (!renderer.Captures() || renderer.ProbesResident())));
+    const bool omitFeature=!compare.empty() && (profiling ? ready : tileCheckReady) &&
+        frame+1<options.exitAfterFrames && (((profiling ? profileFrame : readyFrames)+1)&2);
     const uint64_t renderStart = SDL_GetPerformanceCounter();
     std::vector<Light> lights;
     RenderDebug debug;
@@ -1212,15 +1261,24 @@ void App::Run()
     }
     const auto savedOptions=renderer.driven.options;
     if(omitFeature) {
-      if(compare=="local") renderer.driven.options.isolateLocal=true;
+      debug.comparisonFrame=true;
+      if(compare=="lit-shader") debug.generalProbeShader=true;
+      else if(compare=="shadow-filter") renderer.driven.options.skipFilter=true;
+      else if(compare=="height-shadows") {
+        for(auto& light:lights) light.heightFieldShadows=false;
+      }
+      else if(compare=="probe-shader") debug.generalProbeShader=true;
+      else if(compare=="local") renderer.driven.options.isolateLocal=true;
       else if(compare=="surface-lights") renderer.driven.options.skipDirect=true;
       else if(compare=="fog-lights") renderer.driven.options.isolateFog=true;
+      else if(compare=="multidraw") renderer.driven.options.multidraw=false;
       else if(compare=="hiz") renderer.driven.options.hiz=false;
       else if(compare=="lod") renderer.driven.options.lod=false;
       else {
         if(!movingFog) movingFog=scene.render;
         if(compare=="gather") movingFog->indirectIntensity=0;
         if(compare=="fog") movingFog->volumetricFog=false;
+        if(compare=="ssr") movingFog->screenReflections=false;
         settings=&*movingFog;
       }
     }
@@ -1236,6 +1294,28 @@ void App::Run()
       if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("Stopping after GPU failure: %s", SDL_GetError());
       break;
+    }
+    if (profiling) {
+      const auto& sample=renderer.gpuTimers.Latest();
+      if (!ready) {
+        checkStart=sample.serial;
+        profileFrame=0;
+      } else {
+        ++profileFrame;
+        if (options.bench && profileFrame>8 && !omitFeature) {
+          const auto& r=renderer;
+          const float acquire=r.Stats().acquireMs;
+          const float row[]={rawDt*1000.f,float((toolsStart-gameStart)*tickMs),toolsMs,brushMs,std::max(0.f,renderMs-acquire),acquire,
+                             r.stageMs[0],r.stageMs[1],r.stageMs[2],r.stageMs[3],r.stageMs[4],r.stageMs[5],r.cpuPassMs[1],r.cpuPassMs[2]};
+          static_assert(std::size(row)==benchLabels.size());
+          for(size_t k=0;k<benchLabels.size();++k) benchCpu[k].push_back(row[k]);
+        }
+        // The query resolves after its submit fence. Use the original frame's
+        // tag, never the settings of the frame retiring that fence.
+        const unsigned i=sample.comparison ? 1 : 0;
+        if (sample.serial>checkStart+8 && checkMeter[i].Accumulate(sample))
+          checkCosts[i].push_back(sample.totalMs);
+      }
     }
     if(options.tileCheck>=0 && tileCheckReady) {
       // Wall time for the render section through queue drain. Includes
@@ -1262,6 +1342,39 @@ void App::Run()
     }
     ++frame;
     if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit = true;
+  }
+  // Medians hide stalls. List the slow frames and what each one waited on.
+  if (options.bench && !benchCpu[0].empty()) {
+    auto sorted=benchCpu[0];
+    std::nth_element(sorted.begin(),sorted.begin()+sorted.size()/2,sorted.end());
+    const float limit=3*sorted[sorted.size()/2];
+    int slow=0;
+    for (size_t i=0;i<benchCpu[0].size();++i) if (benchCpu[0][i]>limit && ++slow<=12)
+      SDL_Log("Slow frame %zu: %.2f ms, previous submit %.2f, previous wait %.2f",i,benchCpu[0][i],i?benchCpu[4][i-1]:0.f,i?benchCpu[5][i-1]:0.f);
+    SDL_Log("Slow frames over 3x median: %d of %zu",slow,benchCpu[0].size());
+  }
+  if (options.bench) for (size_t k=0;k<benchLabels.size();++k) {
+    auto& v=benchCpu[k];
+    if (v.empty()) continue;
+    std::sort(v.begin(),v.end());
+    SDL_Log("CPU %s median %.3f ms, p95 %.3f ms",benchLabels[k],v[v.size()/2],v[(95*v.size()-1)/100]);
+  }
+  for (int i=0;i<2;++i) {
+    auto& costs=checkCosts[i];
+    if (costs.empty()) continue;
+    checkMeter[i].Publish();
+    const auto& summary=checkMeter[i].report;
+    std::sort(costs.begin(),costs.end());
+    const size_t n=costs.size();
+    if (!options.compareCost.empty()) SDL_Log("GPU configuration %s %s",i?"without":"with",options.compareCost.c_str());
+    SDL_Log("GPU samples %u after 8 warmup, median %.3f ms, mean %.3f ms, p95 %.3f ms",
+            summary.frames,.5f*(costs[(n-1)/2]+costs[n/2]),summary.total.mean,costs[(95*n-1)/100]);
+    for (unsigned pass=0;pass<summary.rows;++pass)
+      SDL_Log("Mean %s %.3f ms",summary.passes[pass].label,summary.passes[pass].mean);
+  }
+  if (options.offscreenSize.x && !options.compareCost.empty() && (checkCosts[0].empty() || checkCosts[1].empty())) {
+    SDL_Log("Comparison incomplete. No matched samples after warmup.");
+    tileCheckFailed=true;
   }
   if (!options.playKeys.empty())
     SDL_Log("Play end camera (m): %.2f %.2f %.2f", camera.position.x, camera.position.y, camera.position.z);

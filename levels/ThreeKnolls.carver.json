@@ -1,4 +1,5 @@
 {
+  "background": "Legacy",
   "chambers": [
     {
       "autoDomeStart": false,
@@ -69,6 +70,7 @@
     "useBaseHeight": false
   },
   "nextId": 85,
+  "orderedShapes": false,
   "params": {
     "blend": 0.41999998688697815,
     "domeClearance": 0.6000000238418579,
@@ -151,6 +153,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -169,14 +172,38 @@
             4.0,
             79.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -202,6 +229,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -220,9 +248,15 @@
             4.150000095367432,
             79.5999984741211
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Subtract",
           "pos": [
@@ -241,14 +275,38 @@
             10.0,
             72.0
           ],
-          "smooth": 1.5
+          "smooth": 1.5,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -274,6 +332,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -292,14 +351,38 @@
             6.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -325,6 +408,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -343,14 +427,38 @@
             4.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -376,6 +484,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -394,14 +503,38 @@
             5.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -427,6 +560,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -445,14 +579,38 @@
             7.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -478,6 +636,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -496,14 +655,38 @@
             5.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -529,6 +712,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -547,14 +731,38 @@
             4.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -580,6 +788,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -598,14 +807,38 @@
             7.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -631,6 +864,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -649,14 +883,38 @@
             4.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -682,6 +940,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -700,14 +959,38 @@
             5.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -733,6 +1016,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -751,14 +1035,38 @@
             6.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -784,6 +1092,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -802,14 +1111,38 @@
             4.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -835,6 +1168,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -853,14 +1187,38 @@
             5.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -886,6 +1244,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -904,14 +1263,38 @@
             6.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -937,6 +1320,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -955,14 +1339,38 @@
             4.699999809265137,
             8.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -988,6 +1396,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1006,14 +1415,38 @@
             4.099999904632568,
             9.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1039,6 +1472,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1057,14 +1491,38 @@
             5.900000095367432,
             10.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1090,6 +1548,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1108,14 +1567,38 @@
             5.199999809265137,
             15.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1141,6 +1624,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1159,14 +1643,38 @@
             2.9000000953674316,
             8.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1192,6 +1700,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1210,14 +1719,38 @@
             3.5999999046325684,
             11.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1243,6 +1776,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1261,14 +1795,38 @@
             6.900000095367432,
             18.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1294,6 +1852,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1312,14 +1871,38 @@
             7.900000095367432,
             12.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1345,6 +1928,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1363,14 +1947,38 @@
             5.699999809265137,
             12.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1396,6 +2004,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Ellipsoid",
           "op": "Union",
           "pos": [
@@ -1414,14 +2023,38 @@
             4.099999904632568,
             11.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1447,6 +2080,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -1465,14 +2099,38 @@
             16.5,
             5.300000190734863
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1498,6 +2156,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1516,14 +2175,38 @@
             17.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1549,6 +2232,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1567,14 +2251,38 @@
             17.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1600,6 +2308,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1618,14 +2327,38 @@
             18.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1651,6 +2384,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1669,14 +2403,38 @@
             17.25,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1702,6 +2460,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -1720,9 +2479,15 @@
             5.0,
             6.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -1741,14 +2506,38 @@
             23.0,
             9.0
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         115.46334838867188,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1774,6 +2563,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1792,14 +2582,38 @@
             5.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1825,6 +2639,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -1843,14 +2658,38 @@
             5.0,
             8.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         9.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1876,6 +2715,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -1894,9 +2734,15 @@
             7.5,
             5.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -1915,14 +2761,38 @@
             26.0,
             8.0
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         90.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1948,6 +2818,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -1966,14 +2837,38 @@
             7.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -1999,6 +2894,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2017,14 +2913,38 @@
             7.5,
             6.400000095367432
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2050,6 +2970,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2068,9 +2989,15 @@
             7.5,
             4.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -2089,14 +3016,38 @@
             24.0,
             7.0
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         90.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2122,6 +3073,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -2140,14 +3092,38 @@
             7.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2173,6 +3149,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2191,14 +3168,38 @@
             7.5,
             5.900000095367432
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -15.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2224,6 +3225,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2242,9 +3244,15 @@
             5.5,
             2.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2263,9 +3271,15 @@
             5.0,
             2.1500000953674316
           ],
-          "smooth": 0.8999999761581421
+          "smooth": 0.8999999761581421,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2284,14 +3298,38 @@
             1.600000023841858,
             2.25
           ],
-          "smooth": 0.8500000238418579
+          "smooth": 0.8500000238418579,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -17.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2317,6 +3355,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2335,14 +3374,38 @@
             2.0399999618530273,
             5.25
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2368,6 +3431,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2386,14 +3450,38 @@
             2.0399999618530273,
             4.300000190734863
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2419,6 +3507,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2437,14 +3526,38 @@
             5.275752067565918,
             11.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2470,6 +3583,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2488,9 +3602,15 @@
             4.0,
             5.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -2509,14 +3629,38 @@
             19.0,
             8.0
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         39.0938606262207,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2542,6 +3686,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2560,14 +3705,38 @@
             4.0,
             4.75
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2593,6 +3762,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2611,14 +3781,38 @@
             4.900000095367432,
             4.199999809265137
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2644,6 +3838,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2662,9 +3857,15 @@
             7.5,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -2683,14 +3884,38 @@
             25.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         90.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2716,6 +3941,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -2734,14 +3960,38 @@
             7.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2767,6 +4017,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2785,14 +4036,38 @@
             7.5,
             4.699999809265137
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2818,6 +4093,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -2836,14 +4112,38 @@
             4.199999809265137,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2869,6 +4169,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -2887,14 +4188,38 @@
             0.800000011920929,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2920,6 +4245,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -2938,14 +4264,38 @@
             1.159999966621399,
             5.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -6.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -2971,6 +4321,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -2989,14 +4340,38 @@
             7.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3022,6 +4397,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3040,14 +4416,38 @@
             7.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3073,6 +4473,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3091,14 +4492,38 @@
             10.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3124,6 +4549,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3142,14 +4568,38 @@
             13.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3175,6 +4625,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3193,14 +4644,38 @@
             13.0,
             7.300000190734863
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3226,6 +4701,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3244,14 +4720,38 @@
             16.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3277,6 +4777,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3295,9 +4796,15 @@
             10.0,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3316,14 +4823,38 @@
             30.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         37.87498474121094,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3349,6 +4880,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3367,14 +4899,38 @@
             10.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3400,6 +4956,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3418,9 +4975,15 @@
             12.5,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3439,14 +5002,38 @@
             35.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         90.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3472,6 +5059,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3490,14 +5078,38 @@
             12.5,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3523,6 +5135,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3541,9 +5154,15 @@
             14.0,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3562,14 +5181,38 @@
             38.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         140.71058654785156,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3595,6 +5238,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3613,14 +5257,38 @@
             14.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3646,6 +5314,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3664,9 +5333,15 @@
             15.0,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3685,14 +5360,38 @@
             40.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -171.02737426757813,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3718,6 +5417,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3736,14 +5436,38 @@
             15.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3769,6 +5493,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3787,9 +5512,15 @@
             16.0,
             4.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3808,14 +5539,38 @@
             42.0,
             7.5
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -111.03751373291016,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3841,6 +5596,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -3859,14 +5615,38 @@
             16.0,
             0.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3892,6 +5672,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3910,9 +5691,15 @@
             10.0,
             5.800000190734863
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         },
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Intersect",
           "pos": [
@@ -3931,14 +5718,38 @@
             32.599998474121094,
             8.800000190734863
           ],
-          "smooth": 0.2199999988079071
+          "smooth": 0.2199999988079071,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         37.87498474121094,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -3964,6 +5775,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -3982,14 +5794,38 @@
             16.0,
             4.400000095367432
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         -3.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4015,6 +5851,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4033,14 +5870,38 @@
             14.0,
             3.450000047683716
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4066,6 +5927,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4084,14 +5946,38 @@
             12.0,
             3.4000000953674316
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4117,6 +6003,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4135,14 +6022,38 @@
             10.0,
             3.4000000953674316
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4168,6 +6079,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4186,14 +6098,38 @@
             8.699999809265137,
             2.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4219,6 +6155,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4237,14 +6174,38 @@
             6.0,
             4.0
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4270,6 +6231,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4288,14 +6250,38 @@
             4.5,
             3.700000047683716
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4321,6 +6307,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4339,14 +6326,38 @@
             3.049999952316284,
             3.700000047683716
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4372,6 +6383,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4390,14 +6402,38 @@
             1.774999976158142,
             3.5
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4423,6 +6459,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4441,14 +6478,38 @@
             3.94342303276062,
             9.199999809265137
           ],
-          "smooth": 0.0
+          "smooth": 0.0,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4474,6 +6535,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Cylinder",
           "op": "Union",
           "pos": [
@@ -4492,14 +6554,38 @@
             9.835659980773926,
             0.0
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     },
     {
       "alignToNormal": true,
@@ -4525,6 +6611,7 @@
       ],
       "primitives": [
         {
+          "bevels": [],
           "kind": "Box",
           "op": "Union",
           "pos": [
@@ -4543,15 +6630,40 @@
             1.8827250003814697,
             9.70325756072998
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
         -0.0,
         0.0,
         0.0
-      ]
+      ],
+      "terrain": {
+        "depth": 6.0,
+        "frequency": 0.11999999731779099,
+        "grading": "Both",
+        "kind": "None",
+        "material": "",
+        "noise": 0.0,
+        "overrides": [],
+        "profile": {
+          "bankDeg": 0.0,
+          "left": 2.0,
+          "right": 2.0,
+          "width": 4.0
+        },
+        "reach": 4.0,
+        "relative": false,
+        "skirt": 0.0,
+        "solidPath": false
+      }
     }
   ],
-  "version": 2
+  "standaloneBase": false,
+  "version": 4
 }

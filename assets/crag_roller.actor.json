@@ -1,6 +1,7 @@
 {
   "components": [
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -77,9 +78,11 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     },
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -156,9 +159,11 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     },
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -235,7 +240,8 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     }
   ],
   "input": {

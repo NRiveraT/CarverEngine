@@ -1,14 +1,14 @@
 // Included in Renderer.cpp, inside namespace cave.
 void DrivenScene::Release(Gpu& gpu) {
   auto* dev=gpu.Device();
-  for(auto* b:{scene,commands,ids,depth,grid}) if(b) gpu.ReleaseBuffer(b);
+  for(auto* b:{scene,commands,multi,ids,depth,grid}) if(b) gpu.ReleaseBuffer(b);
   for(auto* t:staging) if(t) SDL_ReleaseGPUTransferBuffer(dev,t);
   for(auto* p:{cull,reduce,cluster}) if(p) SDL_ReleaseGPUComputePipeline(dev,p);
-  for(auto* p:{mesh,prepass}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
-  scene=commands=ids=depth=grid=nullptr;
+  for(auto* p:{mesh,prepass,depthMulti,shadowMulti}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
+  scene=commands=multi=ids=depth=grid=nullptr;
   staging[0]=staging[1]=nullptr;
   cull=reduce=cluster=nullptr;
-  mesh=prepass=nullptr;
+  mesh=prepass=depthMulti=shadowMulti=nullptr;
   ready=active=false;
 }
 
@@ -37,7 +37,7 @@ bool DrivenScene::Init(Gpu& gpu) {
   unsigned pending=options.lights && !grid ? gridBytes : 0;
   if(!ready && (options.camera || options.shadows)) pending+=total-gridBytes;
   if(pending && !gpu.memory.FitsOptional(pending+16ull*MemoryBudget::MiB)) return false;
-  // Light-only mode needs just a 272 KiB output, no scene staging.
+  // Light-only mode needs just a 278 KiB output, no scene staging.
   if(options.lights && !grid) {
     cluster=pipeline("scene_grid",0,1,1,64,1);
     if(cluster) grid=gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|
@@ -49,7 +49,7 @@ bool DrivenScene::Init(Gpu& gpu) {
   // independently by CreateBuffer and never cycled or resized.
   if(!gpu.memory.Allow(2ull*recordBytes)) return false;
   failed=true;
-  cull=pipeline("scene_cull",0,2,2,64,1);
+  cull=pipeline("scene_cull",0,2,3,64,1);
   reduce=pipeline("scene_depth",1,0,1,8,8);
   if(!cull || !reduce) return false;
   constexpr auto read=SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ;
@@ -58,8 +58,9 @@ bool DrivenScene::Init(Gpu& gpu) {
   scene=gpu.CreateBuffer(read|vertex,recordBytes);
   ids=gpu.CreateBuffer(write|vertex,idBytes);
   commands=gpu.CreateBuffer(read|write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
+  multi=gpu.CreateBuffer(write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
   depth=gpu.CreateBuffer(write|read,pyramidBytes);
-  if(!scene || !ids || !commands || !depth) return false;
+  if(!scene || !ids || !commands || !multi || !depth) return false;
   SDL_GPUTransferBufferCreateInfo t{};
   t.usage=SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
   t.size=recordBytes;
@@ -114,10 +115,11 @@ void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned vi
   useDepth=useDepth && !view && stats.hiz && DrivenSettings::FitsPyramid(viewport.w,viewport.h);
   Parameters p{vp,{table.used,view,unsigned(useDepth),unsigned(view ? shell : options.lod)},
                   {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)}};
-  SDL_GPUStorageBufferReadWriteBinding outputs[2]{};
+  SDL_GPUStorageBufferReadWriteBinding outputs[3]{};
   outputs[0].buffer=commands;
   outputs[1].buffer=ids;
-  auto* pass=SDL_BeginGPUComputePass(cmd,nullptr,0,outputs,2);
+  outputs[2].buffer=multi;
+  auto* pass=SDL_BeginGPUComputePass(cmd,nullptr,0,outputs,3);
   if(!pass) {failed=true;return;}
   SDL_BindGPUComputePipeline(pass,cull);
   SDL_GPUBuffer* sources[]={scene,depth};
@@ -151,7 +153,8 @@ void DrivenScene::Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,
   stats.hiz=true;
 }
 
-void DrivenScene::Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count) {
+void DrivenScene::Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,
+                         const DistantLightDomain& domain) {
   if(failed || !grid || !options.lights || count<=ForwardGrid::threshold || count>256) return;
   SDL_GPUStorageBufferReadWriteBinding output{};
   output.buffer=grid;
@@ -159,9 +162,9 @@ void DrivenScene::Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::ve
   if(!pass) {failed=true;return;}
   SDL_BindGPUComputePipeline(pass,cluster);
   SDL_BindGPUComputeStorageBuffers(pass,0,&source,1);
-  glm::vec4 params(eye,float(count));
+  struct {glm::vec4 eyeCount; DistantLightDomain distant;} params{{eye,float(count)},domain};
   SDL_PushGPUComputeUniformData(cmd,0,&params,sizeof(params));
-  SDL_DispatchGPUCompute(pass,128,1,1);
+  SDL_DispatchGPUCompute(pass,ForwardGrid::cells/64,1,1);
   SDL_EndGPUComputePass(pass);
   stats.lights=true;
 }

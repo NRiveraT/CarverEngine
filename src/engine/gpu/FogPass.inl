@@ -1,4 +1,65 @@
-// Fixed 1080p budget. History is lit density, never accumulated camera rays.
+// The requested fog ratio never changes with the viewport. At 1080p all
+// three screen images plus the froxel path for glass still fit in 36 MiB.
+static_assert(RenderQuality::ScreenBytes(960,540)+12*MemoryBudget::MiB<=36*MemoryBudget::MiB);
+
+void Renderer::ReleaseScreenFog() {
+  for (auto* image:{screenRaw_,screenHistory_[0],screenHistory_[1]})
+    if (image) SDL_ReleaseGPUTexture(gpu_->Device(),image);
+  screenRaw_=screenHistory_[0]=screenHistory_[1]=nullptr;
+  screenCapacity_={};
+  fogResult_=nullptr;
+  fogValid_=false;
+}
+
+bool Renderer::PrepareScreenFog(glm::ivec2 rays) {
+  auto* dev=gpu_->Device();
+  auto& budget=gpu_->memory;
+  const auto full=quality.ScreenSize(depthW_,depthH_);
+  const bool fits=screenRaw_ && glm::all(glm::lessThanEqual(rays,screenCapacity_));
+  const auto size=RenderQuality::ScreenCapacity(rays,full,screenCapacity_,budget.Available(),
+      fogTexture_!=nullptr,[&](uint64_t charge){return budget.FitsOptional(charge);});
+  if (size.x==0) {
+    // Discard an undersized grid so a subsequent memory sample can
+    // allow the requested size without holding both allocations.
+    if (screenRaw_) ReleaseScreenFog();
+    stats_.screenFogWarning=budget.Available() ?
+        "Screen fog exceeds the GPU memory budget. Lower High fog scale or select FSR 1." :
+        "GPU memory information unavailable. Using grid fog for this resolution.";
+    return false;
+  }
+  if (fits && size==screenCapacity_) return true;
+  SDL_GPUTextureCreateInfo desc{};
+  desc.type=SDL_GPU_TEXTURETYPE_3D;
+  desc.format=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+  desc.usage=SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+  desc.width=size.x;
+  desc.height=size.y;
+  desc.layer_count_or_depth=2;
+  desc.num_levels=1;
+  if (!SDL_GPUTextureSupportsFormat(dev,desc.format,desc.type,desc.usage)) {
+    stats_.screenFogWarning="Screen fog texture format unavailable.";
+    return false;
+  }
+  if (!budget.Allow(RenderQuality::ScreenBytes(size.x,size.y))) return false;
+  SDL_GPUTexture* next[3]{};
+  for (auto& image:next) {
+    image=SDL_CreateGPUTexture(dev,&desc);
+    if (!image) {
+      for (auto* allocated:next) if (allocated) SDL_ReleaseGPUTexture(dev,allocated);
+      if (fits) return true;
+      stats_.screenFogWarning="Screen fog allocation failed. Lower High fog scale or select FSR 1.";
+      return false;
+    }
+  }
+  ReleaseScreenFog();
+  screenRaw_=next[0];
+  screenHistory_[0]=next[1];
+  screenHistory_[1]=next[2];
+  screenCapacity_=size;
+  return true;
+}
+
+// History is lit density, never accumulated camera rays.
 bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderSettings& rs,
                        const ActiveFogZones& activeZones,const LocalProjections& projections,const SunCover& cover,
                        const std::vector<GpuLight>& lights)
@@ -6,7 +67,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   const bool hadHistory=fogValid_;
   fogValid_=false;
   fogDispatched=false;
-  if (!rs.volumetricFog || fu.shadow.w>0 || fu.skyParams.z>0) return true;
+  if (!quality.volumetricFog || !rs.volumetricFog || fu.shadow.w>0 || fu.skyParams.z>0) return true;
   struct Zone {
     glm::mat4 inverseBox;
     glm::vec4 tintDensity,profile,wind;
@@ -50,24 +111,44 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   auto& integrate=high ? screenResolve_ : fogIntegrate_;
   auto& scratch=high ? screenRaw_ : fogTexture_;
   auto& history=high ? screenHistory_ : fogHistory_;
-  constexpr uint64_t screenBytes=3ull*8*960*540*2;
-  static_assert(screenBytes+bytesRequired<=36ull*1024*1024);
   if (!inject && !fogUnsupported_) {
     auto* device=gpu_->Device();
     SDL_GPUTextureCreateInfo desc{};
     desc.type=SDL_GPU_TEXTURETYPE_3D;
     desc.format=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     desc.usage=SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    desc.width=high ? 960 : width;
-    desc.height=high ? 540 : height;
-    desc.layer_count_or_depth=high ? 2 : depth;
+    desc.width=width;
+    desc.height=height;
+    desc.layer_count_or_depth=depth;
     desc.num_levels=1;
     if (!SDL_GPUTextureSupportsFormat(device,desc.format,desc.type,desc.usage)) {
       fogUnsupported_=true;
       SDL_Log("Volumetric fog unavailable. Using analytic height fog.");
       return true;
     }
-    if (!gpu_->memory.Allow(high ? screenBytes : bytesRequired)) return false;
+    if (!high) {
+      // Both ordinary fog and glass use this optional grid. The screen
+      // path can already have been declined for lack of headroom.
+      auto& budget=gpu_->memory;
+      if (budget.Available() && !budget.FitsOptional(bytesRequired+8*MemoryBudget::MiB)) {
+        stats_.screenFogWarning=screenRaw_ && rs.screenSpaceFog && !stats_.screenFogWarning ?
+            "Glass uses basic haze. Low GPU memory." : "Using basic haze. Low GPU memory.";
+        return true;
+      }
+      if (!budget.Allow(bytesRequired)) return false;
+      SDL_GPUTexture* images[3]{};
+      for (auto& image:images) {
+        image=SDL_CreateGPUTexture(device,&desc);
+        if (!image) {
+          for (auto* t:images) if (t) SDL_ReleaseGPUTexture(device,t);
+          stats_.screenFogWarning="Fog grid allocation failed. Using basic haze.";
+          return true;
+        }
+      }
+      scratch=images[0];
+      history[0]=images[1];
+      history[1]=images[2];
+    }
     auto pipeline=[&](const char* file,uint32_t samplers,uint32_t slots)->SDL_GPUComputePipeline* {
       if (samplers>16 || slots>4) return nullptr;
       auto bytes=ReadBinaryFile(std::string(SDL_GetBasePath())+"shaders/"+file);
@@ -89,17 +170,14 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     if (!inject) return false;
     integrate=high ? pipeline("fog_resolve.comp.spv",2,2) : pipeline("fog_integrate.comp.spv",1,1);
     if (!integrate) return false;
-    scratch=SDL_CreateGPUTexture(device,&desc);
-    if (!scratch) return false;
-    for (auto& texture:history) {
-      texture=SDL_CreateGPUTexture(device,&desc);
-      if (!texture) return false;
-    }
   }
   if (fogUnsupported_) return true;
   if (!scratch || !integrate || !history[0] || !history[1]) return false;
   const float reach=std::clamp(rs.fogReach,2.f,150.f);
   fu.fogVolume.x=reach;
+  // March, resolve, history and final shading use the same footprint.
+  const auto rays=quality.ScreenSize(int(std::round(1.f/fu.fogViewport.z)),
+                                     int(std::round(1.f/fu.fogViewport.w)));
   fu.fogVolume.w=high ? float(quality.divisor) : 0.f;
   medium.region=glm::vec4(panesThisFrame_.Rect());
   medium.enclosure.y=float(quality.maxSteps);
@@ -141,11 +219,10 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     std::clamp(rs.fogSunAnisotropy,0.f,.85f),std::clamp(rs.fogLampAnisotropy,0.f,.85f)};
   auto* current=history[fogFrame_%2];
   fogResult_=high ? current : scratch;
-  const auto rays=quality.ScreenSize(int(std::round(1.f/fu.fogViewport.z)),int(std::round(1.f/fu.fogViewport.w)));
   if (high) stats_.screenRays=rays;
   const int nx=high ? rays.x : int(medium.region.z-medium.region.x);
   const int ny=high ? rays.y : int(medium.region.w-medium.region.y);
-  if (nx<1 || ny<1 || nx>(high ? 960 : width) || ny>(high ? 540 : height)) return false;
+  if (nx<1 || ny<1 || nx>(high ? screenCapacity_.x : width) || ny>(high ? screenCapacity_.y : height)) return false;
   auto* previous=reuse ? history[1-fogFrame_%2] : skyTexture_;
   SDL_GPUStorageTextureReadWriteBinding output{};
   output.texture=high || fogView==6 ? scratch : current;
@@ -164,6 +241,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   SDL_PushGPUComputeUniformData(cmd,3,cover.ground,sizeof(cover.ground));
   SDL_DispatchGPUCompute(pass,(nx+7)/8,(ny+7)/8,high ? 1 : depth);
   SDL_EndGPUComputePass(pass);
+  gpuTimers.EndPass(high ? "Fog march" : "Fog lighting");
   // Shadow parity reads raw depth at slice zero, bypassing integration.
   if (fogView!=6) {
     output.texture=high ? current : scratch;
@@ -185,6 +263,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
     }
     SDL_DispatchGPUCompute(pass,(nx+7)/8,(ny+7)/8,1);
     SDL_EndGPUComputePass(pass);
+    gpuTimers.EndPass(high ? "Fog resolve" : "Fog integrate");
     fogPreviousVP_=fu.viewProj;
     fogPreviousEye_=fu.cameraPos;
     fogPreviousForward_=forward;

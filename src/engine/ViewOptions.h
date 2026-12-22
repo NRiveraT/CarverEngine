@@ -23,9 +23,9 @@ enum class ViewMode {
   BakedSun,
   SunContact, SunDepthGap, FaceSides,
   ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement,
-  SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement,
+  SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows,
 };
-BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement)
+BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows)
 
 // Viewport selection is the only source of diagnostic shader switches.
 struct DiagnosticView {
@@ -63,6 +63,7 @@ inline constexpr DiagnosticView diagnosticViews[] = {
   {ViewMode::LightShadows, "Local Lights", "Shadow Evaluations", "Black = 0, green = 4, red = 8+.", 0, 3, 0},
   {ViewMode::LightSamples, "Local Lights", "Atlas Depth Samples", "Black = 0, green = 64, red = 128+.", 0, 4, 0},
   {ViewMode::LightCandidates, "Local Lights", "Cluster Candidates", "Black = 0, green = 4, red = 8+.", 0, 5, 0},
+  {ViewMode::HeightFieldShadows, "Local Lights", "Height-field Shadows", "Show the strongest shadow cast by surface detail from an enabled local light.", 0, 10, 0},
   {ViewMode::LightBounds, "Local Lights", "Uniform PCSS Exits", "Black = 0, green = 4, red = 8+.", 0, 6, 0},
   {ViewMode::FogOpacity, "Fog", "Fog Opacity", "Requires volumetric fog.", 0, 0, 1},
   {ViewMode::FogSun, "Fog", "Sun Scattering", "Requires volumetric fog.", 0, 0, 2},

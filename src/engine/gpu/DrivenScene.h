@@ -2,24 +2,23 @@
 #include "Gpu.h"
 #include "ClusterLod.h"
 #include "ForwardGrid.h"
+#include "RenderQuality.h"
 #include <engine/scene/Material.h>
 #include <array>
 #include <cstring>
 
 namespace cave {
 struct DrawItem;
-struct DrivenSettings {
-  bool camera=true, hiz=true, lod=true, shadows=true, lights=true;
-  float error=1.f;
+struct DrivenSettings : RenderPathQuality {
   bool isolateFog=false,isolateLocal=false,isolateSun=false;
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
-  bool fastPCSS=false, useBounds=true;
   bool showTiles=false;
+  bool multidraw=true;
   // Camera and world-space grids have fixed record budgets. Only the
   // screen-depth hierarchy indexes a viewport-sized set of cells.
-  static bool FitsPyramid(float w,float h) {return w>0 && h>0 && w<=1920 && h<=1080;}
+  static bool FitsPyramid(float w,float h) {return w>0 && h>0 && w<=3840 && h<=2160;}
   int lightView=0;
-  bool clusterView=false,freezeClusters=false,clusterColors=true,importedClusters=true;
+  bool clusterView=false,freezeClusters=false,clusterColors=true;
   bool Enabled() const {return camera || shadows || lights;}
 };
 struct DrivenStats {
@@ -28,7 +27,8 @@ struct DrivenStats {
   bool cameraActive=false,largeView=false;
   unsigned terrainSplits=0, drawnRanges=0, partial=0, noClusters=0, transformed=0, excluded=0, batched=0;
   unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,parents=0;
-  unsigned lamps=0,points=0,spots=0;
+  unsigned multidraws=0,multidrawSlots=0;
+  unsigned lamps=0,points=0,spots=0,distanceCulled=0,shadowsCulled=0;
   const char* status="CPU reference";
 };
 
@@ -115,9 +115,9 @@ struct DrivenScene {
   static constexpr unsigned slots=SceneTable::limit, views=9;
   static constexpr unsigned recordBytes=slots*sizeof(SceneRecord);
   static constexpr unsigned commandBytes=slots*views*20, idBytes=slots*16*4;
-  static constexpr unsigned pyramidBytes=(240*136+60*34)*4;
+  static constexpr unsigned pyramidBytes=(480*272+120*68)*4;
   static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid);
-  static constexpr unsigned total=3*recordBytes+commandBytes+idBytes+pyramidBytes+gridBytes;
+  static constexpr unsigned total=3*recordBytes+2*commandBytes+idBytes+pyramidBytes+gridBytes;
   static_assert(total+ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
   DrivenSettings options;
   // Freeze visibility and LOD only. Rasterization still uses the live camera.
@@ -128,10 +128,22 @@ struct DrivenScene {
   SceneTable table;
   const DrawItem* base=nullptr;
   bool ready=false,failed=false,active=false,shadowPath=false;
-  SDL_GPUBuffer *scene=nullptr,*commands=nullptr,*ids=nullptr,*depth=nullptr,*grid=nullptr;
+  SDL_GPUBuffer *scene=nullptr,*commands=nullptr,*multi=nullptr,*ids=nullptr,*depth=nullptr,*grid=nullptr;
   SDL_GPUTransferBuffer* staging[2]{};
   SDL_GPUComputePipeline *cull=nullptr,*reduce=nullptr,*cluster=nullptr;
-  SDL_GPUGraphicsPipeline *mesh=nullptr,*prepass=nullptr;
+  SDL_GPUGraphicsPipeline *mesh=nullptr,*prepass=nullptr,*depthMulti=nullptr,*shadowMulti=nullptr;
+  // Consecutive slots that share buffers and every per-pass decision. One
+  // indirect call draws a run, and the GPU zeroes the hidden records.
+  struct Run {
+    const DrawItem* item;
+    unsigned first,count;
+    bool fixed,casts,solid,shell,refined;
+    glm::vec3 lo,hi; // world bounds of every record in the run
+  };
+  std::vector<Run> runs;
+  enum : uint8_t {InRun=1,Shell=2,Refined=4};
+  std::vector<uint8_t> member; // per draw item
+  std::vector<unsigned> order;
   std::vector<SceneRecord> resident;
   unsigned nextView=1;
   void Release(Gpu& gpu);
@@ -140,7 +152,8 @@ struct DrivenScene {
   void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
             const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell=false);
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);
-  void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count);
+  void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,
+              const DistantLightDomain& domain);
   SceneSpan Span(const DrawItem& item) const;
   int ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell);
 };

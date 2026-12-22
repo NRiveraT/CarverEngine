@@ -2,6 +2,13 @@
   "actors": [],
   "lights": [],
   "materials": {
+    "cliff": {
+      "enabled": false,
+      "material": "",
+      "slope": 42.0,
+      "slopeFade": 18.0,
+      "weathering": 0.5
+    },
     "entries": [
       {
         "alphaCutoff": 0.5,
@@ -41,6 +48,7 @@
             1.0
           ]
         },
+        "geology": "Off",
         "macroVariation": 0.0,
         "metallic": 0.0,
         "name": "Mannequin / M_UEFN_Mannequin",
@@ -98,6 +106,7 @@
             1.0
           ]
         },
+        "geology": "Off",
         "macroVariation": 0.0,
         "metallic": 0.0,
         "name": "sphere / Material",
@@ -118,7 +127,15 @@
         "tilesPerMeter": 1.0
       }
     ],
-    "rock": ""
+    "rock": "",
+    "snow": {
+      "elevation": 65.0,
+      "enabled": false,
+      "material": "",
+      "slope": 42.0,
+      "slopeFade": 14.0,
+      "transition": 12.0
+    }
   },
   "models": [
     {
@@ -201,6 +218,7 @@
           1.940000057220459
         ]
       ],
+      "booleanScope": 0,
       "brushType": "Additive",
       "castShadows": true,
       "collides": true,
@@ -235,6 +253,21 @@
         ],
         "speed": 1.0
       },
+      "profile": {
+        "clip": false,
+        "clipAngle": 0.0,
+        "clipHeight": 0.25,
+        "degrees": 360.0,
+        "inset": 0.0,
+        "kind": "Primitive",
+        "mirrored": false,
+        "path": [],
+        "points": [],
+        "segments": 32,
+        "shell": false,
+        "sweepWidth": 0.20000000298023224,
+        "wall": 0.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -264,6 +297,7 @@
       },
       "autoClip": true,
       "bevels": [],
+      "booleanScope": 0,
       "brushType": "Standalone",
       "castShadows": true,
       "collides": true,
@@ -298,6 +332,21 @@
         ],
         "speed": 1.0
       },
+      "profile": {
+        "clip": false,
+        "clipAngle": 0.0,
+        "clipHeight": 0.25,
+        "degrees": 360.0,
+        "inset": 0.0,
+        "kind": "Primitive",
+        "mirrored": false,
+        "path": [],
+        "points": [],
+        "segments": 32,
+        "shell": false,
+        "sweepWidth": 0.20000000298023224,
+        "wall": 0.0
+      },
       "shape": "Box",
       "transform": {
         "position": [
@@ -329,8 +378,24 @@
     "adaptiveFog": true,
     "adaptiveLighting": false,
     "ambient": 0.30000001192092896,
+    "autoBakeProbes": false,
     "autoReflections": true,
     "bounceSmoothing": 1.0,
+    "clouds": {
+      "base": 35.0,
+      "coverage": 0.46000000834465027,
+      "density": 0.7200000286102295,
+      "enabled": false,
+      "quality": 1,
+      "reach": 480.0,
+      "seed": 11,
+      "size": 44.0,
+      "thickness": 18.0,
+      "wind": [
+        0.5,
+        0.10000000149011612
+      ]
+    },
     "coloredSun": true,
     "exposure": 0.800000011920929,
     "firstBounce": 1.0,
@@ -365,9 +430,20 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
+    "lightingMode": "StaticProbes",
     "localShafts": 0.3499999940395355,
     "nearSunShadows": true,
     "normalizedFog": false,
+    "pathBake": {
+      "bounces": 4,
+      "samples": 64,
+      "smoothing": 1.0,
+      "spacingCm": 25
+    },
+    "probeBounces": 1,
+    "probeFireflyClamp": 0.0,
+    "probeRays": 96,
+    "probeSpacingCm": 0,
     "refinementLevel": 1,
     "reflectionProbes": [],
     "screenReflections": false,
@@ -420,5 +496,6 @@
     "surfelSpacing": 0.20000000298023224,
     "volumetricFog": true
   },
-  "rockPaint": []
+  "rockPaint": [],
+  "scatter": []
 }

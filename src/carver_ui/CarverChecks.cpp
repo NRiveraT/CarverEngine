@@ -92,6 +92,9 @@ void CarverEditor::UpdateChecks(App& app)
   in.playerStart = app.scene.playerStart;
   in.settings = checkSettings_;
   job->result = std::async(std::launch::async, [in = std::move(in), cancel = job->cancel]() { return RunChecks(in, cancel.get()); });
+  // During a supervised offscreen measurement, release the check grid
+  // before allocating the full-size frame targets. Editing stays asynchronous.
+  if (app.options.offscreenSize.x) job->result.wait();
   checkJob_ = std::move(job);
 }
 

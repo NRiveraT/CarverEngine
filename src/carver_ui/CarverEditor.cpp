@@ -128,6 +128,8 @@ bool CarverEditor::Load(App& app)
     if (has("view:wireonly")) app.view.mode = ViewMode::Wireframe;
     if (has("view:sun")) app.view.mode = ViewMode::SunVisibility;
     if (has("view:sky")) app.view.mode = ViewMode::SkyVisibility;
+    if (has("view:candidates")) app.view.mode = ViewMode::LightCandidates;
+    if (has("view:contributors")) app.view.mode = ViewMode::LightContributors;
     if (has("collision")) show.collision = true;
     if (has("lightranges")) show.lightRanges = true;
     show.rawWire = has("raw");
@@ -263,7 +265,9 @@ void CarverEditor::Update(App& app, float dt)
     requestedRevision_ = layoutRevision_;
     bench_.jobChangedAt = bench_.changedAt;
   }
-  if(app.options.tileCheck>=0 && mesher_.Busy() && !mesher_.Previewing()) {
+  // A finite capture can exhaust its frame count before async terrain is
+  // loaded. Only supervised comparisons wait, inside the existing watchdog.
+  if((app.options.tileCheck>=0 || app.options.offscreenSize.x) && mesher_.Busy() && !mesher_.Previewing()) {
     while(!mesher_.Poll()) SDL_Delay(1);
     ApplyBuild(app);
   }

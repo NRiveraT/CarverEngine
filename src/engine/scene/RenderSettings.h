@@ -73,7 +73,15 @@ struct PathBakeSettings {
 };
 BOOST_DESCRIBE_STRUCT(PathBakeSettings, (), (spacingCm, samples, bounces, smoothing))
 
+struct SpecularAA {
+  bool enabled=true;
+  float variance=.15f;
+  float threshold=.2f;
+};
+BOOST_DESCRIBE_STRUCT(SpecularAA, (), (enabled,variance,threshold))
+
 struct RenderSettings {
+  SpecularAA specularAA;
   ColorGrade grade;
   bool autoReflections=true, screenReflections=false;
   std::vector<ReflectionProbe> reflectionProbes;
@@ -125,7 +133,7 @@ struct RenderSettings {
   float secondBounce = 1.f;
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
-BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, grade, specularAA, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
                                            shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake, probeRays, probeBounces, probeSpacingCm, autoBakeProbes, probeFireflyClamp))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and
@@ -145,6 +153,8 @@ struct RenderDebug {
   bool rawSunShadow = false, bakedSun = false;
   bool sunVisibility = false;  // View mode > Sun Visibility
   bool skyVisibility = false;  // View mode > Sky Visibility
+  bool comparisonFrame = false;  // offscreen GPU comparison, tagged at submission
+  bool generalProbeShader = false;  // compare both paths on identical opaque draws
 };
 
 }  // namespace cave

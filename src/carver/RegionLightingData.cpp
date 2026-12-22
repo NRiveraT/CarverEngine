@@ -37,6 +37,10 @@ uint64_t MaterialKey(const MaterialLibrary& library)
     // the material key of cooked regions made before the field existed.
     auto surface=json(entry);
     surface.erase("reliefCm");
+    surface.erase("displacement");
+    // Instance switches are camera-only too.
+    if (auto it=surface.find("overrides"); it!=surface.end())
+      it->erase(std::remove(it->begin(),it->end(),json("displacement")),it->end());
     // Keep pre-strength region keys valid only at the original brightness.
     if (entry.emissionStrength==1.f) surface.erase("emissionStrength");
     field(surface);

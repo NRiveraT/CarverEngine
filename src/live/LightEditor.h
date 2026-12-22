@@ -20,7 +20,7 @@ void LightRows(Row row,All all,bool spots)
   row("castShadows",&L::castShadows);
   row("emitterRadius",&L::emitterRadius);
   row("Height-field shadows",&L::heightFieldShadows,
-      "Adds fine shadows in surface grooves. Works without a shadow map. Overlapping lights cost more.");
+      "Shadows in close-up terrain grooves. Most visible with light from the side. Requires streamed height detail.");
   ImGui::SeparatorText("Volumetric fog");
   row("lightsFog",&L::lightsFog);
   if (all(&L::lightsFog)) row("fogScattering",&L::fogScattering);

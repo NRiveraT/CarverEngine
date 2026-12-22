@@ -22,6 +22,7 @@ bool Gpu::SetVSync(bool vsync)
   }
   if (!vsync && present == SDL_GPU_PRESENTMODE_VSYNC) return false;
   if (!SDL_SetGPUSwapchainParameters(device_, window_, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, present)) return false;
+  vsync_=vsync;
   SDL_Log("Presentation mode: %s",present==SDL_GPU_PRESENTMODE_VSYNC ? "vsync" :
           present==SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "immediate");
   return true;
@@ -46,7 +47,8 @@ bool Gpu::Init(SDL_Window* window, bool debug, bool vsync)
     device_ = nullptr;
     return false;
   }
-  SetVSync(vsync);
+  if (!SetVSync(vsync) && !vsync)
+    SDL_Log("VSync off unavailable on this display. Using synchronized presentation.");
   swapchainFormat_ = SDL_GetGPUSwapchainTextureFormat(device_, window_);
 
   depthFormat_ = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;

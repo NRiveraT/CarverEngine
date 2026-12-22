@@ -11,6 +11,9 @@ struct Record {
 [[vk::binding(1,0)]] StructuredBuffer<float> pyramid : register(t1,space0);
 [[vk::binding(0,1)]] RWStructuredBuffer<uint> args : register(u0,space1);
 [[vk::binding(1,1)]] RWStructuredBuffer<uint> ids : register(u1,space1);
+// One command per record, never grouped, with first_instance = slot. Whole
+// ranges of these go to a single indirect call for depth and shadows.
+[[vk::binding(2,1)]] RWStructuredBuffer<uint> multi : register(u2,space1);
 [[vk::binding(0,2)]] cbuffer Camera : register(b0,space2) {
   float4x4 vp;
   uint4 control; // count, view, use depth, camera LOD or shadow shell
@@ -75,7 +78,7 @@ bool visible(uint index,out bool coarse) {
   if(any(last-first>4)) return true;
   [loop] for(uint y=first.y;y<=last.y;++y)
     [loop] for(uint x=first.x;x<=last.x;++x) {
-      float z=pyramid[large?240*136+y*60+x:y*240+x];
+      float z=pyramid[large?480*272+y*120+x:y*480+x];
       if(!(nearest+0.00001<z)) return true;
     }
   return false;
@@ -89,9 +92,17 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   // selected index range and remap. HiZ can only suppress a live cluster.
   if(control.z && scene[slot].hi.w>0) {
     bool unused;
-    if(args[at+1]!=0 && !visible(slot,unused)) args[at+1]=0;
+    if((args[at+1]|multi[at+1])!=0 && !visible(slot,unused)) args[at+1]=multi[at+1]=0;
     return;
   }
+  bool low;
+  bool shown=visible(slot,low);
+  uint4 span=scene[slot].draw;
+  multi[at]=low?span.w:span.y;
+  multi[at+1]=shown?1:0;
+  multi[at+2]=low?span.z:span.x;
+  multi[at+3]=0;
+  multi[at+4]=slot;
   uint count=control.y?1:((scene[slot].group.w&1u)?scene[slot].group.x:0);
   uint live=0,index=slot;
   bool coarse=false;

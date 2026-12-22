@@ -2477,6 +2477,7 @@ TEST_CASE("Color grade and independent reflection probes survive scene serializa
   Scene s;
   s.render.grade.strength=.22f;
   s.render.grade.contrast=1.2f;
+  s.render.specularAA={false,.3f,.45f};
   s.render.screenReflections=true;
   s.render.autoReflections=false;
   ReflectionProbe probe;
@@ -2487,17 +2488,23 @@ TEST_CASE("Color grade and independent reflection probes survive scene serializa
   auto copy=json(s).get<Scene>();
   CHECK(copy.render.grade.strength==.22f);
   CHECK(copy.render.grade.contrast==1.2f);
+  CHECK_FALSE(copy.render.specularAA.enabled);
+  CHECK(copy.render.specularAA.variance==.3f);
+  CHECK(copy.render.specularAA.threshold==.45f);
   CHECK(copy.render.screenReflections);
   CHECK_FALSE(copy.render.autoReflections);
   REQUIRE(copy.render.reflectionProbes.size()==1);
   CHECK(copy.render.reflectionProbes[0].transform.rotationDeg.y==40);
   CHECK(copy.render.reflectionProbes[0].id==probe.id);
   auto legacy=json(s);
-  for(auto key:{"reflectionProbes","grade","autoReflections","screenReflections"}) legacy["render"].erase(key);
+  for(auto key:{"reflectionProbes","grade","specularAA","autoReflections","screenReflections"}) legacy["render"].erase(key);
   auto old=legacy.get<Scene>();
   CHECK(old.render.autoReflections);
   CHECK_FALSE(old.render.screenReflections);
   CHECK(old.render.grade.contrast==1.f);
+  CHECK(old.render.specularAA.enabled);
+  CHECK(old.render.specularAA.variance==.15f);
+  CHECK(old.render.specularAA.threshold==.2f);
 }
 
 TEST_CASE("Baked reflection fields retain manual priority, geometry distances and HDR sky") {
@@ -2899,6 +2906,7 @@ TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
   CHECK(std::string_view(DiagnosticFor(ViewMode::ReflectionPlacement)->category)=="Reflections");
   CHECK(DiagnosticFor(ViewMode::FogDepth)->fog==6);
   CHECK(DiagnosticFor(ViewMode::LightSamples)->light==4);
+  CHECK(DiagnosticFor(ViewMode::HeightFieldShadows)->light==10);
   CHECK(DiagnosticFor(ViewMode::ClusterLod)->geometry);
   const auto* adaptive=DiagnosticFor(ViewMode::AdaptiveDisplacement);
   REQUIRE(adaptive);

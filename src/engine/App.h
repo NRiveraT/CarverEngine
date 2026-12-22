@@ -208,6 +208,7 @@ struct AppOptions {
   std::string iniPath;     // ImGui layout file (project root), empty: ImGui's default
   bool noVsync = false;
   static constexpr int MaxAutomationFps = 30;
+  glm::ivec2 offscreenSize{}; // Optional, finite offscreen runs only
   bool tileClusters=false;
   bool staticProbeGI=false; // Explicit launch override for the initial level
   int probeRays=-1, probeBounces=-1, probeSpacingCm=-1; // Unspecified values use level settings
@@ -219,7 +220,9 @@ struct AppOptions {
     if(probeSpacingCm>=0) r.probeSpacingCm=probeSpacingCm;
   }
   bool probeCache=false; // opt in to sidecars for isolated offscreen checks
+  bool ReadOnlyProbes() const { return offscreenSize.x>0 && probeCache; }
   std::string compareCost; // paired offscreen measurements only
+  bool bench=false; // uncapped finite offscreen timing. A capped GPU downclocks between frames.
   int tileCheck=-1; // opt-in, guarded, offscreen comparisons only
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
   bool startInPlay = false;
@@ -327,6 +330,14 @@ public:
   FrameInput input;
   AppOptions options;
   int fpsLimit = 0;
+  // Remember the requested device mode independently of --no-vsync
+  // and any swapchain fallback. Only explicit editor changes get saved.
+  bool preferredVSync=true;
+  bool renderPreferencesDirty=false,renderPreferencesFailed=false;
+  RenderPreferences CurrentRenderPreferences() const {
+    return {preferredVSync,fpsLimit,renderer.quality,renderer.driven.options,renderer.lightDistances,renderer.scale};
+  }
+  void SaveRenderPreferences();
   std::array<float, 240> frameHistory{};
   int historyIndex = 0;
   float brushMs = 0;

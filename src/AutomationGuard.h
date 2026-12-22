@@ -17,6 +17,9 @@ namespace cave {
 class AutomationGuard {
 public:
   static constexpr int MaxFrames = 60;
+  // --bench runs uncapped so the GPU keeps its full clocks. The time and
+  // memory limits below still apply.
+  static constexpr int MaxBenchFrames = 3000;
 
   // Only the supervisor owns the job handle. Launch the same executable
   // suspended and assign it to the job before it can initialize SDL.

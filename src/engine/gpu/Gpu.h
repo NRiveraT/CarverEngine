@@ -52,6 +52,7 @@ public:
   MemoryBudget memory;
   void ReleaseBuffer(SDL_GPUBuffer* buffer);
   bool SetVSync(bool vsync);
+  bool VSync() const {return vsync_;}
   bool Init(SDL_Window* window, bool debug, bool vsync = true);
   void Shutdown();
 
@@ -89,6 +90,7 @@ private:
   size_t packedBytes_=0;
   bool uploadFailed_ = false;
   SDL_GPUDevice* device_ = nullptr;
+  bool vsync_=true;
   SDL_Window* window_ = nullptr;
   SDL_GPUTextureFormat swapchainFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;
   SDL_GPUTextureFormat depthFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;

@@ -38,6 +38,12 @@ struct FrameUniforms {
   float4 lightAudit; // heatmap, bounds enabled, reserved, reserved
 };
 
+// A local light keeps its integer atlas address throughout the fade.
+// A half-unit fractional offset means its shadow has completely faded.
+float LocalShadowStrength(float address) {
+  return saturate(1.-2.*frac(address));
+}
+
 float3 ApplyFog(float3 color,float distanceM,float eyeY,float endY,float4 fog,float4 height)
 {
   if (fog.a<=0 || distanceM<=height.z) return color;
@@ -54,10 +60,15 @@ float3 ToDisplay(float3 hdr, float exposure, float gamma=2.2)
 
 // Stable sub-code-value dither in SDR display space. A shared offset
 // preserves neutral greys and avoids temporal shimmer in still views.
-float3 DisplayPixel(float3 hdr,float exposure,float2 pixel,float gamma=2.2)
+float3 DitherDisplay(float3 color,float2 pixel)
 {
   float noise=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
-  return saturate(ToDisplay(hdr,exposure,gamma)+(noise-.5)/255.0);
+  return saturate(color+(noise-.5)/255.0);
+}
+
+float3 DisplayPixel(float3 hdr,float exposure,float2 pixel,float gamma=2.2)
+{
+  return DitherDisplay(ToDisplay(hdr,exposure,gamma),pixel);
 }
 
 float3 SkyColor(float3 dir, FrameUniforms f)

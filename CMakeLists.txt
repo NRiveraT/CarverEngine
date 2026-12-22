@@ -116,10 +116,23 @@ set(SHADER_OUTPUTS)
 foreach(src IN LISTS SHADER_SOURCES)
   get_filename_component(name ${src} NAME_WE)
   set(stages vert frag)
+  set(shader_dependencies)
+  set(shader_options)
   if(name MATCHES "^(cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose)$")
     set(stages comp)
-  elseif(name MATCHES "^(scene_mesh|rock_shadow)$")
+  elseif(name MATCHES "^fsr_(easu|rcas)$")
+    set(stages frag)
+    # The unmodified GPUOpen math header uses HLSL 2018 vector conditionals.
+    set(shader_options -HV 2018)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_a.h ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_fsr1.h)
+  elseif(name MATCHES "^mesh_(probe_)?lit$")
+    set(stages frag)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl)
+  elseif(name MATCHES "^(scene_(mesh|multi|shadow)|rock_shadow)$")
     set(stages vert)
+    if(name STREQUAL "scene_multi")
+      set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/scene_mesh.hlsl)
+    endif()
   endif()
   foreach(stage IN LISTS stages)
     if(stage STREQUAL "comp")
@@ -135,8 +148,8 @@ foreach(src IN LISTS SHADER_SOURCES)
     set(out "${SHADER_OUT}/${name}.${stage}.spv")
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-      COMMAND ${DXC} -spirv -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_projection.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
+      COMMAND ${DXC} -spirv ${shader_options} -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
+      DEPENDS ${src} ${shader_dependencies} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_projection.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/fog_interval.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/cloud_interval.hlsli ${CMAKE_SOURCE_DIR}/shaders/cloud_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
@@ -161,6 +174,7 @@ endforeach()
 FetchContent_Declare(manifold GIT_REPOSITORY https://github.com/elalish/manifold.git GIT_TAG 798d83c8d7fabcddd23c1617097b95ba40f2597c)
 FetchContent_MakeAvailable(manifold)
 add_library(engine STATIC ${ENGINE_SOURCES} ${GAME_SOURCES})
+include(src/engine/gpu/GpuTimers.cmake)
 if(WIN32)
   target_link_libraries(engine PUBLIC dxgi)
 endif()
@@ -216,7 +230,8 @@ if(CAVE_TESTS)
     tests/test_sculpt_spaces.cpp tests/test_compound_projection.cpp)
   target_link_libraries(TerrainTests PRIVATE carver)
   add_test(NAME TerrainTests COMMAND TerrainTests)
-  add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
+  add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp
+    tests/test_device_render.cpp tests/test_gpu_pass_meter.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
   target_link_libraries(WorldLightingTests PRIVATE carver)
   # Actors, logic board and the runtime actor world: engine only, no Carver or lighting code.
   add_executable(GameplayTests tests/test_main.cpp tests/test_actor.cpp tests/test_gameplay.cpp tests/test_player_logic.cpp)

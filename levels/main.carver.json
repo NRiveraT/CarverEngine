@@ -63,6 +63,12 @@
         0.0
       ],
       "radius": 8.0,
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -133,6 +139,12 @@
         -5.080489158630371
       ],
       "radius": 8.0,
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -232,6 +244,12 @@
         -24.23611068725586
       ],
       "radius": 8.0,
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -335,6 +353,12 @@
         17.599227905273438
       ],
       "radius": 8.0,
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -368,6 +392,7 @@
     "domeClearance": 0.5,
     "floorFillet": 0.4000000059604645,
     "floorNoise": 0.10000000149011612,
+    "materialTransition": 0.75,
     "mesher": "SurfaceNets",
     "noiseAmp": 0.0,
     "noiseFreq": 0.11999999731779099,
@@ -401,6 +426,12 @@
           "width": 5.692008972167969
         }
       ],
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -431,6 +462,12 @@
       "id": 8,
       "name": "Chamber 6 - A - B",
       "points": [],
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -461,6 +498,12 @@
       "id": 24,
       "name": "Chamber 23 - A",
       "points": [],
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "shell": {
         "blend": 1.0,
         "ceiling": 6.0,
@@ -480,6 +523,12 @@
       "width": 4.349999904632568
     }
   ],
+  "sculpt": {
+    "blocks": [],
+    "enabled": true,
+    "grids": [],
+    "spacing": 0.0
+  },
   "shapes": [
     {
       "alignToNormal": true,
@@ -494,6 +543,13 @@
       "closedPath": false,
       "floorCut": true,
       "id": 17,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Pillar 17",
       "pathPoints": [],
@@ -513,6 +569,7 @@
             3.7581825256347656,
             -0.20004034042358398
           ],
+          "relax": [],
           "rotationDeg": [
             -0.0,
             0.0,
@@ -537,8 +594,29 @@
         0.0,
         0.0
       ],
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "terrain": {
         "depth": 6.0,
+        "domainLocked": false,
+        "domainOrigin": [
+          0.0,
+          0.0
+        ],
+        "domainRotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "domainScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
         "frequency": 0.11999999731779099,
         "grading": "Both",
         "kind": "None",
@@ -552,8 +630,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -570,6 +661,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 25,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Carve",
       "name": "Cylinder 25",
       "pathPoints": [],
@@ -589,6 +687,7 @@
             1.1902685165405273,
             -4.401310920715332
           ],
+          "relax": [],
           "rotationDeg": [
             -0.0,
             0.0,
@@ -613,8 +712,29 @@
         0.0,
         0.0
       ],
+      "sculpt": {
+        "blocks": [],
+        "enabled": true,
+        "grids": [],
+        "spacing": 0.0
+      },
       "terrain": {
         "depth": 6.0,
+        "domainLocked": false,
+        "domainOrigin": [
+          0.0,
+          0.0
+        ],
+        "domainRotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "domainScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
         "frequency": 0.11999999731779099,
         "grading": "Both",
         "kind": "None",
@@ -628,8 +748,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     }

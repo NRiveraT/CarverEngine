@@ -54,6 +54,7 @@ void SetActionChoices(const std::vector<std::string>* actions) { gActions = acti
 
 #include <live/Inspector.h>  // after Inspect(ActionRef) so the inspector's templates see it
 #include <live/LightEditor.h>
+#include <live/ActorCompare.h>
 
 namespace cave {
 
@@ -1266,7 +1267,11 @@ void PlayerEditor::CommitIfSettled(App& app)
 {
   if (ImGui::IsAnyItemActive() || (draggingCard_ && ImGui::IsMouseDown(0)) ||
       capturing_ >= 0 || renaming_ >= 0) return;
+  // Runs every frame. Building the document costs milliseconds, so only do it
+  // once something differs from the last state seen here.
+  if (recorded_ && SameActor(recorded_->player, app.playerAsset) && SameActors(recorded_->actors, app.actorAssets)) return;
   if (history_.Commit(Document(app))) app.undo.Record(this, "Actor edit", history_.UndoCount());
+  recorded_ = Recorded{app.playerAsset, app.actorAssets};
 }
 
 void PlayerEditor::ApplyState(App& app, const json& state)

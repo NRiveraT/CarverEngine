@@ -153,9 +153,11 @@ TEST_CASE("35L diagnostic remaps each command in a multi-range chunk and limits 
   CHECK(multi.Range(4).count==0);
   CHECK_FALSE(SceneSpan{}.UsesRemap(true));
   CHECK(DrivenSettings::FitsPyramid(1920,1080));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(1921,1080));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(1920,1081));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(2730,930));
+  CHECK(DrivenSettings::FitsPyramid(2542,1372));
+  CHECK(DrivenSettings::FitsPyramid(3440,1440));
+  CHECK(DrivenSettings::FitsPyramid(3840,2160));
+  CHECK_FALSE(DrivenSettings::FitsPyramid(3841,2160));
+  CHECK_FALSE(DrivenSettings::FitsPyramid(3840,2161));
 }
 
 TEST_CASE("Indirect remaps are disjoint and invalid input never changes the group") {
@@ -406,11 +408,11 @@ TEST_CASE("Spot grid excludes cells behind the lamp and retains every sampled re
 
 TEST_CASE("Screen pyramid buffers cover odd edges and every fixed indirect view") {
   using namespace cave;
-  for(auto size:{glm::ivec2(1,1),glm::ivec2(1919,1079),glm::ivec2(1920,1080)}) {
+  for(auto size:{glm::ivec2(1,1),glm::ivec2(1919,1079),glm::ivec2(2542,1372),glm::ivec2(3840,2160)}) {
     auto groups=(size+31)/32;
-    CHECK(groups.x*4<=240);
-    CHECK(groups.y*4<=136);
-    CHECK(4*(240*136+groups.y*60)<=int(DrivenScene::pyramidBytes));
+    CHECK(groups.x*4<=480);
+    CHECK(groups.y*4<=272);
+    CHECK(4*(480*272+groups.y*120)<=int(DrivenScene::pyramidBytes));
   }
   CHECK(DrivenScene::views*SceneTable::limit*sizeof(SDL_GPUIndexedIndirectDrawCommand)==DrivenScene::commandBytes);
   CHECK(DrivenScene::idBytes==SceneTable::limit*instanceLimit*sizeof(uint32_t));
@@ -940,6 +942,76 @@ TEST_CASE("Local depth inversion and texel rays agree with the actual atlas proj
       CHECK(std::abs(ShadowDepth(axial, nearZ, point.range) - projected.z) < .00001f);
       CHECK(std::abs(ShadowDistance(projected.z, nearZ, point.range) - axial) < .002f);
     }
+  }
+}
+
+TEST_CASE("Point PCSS face space preserves atlas texels and tilted receiver depth")
+{
+  using namespace shadow_math;
+  LocalShadows maps;
+  Light point;
+  point.position = {4, -3, 9};
+  const int first = maps.Add(point) - 1;
+  REQUIRE(first >= 0);
+  for (int i = 0; i < 6; ++i) {
+    const auto& face = maps.faces[first + i];
+    const auto x = glm::vec3(glm::row(face.projection, 0));
+    const auto y = glm::vec3(glm::row(face.projection, 1));
+    const auto z = glm::vec3(glm::row(face.projection, 3));
+    const float scale = glm::dot(glm::abs(x), glm::vec3(1));
+    const float slope = face.tile.z * face.tile.w * .5f;
+    const auto basis = glm::transpose(glm::mat3(glm::sign(x), glm::sign(y), z));
+    REQUIRE(scale * slope == doctest::Approx(1.f));
+    for (glm::vec2 xy : {glm::vec2(.01f, -.13f), glm::vec2(-.68f, .41f), glm::vec2(.93f, -.89f)}) {
+      const auto dir = glm::normalize(z + x * xy.x + y * xy.y);
+      const auto tap = glm::normalize(dir + .01f * x - .007f * y);
+      const auto clip = face.projection * glm::vec4(tap, 0);
+      const auto local = basis * tap;
+      auto pixel = [&](glm::vec2 ndc) {
+        return glm::floor((ndc * glm::vec2(.5f, -.5f) + .5f) * face.tile.z);
+      };
+      const auto texel = pixel(glm::vec2(clip) / clip.w);
+      REQUIRE(pixel(glm::vec2(local) * scale / local.z) == texel);
+      const auto ndc = ((texel + .5f) / face.tile.z - .5f) * glm::vec2(2, -2);
+      const auto ray = glm::normalize(z + slope * slope * (x * ndc.x + y * ndc.y));
+      const auto localRay = glm::normalize(glm::vec3(slope * slope * (scale * ndc), 1.f));
+      CHECK(glm::length(basis * ray - localRay) < 1e-6f);
+      const auto normal = glm::normalize(-dir + .6f * x);
+      const float facing = 5 * glm::dot(dir, normal);
+      const float world = ReceiverDistance(facing, glm::dot(ray, normal), 5, glm::length(ray - dir));
+      const float localT = ReceiverDistance(facing, glm::dot(localRay, basis * normal), 5,
+                                            glm::length(localRay - basis * dir));
+      REQUIRE(world > 0);
+      CHECK(std::abs(localT * localRay.z - world * glm::dot(ray, z)) < 1e-5f);
+    }
+  }
+}
+
+TEST_CASE("Point PCSS face reuse excludes jittered discs that can reach a seam")
+{
+  using namespace shadow_math;
+  LocalShadows maps;
+  Light point;
+  const int first = maps.Add(point) - 1;
+  REQUIRE(first >= 0);
+  const float texel = maps.faces[first].tile.w;
+  for (float radius : {1.5f * texel, 28.f * 2.f / 1024.f}) {
+    const float extent = LocalDiscExtent(radius, texel);
+    const float reach = LocalDiscReach * radius + LocalJitterLimit * texel;
+    CHECK(LocalDiscCrossesFace(0.f, extent));
+    CHECK_FALSE(LocalDiscCrossesFace(1.5f * extent, extent));
+    // Sweep through a diagonal seam. The tangent aims at the other face
+    // with both the outer tap and the maximum jitter aligned towards it.
+    int crossings = 0, interior = 0;
+    for (int step = 0; step <= 256; ++step) {
+      const auto dir = glm::normalize(glm::vec2(1.f, 1.f - step / 1024.f));
+      const auto tap = dir + glm::vec2(-dir.y, dir.x) * reach;
+      const bool multi = LocalDiscCrossesFace(dir.x - dir.y, extent);
+      if (tap.y >= tap.x) { ++crossings; CHECK(multi); }
+      if (!multi) { ++interior; CHECK(tap.x > tap.y); }
+    }
+    CHECK(crossings > 0);
+    CHECK(interior > 0);
   }
 }
 

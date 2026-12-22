@@ -213,6 +213,13 @@ struct MaterialBrowser {
   bool changed=false,open=false,visible=false,focusName=false;
   std::string editing;
   ImGuiTextFilter filter;
+  void Edit(const std::string& name) {
+    selected=name;
+    open=true;
+    focusName=false;
+    filter.Clear();
+    status.clear();
+  }
 };
 static MaterialBrowser& Surfaces() {
   static MaterialBrowser editor;
@@ -393,6 +400,10 @@ void LiveEditor::Update(App& app, float dt)
     for (const Light& l : app.scene.lights)
       if (l.name == app.options.selectName) selection_ = {Kind::Light, l.id};
     if (app.options.carverDebug.find("sungizmo") != std::string::npos) sunGizmo_ = true;  // automated captures
+    if (app.options.offscreen) {
+      if (app.options.carverDebug.find("rendersettings")!=std::string::npos) showRenderSettings_=true;
+      if (app.options.carverDebug.find("levelmaterials")!=std::string::npos) app.view.contentOpen=true;
+    }
   }
 
   if (app.CurrentMode() == Mode::Play) {
@@ -415,6 +426,7 @@ void LiveEditor::Update(App& app, float dt)
   SettingsPanel(app);
   if (showLog_) LogPanel();
   if (showPerformance_) PerformancePanel(app);
+  if (showRenderSettings_) RenderSettingsPanel(app);
   if (showCalibration_) DisplayCalibration(app.view,showCalibration_);
   if (app.view.contentOpen) AssetsPanel(app);
   app.view.logOpen=showLog_;
@@ -482,6 +494,26 @@ void LiveEditor::Update(App& app, float dt)
         guide({1,.25f,1,1},"Magenta  No matching sample");
         ImGui::TextDisabled("Gray     No baked surface");
       }
+      if(d->mode==ViewMode::LightCandidates) {
+        const auto& stats=renderer.driven.stats;
+        ImGui::TextWrapped("The grid lists nearby lights to check. Direct Contributors shows which ones reach a surface before shadows.");
+        ImGui::Text("Active %u   Beyond cutoff %u",stats.lamps,stats.distanceCulled);
+        if (ImGui::SmallButton("Render Settings")) showRenderSettings_=true;
+      }
+      if(d->mode==ViewMode::HeightFieldShadows) {
+        ImGui::Separator();
+        ImGui::TextColored({1,.44f,.12f,1},"Orange   Detail blocks light");
+        ImGui::TextColored({.1f,.85f,.78f,1},"Teal   Light reaches the grooves");
+        ImGui::TextColored({.34f,.52f,1,1},"Blue   No enabled light reaches here");
+        ImGui::TextColored({1,.82f,.22f,1},"Yellow   Height map is not resident");
+        ImGui::TextDisabled("Gray   No active relief");
+        ImGui::Separator();
+        if (!renderer.quality.detail) ImGui::TextWrapped("Enable detailed textures in Render Settings.");
+        else if (renderer.driven.options.skipFilter || renderer.driven.options.skipDirect ||
+                 renderer.driven.options.isolateLocal)
+          ImGui::TextWrapped("Restore local lighting and shadow filtering in Performance.");
+        else ImGui::TextWrapped("Aim a light across a nearby wall. Relief fades between 4 and 12 metres.");
+      }
       if(d->mode==ViewMode::AdaptiveDisplacement) {
         const auto& stats=renderer.Stats();
         ImGui::Separator();
@@ -512,14 +544,14 @@ void LiveEditor::Update(App& app, float dt)
         if(options.clusterColors) ImGui::TextWrapped("One color per selected region. Move closer to see child regions split.");
         else ImGui::TextWrapped("Green leaves, blue parents, violet larger parents, amber independent leaves.");
         ImGui::Text("Leaves %u   Parent regions %u",stats.clusters-stats.parents,stats.parents);
-        if (!options.camera) ImGui::TextWrapped("GPU camera disabled in Performance.");
+        if (!options.camera) ImGui::TextWrapped("GPU camera disabled in Render Settings.");
         else if (!stats.cameraActive) ImGui::TextWrapped("%s",stats.status);
-        else if (!options.lod) ImGui::TextWrapped("Cluster LOD disabled in Performance.");
+        else if (!options.lod) ImGui::TextWrapped("Cluster LOD disabled in Render Settings.");
         if (options.lod && app.surfelPreview && app.surfelPreview->layout==SurfaceLayout::BakedTiles)
           ImGui::TextWrapped("Baked terrain can simplify where lighting matches. Other surfaces keep full detail.");
-        if (!options.importedClusters) ImGui::TextWrapped("Static mesh clusters disabled in Performance.");
+        if (!options.importedClusters) ImGui::TextWrapped("Static mesh clusters disabled in Render Settings.");
         if (stats.cameraActive && stats.largeView)
-          ImGui::TextWrapped("Above 1080p. Frustum and LOD active. Depth pyramid off.");
+          ImGui::TextWrapped("Above 3840 x 2160. Frustum and LOD active. Depth pyramid off.");
         if (!stats.drawnRanges) ImGui::TextWrapped("No visible cluster commands. Colors apply to opaque terrain and static meshes.");
         if (stats.noClusters) ImGui::TextWrapped("%u without ranges (size or budget)",stats.noClusters);
         if (stats.partial) ImGui::TextWrapped("%u partial material or paint ranges",stats.partial);
@@ -690,6 +722,7 @@ void LiveEditor::MenuBar(App& app)
     ImGui::MenuItem("Materials", nullptr, &Surfaces().visible);
     ImGui::MenuItem("Terrain Layers", nullptr, &carver_.showLayers_);
     ImGui::MenuItem("Sculpt terrain", nullptr, &carver_.sculpt_.open);
+    ImGui::MenuItem("Render Settings", nullptr, &showRenderSettings_);
     ImGui::MenuItem("Performance", nullptr, &showPerformance_);
     ImGui::MenuItem("Performance overlay", "F4", &app.view.performanceOverlay);
     ImGui::MenuItem("Output Log", nullptr, &showLog_);
@@ -870,16 +903,186 @@ void LiveEditor::ViewportOverlay(App& app)
   ImGui::PopStyleVar(2);
 }
 
+// Keep new windows clear of the floating camera tools and fit shorter displays.
+// Once moved, resized or docked the saved layout takes precedence.
+static void FirstPanelPlacement(float width,float height)
+{
+  const auto* viewport=ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetWorkCenter(),ImGuiCond_FirstUseEver,{.5f,.5f});
+  ImGui::SetNextWindowSize({std::min(width,std::max(240.f,viewport->WorkSize.x-16)),
+                            std::min(height,std::max(160.f,viewport->WorkSize.y-16))},ImGuiCond_FirstUseEver);
+}
+
+void LiveEditor::RenderSettingsPanel(App& app)
+{
+  FirstPanelPlacement(500,670);
+  if (ImGui::Begin("Render Settings",&showRenderSettings_)) {
+    const auto before=app.CurrentRenderPreferences();
+    auto& q=app.renderer.quality;
+    auto& options=app.renderer.driven.options;
+    auto& limits=app.renderer.lightDistances;
+    ImGui::TextDisabled("Saved automatically on this device");
+    if (app.renderPreferencesFailed) {
+      ImGui::TextColored(ui::kWarning,"Could not save render settings.");
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Retry")) app.renderPreferencesDirty=true;
+    }
+    ImGui::SeparatorText("Display");
+    bool sync=app.gpu.VSync();
+    if (ImGui::Checkbox("VSync",&sync)) {
+      syncFailed_=!app.gpu.SetVSync(sync);
+      if (!syncFailed_) {
+        app.options.noVsync=!sync;
+        app.preferredVSync=sync;
+      }
+    }
+    ImGui::SetItemTooltip("Synchronize frames with the display refresh rate.");
+    if (syncFailed_ || (app.gpu.VSync() && !app.preferredVSync))
+      ImGui::TextWrapped("The display could not use the requested VSync mode.");
+    ImGui::SliderInt("FPS limit",&app.fpsLimit,0,240,app.fpsLimit ? "%d" : "Unlimited",ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::SmallButton("Display calibration")) showCalibration_=true;
+    ImGui::SameLine();
+    ImGui::Checkbox("Performance overlay (F4)",&app.view.performanceOverlay);
+    ImGui::SeparatorText("Scene resolution");
+    auto& resolution=app.renderer.scale;
+    const char* modes[]={"Native (100%)","FSR 1 Ultra Quality (77%)","FSR 1 Quality (67%)",
+                         "FSR 1 Balanced (59%)","FSR 1 Performance (50%)","FSR 1 Custom"};
+    if (ImGui::Combo("Upscaling",&resolution.mode,modes,IM_ARRAYSIZE(modes))) pendingRenderPercent_=0;
+    ImGui::SetItemTooltip("Render the scene at a fixed resolution and upscale it with AMD FSR 1. Menus and tools stay sharp.");
+    if (resolution.mode==RenderScale::Custom) {
+      // Reallocate only on commit. A slider drag can span dozens of frames.
+      if (!pendingRenderPercent_) pendingRenderPercent_=resolution.percent;
+      const bool changed=ImGui::SliderInt("Render scale",&pendingRenderPercent_,50,99,"%d%%",ImGuiSliderFlags_AlwaysClamp);
+      if (ImGui::IsItemDeactivatedAfterEdit() || (changed && !ImGui::IsItemActive())) resolution.percent=pendingRenderPercent_;
+      if (!ImGui::IsItemActive()) pendingRenderPercent_=0;
+      ImGui::SetItemTooltip("Release to apply. Lower values render fewer pixels and can soften fine detail.");
+    }
+    if (resolution.mode!=RenderScale::Native) {
+      ImGui::SliderFloat("Sharpness",&resolution.sharpness,0,1,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Sharpen the upscaled image. Set to zero to turn sharpening off.");
+    }
+    const auto& frame=app.renderer.Stats();
+    if (frame.displaySize.x)
+      ImGui::TextDisabled("Scene %d x %d    Display %d x %d",frame.renderSize.x,frame.renderSize.y,frame.displaySize.x,frame.displaySize.y);
+    if (frame.upscaleWarning || frame.screenFogWarning) {
+      ImGui::PushStyleColor(ImGuiCol_Text,ui::kWarning);
+      if (frame.upscaleWarning) ImGui::TextWrapped("%s",frame.upscaleWarning);
+      if (frame.screenFogWarning) ImGui::TextWrapped("%s",frame.screenFogWarning);
+      ImGui::PopStyleColor();
+    }
+    ImGui::SeparatorText("Quality preset");
+    if (ImGui::Button("Scene")) { q=RenderQuality{}; options.fastPCSS=false; }
+    ImGui::SameLine();
+    if (ImGui::Button("Balanced")) { q=RenderQuality::Balanced(); options.fastPCSS=false; }
+    ImGui::SameLine();
+    if (ImGui::Button("Laptop")) { q=RenderQuality::Laptop(); options.fastPCSS=false; }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s",q==RenderQuality{} ? "Scene" :
+        q==RenderQuality::Balanced() ? "Balanced" : q==RenderQuality::Laptop() ? "Laptop" : "Custom");
+    if (ImGui::CollapsingHeader("Local light distance",ImGuiTreeNodeFlags_DefaultOpen)) {
+      ImGui::TextWrapped("Distances are measured from the camera to each light. Zero keeps it active at any distance.");
+      auto cutoff=[](const char* label,float& end) {
+        ImGui::SliderFloat(label,&end,0,10000,"%.1f m",
+                           ImGuiSliderFlags_AlwaysClamp|ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Drag to set the cutoff or Ctrl-click to enter metres. Set to zero for unlimited range.");
+      };
+      cutoff("Light cutoff",limits.lightEnd);
+      cutoff("Shadow cutoff",limits.shadowEnd);
+      if (limits.lightEnd>0 || limits.shadowEnd>0) {
+        ImGui::SliderFloat("Fade length",&limits.fade,.1f,10000.f,"%.1f m",
+                           ImGuiSliderFlags_AlwaysClamp|ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Start fading this many metres before each cutoff.");
+        if (ImGui::SmallButton("Unlimited lights and shadows")) limits.lightEnd=limits.shadowEnd=0;
+        if (limits.shadowEnd>0 && (limits.lightEnd<=0 || limits.shadowEnd<limits.lightEnd))
+          ImGui::TextWrapped("Distant lights without shadows can shine through walls.");
+      }
+      const auto& stats=app.renderer.driven.stats;
+      ImGui::TextDisabled("Culled   %u lights   %u shadows only",stats.distanceCulled,stats.shadowsCulled);
+    }
+    if (ImGui::CollapsingHeader("Terrain and textures",ImGuiTreeNodeFlags_DefaultOpen)) {
+      ImGui::Checkbox("Displacement",&q.displacement);
+      ImGui::SetItemTooltip("Allow terrain to use height maps for shape, parallax and fine shadows. Material depths stay saved.");
+      ImGui::Checkbox("Adaptive tessellation",&q.tessellation);
+      ImGui::SetItemTooltip("Add triangles close to the camera. Turn off to keep displacement on the original mesh.");
+      if (!q.detail && q.displacement) ImGui::TextWrapped("Displacement needs detailed textures.");
+      else if (!q.displacement && q.tessellation) ImGui::TextWrapped("Tessellation is idle while displacement is off.");
+      ImGui::Checkbox("Stream detailed textures",&q.detail);
+      ImGui::SetItemTooltip("Turn off to use lower resolution textures.");
+      if (q.detail) {
+        ImGui::SliderInt("Detail page budget",&q.detailPages,1,22,"%d",ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("At 22, small sets of terrain textures can use 1024 px maps when memory allows.");
+        const auto& pool=app.renderer.Stats();
+        if (pool.detailAllocated) {
+          ImGui::TextDisabled("%u pages at %u px   %.2f MiB",pool.detailAllocated,pool.detailSide,
+                              (pool.detailSide==TextureDetail::fineSide ? TextureDetail::finePoolBytes :
+                               pool.detailAllocated*TextureDetail::bytes)/1048576.0);
+          const unsigned budget=pool.detailSide==TextureDetail::fineSide ? TextureDetail::slots : pool.detailAllocated;
+          if (budget!=unsigned(q.detailPages))
+            ImGui::TextWrapped("Restart to resize texture storage. Lower page limits apply immediately.");
+        }
+      }
+    }
+    if (ImGui::CollapsingHeader("Lighting and effects")) {
+      ImGui::TextWrapped("These switches allow effects enabled by the level.");
+      ImGui::Checkbox("Bloom",&q.bloom);
+      ImGui::Checkbox("Specular antialiasing",&q.specularAA);
+      ImGui::Checkbox("Screen-space reflections",&q.screenReflections);
+      ImGui::Checkbox("Volumetric fog",&q.volumetricFog);
+      ImGui::BeginDisabled(!q.volumetricFog);
+      int scale=q.divisor-2;
+      const char* scales[]={"Half","One third","Quarter"};
+      if (ImGui::Combo("High fog scale",&scale,scales,3)) q.divisor=scale+2;
+      ImGui::SetItemTooltip("Trace fog at this fraction of the scene resolution. Larger grids need more GPU memory.");
+      if (app.renderer.fogDispatched && app.renderer.screenFogActive) {
+        const auto rays=app.renderer.Stats().screenRays;
+        ImGui::TextDisabled("Current grid   %d x %d rays",rays.x,rays.y);
+      }
+      ImGui::SliderInt("High fog step limit",&q.maxSteps,4,64,"%d",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Lower values speed up fog but can add noise.");
+      ImGui::Checkbox("Limit extra fog pass to glass bounds",&q.croppedGlass);
+      ImGui::SetItemTooltip("Limit extra fog calculations to areas with glass.");
+      ImGui::EndDisabled();
+      ImGui::Checkbox("Near sun cascades",&q.nearSun);
+      ImGui::Checkbox("Colored sunlight through glass",&q.coloredSun);
+      ImGui::Checkbox("Conservative PCSS depth bounds",&options.useBounds);
+      ImGui::SetItemTooltip("Skip extra shadow checks in fully lit or shaded areas.");
+      ImGui::Checkbox("Faster local shadows",&options.fastPCSS);
+      ImGui::SetItemTooltip("Uses fewer samples. Small shadows may lose detail.");
+    }
+    if (ImGui::CollapsingHeader("Geometry and GPU submission")) {
+      ImGui::Checkbox("Cull fully hidden geometry",&q.occlusion);
+      ImGui::SetItemTooltip("Hidden objects can still cast shadows.");
+      ImGui::Checkbox("GPU visibility and indirect draws",&options.camera);
+      ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
+      ImGui::SetItemTooltip("Use depth to skip hidden objects at up to 1080p.");
+      ImGui::Checkbox("Static mesh clusters",&options.importedClusters);
+      ImGui::SetItemTooltip("Cull parts of imported static meshes. Turn off to draw the original material slots.");
+      ImGui::Checkbox("Cluster LOD",&options.lod);
+      ImGui::SetItemTooltip("Simplify distant terrain and static meshes. Turn off to keep full detail.");
+      ImGui::SliderFloat("LOD error (pixels)",&options.error,.25f,3.f,"%.2f");
+      ImGui::Checkbox("GPU shadow caster selection",&options.shadows);
+      ImGui::Checkbox("GPU forward light grid",&options.lights);
+      if(ImGui::Button("CPU reference")) options.camera=options.hiz=options.shadows=options.lights=options.lod=false;
+      ImGui::SameLine();
+      if(ImGui::Button("GPU defaults")) options.camera=options.hiz=options.shadows=options.lights=options.lod=options.importedClusters=true;
+    }
+    if (before!=app.CurrentRenderPreferences()) app.renderPreferencesDirty=true;
+  }
+  ImGui::End();
+}
+
 void LiveEditor::PerformancePanel(App& app)
 {
   ImGui::SetNextWindowSize({460, 530}, ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Performance", &showPerformance_)) {
     ImGui::Checkbox("Performance overlay (F4)",&app.view.performanceOverlay);
     ImGui::SetItemTooltip("Show measurements in Edit and Play. Shift+F4 resets the graph.");
-    bool sync = !app.options.noVsync;
-    if (ImGui::Checkbox("VSync", &sync) && app.gpu.SetVSync(sync)) app.options.noVsync = !sync;
-    ImGui::SliderInt("FPS limit", &app.fpsLimit, 0, 240, app.fpsLimit ? "%d" : "Unlimited", ImGuiSliderFlags_AlwaysClamp);
-    auto& q=app.renderer.quality;
+    if (ImGui::Button("Render Settings")) {
+      showRenderSettings_=true;
+      ImGui::SetWindowFocus("Render Settings");
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("VSync %s",app.gpu.VSync() ? "on" : "off");
     auto& path=app.renderer.driven;
     auto& options=path.options;
     auto& metrics=path.stats;
@@ -890,8 +1093,7 @@ void LiveEditor::PerformancePanel(App& app)
         ImGui::TextColored(ui::kWarning,"Fog cells full. %u light entries skipped.",lights.droppedFogLights);
         ImGui::SetItemTooltip("Each fog cell holds 12 lights. Reduce light range or overlap. A light can be skipped in several cells.");
       }
-      ImGui::Checkbox("Conservative PCSS depth bounds",&options.useBounds);
-      ImGui::SetItemTooltip("Skip extra shadow checks in fully lit or shaded areas.");
+      ImGui::Text("Culled   %u lights   %u shadows only",metrics.distanceCulled,metrics.shadowsCulled);
       if(options.useBounds && !lights.boundsActive) ImGui::TextDisabled("Depth bounds inactive");
       options.showTiles=ImGui::TreeNode("Shadow atlas and fog cells");
       if(options.showTiles) {
@@ -921,8 +1123,6 @@ void LiveEditor::PerformancePanel(App& app)
         ImGui::TextDisabled("Fog XY / orange at 12 lights / hover for count");
         ImGui::TreePop();
       }
-      ImGui::Checkbox("Faster local shadows",&options.fastPCSS);
-      ImGui::SetItemTooltip("Uses fewer samples. Small shadows may lose detail.");
       ImGui::TextDisabled("Temporary exclusions. Baked lighting remains visible.");
       ImGui::Checkbox("Mute all runtime local lights",&options.isolateLocal);
       ImGui::Checkbox("Skip direct local shading",&options.skipDirect);
@@ -937,19 +1137,6 @@ void LiveEditor::PerformancePanel(App& app)
       }
     }
     if (ImGui::CollapsingHeader("GPU submission")) {
-      ImGui::Checkbox("GPU visibility and indirect draws",&options.camera);
-      ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
-      ImGui::SetItemTooltip("Use depth to skip hidden objects at up to 1080p.");
-      ImGui::Checkbox("Static mesh clusters",&options.importedClusters);
-      ImGui::SetItemTooltip("Cull parts of imported static meshes. Turn off to draw the original material slots.");
-      ImGui::Checkbox("Cluster LOD",&options.lod);
-      ImGui::SetItemTooltip("Simplify distant terrain and static meshes. Turn off to keep full detail.");
-      ImGui::SliderFloat("LOD error (pixels)",&options.error,.25f,3.f,"%.2f");
-      ImGui::Checkbox("GPU shadow caster selection",&options.shadows);
-      ImGui::Checkbox("GPU forward light grid",&options.lights);
-      if(ImGui::Button("CPU reference")) options.camera=options.hiz=options.shadows=options.lights=options.lod=false;
-      ImGui::SameLine();
-      if(ImGui::Button("GPU defaults")) options.camera=options.hiz=options.shadows=options.lights=options.lod=options.importedClusters=true;
       ImGui::TextWrapped("%s",metrics.status);
       ImGui::Text("Records %u   Updated %u   Clusters %u   LODs %u",metrics.records,metrics.changed,metrics.clusters,metrics.alternates);
       ImGui::Text("Indirect slots %u   Groups %u   Shadow slots %u",metrics.commands,metrics.groups,metrics.shadowCommands);
@@ -959,52 +1146,9 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::Text("Depth hierarchy %s   GPU grid %s",metrics.hiz?"on":"off",metrics.lights?"on":"off");
       ImGui::TextWrapped("Counts describe submitted work. Visibility results remain on the GPU.");
     }
-    if (ImGui::CollapsingHeader("Device quality",ImGuiTreeNodeFlags_DefaultOpen)) {
-      ImGui::TextDisabled("Local overrides only. Scene assets stay unchanged.");
-      if (ImGui::Button("Scene")) { q=RenderQuality{}; options.fastPCSS=false; }
-      ImGui::SameLine();
-      if (ImGui::Button("Balanced")) { q=RenderQuality::Balanced(); options.fastPCSS=false; }
-      ImGui::SameLine();
-      if (ImGui::Button("Laptop")) { q=RenderQuality::Laptop(); options.fastPCSS=false; }
-      ImGui::SameLine();
-      ImGui::TextDisabled("%s",q==RenderQuality{} ? "Scene" :
-          q==RenderQuality::Balanced() ? "Balanced" : q==RenderQuality::Laptop() ? "Laptop" : "Custom");
-      int scale=q.divisor-2;
-      const char* scales[]={"1/2  (960 x 540 at 1080p)","1/3  (640 x 360 at 1080p)","1/4  (480 x 270 at 1080p)"};
-      if (ImGui::Combo("High fog scale",&scale,scales,3)) q.divisor=scale+2;
-      ImGui::SliderInt("High fog step limit",&q.maxSteps,4,64,"%d",ImGuiSliderFlags_AlwaysClamp);
-      ImGui::SetItemTooltip("Lower values speed up fog but can add noise.");
-      ImGui::Checkbox("Limit extra fog pass to glass bounds",&q.croppedGlass);
-      ImGui::SetItemTooltip("Limit extra fog calculations to areas with glass.");
-      ImGui::Checkbox("Allow near sun cascades",&q.nearSun);
-      ImGui::Checkbox("Allow colored sunlight through glass",&q.coloredSun);
-      ImGui::Checkbox("Cull fully hidden geometry",&q.occlusion);
-      ImGui::SetItemTooltip("Hidden objects can still cast shadows.");
-      ImGui::Checkbox("Stream detailed textures",&q.detail);
-      ImGui::SetItemTooltip("Turn off to use lower resolution textures.");
-      if (q.detail) {
-        ImGui::SliderInt("Detail page budget",&q.detailPages,1,22,"%d",ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("At 22, small sets of terrain textures can use 1024 px maps when memory allows.");
-        const auto& pool=app.renderer.Stats();
-        if (pool.detailAllocated) {
-          ImGui::TextDisabled("%u pages at %u px   %.2f MiB",pool.detailAllocated,pool.detailSide,
-                              (pool.detailSide==TextureDetail::fineSide ? TextureDetail::finePoolBytes :
-                               pool.detailAllocated*TextureDetail::bytes)/1048576.0);
-          const unsigned budget=pool.detailSide==TextureDetail::fineSide ? TextureDetail::slots : pool.detailAllocated;
-          if (budget!=unsigned(q.detailPages))
-            ImGui::TextWrapped("Save and restart to resize texture storage. Lower page limits apply immediately.");
-        }
-      }
-      static const char* saveStatus="";
-      if (ImGui::Button("Save on this device"))
-        saveStatus=app.renderer.SaveQuality() ? "Saved" : "Could not save device settings";
-      else if (ImGui::IsAnyItemActive()) saveStatus="";
-      ImGui::SameLine();
-      ImGui::TextDisabled("%s",saveStatus);
-      const auto& stats=app.renderer.Stats();
-      ImGui::Text("High fog rays %d x %d   Glass grid %d x %d",
-                  stats.screenRays.x,stats.screenRays.y,stats.paneCells.x,stats.paneCells.y);
-    }
+    const auto& stats=app.renderer.Stats();
+    ImGui::Text("High fog rays %d x %d   Glass grid %d x %d",
+                stats.screenRays.x,stats.screenRays.y,stats.paneCells.x,stats.paneCells.y);
     auto graph = [&](const char* name, const auto& samples) {
       ImGui::PlotLines(name, samples.data(), int(samples.size()), app.historyIndex, nullptr, 0, FLT_MAX, {-1, 60});
     };
@@ -1220,6 +1364,10 @@ static SurfaceMaterial& NewMaterial(MaterialLibrary& library,std::string name={}
   return m;
 }
 
+static bool MatchesLevelMaterial(const SurfaceMaterial& m,std::string_view ref) {
+  return ref.starts_with("asset://") ? !m.assetId.empty() && ref.substr(8)==m.assetId : ref==m.name;
+}
+
 void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library,bool inherit,bool actor)
 {
   const char* fallback=inherit ? "Inherit" : "Use base color";
@@ -1227,7 +1375,7 @@ void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library
     slot=actor && !m.assetId.empty() ? "asset://"+m.assetId : m.name;
   };
   auto matches=[&](const SurfaceMaterial& m) {
-    return slot==m.name || (!m.assetId.empty() && slot=="asset://"+m.assetId);
+    return MatchesLevelMaterial(m,slot);
   };
   auto active=std::find_if(library.entries.begin(),library.entries.end(),matches);
   const char* preview=slot.empty() ? fallback :
@@ -1254,8 +1402,7 @@ void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library
                         ImGui::GetColorU32(ImVec4(c.r,c.g,c.b,1)));
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
-      Surfaces().selected=active->name;
-      Surfaces().open=true;
+      Surfaces().Edit(active->name);
     }
     ImGui::SetItemTooltip("Double-click to edit %s",active->name.c_str());
   }
@@ -1311,8 +1458,7 @@ void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library
   if (active!=library.entries.end()) {
     ImGui::SameLine();
     if (ImGui::Button("Edit current")) {
-      auto& editor=Surfaces();
-      editor.selected=active->name; editor.open=true; editor.filter.Clear();
+      Surfaces().Edit(active->name);
       ImGui::CloseCurrentPopup();
     }
   }
@@ -1356,12 +1502,17 @@ static bool RenameLevelMaterial(Scene& scene,SurfaceMaterial& m,const std::strin
   rename(scene.materials.rock);
   rename(scene.materials.snow.material);
   rename(scene.materials.cliff.material);
+  for (auto& paint:scene.rockPaint) rename(paint.materialId);
+  for (auto& rule:scene.scatter.rules) rename(rule.material);
   for(auto& asset:scene.models) for(auto& slot:asset.slots) rename(slot.material);
   for(auto& o:scene.objects) {
     rename(o.material);
     for(auto& slot:o.overrides) rename(slot.material);
     for(int f=0;f<6;f++) rename(o.faceMaterials.At(f));
   }
+  auto& browser=Surfaces();
+  rename(browser.selected);
+  rename(browser.editing);
   m.name=name;
   return true;
 }
@@ -1373,8 +1524,9 @@ static void MapInput(const char* label,std::string& value) {
   }
 }
 #include "MaterialEditor.inl"
-static void SingleMaterial(Scene& scene,MaterialBrowser& browser)
+static void SingleMaterial(App& app,MaterialBrowser& browser)
 {
+  auto& scene=app.scene;
   auto& library=scene.materials;
   if (ImGui::BeginChild("Surface")) {
     auto it=std::find_if(library.entries.begin(),library.entries.end(),[&](auto& m){return m.name==browser.selected;});
@@ -1396,6 +1548,10 @@ static void SingleMaterial(Scene& scene,MaterialBrowser& browser)
       const bool imported=m.assetId.find('/')!=std::string::npos;
       if (ImGui::Button(imported?"Save independent copy":"Save to project"))
         browser.changed=SaveSurface(m,browser.status);
+      ImGui::SetItemTooltip("Save a reusable project material. Other levels keep their current values.");
+      ImGui::SameLine();
+      if (ImGui::Button("Save all")) app.Request(App::kCmdSave);
+      ImGui::SetItemTooltip("Save the level and its materials, including other pending edits.");
       if (!browser.status.empty()) ImGui::TextWrapped("%s",browser.status.c_str());
       MaterialFields(library,m);
       ImGui::PopID();
@@ -1404,8 +1560,9 @@ static void SingleMaterial(Scene& scene,MaterialBrowser& browser)
   ImGui::EndChild();
 }
 
-static void MaterialPanel(Scene& scene,MaterialBrowser& browser)
+static void MaterialPanel(App& app,MaterialBrowser& browser)
 {
+  auto& scene=app.scene;
   auto& library=scene.materials;
   ImGui::PushID("surfaceLibrary");
 
@@ -1482,7 +1639,7 @@ static void MaterialPanel(Scene& scene,MaterialBrowser& browser)
   }
   ImGui::EndChild();
   ImGui::SameLine();
-  SingleMaterial(scene,browser);
+  SingleMaterial(app,browser);
   ImGui::PopID();
 }
 
@@ -1531,10 +1688,10 @@ static void DrawMaterialEditor(App& app)
 {
   auto& editor=Surfaces();
   if (editor.visible) {
-    ImGui::SetNextWindowSize({840,620},ImGuiCond_FirstUseEver);
+    FirstPanelPlacement(840,620);
     if (ImGui::Begin("Materials###Material Editor",&editor.visible)) {
       ui::ResetColumn resets;
-      MaterialPanel(app.scene,editor);
+      MaterialPanel(app,editor);
     }
     ImGui::End();
   }
@@ -1544,11 +1701,24 @@ static void DrawMaterialEditor(App& app)
   }
   if (editor.editing.empty()) return;
   bool open=true;
-  ImGui::SetNextWindowSize({530,690},ImGuiCond_FirstUseEver);
+  FirstPanelPlacement(530,690);
   if (ImGui::Begin((editor.editing+"###SingleMaterial").c_str(),&open)) {
     ui::ResetColumn resets;
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##levelMaterial",editor.editing.c_str())) {
+      for (const auto& m:app.scene.materials.entries) {
+        const bool active=editor.editing==m.name;
+        if (ImGui::Selectable(m.name.c_str(),active)) {
+          editor.editing=editor.selected=m.name;
+          editor.focusName=false;
+          editor.status.clear();
+        }
+        if (active) ImGui::SetItemDefaultFocus();
+      }
+      ImGui::EndCombo();
+    }
     std::swap(editor.selected,editor.editing);
-    SingleMaterial(app.scene,editor);
+    SingleMaterial(app,editor);
     std::swap(editor.selected,editor.editing);
   }
   ImGui::End();
@@ -1559,6 +1729,10 @@ void LiveEditor::AssetsPanel(App& app)
 {
   auto& browser=Surfaces();
   ImGui::SetNextWindowSize({830,590},ImGuiCond_FirstUseEver);
+  if (frame_==5 && app.options.offscreen && app.options.carverDebug.find("levelmaterials")!=std::string::npos) {
+    Content().folder=ContentBrowser::LevelMaterials;
+    ImGui::SetNextWindowFocus();
+  }
   if (!ImGui::Begin("Content Browser",&app.view.contentOpen)) { ImGui::End(); return; }
   ui::ResetColumn resets;
   auto& content=Content();
@@ -2244,13 +2418,27 @@ void LiveEditor::SettingsPanel(App& app)
     ImGui::SliderFloat("Saturation",&grade.saturation,0.f,2.f);
     ImGui::SliderFloat("Warmth",&grade.warmth,-1.f,1.f);
     ImGui::Checkbox("Bloom",&grade.bloom);
+    ImGui::SetItemTooltip("Spread bright highlights into a soft glow.");
     if(grade.bloom) {
       ImGui::SliderFloat("Highlight threshold",&grade.threshold,0.f,8.f);
       ImGui::SetItemTooltip("Brightness after exposure, before tone mapping.");
       ImGui::SliderFloat("Bloom strength",&grade.strength,0.f,1.f);
       ImGui::SliderFloat("Bloom radius",&grade.radius,.25f,3.f);
+      ImGui::SetItemTooltip("Higher values spread the same glow over a wider area.");
     }
     if(ImGui::Button("Reset color and bloom")) {grade={};r.exposure=d.exposure;}
+    ImGui::Separator();
+    auto& aa=r.specularAA;
+    ImGui::Checkbox("Specular antialiasing",&aa.enabled);
+    ImGui::SetItemTooltip("Reduce sparkling on shiny surfaces as the camera moves.");
+    if (aa.enabled) {
+      ImGui::SliderFloat("Filter strength",&aa.variance,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Soften highlights where the surface direction changes quickly.");
+      ImGui::SliderFloat("Softening limit",&aa.threshold,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Lower this to keep reflections sharper.");
+      if (ImGui::Button("Reset specular filter")) aa={};
+    }
+    ImGui::Separator();
     inspect::Inspect("fovDeg", r.fovDeg, d.fovDeg);
     ImGui::PopID();
   }

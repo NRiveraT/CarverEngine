@@ -8,6 +8,7 @@
 #include <game/Fragments.h>
 #include <live/History.h>
 #include <live/ActorEdits.h>
+#include <live/ActorCompare.h>
 
 #include <algorithm>
 #include <cmath>
@@ -1975,4 +1976,59 @@ TEST_CASE("33F2 arbitrary input actions fire pressed held and released independe
   held=false;
   controller.Step(a,.01f,c);
   CHECK(vars[2].number==1);
+}
+
+// The editor skips its undo snapshot when SameActor says nothing changed, so
+// a saved field it misses would silently lose undo steps. Change every saved
+// value in turn and require the compare to see each one.
+TEST_CASE("Actor compare notices a change to every saved value")
+{
+  ActorAsset a=MakeDefaultPlayer();
+  a.input.bindings.push_back({});
+  a.components.clear();
+  for(Component c:{Component(CharacterMovement{}),Component(PlayerCamera{}),Component(PlayerLight{}),Component(MeshPart{}),Component(Mover{})}) {
+    std::visit([](auto& v){v.componentId=NewComponentId();},c);
+    a.components.push_back(std::move(c));
+  }
+  LogicRule rule;
+  rule.actions.emplace_back();
+  Behavior behavior;
+  BehaviorNode node;
+  node.eventFields.emplace_back();
+  behavior.nodes.push_back(node);
+  behavior.wires.emplace_back();
+  behavior.privateVariables.push_back(7);
+  a.logic.rules.push_back(rule);
+  a.logic.behaviors.push_back(behavior);
+  a.logic.variables.emplace_back();
+  a.logic.slots.emplace_back();
+  CHECK(SameActor(a,a));
+
+  // Start from what loading produces, so only the edited value differs.
+  const json saved=json(json(a).get<ActorAsset>());
+  const ActorAsset base=saved.get<ActorAsset>();
+  const auto flat=saved.flatten();
+  int changed=0;
+  for(const auto& [path,value]:flat.items()) {
+    std::vector<json> edits;
+    if(value.is_boolean()) edits={!value.get<bool>()};
+    else if(value.is_number_float()) edits={value.get<double>()+.25};
+    else if(value.is_number()) edits={value.get<int64_t>()+1};
+    else if(value.is_string()) edits={value.get<std::string>()+"x","Object","Sphere","Loop","Spot","Timer","Log","Tick","Switch","Actor","Movable"};
+    for(const auto& edit:edits) {
+      auto doc=saved;
+      doc[json::json_pointer(path)]=edit;
+      ActorAsset next;
+      try { next=doc.get<ActorAsset>(); } catch(const std::exception&) { continue; }
+      if(json(next)==saved) continue; // rejected or normalized on load
+      ++changed;
+      CHECK_MESSAGE(!SameActor(base,next),path);
+      break;
+    }
+  }
+  CHECK(changed>150);
+  auto fewer=base;
+  fewer.components.pop_back();
+  CHECK_FALSE(SameActor(base,fewer));
+  CHECK_FALSE(SameActors({base},{base,base}));
 }

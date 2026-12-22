@@ -281,11 +281,11 @@ MaterialInstance MaterialLibrary::Resolve(const std::string& name,glm::vec3 lega
     // or changing the mask/opacity channel. Decode in Evaluate and ReadLayer.
     const bool height=p.layers.z>=0 && (m.ormHeight || (m.geology!=Geology::Off && m.ormMap.empty()));
     p.variation.z=height ? ao-2.f : 1.f-ao;
-    // Only primitive UVs consume the non-negative shape code. Negative W
-    // carries metres of inward relief without increasing the constant block.
+    // Shapes are integer codes. A fractional depth keeps the same stone
+    // normal and damp response. Only negative metres enable displacement.
     if (height && automatic==Projection::Triplanar && projection==Projection::Triplanar &&
         !m.alphaMask && !m.textureOpacity && p.tint.a==1 && std::isfinite(m.reliefCm) && m.reliefCm>0)
-      p.emission.w=-.01f*std::min(m.reliefCm,12.f);
+      p.emission.w=(m.displacement ? -.01f : .01f)*std::min(m.reliefCm,12.f);
     break;
   }
   return result;

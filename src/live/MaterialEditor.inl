@@ -146,7 +146,7 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
         ImGui::SliderFloat(ui::Label("Emissive strength"),&value,0.f,SurfaceMaterial::maxEmissionStrength,
                            "%.3fx",ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
       else if (name=="reliefCm")
-        ImGui::SliderFloat("Rock relief",&value,0,12,"%.1f cm",ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat(ui::Label("Relief depth"),&value,0,12,"%.1f cm",ImGuiSliderFlags_AlwaysClamp);
       else if (name=="occlusionStrength") {
         bool detect=value<0;
         if (ImGui::Checkbox("Detect unused red channel",&detect)) value=detect ? -1.f : 1.f;
@@ -157,6 +157,20 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
     ImGui::PopID();
   };
 #define MATERIAL_FIELD(key) field(#key,&SurfaceMaterial::key)
+  ImGui::SeparatorText("Terrain relief");
+  MATERIAL_FIELD(displacement);
+  ImGui::SetItemTooltip("Allow height displacement and parallax on opaque terrain. Turning this off keeps the depth and normal map.");
+  MATERIAL_FIELD(reliefCm);
+  ImGui::SetItemTooltip("Depth in centimetres. Zero keeps the surface flat.");
+  if (effective.displacement) {
+    if (!((effective.ormHeight && !effective.ormMap.empty()) ||
+          (effective.geology!=Geology::Off && effective.ormMap.empty())))
+      ImGui::TextWrapped("Relief needs a packed height map or generated stone under Texture maps.");
+    else if (effective.alphaMask || effective.textureOpacity || effective.opacity<1 ||
+             (effective.projection!=Projection::Auto && effective.projection!=Projection::Triplanar))
+      ImGui::TextWrapped("Relief needs opaque terrain with Auto or Triplanar mapping.");
+    else if (effective.reliefCm<=0) ImGui::TextDisabled("Set a depth above zero to see relief.");
+  }
   ImGui::SeparatorText("Surface");
   MATERIAL_FIELD(baseColor);
   MATERIAL_FIELD(opacity);
@@ -180,10 +194,6 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
     MATERIAL_FIELD(ormMap);
     MATERIAL_FIELD(ormHeight);
     ImGui::SetItemTooltip("Use the packed map alpha for terrain height. White marks peaks and black marks cracks.");
-    if (effective.ormHeight || (effective.geology!=Geology::Off && effective.ormMap.empty())) {
-      MATERIAL_FIELD(reliefCm);
-      ImGui::SetItemTooltip("Depth of the rock surface in centimeters. Higher values deepen ridges and their shadows. Zero turns relief off.");
-    }
     MATERIAL_FIELD(occlusionStrength);
     MATERIAL_FIELD(emissionMap);
   }

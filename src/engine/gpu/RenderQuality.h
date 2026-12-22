@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <glm/glm.hpp>
 
 namespace cave {
@@ -14,18 +15,89 @@ struct RenderQuality {
   bool detail=true;
   int detailPages=22;
   bool occlusion=true;
+  bool displacement=true,tessellation=true;
+  bool bloom=true,screenReflections=true,volumetricFog=true,specularAA=true;
+  bool ReliefActive() const {return detail && displacement;}
+  bool SubdivisionActive() const {return ReliefActive() && tessellation;}
   bool operator==(const RenderQuality&) const = default;
 
   static RenderQuality Balanced() { return {3,12,true,true,true,true,12}; }
-  static RenderQuality Laptop() { return {4,8,true,true,false,true,6}; }
+  static RenderQuality Laptop() {
+    RenderQuality q{4,8,true,true,false,true,6};
+    q.tessellation=false;
+    return q;
+  }
   void Sanitize() {
     detailPages=std::clamp(detailPages,1,22);
     divisor=std::clamp(divisor,2,4);
     maxSteps=std::clamp(maxSteps,4,64);
   }
+  // Fixed ratio to the chosen render resolution in both Edit and Play.
+  // Account for padding per 3D texture, including the two history images.
   glm::ivec2 ScreenSize(int w,int h) const {
-    return {(w+divisor-1)/divisor,(h+divisor-1)/divisor};
+    const int step=std::clamp(divisor,2,4);
+    return {1+(std::max(w,1)-1)/step,1+(std::max(h,1)-1)/step};
   }
+  static constexpr uint64_t ScreenBytes(uint32_t x,uint32_t y) {
+    return 3*((16ull*x*y+65535)/65536)*65536;
+  }
+
+  // Capacity is storage only. A nonzero result must contain every requested
+  // ray. If the optional padding for future dock resizes cannot fit, try
+  // precisely the required footprint before falling back to the froxel path.
+  static glm::ivec2 ScreenCapacity(glm::ivec2 rays,glm::ivec2 window,glm::ivec2 current,
+                                    bool telemetry,bool glassAllocated,const auto& fits) {
+    if (rays.x<1 || rays.y<1 || glm::any(glm::greaterThan(rays,window))) return {};
+    constexpr uint64_t MiB=1024*1024;
+    const auto bytes=[](glm::ivec2 size) {return ScreenBytes(size.x,size.y);};
+    const auto allowed=[&](glm::ivec2 size) {
+      if (!telemetry) return bytes(size)<=ScreenBytes(960,540);
+      return fits(bytes(size)+(glassAllocated ? 0 : 12*MiB)+8*MiB);
+    };
+    // Grow the storage in small blocks. Do not reserve an entire ultrawide
+    // window for a narrow viewport. Retain small amounts of spare capacity.
+    const glm::ivec2 block(64,32);
+    const auto aligned=((rays+block-1)/block)*block;
+    const auto target=glm::min(window,glm::max(glm::ivec2(960,540),aligned));
+    const bool reuse=glm::all(glm::lessThanEqual(rays,current));
+    if (reuse && bytes(current)<=2*bytes(target)) return current;
+    if (allowed(target)) return target;
+    if (target!=rays && allowed(rays)) return rays;
+    return reuse ? current : glm::ivec2(0);
+  }
+};
+
+struct RenderScale {
+  // Ratios are display pixels per input pixel. Native is always explicit.
+  enum Mode { Native, UltraQuality, Quality, Balanced, Performance, Custom };
+  int mode=Native;
+  int percent=75;
+  float sharpness=.35f;
+  bool operator==(const RenderScale&) const = default;
+  void Sanitize() {
+    if (mode<Native || mode>Custom) mode=Native;
+    percent=std::clamp(percent,50,99);
+    sharpness=std::isfinite(sharpness) ? std::clamp(sharpness,0.f,1.f) : .35f;
+  }
+  glm::ivec2 Input(int w,int h) const {
+    constexpr int ratios[]={10,13,15,17,20};
+    const int divisor=mode==Custom ? 100 : ratios[mode>=Native && mode<=Performance ? mode : Native];
+    const int numerator=mode==Custom ? std::clamp(percent,50,99) : 10;
+    auto scale=[&](int n) {return std::max(1,int((int64_t(n)*numerator+divisor/2)/divisor));};
+    return {scale(w),scale(h)};
+  }
+  static constexpr uint64_t TargetBytes(uint32_t w,uint32_t h) {
+    return (4ull*w*h+65535)/65536*65536;
+  }
+};
+
+// Only persistent submission settings belong here. Debug and capture
+// switches live on DrivenSettings and never enter a device profile.
+struct RenderPathQuality {
+  bool camera=true,hiz=true,lod=true,shadows=true,lights=true;
+  float error=1.f;
+  bool fastPCSS=false,useBounds=true,importedClusters=true;
+  bool operator==(const RenderPathQuality&) const = default;
 };
 
 // Half-open XY bounds in the existing 120 x 68 translucent fog grid.

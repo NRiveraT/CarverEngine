@@ -42,6 +42,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 1,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Cylinder 1",
       "pathPoints": [],
@@ -72,7 +79,12 @@
             43.845123291015625,
             9.22217082977295
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -95,8 +107,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -113,6 +138,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 3,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 3",
       "pathPoints": [],
@@ -143,7 +175,12 @@
             13.887499809265137,
             8.697724342346191
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -166,8 +203,21 @@
           "width": 2.9496660232543945
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -184,6 +234,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 4,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Cylinder 1 copy",
       "pathPoints": [],
@@ -214,7 +271,12 @@
             20.525392532348633,
             6.566999912261963
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -237,8 +299,21 @@
           "width": 3.4319071769714355
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -255,6 +330,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 6,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Cylinder 6",
       "pathPoints": [],
@@ -285,7 +367,12 @@
             0.29642653465270996,
             8.978248596191406
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -308,8 +395,21 @@
           "width": 2.896054267883301
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     }

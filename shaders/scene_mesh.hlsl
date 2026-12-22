@@ -1,6 +1,6 @@
 #include "terrain_vertex.hlsli"
 #include "rock_shell.hlsli"
-// Matches mesh.hlsl VSOut. first_instance stays zero on every backend.
+// Matches mesh.hlsl VSOut. first_instance is zero, except in scene_multi.hlsl.
 struct Record {
   float4x4 model,normal;
   float4 lo,hi;
@@ -29,7 +29,11 @@ struct VSOut {
   float2 traced : TEXCOORD9;
 };
 VSOut VSMain(VSIn v,uint instance:SV_InstanceID,uint vertex:SV_VertexID) {
+#ifdef CARVER_MULTI
+  uint packedId=instance;
+#else
   uint packedId=ids[slot.x*16+instance];
+#endif
   uint index=packedId & 0xffffu;
   VSOut o;
   o.detail=packedId >> 16;

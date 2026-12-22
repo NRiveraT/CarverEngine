@@ -130,6 +130,27 @@ downloaded to `bin/fonts` at configure) with IconFontCppHeaders' `IconsLucide.h`
   snapping while held), camera speed.
 - All of it is editor state, kept in imgui.ini, never in a level.
 
+**Measuring the renderer**
+
+Press **F4** in Edit or Play to see CPU and GPU times. **Shift+F4** clears both histories.
+The GPU panel sorts passes by average milliseconds per frame and also shows peaks.
+Skipped passes contribute zero on those frames. The times measure intervals on the GPU
+queue, so overlapping work can affect the split. **Opaque** and **Glass** include work
+inside the material shader, including specular filtering and height-field shadows.
+**SSR history** measures the copy. The reflection lookup runs during shading.
+
+Use the SDL3 library built with this project for Vulkan timestamps. The overlay reports
+when the driver or library lacks support. Timing queries stop when the overlay is off.
+
+**Checking surface detail**
+
+- **World Settings → Exposure & Camera** contains bloom and specular antialiasing.
+- **Lit → Local Lights → Height-field Shadows** shows the strongest shadow from surface
+  relief among enabled local lights at each pixel. Test with a light shining along a
+  wall and the camera within 4 m. Orange marks blocked light, teal marks a clear path,
+  blue means no eligible light, yellow means the height map is missing, and gray means
+  relief is inactive.
+
 **Adding things** (one list, three ways in; each tool layer contributes its items):
 - **Place** panel (left): categories Cave, Shapes, Lights, Primitives as tiles with drawn icons. Click a tile, then
   click in the view; or drag a tile into the view.
@@ -310,7 +331,85 @@ lists have no arrow. In code: `inspect::Inspect(label, v, def)` / `inspect::Memb
 - The old *Preview light down each opening* spot lights are gone: the volume replaces them. Exporting the volume
   for the game comes with M7.
 
+## Render settings on this device
+
+Open **Window → Render Settings** in Edit. The editor saves these preferences locally.
+On Windows the file is `%LOCALAPPDATA%\CarverEngine\render-settings.json`. The first launch
+can read the older quality settings. A level save never carries your device profile to another machine.
+The `--no-vsync` override lasts for one run. The FPS limit is independent of VSync.
+
+- **Scene resolution** starts at Native. Choose an [AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/)
+  preset or a fixed 50–99% custom scale. At 1920 × 1080, Quality renders 1280 × 720.
+  Upscaling and optional sharpening follow tone mapping. HUD, tools and picking stay at display
+  resolution. Set sharpness to zero to skip sharpening. FSR 1 can soften fine textures or accentuate
+  jagged edges. Changing the quality preset leaves your resolution choice alone.
+- **High fog scale** sets the ray spacing relative to the scene. Half uses 960 × 540 rays at native
+  1080p and 1720 × 720 at native 3440 × 1440 in both Edit and Play. There is no automatic rescaling.
+  The three screen textures and the translucent fog grid together take up to about 36 MiB and
+  69 MiB respectively. The larger allocation requires GPU budget telemetry and available headroom.
+  If it cannot fit, the overlay reports the grid fallback or basic haze. For a visible shaft, enable
+  volumetric fog, screen-space scattering, and **Lights Fog** on the light, and supply haze or a volume.
+- **Light cutoff** and **Shadow cutoff** set separate end distances in metres from camera to light
+  origin. Zero means unlimited. Both fade over the final **Fade length** metres. Turning shadows off
+  sooner can expose light through walls. The distances affect live local illumination and fog.
+  Baked light and saved reflection captures keep their original contributions.
+- **Terrain and textures** controls displacement and adaptive tessellation separately.
+  See [material editing](MATERIALS.md) for per-surface controls.
+
+In **Lit → Local Lights → Cluster Candidates**, red means eight or more possible lights.
+Use **Direct Contributors** to check actual surface coverage before shadows. Beyond the two
+camera grids, the renderer intersects three sets of candidate lights along the world axes.
+The additional masks cost 6 KiB per grid for all 256 lights. Range, cone and shadow tests still apply.
+
 ## Measuring
+
+Press **F4** in Edit or Play to see scene and output sizes, active fog path, light counts and GPU
+pass times where supported. **Shift+F4** clears the sample history. The overlay resets when the
+render settings change. Compare the same camera and let textures and terrain settle first.
+
+For a finite, supervised GPU comparison, run
+`CarverEngine.exe levels\DavyJonesLocker.scene.json --offscreen --offscreen-size 1920x1080 --play --hide-ui --no-vsync --frames 60 --screenshot locker.bmp`.
+The size option accepts 320 × 180 through 3840 × 2160, waits for terrain, and uses the live GPU
+path and local resolution settings. It is separate from fixed-size tile checks. The companion
+`locker.bmp.render.txt` includes the actual render sizes and pass costs. The median excludes the
+first eight completed GPU samples. The automation frame cap still applies to wall time.
+For an Edit capture, remove `--play --hide-ui` and add `--carver-debug rendersettings`
+or `--carver-debug levelmaterials`. To compare light coverage, use `--carver-debug view:candidates`
+and `--carver-debug view:contributors` from the same camera.
+
+**Probe Lit** in F4 means at least one opaque batch used the static probe variant of
+`mesh.hlsl`. It keeps the material, PCSS filter, receiver correction, and probe interpolation
+settings. Inspection views use the general shader. Both normal and GPU-driven draws fall back
+independently if their specialized pipeline is unavailable.
+
+To compare the two opaque shaders, save the level with a current static probe bake first.
+Use a Release build. This example runs from the project root and targets the torch in Node 3.
+
+```powershell
+.\build\Release\bin\CarverEngine.exe levels\DavyJonesLocker.scene.json --offscreen --offscreen-size 2542x1372 --play --hide-ui --no-vsync --frames 60 --camera "-73.797,4.673,-54.642,96.944,5.005" --static-probe-gi --probe-cache --compare-cost probe-shader --screenshot torch.bmp
+```
+
+With `--offscreen-size`, `--probe-cache` reads the level's existing lighting without baking
+or writing caches. Missing or stale required data fails the check. `--compare-cost probe-shader`
+alternates optimized and general shading in an A/B/B/A pattern. Both render the same GI and
+shadows. The final screenshot uses the optimized path. In `torch.bmp.render.txt`, compare
+the “with” and “without” GPU samples from the same run. Timings follow the submitted frame
+through the GPU fence and exclude the first eight completed samples after lighting is ready.
+The frame cap and watchdog still apply. Compare GPU timestamps because the automated
+run limits wall-clock FPS. For a full-size viewport, keep both `--play` and `--hide-ui`.
+
+Add `--bench` for numbers you intend to act on. Without it, automated runs are capped at 30 FPS and
+the GPU can drop to a third of its clock speed, which inflates every pass time. `--bench` removes the cap,
+allows up to 3000 frames, and also logs CPU stage times and slow frames. It still stops after 15 seconds.
+The first run after a shader change compiles pipelines, so discard it.
+
+Other `--compare-cost` options measure the effect of temporarily omitting work. Choose one of
+`gather`, `local`, `surface-lights`, `fog-lights`, `shadow-filter`, `height-shadows`, `fog`, `ssr`,
+`hiz`, `lod`, `multidraw` or `lit-shader`. `multidraw` returns depth and shadow passes to one call
+per draw, which mainly costs CPU time. `lit-shader` uses the general shader with its inspection views
+instead of the lit-only one. `shadow-filter` bypasses local shadow tests on surfaces, including height-field
+shadows. Map generation is timed separately. These costs interact, so avoid adding them together.
+
 
 Benchmarks: `build\Release\bin\CarverEngineTests.exe -tc="bench*" --no-skip` (mesher), and
 `CarverEngine.exe levels\spike.scene.json --no-vsync --carver-drag-bench 300` (editor frame time while dragging).
@@ -429,8 +528,10 @@ Existing lights default to 0.05 m. Range still controls falloff. Spot Softness s
 the cone edge. Zero radius skips blocker search and retains a small antialiasing filter.
 
 The GameEngine receiver-plane correction is evaluated at the sampled depth texel.
-Point-light samples can switch cube faces across seams. The local path reads raw depth
-from the existing atlas with nearest filtering and performs its own comparisons.
+When the full search and filter disc, including jitter, fits on one point-light cube
+face, the shader rotates the receiver plane and sampling axes into that face once.
+Near a seam each tap still selects its own face. Spotlights retain their cone projection.
+Both paths reconstruct the snapped texel ray and compare raw depth from the same atlas.
 A bounded 21-tap search estimates blocker distance. When blockers are found, a
 weighted 16- or 32-tap Poisson filter widens with blocker separation. The minimum
 radius is 1.5 texels. No extra depth texture or mip chain is allocated. Sun shadows

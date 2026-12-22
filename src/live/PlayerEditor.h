@@ -21,6 +21,7 @@
 #include <engine/App.h>
 #include <live/History.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,8 @@ private:
   int renaming_ = -1;
   std::string renameText_;
   SnapshotHistory history_;
+  struct Recorded { ActorAsset player; std::vector<ActorAsset> actors; };
+  std::optional<Recorded> recorded_;  // what history_ last looked at
   std::string savedState_;  // the assets as last loaded or saved
   std::string status_;
   // Key capture in the Input tab: the binding waiting for a key (-1: none).

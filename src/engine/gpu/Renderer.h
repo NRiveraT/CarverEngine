@@ -3,8 +3,9 @@
 #include "Reflections.h"
 #include "ShadowChanges.h"
 #include "RockShell.h"
-#include "RenderQuality.h"
+#include "RenderPreferences.h"
 #include "DrivenScene.h"
+#include "GpuTimers.h"
 #include <array>
 #include <unordered_map>
 // Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
@@ -65,6 +66,14 @@ struct FrameUniforms {
   FogFloor upperFloors[2]{};
   glm::mat4 nearVP{1};
   glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{},localDebug{},lightAudit{};
+
+  // Match the constants in mesh.hlsl. PCSS, materials, the editor grid,
+  // reflections and fog quality remain dynamic in both pipelines.
+  bool ProbeLitView() const {return surfaceMin.w==7 && LitView();}
+  // Any lighting source, with every inspection view off.
+  bool LitView() const {
+    return lightAudit.x==0 && skyParams.z==0 && shadow.w==0 && fogVolume.y==0;
+  }
 };
 // SDL Vulkan binds a fixed 4 KiB descriptor range for each uniform slot.
 // Ground occupies a full slot. Face matrices and tile rectangles travel separately.
@@ -168,6 +177,7 @@ struct RenderStats {
   std::array<unsigned char,4096> fogCounts{};
   uint32_t droppedFogLights=0;  // rejected light-cell pairs, not unique lights
   bool boundsActive=false;
+  unsigned probeLitBatches=0;
   BatchStats batches;
   uint32_t drawCalls = 0;
   uint32_t triangles = 0;
@@ -179,18 +189,26 @@ struct RenderStats {
   const char* refinementHint=nullptr;
   unsigned occluded=0,blockers=0,detailWanted=0;
   glm::ivec2 screenRays{},paneCells{};
+  glm::ivec2 renderSize{},displaySize{};
+  bool fsr=false;
+  const char* upscaleWarning=nullptr;
+  const char* screenFogWarning=nullptr;
   int reusedViews=0;
   int localViews = 0, skippedShadows = 0, unusedFaces=0, staticHits=0, staticFills=0;
 };
 
 glm::vec3 SunDirection(const SunSky& sun);
 
+struct PostParams;
 class Renderer {
 public:
+  GpuTimers gpuTimers;
+  bool measureGPU=false;
   RenderQuality quality;
+  RenderScale scale;
   DrivenScene driven;
   float stageMs[6]{};
-  bool SaveQuality() const;
+  LocalLightDistances lightDistances;
   FogFloorCache fogFloors;
   bool screenFogActive=false;
   bool fogDispatched=false, fogSunActive=false;
@@ -224,9 +242,10 @@ public:
   // Used for automated checks (no screen capture, works without focus).
   void RequestCapture(const std::string& bmpPath) { capturePath_ = bmpPath; }
   // Render without a swapchain (hidden window, automated runs).
-  void SetOffscreen(bool offscreen, bool tileClusters=false) {
+  void SetOffscreen(bool offscreen, bool tileClusters=false, bool deviceCheck=false) {
     offscreen_=offscreen;
     tileClusters_=offscreen && tileClusters;
+    deviceCheck_=offscreen && deviceCheck;
     if(tileClusters_) {
       driven.options.camera=driven.options.hiz=driven.options.lod=true;
       driven.options.shadows=driven.options.lights=false;
@@ -261,11 +280,27 @@ private:
   bool PrepareHistory();
   SDL_GPUTextureFormat hdrFormat_{};
   SDL_GPUTexture* sceneColor_=nullptr;
-  SDL_GPUTexture* bloom_[2]{};
+  static constexpr int kBloomLevels=5;
+  SDL_GPUTexture* bloom_[kBloomLevels]{};
+  SDL_GPUGraphicsPipeline* bloomUp_=nullptr;
+  bool RenderBloom(SDL_GPUCommandBuffer* cmd,PostParams& params);
   SDL_GPUGraphicsPipeline* post_=nullptr;
   SDL_GPUGraphicsPipeline* blur_=nullptr;
   bool InitPost(Gpu& gpu);
   bool ResizePost(uint32_t w,uint32_t h);
+  // Two transient display-referred targets. Their capacities follow the
+  // window, so dragging an editor dock never reallocates either target.
+  struct Fsr {
+    SDL_GPUTextureFormat format{};
+    SDL_GPUGraphicsPipeline *tone=nullptr,*easu=nullptr,*rcas=nullptr;
+    SDL_GPUTexture *input=nullptr,*output=nullptr;
+    glm::ivec2 inputSize{},outputSize{};
+    bool attempted=false;
+  } fsr_;
+  bool PrepareFsr(glm::ivec2 input,glm::ivec2 output);
+  void ReleaseFsr(bool pipelines);
+  bool Upscale(SDL_GPUCommandBuffer*,PostParams,const SDL_GPUViewport&);
+  void PresentUpscale(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const SDL_GPUViewport&,bool);
   void ReleasePostTargets();
   void EnsureDepth(uint32_t w, uint32_t h);
   SDL_GPUTexture* EnsureTarget(uint32_t w, uint32_t h);
@@ -299,6 +334,9 @@ private:
   bool sampleDepth_=false;
   SDL_GPUComputePipeline* screenMarch_=nullptr;
   SDL_GPUComputePipeline* screenResolve_=nullptr;
+  bool PrepareScreenFog(glm::ivec2 rays);
+  void ReleaseScreenFog();
+  glm::ivec2 screenCapacity_{};
   SDL_GPUTexture* screenRaw_=nullptr;
   SDL_GPUTexture* screenHistory_[2]{};
   SDL_GPUTexture* fogResult_=nullptr; // borrowed for this frame
@@ -326,6 +364,7 @@ private:
   bool fogUnsupported_=false;
   Gpu* gpu_ = nullptr;
   static constexpr int kFramesInFlight = 2;
+  static_assert(kFramesInFlight==GpuTimers::slots);
   SDL_GPUFence* inFlight_[kFramesInFlight]{};
   bool submissionFailed_ = false;
   SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;
@@ -347,6 +386,8 @@ private:
   SDL_GPUGraphicsPipeline* transmissionPipeline_=nullptr;
   SDL_GPUGraphicsPipeline* glassPipeline_=nullptr;
   SDL_GPUGraphicsPipeline* meshPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline *probeLit_=nullptr, *probeLitDriven_=nullptr;
+  SDL_GPUGraphicsPipeline *lit_=nullptr, *litDriven_=nullptr;
   SDL_GPUGraphicsPipeline* wirePipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
@@ -412,6 +453,7 @@ private:
   std::string capturePath_;
   bool offscreen_ = false;
   bool tileClusters_ = false;
+  bool deviceCheck_ = false;
   glm::vec4 viewRect_{0.0f};
 
   int inFlightNext_ = 0;

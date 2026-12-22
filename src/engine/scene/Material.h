@@ -35,8 +35,9 @@ struct SurfaceMaterial {
   float floorSlope = .65f, dampHeight = 0, dampFalloff = 1, macroVariation = 0;
   static constexpr float maxEmissionStrength=1000.f;
   float emissionStrength=1.f;
+  bool displacement=true; // Enable geometric and parallax relief without erasing the authored depth.
 };
-BOOST_DESCRIBE_STRUCT(SurfaceMaterial, (), (name,baseColor,roughness,metallic,normalStrength,opacity,emission,baseMap,normalMap,ormMap,emissionMap,projection,tilesPerMeter,offsetU,offsetV,rotationDeg,floorTint,floorSlope,dampTint,dampHeight,dampFalloff,macroVariation,assetId,shaderId,parentId,occlusionStrength,alphaMask,textureOpacity,alphaCutoff,alphaImported,overrides,geology,ormHeight,reliefCm,emissionStrength))
+BOOST_DESCRIBE_STRUCT(SurfaceMaterial, (), (name,baseColor,roughness,metallic,normalStrength,opacity,emission,baseMap,normalMap,ormMap,emissionMap,projection,tilesPerMeter,offsetU,offsetV,rotationDeg,floorTint,floorSlope,dampTint,dampHeight,dampFalloff,macroVariation,assetId,shaderId,parentId,occlusionStrength,alphaMask,textureOpacity,alphaCutoff,alphaImported,overrides,geology,ormHeight,reliefCm,emissionStrength,displacement))
 
 // Fixed page dimensions and count bound both upload staging and residency.
 // Colour pages are decoded to linear before filtering. Data pages stay linear.

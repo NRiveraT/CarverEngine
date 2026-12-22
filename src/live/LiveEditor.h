@@ -225,6 +225,9 @@ private:
   bool flying_ = false;
   bool showDemo_ = false;
   bool showPerformance_ = false;
+  bool showRenderSettings_=false,syncFailed_=false;
+  int pendingRenderPercent_=0;
+  void RenderSettingsPanel(App& app);
   bool showCalibration_ = false;
   Scene savedScene_, recordedScene_;
   void PerformancePanel(App& app);

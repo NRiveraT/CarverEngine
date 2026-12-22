@@ -6,7 +6,7 @@ struct ContentBrowser {
   MeshPreview preview;
   std::string textureKey;
   bool focusTexture=false,newFragment=false,newEvent=false;
-  enum Kind { All, Mesh, Material, Texture, Actor, Level, Board, Fragment, EventAsset, Favorite };
+  enum Kind { All, Mesh, Material, Texture, Actor, Level, Board, Fragment, EventAsset, Favorite, LevelMaterials };
   struct Entry {
     Kind kind;
     std::string label,key;
@@ -17,7 +17,7 @@ struct ContentBrowser {
   std::set<std::string> favorites;
   std::vector<std::string> levels;
   std::string source,name,id,target,previousLabel,selection,focusMesh,editName,details;
-  float scale=1, size=104;
+  float scale=1, size=104, materialSize=36;
   int node=-1;
   bool advanced=false,analysis=false,initialized=false,ready=false,preserve=true;
   bool pickQuick=false,focusEditor=false;
@@ -244,11 +244,30 @@ struct ContentBrowser {
     }
   }
 
+  static const char* Layer(const MaterialLibrary& library,const SurfaceMaterial& material) {
+    auto matches=[&](const std::string& value) {
+      return MatchesLevelMaterial(material,value);
+    };
+    if (matches(library.rock)) return "Terrain base";
+    if (library.cliff.enabled && matches(library.cliff.material)) return "Cliff faces";
+    if (library.snow.enabled && matches(library.snow.material)) return "Snow cover";
+    return nullptr;
+  }
+  void EditMaterial(MaterialLibrary& library,const Entry& e,std::string& status) {
+    if (e.index>=0) Surfaces().Edit(library.entries[e.index].name);
+    else if (UseSurface(library,e.key,status)) {
+      if (const auto* found=library.Parent(e.key)) Surfaces().Edit(found->name);
+    }
+  }
   std::vector<Entry> Entries(App& app) {
     auto list=catalog;
     auto& scene=app.scene;
     auto merge=[&](Kind kind,const std::string& key,const std::string& name,int index) {
-      for (auto& e:list) if (e.kind==kind && e.key==key) {e.index=index;return;}
+      for (auto& e:list) if (e.kind==kind && e.key==key && e.index<0) {
+        e.index=index;
+        if (kind==Material) e.label=name; // The level copy can have a different name.
+        return;
+      }
       list.push_back({kind,name,key,index});
     };
     int i=0;
@@ -277,6 +296,16 @@ struct ContentBrowser {
     for (auto& [id,b]:Fragments().assets) list.push_back({Fragment,b.name,"fragment/"+id});
     for (auto& [id,b]:Boards().entries) list.push_back({Board,b.name,"board/"+id});
     for(auto& level:levels) list.push_back({Level,level,"level/"+level});
+    if (folder==LevelMaterials || (folder==Material && package.empty())) {
+      // The current level stays above reusable project copies, with the
+      // actual terrain layers at the top even after a project rename.
+      auto end=std::stable_partition(list.begin(),list.end(),[](const Entry& e) {
+        return e.kind==Material && e.index>=0;
+      });
+      std::stable_partition(list.begin(),end,[&](const Entry& e) {
+        return Layer(scene.materials,scene.materials.entries[e.index])!=nullptr;
+      });
+    }
     return list;
   }
 
@@ -364,6 +393,7 @@ struct ContentBrowser {
         }
       }
       if (e.kind==Material) {
+        if (ImGui::MenuItem("Edit material")) EditMaterial(scene.materials,e,status);
         if (ImGui::MenuItem("Create material instance")) {
           auto& library=scene.materials;
           if (e.index>=0) CreateInstance(library,library.entries[e.index]);
@@ -375,7 +405,7 @@ struct ContentBrowser {
           m.name+=" copy "+m.assetId.substr(0,4);
           if (SaveSurface(m,status)) initialized=false;
         }
-        if (ImGui::MenuItem("Rename...")) {renameKey=e.key;editName=e.label;}
+        if (ImGui::MenuItem(e.index<0 ? "Rename project material..." : "Rename in level...")) {renameKey=e.key;editName=e.label;}
       }
       if (ImGui::MenuItem("Inspect references")) {
         inspectTexture=-1;
@@ -387,15 +417,20 @@ struct ContentBrowser {
         }
         if (e.kind==Material && e.index>=0) {
           auto& selected=scene.materials.entries[e.index];
-          auto& name=selected.name;
+          auto uses=[&](const std::string& ref){return MatchesLevelMaterial(selected,ref);};
           if (!selected.assetId.empty()) for (auto& child:scene.materials.entries)
             if (child.parentId==selected.assetId) details+="\nInstance / "+child.name;
-          if (name==scene.materials.rock) details+="\nCarver base";
-          for(auto& m:scene.models) for(auto& slot:m.slots) if(slot.material==name) details+="\n"+m.name+" / "+slot.key;
+          if (auto role=Layer(scene.materials,selected)) details+="\n"+std::string(role);
+          for (auto& stamp:scene.rockPaint) if (uses(stamp.materialId)) {
+            details+="\nTerrain paint";
+            break;
+          }
+          for (auto& rule:scene.scatter.rules) if (uses(rule.material)) details+="\nScatter / "+rule.model;
+          for(auto& m:scene.models) for(auto& slot:m.slots) if(uses(slot.material)) details+="\n"+m.name+" / "+slot.key;
           for(auto& o:scene.objects) {
-            if(o.material==name) details+="\n"+o.name;
-            for(int f=0;f<6;f++) if(o.faceMaterials.At(f)==name) details+="\n"+o.name+" / face "+std::to_string(f);
-            for(auto& slot:o.overrides) if(slot.material==name) details+="\n"+o.name+" / "+slot.key;
+            if(uses(o.material)) details+="\n"+o.name;
+            for(int f=0;f<6;f++) if(uses(o.faceMaterials.At(f))) details+="\n"+o.name+" / face "+std::to_string(f);
+            for(auto& slot:o.overrides) if(uses(slot.material)) details+="\n"+o.name+" / "+slot.key;
           }
         }
         if(e.kind==Texture) for(auto& entry:scene.materials.entries) {
@@ -417,7 +452,7 @@ struct ContentBrowser {
     auto entries=Entries(app);
     if (std::exchange(newEvent,false)) owner.openEvent="new";
     if (std::exchange(newFragment,false)) owner.openFragment="new";
-    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","Anim Boards","Fragments","Events","Favorites"};
+    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","Anim Boards","Fragments","Events","Favorites","Level materials"};
     if (!renameKey.empty()) {
       ImGui::InputText("##rename",&editName);
       ImGui::SameLine();
@@ -434,7 +469,7 @@ struct ContentBrowser {
             } else if(e.kind==Material && e.index>=0) {
               auto& m=scene.materials.entries[e.index];
               if (!RenameLevelMaterial(scene,m,editName)) status="Name is already in use.";
-              else if(m.assetId==e.key && e.key.find('/')==std::string::npos && SaveSurface(m,status)) initialized=false;
+              else status="Renamed in this level. Save to project to update the shared material.";
             }
           } catch(const std::exception& ex) {status=ex.what();}
         }
@@ -466,6 +501,12 @@ struct ContentBrowser {
     if (ImGui::BeginChild("Folders",{145,-footer},ImGuiChildFlags_Borders|ImGuiChildFlags_ResizeX)) {
       ImGui::TextDisabled("PROJECT");
       if (ImGui::Selectable("All content",folder==All)) {folder=All;package.clear();}
+      if (ImGui::Selectable("Level materials",folder==LevelMaterials)) {
+        folder=LevelMaterials;
+        package.clear();
+        filter.Clear();
+      }
+      ImGui::SetItemTooltip("Show every material in the current level, including imported slots and terrain layers.");
       if (ImGui::TreeNodeEx("Imports",ImGuiTreeNodeFlags_DefaultOpen)) {
         for (auto& entry:entries) if (entry.kind==Mesh && entry.index>=0) {
           ImGui::PushID(entry.key.c_str());
@@ -497,8 +538,9 @@ struct ContentBrowser {
         dependencies.insert(entry.key);
         for(auto& slot:model.slots) for(auto& material:entries) {
           if(material.kind!=Material || material.index<0) continue;
-          auto m=scene.materials.Effective(scene.materials.entries[material.index]);
-          if (m.name!=slot.material) continue;
+          const auto& entryMaterial=scene.materials.entries[material.index];
+          if (!MatchesLevelMaterial(entryMaterial,slot.material)) continue;
+          auto m=scene.materials.Effective(entryMaterial);
           dependencies.insert(material.key);
           dependencies.insert("s:"+m.baseMap);
           dependencies.insert("l:"+m.normalMap);
@@ -511,30 +553,55 @@ struct ContentBrowser {
       ImGui::SameLine();
       ImGui::TextDisabled("/   %s%s",crumb.c_str(),titles[folder]);
 
-      const float pitch=size+10;
-      int cols=std::max(1,int(ImGui::GetContentRegionAvail().x/pitch));
+      if (folder==LevelMaterials || folder==Material) {
+        const auto found=std::find_if(entries.begin(),entries.end(),[&](const Entry& e) {
+          return e.kind==Material && e.key==selection && (folder!=LevelMaterials || e.index>=0) &&
+                 (package.empty() || dependencies.contains(e.key)) && filter.PassFilter(e.label.c_str());
+        });
+        if (found!=entries.end()) {
+          if (ImGui::SmallButton("Edit material")) EditMaterial(scene.materials,*found,status);
+          ImGui::SameLine();
+          ImGui::TextUnformatted(found->label.c_str());
+        } else ImGui::TextDisabled("Double-click a material to edit it.");
+      }
+      // A shallow browser dock still needs to show the material name and layer.
+      const bool rows=folder==LevelMaterials || folder==Material;
+      const float line=ImGui::GetTextLineHeight();
+      const float thumb=rows ? materialSize : size;
+      const float available=std::max(1.f,ImGui::GetContentRegionAvail().x);
+      const float pitch=thumb+(rows ? 11*line : 0.f)+10;
+      const int cols=std::max(1,int((available+10)/pitch));
+      const float width=rows ? std::floor((available+10)/cols)-10 : size;
+      const float height=rows ? std::max(thumb,2*line+6) : thumb+2*line+8;
       for(auto& e:entries) {
         if(!package.empty() && !dependencies.contains(e.key)) continue;
-        if(folder==Favorite ? !favorites.contains(e.key) : folder!=All && e.kind!=folder) continue;
+        if (folder==LevelMaterials) {
+          if (e.kind!=Material || e.index<0) continue;
+        } else if(folder==Favorite ? !favorites.contains(e.key) : folder!=All && e.kind!=folder) continue;
         if(!filter.PassFilter(e.label.c_str())) continue;
         if(shown++%cols) ImGui::SameLine(0,10);
         ImGui::PushID(e.key.c_str());
         auto p=ImGui::GetCursorScreenPos();
-        float height=size+ImGui::GetTextLineHeight()*2+8;
-        ImGui::InvisibleButton("asset",{size,height});
+        ImGui::InvisibleButton("asset",{width,height});
         bool hovered=ImGui::IsItemHovered();
         bool activate=hovered && ImGui::IsMouseDoubleClicked(0);
         if(hovered && ImGui::IsMouseClicked(0)) selection=e.key;
         if (ImGui::IsItemVisible()) {
           auto* dl=ImGui::GetWindowDrawList();
-          Thumbnail(scene,e,p,size);
+          Thumbnail(scene,e,p,thumb);
           const char* kind=e.kind==Mesh ? ((e.index>=0 ? IsSkinned(scene,scene.models[e.index].name) : e.skeletal)
               ? "Skeletal mesh" : "Static mesh") : titles[e.kind];
-          dl->PushClipRect(p,{p.x+size,p.y+height},true);
-          dl->AddText({p.x+3,p.y+size+3},IM_COL32(225,233,240,255),e.label.c_str());
-          dl->AddText({p.x+3,p.y+size+4+ImGui::GetTextLineHeight()},IM_COL32(114,192,189,255),kind);
+          if (e.kind==Material) {
+            const auto* role=e.index>=0 ? Layer(scene.materials,scene.materials.entries[e.index]) : nullptr;
+            kind=role ? role : e.index>=0 ? "Level material" : "Project material";
+          }
+          const float x=p.x+(rows ? thumb+6 : 3);
+          const float y=p.y+(rows ? std::floor((height-2*line)*.5f) : thumb+3);
+          dl->PushClipRect(p,{p.x+width,p.y+height},true);
+          dl->AddText({x,y},IM_COL32(225,233,240,255),e.label.c_str());
+          dl->AddText({x,y+line+1},IM_COL32(114,192,189,255),kind);
           dl->PopClipRect();
-          if(selection==e.key || hovered) dl->AddRect(p,{p.x+size,p.y+height},selection==e.key?IM_COL32(82,220,195,255):IM_COL32(92,134,160,255),5);
+          if(selection==e.key || hovered) dl->AddRect(p,{p.x+width,p.y+height},selection==e.key?IM_COL32(82,220,195,255):IM_COL32(92,134,160,255),5);
           if (hovered) ImGui::SetTooltip("%s\n%s",e.label.c_str(),e.kind==Texture?e.key.c_str():kind);
         }
         if ((e.kind==Material || e.kind==Mesh || e.kind==Texture || e.kind==Actor) && ImGui::BeginDragDropSource()) {
@@ -571,10 +638,7 @@ struct ContentBrowser {
               if(AttachContent(scene,a,status)) {app.MarkCollisionDirty();focusEditor=true;focusMesh=a.model.name;}
             } else {focusEditor=true;focusMesh=scene.models[e.index].name;}
           } else if(e.kind==Material) {
-            if(e.index>=0 || UseSurface(scene.materials,e.key,status)) {
-              editor.selected=e.index>=0?scene.materials.entries[e.index].name:scene.materials.entries.back().name;
-              editor.filter.Clear();editor.open=true;
-            }
+            EditMaterial(scene.materials,e,status);
           } else if(e.kind==Actor) owner.openActorIndex=e.index;
           else if(e.kind==EventAsset) owner.openEvent=e.key.substr(6);
           else if(e.kind==Fragment) owner.openFragment=e.key.substr(9);
@@ -589,7 +653,8 @@ struct ContentBrowser {
     ImGui::EndChild();
     ImGui::Text("%d assets",shown);ImGui::SameLine();
     ImGui::SetNextItemWidth(110);
-    ImGui::SliderFloat("Thumbnail",&size,72,170,"%.0f");
+    if (folder==LevelMaterials || folder==Material) ImGui::SliderFloat("Thumbnail",&materialSize,30,96,"%.0f");
+    else ImGui::SliderFloat("Thumbnail",&size,72,170,"%.0f");
   }
   std::string dragMaterial,dragProject,dragMesh;
 };
@@ -702,13 +767,10 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
         ImGui::SeparatorText("Material slots");
         for (auto& slot:asset.slots) {
           ImGui::PushID(&slot);
-          ImGui::BeginDisabled(slot.material.empty());
-          if (ImGui::SmallButton("Edit")) {
-            auto& browser=Surfaces();
-            browser.selected=slot.material;
-            browser.filter.Clear();
-            browser.open=true;
-          }
+          auto& entries=scene.materials.entries;
+          auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& m){return MatchesLevelMaterial(m,slot.material);});
+          ImGui::BeginDisabled(found==entries.end());
+          if (ImGui::SmallButton("Edit") && found!=entries.end()) Surfaces().Edit(found->name);
           ImGui::EndDisabled();
           ImGui::SameLine();
           MaterialPicker(slot.key.c_str(),slot.material,scene.materials);

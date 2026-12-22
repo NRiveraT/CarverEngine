@@ -36,6 +36,24 @@ float ReferenceBound(float d,float axis,float error,float signValue,float texel,
   return ShadowDepth(radial*(axis+signValue*error)*(1.0f-0.5f*texel),nearZ,farZ);
 }
 
+static const float LocalDiscReach = 1.2247f;
+static const float LocalJitterLimit = 0.42f;
+
+// Bound the tangent-plane displacement *before* normalizing the ray.
+// Allow for the rounded Poisson directions and prefix radii. The jitter
+// is added after expansion and its diagonal is at most LocalJitterLimit.
+float LocalDiscExtent(float radius, float texelAngle)
+{
+  return (LocalDiscReach + 0.0003f) * radius + LocalJitterLimit * texelAngle + 0.00002f;
+}
+
+bool LocalDiscCrossesFace(float gap, float extent)
+{
+  // The difference of two signed axes has length sqrt(2). A smaller
+  // offset cannot swap their order, and normalization preserves it.
+  return gap <= 1.415f * extent + 0.0001f;
+}
+
 float PenumbraAngle(float radius, float blocker, float receiver, float texelAngle, float cap)
 {
   float spread = radius * (1.0f / max(blocker, 0.0001f) - 1.0f / receiver);

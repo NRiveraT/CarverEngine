@@ -32,14 +32,45 @@ struct LightCells {
     }
   }
 };
+// Outside the camera grids, intersect three 1D bit masks. Their domain
+// spans the live lamps, so coverage has no camera distance or level-size
+// cutoff. A box may overestimate a sphere or cone but cannot clip it.
+struct DistantLightDomain {
+  static constexpr unsigned bins=64;
+  glm::vec4 origin{0},scale{0};
+  static DistantLightDomain Fit(glm::vec3 lo,glm::vec3 hi) {
+    if (glm::any(glm::greaterThan(lo,hi))) return {};
+    return {{lo,0},{float(bins)/glm::max(hi-lo,glm::vec3(.01f)),0}};
+  }
+  glm::vec3 Project(glm::vec3 p) const {
+    return (p-glm::vec3(origin))*glm::vec3(scale);
+  }
+};
+static_assert(sizeof(DistantLightDomain)==32);
+
 struct ForwardGrid {
   static constexpr unsigned threshold=2;
   LightCells<16,2> fine;
   LightCells<16,8> coarse;
+  static constexpr unsigned bins=DistantLightDomain::bins;
+  static constexpr unsigned cells=8192+3*bins;
+  std::array<std::array<unsigned,8>,3*bins> distant{};
+  void InsertDistant(const DistantLightDomain& domain,glm::vec4 sphere,unsigned index) {
+    if(index>=256 || !(sphere.w>0)) return;
+    const auto c=domain.Project(glm::vec3(sphere));
+    const auto r=sphere.w*glm::vec3(domain.scale)+.001f;
+    for (unsigned axis=0;axis<3;++axis) {
+      if (!std::isfinite(c[axis]+r[axis])) continue;
+      const int lo=int(std::clamp(std::floor(c[axis]-r[axis]),0.f,float(bins-1)));
+      const int hi=int(std::clamp(std::floor(c[axis]+r[axis]),0.f,float(bins-1)));
+      for (int i=lo;i<=hi;++i) distant[axis*bins+i][index/32]|=1u<<(index%32);
+    }
+  }
   void Insert(glm::vec3 p,float radius,unsigned index,glm::vec4 cone) {
     fine.Insert(p,radius,index,cone);
     coarse.Insert(p,radius,index,cone);
   }
 };
-static_assert(sizeof(ForwardGrid)==262144);
+static_assert(sizeof(ForwardGrid)==ForwardGrid::cells*32 && sizeof(ForwardGrid)==262144+6144);
+static_assert(ForwardGrid::cells%64==0);
 }

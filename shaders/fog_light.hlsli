@@ -219,6 +219,7 @@ bool ClipLamp(float4 sphere,float4 direction,float3 ray,float2 bounds,out Beam b
 float LampVisibility(Lamp light,float3 delta)
 {
   if(light.extra.y<0) return 1;
+  if(light.extra.y<1) return 0; // No atlas face for this shadow caster.
   uint index=uint(light.extra.y)-1;
   if(light.direction.w<-1) {
     float3 a=abs(delta);
@@ -285,7 +286,7 @@ float4 IntegrateLamp(Lamp light,Beam beam,float3 ray,float begin,float dt,
                       (ends.y-ends.x)*invScale/max(1e-8,interval.y-interval.x);
     // Stratify shadow visibility independently of the smooth kernel.
     float shadowX=lerp(interval.x,interval.y,jitter);
-    float vis=LampVisibility(light,beam.radial+ray*shadowX);
+    float vis=lerp(1.,LampVisibility(light,beam.radial+ray*shadowX),LocalShadowStrength(light.extra.y));
     float mass=vis*weight*cone*falloff*falloff*min(1,attenuation)*FogPhase(dot(ray,-unit),temporal.w);
     sum+=mass;
     moment+=mass*(beam.centre+x);

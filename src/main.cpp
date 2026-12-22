@@ -2,7 +2,7 @@
 //   Cave.exe [levels/<name>.scene.json] [--play] [--gpu-debug] [--no-vsync]
 //   The cave layout is levels/<name>.carver.json next to the scene.
 //            [--frames N [--screenshot out.bmp]] [--select <name>]   (automated checks)
-//            [--hide-ui] [--offscreen] [--camera x,y,z,yawDeg,pitchDeg]
+//            [--hide-ui] [--offscreen [--offscreen-size WxH]] [--camera x,y,z,yawDeg,pitchDeg]
 //            [--carver-drag-bench N] [--carver-debug bounds,tint,wire,raw,locked,bricks]
 #include <engine/App.h>
 #include <carver/LevelFiles.h>
@@ -58,18 +58,50 @@ static void SaveRecovery(const std::filesystem::path& root, const cave::App& app
 }
 #endif
 
+// The supervised Windows child has no inherited console. Keep the render
+// path, guard diagnostics and most recent GPU sample next to its capture.
+struct CaptureLog {
+  std::FILE* stream=nullptr;
+  static void SDLCALL Write(void* stream,int,SDL_LogPriority,const char* line) {
+    auto* file=static_cast<std::FILE*>(stream);
+    std::fprintf(file,"%s\n",line);
+    std::fflush(file);
+  }
+  void Start(const std::string& path) {
+    stream=std::fopen((path+".render.txt").c_str(),"w");
+    if (stream) SDL_SetLogOutputFunction(Write,stream);
+  }
+  ~CaptureLog() {
+    if (!stream) return;
+    SDL_SetLogOutputFunction(nullptr,nullptr);
+    std::fclose(stream);
+  }
+};
+
 int main(int argc, char** argv)
 {
   cave::AppOptions options;
   bool cookRegions=false, checkWorld=false, streamRegions=false;
   bool checkLaptop=false, checkLocalFog=false;
+  for (int i = 1; i < argc; ++i) options.bench|=!std::strcmp(argv[i],"--bench");
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--play")) options.startInPlay = true;
+    else if (!std::strcmp(argv[i], "--bench")) {} // Read before the loop. It changes the --frames limit.
     else if (!std::strcmp(argv[i], "--check-world")) checkWorld=true;
     else if (!std::strcmp(argv[i], "--gpu-debug")) options.gpuDebug = true;
     else if (!std::strcmp(argv[i], "--no-vsync")) options.noVsync = true;
     else if (!std::strcmp(argv[i], "--hide-ui")) options.hideUi = true;
     else if (!std::strcmp(argv[i], "--offscreen")) options.offscreen = true;
+    else if (!std::strcmp(argv[i], "--offscreen-size")) {
+      if (++i>=argc) return 2;
+      const auto* end=argv[i]+std::strlen(argv[i]);
+      auto& size=options.offscreenSize;
+      const auto width=std::from_chars(argv[i],end,size.x);
+      if (width.ec!=std::errc{} || width.ptr==end || *width.ptr!='x') return 2;
+      const auto height=std::from_chars(width.ptr+1,end,size.y);
+      if (height.ec!=std::errc{} || height.ptr!=end || size.x<320 || size.y<180 ||
+          size.x>3840 || size.y>2160) return 2;
+    }
     else if (!std::strcmp(argv[i], "--carver-drag-bench")) {
       std::fprintf(stderr, "Drag benchmarks disabled pending safety validation.\n");
       return 2;
@@ -94,7 +126,8 @@ int main(int argc, char** argv)
       options.compareCost=argv[i];
       const auto& feature=options.compareCost;
       if(feature!="gather" && feature!="local" && feature!="fog" && feature!="hiz" &&
-         feature!="lod" && feature!="surface-lights" && feature!="fog-lights") return 2;
+         feature!="lod" && feature!="surface-lights" && feature!="fog-lights" &&
+         feature!="shadow-filter" && feature!="height-shadows" && feature!="ssr" && feature!="probe-shader" && feature!="lit-shader" && feature!="multidraw") return 2;
     }
     else if (!std::strcmp(argv[i],"--probe-rays") || !std::strcmp(argv[i],"--probe-bounces") ||
              !std::strcmp(argv[i],"--probe-spacing-cm")) {
@@ -127,9 +160,10 @@ int main(int argc, char** argv)
       if (++i >= argc) return 2;
       const char* end = argv[i] + std::strlen(argv[i]);
       const auto parsed = std::from_chars(argv[i], end, options.exitAfterFrames);
+      const int most=options.bench ? cave::AutomationGuard::MaxBenchFrames : cave::AutomationGuard::MaxFrames;
       if (parsed.ec != std::errc{} || parsed.ptr != end || options.exitAfterFrames < 1 ||
-          options.exitAfterFrames > cave::AutomationGuard::MaxFrames) {
-        std::fprintf(stderr, "Automated frame count must be between 1 and %d.\n", cave::AutomationGuard::MaxFrames);
+          options.exitAfterFrames > most) {
+        std::fprintf(stderr, "Automated frame count must be between 1 and %d.\n", most);
         return 2;
       }
     }
@@ -151,14 +185,23 @@ int main(int argc, char** argv)
   }
   if ((cookRegions || checkWorld) && (options.offscreen || options.startInPlay || options.exitAfterFrames ||
       options.tileCheck>=0 || !options.screenshotPath.empty())) return 2;
-  if(options.probeCache && (!options.staticProbeGI || options.tileCheck<0)) return 2;
-  if(!options.compareCost.empty() && (!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters)) return 2;
+  if(options.probeCache && (!options.staticProbeGI || (options.tileCheck<0 && !options.ReadOnlyProbes()))) return 2;
+  if(!options.compareCost.empty()) {
+    if(options.offscreenSize.x) {
+      if(options.screenshotPath.empty() || options.exitAfterFrames<16 || !options.hideUi) return 2;
+      if(options.compareCost=="probe-shader" && !options.ReadOnlyProbes()) return 2;
+    } else if(!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters ||
+              options.compareCost=="shadow-filter" || options.compareCost=="height-shadows" ||
+              options.compareCost=="ssr" || options.compareCost=="probe-shader" || options.compareCost=="lit-shader" || options.compareCost=="multidraw") return 2;
+  }
   if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
      options.tileCheck!=7 && options.tileCheck!=8 && options.tileCheck!=9 && options.tileCheck!=12 && options.tileCheck!=17) return 2;
   if((checkLaptop && options.tileCheck<0) || (checkLocalFog && options.tileCheck!=1)) return 2;
   if((options.tileClusters && options.tileCheck<0) || ((options.tileCheck==13 || options.tileCheck>=16) && !options.tileClusters)) return 2;
   if(options.tileCheck>=0 && (!options.offscreen || !options.exitAfterFrames ||
       !options.hideUi || options.startInPlay || options.carverDragBench)) return 2;
+  if (options.offscreenSize.x && (!options.offscreen || options.tileCheck>=0)) return 2;
+  if (options.bench && (!options.offscreenSize.x || options.screenshotPath.empty())) return 2;
   cave::AutomationGuard guard;
   if (options.offscreen && !options.exitAfterFrames) {
     std::fprintf(stderr, "Offscreen rendering requires --frames.\n");
@@ -168,6 +211,12 @@ int main(int argc, char** argv)
     const int result = cave::AutomationGuard::Supervise();
     if (result != -1) return result;
     if (!guard.Start()) return 3;
+  }
+
+  CaptureLog captureLog;
+  if (options.offscreenSize.x && !options.screenshotPath.empty()) {
+    captureLog.Start(options.screenshotPath);
+    SDL_Log("Offscreen check %d x %d, %d frames",options.offscreenSize.x,options.offscreenSize.y,options.exitAfterFrames);
   }
 
   // Relative level paths are from the project root, not the current directory.
@@ -324,6 +373,47 @@ int main(int argc, char** argv)
   app.Run();
   if(checkLocalFog && (!app.renderer.fogDispatched || app.renderer.fogView!=3))
     app.tileCheckFailed=true;
+  if (options.offscreenSize.x) {
+    const auto& s=app.renderer.Stats();
+    SDL_Log("Scene %dx%d, display %dx%d, %s, fog %s %dx%d, fog lights %d, culled %u lights / %u shadows",
+            s.renderSize.x,s.renderSize.y,s.displaySize.x,s.displaySize.y,s.fsr ? "FSR 1" : "native",
+            !app.renderer.fogDispatched ? "off" : app.renderer.screenFogActive ? "screen" : "froxel",
+            s.screenRays.x,s.screenRays.y,app.renderer.fogLampCount,app.renderer.driven.stats.distanceCulled,
+            app.renderer.driven.stats.shadowsCulled);
+    const auto& path=app.renderer.driven.stats;
+    SDL_Log("Draws %u, triangles %llu, clusters %u, GPU visibility %d, GPU light grid %d, %s",
+            s.drawCalls,static_cast<unsigned long long>(s.triangles),path.clusters,int(path.cameraActive),int(path.lights),path.status);
+    SDL_Log("Multidraw calls %u for %u records, shadow draws %u",path.multidraws,path.multidrawSlots,s.shadowDrawCalls);
+    SDL_Log("Resident GI %d, reflection probes %d, sky %d, specialized batches %u",
+            int(app.renderer.SurfaceReady()),int(app.renderer.ProbesResident()),int(bool(app.skyVolume)),s.probeLitBatches);
+    if (options.compareCost=="probe-shader" && !s.probeLitBatches) {
+      SDL_Log("Comparison incomplete. No opaque static probe shader draws.");
+      app.tileCheckFailed=true;
+    }
+    if (options.ReadOnlyProbes()) {
+      if (!app.renderer.SurfaceReady()) {
+        SDL_Log("Cannot profile the requested GI. No matching saved probes reached the GPU.");
+        app.tileCheckFailed=true;
+      }
+      if (app.scene.render.skyOcclusion && !app.skyVolume) {
+        SDL_Log("Missing matching sky visibility cache.");
+        app.tileCheckFailed=true;
+      }
+      if (app.renderer.Captures() && !app.renderer.ProbesResident()) {
+        SDL_Log("Reflection probes were not uploaded.");
+        app.tileCheckFailed=true;
+      }
+    }
+    if (s.upscaleWarning) SDL_Log("%s",s.upscaleWarning);
+    if (s.screenFogWarning) SDL_Log("%s",s.screenFogWarning);
+    const auto& report=app.renderer.gpuTimers.Latest();
+    SDL_Log("GPU times %s, frame %llu, %.3f ms, local %llu MiB, shared %llu MiB",
+            app.renderer.gpuTimers.Status(),static_cast<unsigned long long>(report.serial),report.totalMs,
+            static_cast<unsigned long long>(app.gpu.memory.local.used/cave::MemoryBudget::MiB),
+            static_cast<unsigned long long>(app.gpu.memory.shared.used/cave::MemoryBudget::MiB));
+    SDL_Log("Refined chunks %u, extra triangles %u, displaced shadow draws %u, local shadow faces %d",
+            s.refinedChunks,s.extraTriangles,s.displacedShadowDraws,s.localViews);
+  }
   const auto& guardError = app.gpu.memory.Failure();
   const bool failed = app.renderer.SubmissionFailed() || app.gpu.UploadFailed() || !guardError.empty();
   if (failed) {

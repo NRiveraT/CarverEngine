@@ -1,0 +1,473 @@
+{
+  "actors": [],
+  "lights": [
+    {
+      "castShadows": true,
+      "color": {
+        "rgb": [
+          0.9626168012619019,
+          0.41043010354042053,
+          0.1304481327533722
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 1,
+      "intensity": 6.5,
+      "lightsFog": true,
+      "name": "Light",
+      "position": [
+        -4.6865715980529785,
+        1.11466646194458,
+        -2.897977828979492
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    },
+    {
+      "castShadows": false,
+      "color": {
+        "rgb": [
+          0.2580356299877167,
+          0.344373881816864,
+          0.5467289686203003
+        ]
+      },
+      "emitterRadius": 0.05000000074505806,
+      "enabled": true,
+      "fogScattering": 1.0,
+      "id": 2,
+      "intensity": 0.5,
+      "lightsFog": false,
+      "name": "Light",
+      "position": [
+        -11.096745491027832,
+        -2.506312847137451,
+        -4.981845855712891
+      ],
+      "range": 12.0,
+      "rotationDeg": [
+        -90.0,
+        0.0,
+        0.0
+      ],
+      "spotAngleDeg": 35.0,
+      "spotSoftness": 0.30000001192092896,
+      "type": "Point"
+    }
+  ],
+  "materials": {
+    "cliff": {
+      "enabled": false,
+      "material": "",
+      "slope": 42.0,
+      "slopeFade": 18.0,
+      "weathering": 0.5
+    },
+    "entries": [
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
+        "assetId": "8134701158329385308/Material",
+        "baseColor": {
+          "rgb": [
+            0.800070583820343,
+            0.014319990761578083,
+            0.010483628138899803
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "geology": "Off",
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "sphere / Material",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": 0.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormHeight": false,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.0,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": true,
+        "alphaMask": false,
+        "assetId": "571145597863075298/M_UEFN_Mannequin",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "geology": "Off",
+        "macroVariation": 0.0,
+        "metallic": 0.0,
+        "name": "Mannequin / M_UEFN_Mannequin",
+        "normalMap": "",
+        "normalStrength": 0.0,
+        "occlusionStrength": 0.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormHeight": false,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.5527864098548889,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
+      },
+      {
+        "alphaCutoff": 0.5,
+        "alphaImported": false,
+        "alphaMask": false,
+        "assetId": "4678954813721740773",
+        "baseColor": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "baseMap": "",
+        "dampFalloff": 1.0,
+        "dampHeight": 0.0,
+        "dampTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "emission": {
+          "rgb": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "emissionMap": "",
+        "floorSlope": 0.6499999761581421,
+        "floorTint": {
+          "rgb": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "geology": "Off",
+        "macroVariation": 0.0,
+        "metallic": 1.0,
+        "name": "M_Chrome",
+        "normalMap": "",
+        "normalStrength": 1.0,
+        "occlusionStrength": -1.0,
+        "offsetU": 0.0,
+        "offsetV": 0.0,
+        "opacity": 1.0,
+        "ormHeight": false,
+        "ormMap": "",
+        "overrides": [],
+        "parentId": "",
+        "projection": "Auto",
+        "rotationDeg": 0.0,
+        "roughness": 0.0,
+        "shaderId": "builtin/standard",
+        "textureOpacity": false,
+        "tilesPerMeter": 1.0
+      }
+    ],
+    "rock": "",
+    "snow": {
+      "elevation": 65.0,
+      "enabled": false,
+      "material": "",
+      "slope": 42.0,
+      "slopeFade": 14.0,
+      "transition": 12.0
+    },
+    "terrainContrast": 0.75
+  },
+  "models": [
+    {
+      "assetId": "8134701158329385308",
+      "completeMaps": true,
+      "name": "sphere",
+      "revision": "2720115648435168597",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 2880,
+          "hi": [
+            0.9999997019767761,
+            1.0,
+            0.9999993443489075
+          ],
+          "key": "Material",
+          "lo": [
+            -0.9999990463256836,
+            -1.0,
+            -1.0
+          ],
+          "material": "sphere / Material"
+        }
+      ],
+      "source": "C:\\Dev\\GameEngine\\assets\\models\\sphere.gltf"
+    },
+    {
+      "assetId": "571145597863075298",
+      "completeMaps": true,
+      "name": "Mannequin",
+      "revision": "15803918872209731622",
+      "scale": 1.0,
+      "slots": [
+        {
+          "count": 27972,
+          "hi": [
+            0.5968607664108276,
+            1.655662178993225,
+            0.16109681129455566
+          ],
+          "key": "M_UEFN_Mannequin",
+          "lo": [
+            -0.5968575477600098,
+            -7.645838195458055e-05,
+            -0.15951356291770935
+          ],
+          "material": "Mannequin / M_UEFN_Mannequin"
+        }
+      ],
+      "source": "C:\\Dev\\TemplateMan\\Mannequin.gltf"
+    }
+  ],
+  "nextId": 4,
+  "objects": [],
+  "organization": [],
+  "playerBindings": [],
+  "playerStart": [
+    0.0,
+    0.10000000149011612,
+    4.0
+  ],
+  "render": {
+    "adaptiveFog": true,
+    "adaptiveLighting": false,
+    "ambient": 0.30000001192092896,
+    "autoBakeProbes": false,
+    "autoReflections": true,
+    "bounceSmoothing": 1.0,
+    "clouds": {
+      "base": 35.0,
+      "coverage": 0.46000000834465027,
+      "density": 0.7200000286102295,
+      "enabled": false,
+      "quality": 1,
+      "reach": 480.0,
+      "seed": 11,
+      "size": 44.0,
+      "thickness": 18.0,
+      "wind": [
+        0.5,
+        0.10000000149011612
+      ]
+    },
+    "coloredSun": true,
+    "exposure": 0.800000011920929,
+    "firstBounce": 1.0,
+    "flashlightShafts": 0.3499999940395355,
+    "fogBaseHeight": -1.7599999904632568,
+    "fogColor": {
+      "rgb": [
+        0.11999999731779099,
+        0.1599999964237213,
+        0.1899999976158142
+      ]
+    },
+    "fogDensity": 0.08504873514175415,
+    "fogFalloff": 0.13890725374221802,
+    "fogHistoryWeight": 0.8799999952316284,
+    "fogLampAnisotropy": 0.30000001192092896,
+    "fogReach": 45.0,
+    "fogSkyDistance": 0.0,
+    "fogStart": 0.0,
+    "fogSteps": 8,
+    "fogSunAnisotropy": 0.6000000238418579,
+    "fogZones": [],
+    "fovDeg": 75.0,
+    "grade": {
+      "bloom": true,
+      "contrast": 1.0,
+      "radius": 1.0,
+      "saturation": 1.0,
+      "strength": 0.07000000029802322,
+      "threshold": 1.0,
+      "warmth": 0.0
+    },
+    "hybridLighting": true,
+    "indirectIntensity": 1.0,
+    "lightingMode": "StaticProbes",
+    "localShafts": 0.3499999940395355,
+    "nearSunShadows": true,
+    "normalizedFog": false,
+    "pathBake": {
+      "bounces": 4,
+      "samples": 64,
+      "smoothing": 1.0,
+      "spacingCm": 25
+    },
+    "probeBounces": 1,
+    "probeFireflyClamp": 0.0,
+    "probeRays": 32,
+    "probeSpacingCm": 0,
+    "refinementLevel": 1,
+    "reflectionProbes": [
+      {
+        "enabled": true,
+        "id": 3,
+        "name": "Reflection 3",
+        "transform": {
+          "position": [
+            -4.037720203399658,
+            1.9954841136932373,
+            -2.2980997562408447
+          ],
+          "rotationDeg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            10.0,
+            6.0,
+            10.0
+          ]
+        }
+      }
+    ],
+    "screenReflections": true,
+    "screenSpaceFog": true,
+    "secondBounce": 1.0,
+    "shadowBias": 0.009999999776482582,
+    "shadowNormalBias": 0.5,
+    "shadowPush": 1.0,
+    "skyAmbientFloor": 0.009999999776482582,
+    "skyBounce": 0.5,
+    "skyOcclusion": true,
+    "sun": {
+      "azimuthDeg": 35.0,
+      "elevationDeg": 40.0,
+      "ground": {
+        "rgb": [
+          0.15000000596046448,
+          0.12999999523162842,
+          0.11999999731779099
+        ]
+      },
+      "skyHorizon": {
+        "rgb": [
+          0.75,
+          0.8199999928474426,
+          0.8999999761581421
+        ]
+      },
+      "skyTop": {
+        "rgb": [
+          0.25,
+          0.44999998807907104,
+          0.8500000238418579
+        ]
+      },
+      "sunColor": {
+        "rgb": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ]
+      },
+      "sunIntensity": 1.600000023841858
+    },
+    "sunAngularDiameter": 0.5299999713897705,
+    "sunContainment": true,
+    "sunShadows": true,
+    "sunShafts": 0.4000000059604645,
+    "surfaceLayout": 0,
+    "surfelSpacing": 0.20000000298023224,
+    "volumetricFog": true
+  },
+  "rockPaint": [],
+  "scatter": []
+}

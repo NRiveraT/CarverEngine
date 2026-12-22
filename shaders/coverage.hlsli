@@ -27,12 +27,15 @@ float Coverage(VSOut i,int layer)
   }
   return saturate(alpha*matTint.a);
 }
-float SurfaceOpacity(VSOut i,int layer)
+float SurfaceOpacity(float alpha)
 {
-  float alpha=Coverage(i,layer);
   if (matVariation.w>=1) {
     clip(alpha-(matVariation.w-1));
     return 1;
   }
   return alpha;
+}
+float SurfaceOpacity(VSOut i,int layer)
+{
+  return SurfaceOpacity(Coverage(i,layer));
 }

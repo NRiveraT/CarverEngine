@@ -18,11 +18,11 @@ void CSMain(uint3 block:SV_GroupID,uint3 tid:SV_GroupThreadID,uint lane:SV_Group
   if ((tid.x&1)==0 && (tid.y&1)==0) {
     float m=min(min(minimumZ[lane],minimumZ[lane+1]),min(minimumZ[lane+8],minimumZ[lane+9]));
     uint2 t=origin/8;
-    pyramid[t.y*240+t.x]=m;
+    pyramid[t.y*480+t.x]=m;
   }
   if (!lane) {
     float coarse=1;
     [unroll] for(uint i=0;i<64;i++) coarse=min(coarse,minimumZ[i]);
-    pyramid[240*136+block.y*60+block.x]=coarse;
+    pyramid[480*272+block.y*120+block.x]=coarse;
   }
 }

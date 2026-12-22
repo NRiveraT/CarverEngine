@@ -11,6 +11,7 @@
     "useBaseHeight": false
   },
   "nextId": 28,
+  "orderedShapes": false,
   "params": {
     "blend": 0.5,
     "domeClearance": 0.5,
@@ -41,6 +42,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 16,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16",
       "pathPoints": [],
@@ -71,7 +79,12 @@
             0.5,
             31.410133361816406
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -94,8 +107,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -112,6 +138,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 17,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy",
       "pathPoints": [],
@@ -147,7 +180,12 @@
             3.119603395462036,
             14.716194152832031
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -170,8 +208,21 @@
           "width": 4.273678779602051
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -188,6 +239,13 @@
       "closedPath": false,
       "floorCut": true,
       "id": 18,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Carve",
       "name": "Surface Path 18",
       "pathPoints": [
@@ -229,8 +287,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": true
       }
     },
@@ -247,6 +318,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 19,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy",
       "pathPoints": [],
@@ -277,7 +355,12 @@
             3.1497695446014404,
             20.352664947509766
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -300,8 +383,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -318,6 +414,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 20,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy copy",
       "pathPoints": [],
@@ -348,7 +451,12 @@
             3.1497695446014404,
             21.557662963867188
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -371,8 +479,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -389,6 +510,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 21,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Carve",
       "name": "Box 21",
       "pathPoints": [],
@@ -419,7 +547,12 @@
             3.29746413230896,
             4.263811111450195
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -442,8 +575,21 @@
           "width": 4.0
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -460,6 +606,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 25,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy copy",
       "pathPoints": [],
@@ -490,7 +643,12 @@
             4.307464599609375,
             14.36595630645752
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -513,8 +671,21 @@
           "width": 4.273678779602051
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -531,6 +702,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 26,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy copy copy",
       "pathPoints": [],
@@ -561,7 +739,12 @@
             4.307464599609375,
             8.04399585723877
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -584,8 +767,21 @@
           "width": 4.273678779602051
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     },
@@ -602,6 +798,13 @@
       "closedPath": false,
       "floorCut": false,
       "id": 27,
+      "layer": {
+        "enabled": true,
+        "locked": false,
+        "strength": 1.0,
+        "support": 0,
+        "visible": true
+      },
       "mode": "Fill",
       "name": "Box 16 copy copy copy copy",
       "pathPoints": [],
@@ -632,7 +835,12 @@
             4.307464599609375,
             11.918371200561523
           ],
-          "smooth": 0.30000001192092896
+          "smooth": 0.30000001192092896,
+          "stretch": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       ],
       "rotationDeg": [
@@ -655,11 +863,25 @@
           "width": 4.273678779602051
         },
         "reach": 4.0,
+        "refine": false,
         "relative": false,
+        "relief": {
+          "azimuth": 0.0,
+          "enabled": false,
+          "erosion": 0.4000000059604645,
+          "fracture": 0.6499999761581421,
+          "height": 8.0,
+          "ridge": 0.6499999761581421,
+          "scale": 6.0,
+          "seed": 17,
+          "strata": 0.800000011920929
+        },
         "skirt": 0.0,
+        "slopeLimit": 0.0,
         "solidPath": false
       }
     }
   ],
+  "standaloneBase": false,
   "version": 4
 }

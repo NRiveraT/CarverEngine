@@ -1,12 +1,30 @@
 // Same packed lamps and 2 m / 8 m sphere/cell intersection as ForwardGrid.
 [[vk::binding(0,0)]] StructuredBuffer<uint4> lamps : register(t0,space0);
 [[vk::binding(0,1)]] RWStructuredBuffer<uint4> outputGrid : register(u0,space1);
-[[vk::binding(0,2)]] cbuffer Grid : register(b0,space2) { float4 eyeCount; };
+[[vk::binding(0,2)]] cbuffer Grid : register(b0,space2) {
+  float4 eyeCount, distantOrigin, distantScale;
+};
 [numthreads(64,1,1)]
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint i=tid.x,count=uint(eyeCount.w);
   if(i<count*4) outputGrid[i]=lamps[i];
-  if(i>=8192) return;
+  // Three extra groups cover the entire light domain, 64 bins per
+  // axis. Each lane owns one 256-bit mask, just like the near grids.
+  if(i>=8192) {
+    uint axis=(i-8192)/64;
+    float bin=float(i%64);
+    uint words[8]={0,0,0,0,0,0,0,0};
+    for(uint j=0;j<count;++j) {
+      float4 s=asfloat(lamps[j*4]);
+      float c=(s[axis]-distantOrigin[axis])*distantScale[axis];
+      float r=s.w*distantScale[axis]+.001;
+      if(s.w>0 && c+r>=bin && c-r<bin+1 && asfloat(lamps[j*4+1].w)>0)
+        words[j/32]|=1u<<(j%32);
+    }
+    outputGrid[4*count+2*i]=uint4(words[0],words[1],words[2],words[3]);
+    outputGrid[4*count+2*i+1]=uint4(words[4],words[5],words[6],words[7]);
+    return;
+  }
   float scale=i<4096 ? .5 : .125;
   float3 lo=float3(i%16,(i/16)%16,(i/256)%16);
   uint bits[8]={0,0,0,0,0,0,0,0};

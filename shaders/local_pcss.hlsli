@@ -60,14 +60,22 @@ struct Receiver {
 // Zero is clear, negative is unusable. Only the search needs the radial
 // blocker distance. Filtering still uses the exact same receiver test.
 static uint shadowSamples=0, boundsHits=0;
-float BlockerAt(Receiver r, float3 direction, bool measure)
+// faceSpace is a compile-time choice at each call site. Only a point
+// light whose entire disc stays on one face can skip face selection.
+float BlockerAt(Receiver r, float3 direction, bool measure, bool faceSpace = false, float scale = 0)
 {
   LocalFace face = r.centerFace;
-  [branch] if (r.crossesFace) face = ReadFace(r.first + PointFace(direction));
+  float2 projected;
+  [branch] if (faceSpace) {
+    projected = direction.xy * scale / direction.z;
+  } else {
+    [branch] if (r.crossesFace) face = ReadFace(r.first + PointFace(direction));
+    float4 clip = mul(face.projection, float4(direction, 0));
+    if (clip.w <= 0 || any(abs(clip.xy) > clip.w)) return -1;
+    projected = clip.xy / clip.w;
+  }
   float4 tile = face.tile;
-  float4 projected = mul(face.projection, float4(direction, 0));
-  if (projected.w <= 0 || any(abs(projected.xy) > projected.w)) return -1;
-  float2 uv = projected.xy / projected.w * float2(0.5, -0.5) + 0.5;
+  float2 uv = projected * float2(0.5, -0.5) + 0.5;
   float2 pixel = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0);
   ++shadowSamples;
   float stored = localAtlas.Load(int3(int2(tile.xy + pixel), 0));
@@ -76,16 +84,22 @@ float BlockerAt(Receiver r, float3 direction, bool measure)
   // Projection rows 0/1 are right/up divided by tan(halfFov), row 3 is forward.
   float2 ndc = (center / tile.z - 0.5) * float2(2, -2);
   float slope = tile.w * tile.z * 0.5;
-  float3 ray = normalize(face.projection[3].xyz + slope * slope *
-                        (face.projection[0].xyz * ndc.x + face.projection[1].xyz * ndc.y));
-  float axis = dot(ray, face.projection[3].xyz);
+  float3 ray;
+  float axis;
+  [branch] if (faceSpace) {
+    ray = normalize(float3(slope * slope * (scale * ndc), 1.0));
+    axis = ray.z;
+  } else {
+    ray = normalize(face.projection[3].xyz + slope * slope *
+                    (face.projection[0].xyz * ndc.x + face.projection[1].xyz * ndc.y));
+    axis = dot(ray, face.projection[3].xyz);
+  }
   float angle = length(ray - r.direction);
   float t = ReceiverDistance(r.facing, dot(ray, r.normal), r.distanceToLight, angle);
-  if (t < 0) return -1;
   float axial = t * axis;
   float reference = ShadowDepth(axial * (1.0 - 0.5 * tile.w), r.nearZ, r.farZ);
-  if (stored + r.precisionUnit >= reference) return 0;
-  return measure ? ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5) : 1;
+  float blocker = measure ? ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5) : 1;
+  return t < 0 ? -1 : (stored + r.precisionUnit >= reference ? 0 : blocker);
 }
 
 float CenterVisibility(Receiver r)
@@ -130,6 +144,85 @@ float UniformVisibility(Receiver r, float4 p, float e, float slope)
   return -1;
 }
 
+float DiscVisibility(Receiver r, float3 p, float3 right, float3 vertical, float emitter,
+                     float texelAngle, float cap, float radius, bool faceSpace)
+{
+  // All six point faces are signed permutations of the world axes.
+  // Rotate once, including the plane normal, and use the real projection
+  // scale so the atlas guard texels and snapped-texel bias are unchanged.
+  // Keep r in world space for the silhouette fallback.
+  Receiver tapReceiver = r;
+  float scale = 0;
+  [branch] if (faceSpace) {
+    float3 row = r.centerFace.projection[0].xyz;
+    scale = dot(abs(row), float3(1,1,1));
+    float3x3 basis = float3x3(sign(row), sign(r.centerFace.projection[1].xyz),
+                              r.centerFace.projection[3].xyz);
+    tapReceiver.direction = mul(basis, r.direction);
+    tapReceiver.normal = mul(basis, r.normal);
+    right = mul(basis, right);
+    vertical = mul(basis, vertical);
+  }
+  bool compact=frame.localDebug.w>0;
+  int search=compact?8:16;
+  float spread=compact?.25582:.37513;
+  if (emitter > 0) {
+    float sum = 0, count = 0;
+    bool usable = false;
+    // Stratified disc with a centre and four close taps to retain contact edges.
+    [loop] for (int i = 0; i < search+5; ++i) {
+      float2 delta = 0;
+      if (i < search) {
+        float3 tap = disc[i];
+        delta = tap.xy * (sqrt(tap.z) / spread * cap * LocalDiscReach);
+      } else if (i < search+4) {
+        delta = disc[i - search].xy * texelAngle;
+      }
+      float3 ray = normalize(tapReceiver.direction + right * delta.x + vertical * delta.y);
+      float blocker = BlockerAt(tapReceiver, ray, true, faceSpace, scale);
+      usable = usable || blocker >= 0;
+      if (blocker > 0) {
+        sum += min(blocker, r.distanceToLight);
+        count += 1;
+      }
+    }
+    if (!usable) return CenterVisibility(r);
+    // A sparse blocker search can miss a shoe or a narrow contact even
+    // when the filter covers it. Only the depth bounds can prove full
+    // visibility. With no measured blocker keep the contact radius.
+    if (count > 0)
+      radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
+  }
+
+  // Expand the progressive Poisson prefix to the measured penumbra.
+  int taps = radius <= 3.0 * texelAngle ? 16 : 32;
+  if(compact) taps/=2;
+  // Same world cell across frames. Rotate through all quadrants and shift
+  // the disc, leaving the blocker search and contact-depth correction intact.
+  // 1/1024 m cells for close-up local shadows. Sun keeps its original grid.
+  uint seed=ShadowCellHash(p*4.0);
+  float2 noise=float2(seed & 1023u,(seed>>10)&1023u)*(2.0/1023.0)-1;
+  float2 jitter=noise*(.70710678*LocalJitterLimit*texelAngle);
+  float sine=(float(seed>>22)*(2.0/1023.0)-1)*.70710678;
+  float2 rotationPCSS=float2(sqrt(1-sine*sine),sine);
+  if(seed & (1u<<20)) rotationPCSS=float2(-rotationPCSS.y,rotationPCSS.x);
+  if(seed & (1u<<21)) rotationPCSS=-rotationPCSS;
+  float prefix = taps==8 ? .25582 : taps==16 ? .37513 : .53420;
+  float weight = 0, visible = 0;
+  [loop] for (int j = 0; j < taps; ++j) {
+    float3 tap = disc[j];
+    float u = saturate(tap.z / (prefix * prefix));
+    float2 delta = jitter + RotateShadowTap(tap.xy,rotationPCSS) * (sqrt(u) * radius * LocalDiscReach);
+    float3 ray = normalize(tapReceiver.direction + right * delta.x + vertical * delta.y);
+    float blocker = BlockerAt(tapReceiver, ray, false, faceSpace, scale);
+    if (blocker < 0) continue;
+    weight += 1 - u;
+    if (blocker == 0) visible += 1 - u;
+  }
+  if (weight <= 0) return CenterVisibility(r);
+  return visible / weight;
+}
+
 float LocalVisibility(GpuLight light, float3 p, float3 normal, float3 offsetNormal, float ndotl)
 {
   if (light.extra.y < 1) return 1;
@@ -156,83 +249,24 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float3 offsetNorm
   // Same angular limit as GameEngine, capped at ten texels on narrow spots.
   float cap = max(1.5 * texelAngle, min(28.0 * 2.0 / 1024.0, 10.0 * texelAngle));
   float emitter = light.extra.w;
-  // Local 256px tiles show stair steps even with a rotated filter.
-  // Bound the full diagonal excursion for the conservative early-out.
-  const float jitterLimit = .42;
   float radius = 1.5 * texelAngle;
-  // Pick the face after the normal offset, which can change the major
-  // axis. Each component moves by at most e before ray normalization.
-  // Only a gap <= 2e can change the winning axis, so the same seam test
-  // guards both the bounds lookup and face reuse in the two PCSS loops.
-  r.centerFace=ReadFace(r.first+(cube?PointFace(r.direction):0));
-  float4 centerClip=mul(r.centerFace.projection,float4(r.direction,0));
-  float slope=r.centerFace.tile.w*r.centerFace.tile.z*.5;
-  float e=((emitter>0?cap:radius)+jitterLimit*texelAngle)*1.23+.00002;
-  r.crossesFace=cube && centerClip.w-max(abs(centerClip.x),abs(centerClip.y))*slope<=2*e+.0001;
-  [branch] if(frame.lightAudit.y>0) {
-    float result=UniformVisibility(r,centerClip,e,slope);
-    if(result>=0) {++boundsHits; return result;}
+  // The normal offset can change the dominant axis. A positive clip w
+  // is the major component, and slope undoes the atlas guard scale.
+  r.centerFace = ReadFace(r.first + (cube ? PointFace(r.direction) : 0));
+  float4 centerClip = mul(r.centerFace.projection, float4(r.direction, 0));
+  float slope = r.centerFace.tile.w * r.centerFace.tile.z * 0.5;
+  float e = LocalDiscExtent(emitter > 0 ? cap : radius, texelAngle);
+  float gap = centerClip.w - max(abs(centerClip.x), abs(centerClip.y)) * slope;
+  r.crossesFace = cube && LocalDiscCrossesFace(gap, e);
+  [branch] if (frame.lightAudit.y > 0) {
+    float result = UniformVisibility(r, centerClip, e, slope);
+    if (result >= 0) { ++boundsHits; return result; }
   }
   float3 up = abs(r.direction.y) < 0.999 ? float3(0,1,0) : float3(1,0,0);
   float3 right = normalize(cross(up, r.direction));
   float3 vertical = cross(r.direction, right);
-  const float reach = 1.2247;
-  bool compact=frame.localDebug.w>0;
-  int search=compact?8:16;
-  float spread=compact?.25582:.37513;
-  if (emitter > 0) {
-    float sum = 0, count = 0;
-    bool usable = false;
-    // Stratified disc with a centre and four close taps to retain contact edges.
-    [loop] for (int i = 0; i < search+5; ++i) {
-      float2 delta = 0;
-      if (i < search) {
-        float3 tap = disc[i];
-        delta = tap.xy * (sqrt(tap.z) / spread * cap * reach);
-      } else if (i < search+4) {
-        delta = disc[i - search].xy * texelAngle;
-      }
-      float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
-      float blocker = BlockerAt(r, ray, true);
-      usable = usable || blocker >= 0;
-      if (blocker > 0) {
-        sum += min(blocker, r.distanceToLight);
-        count += 1;
-      }
-    }
-    if (!usable) return CenterVisibility(r);
-    // A sparse blocker search can miss a shoe or a narrow contact even
-    // when the filter covers it. Only the depth bounds can prove full
-    // visibility. With no measured blocker keep the contact radius.
-    if (count > 0)
-      radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
-  }
-
-  // Expand the progressive Poisson prefix to the measured penumbra.
-  int taps = radius <= 3.0 * texelAngle ? 16 : 32;
-  if(compact) taps/=2;
-  // Same world cell across frames. Rotate through all quadrants and shift
-  // the disc, leaving the blocker search and contact-depth correction intact.
-  // 1/1024 m cells for close-up local shadows. Sun keeps its original grid.
-  uint seed=ShadowCellHash(p*4.0);
-  float2 noise=float2(seed & 1023u,(seed>>10)&1023u)*(2.0/1023.0)-1;
-  float2 jitter=noise*(.70710678*jitterLimit*texelAngle);
-  float sine=(float(seed>>22)*(2.0/1023.0)-1)*.70710678;
-  float2 rotationPCSS=float2(sqrt(1-sine*sine),sine);
-  if(seed & (1u<<20)) rotationPCSS=float2(-rotationPCSS.y,rotationPCSS.x);
-  if(seed & (1u<<21)) rotationPCSS=-rotationPCSS;
-  float prefix = taps==8 ? .25582 : taps==16 ? .37513 : .53420;
-  float weight = 0, visible = 0;
-  [loop] for (int j = 0; j < taps; ++j) {
-    float3 tap = disc[j];
-    float u = saturate(tap.z / (prefix * prefix));
-    float2 delta = jitter + RotateShadowTap(tap.xy,rotationPCSS) * (sqrt(u) * radius * reach);
-    float3 ray = normalize(r.direction + right * delta.x + vertical * delta.y);
-    float blocker = BlockerAt(r, ray, false);
-    if (blocker < 0) continue;
-    weight += 1 - u;
-    if (blocker == 0) visible += 1 - u;
-  }
-  if (weight <= 0) return CenterVisibility(r);
-  return visible / weight;
+  // Keep the general projection for spots and discs crossing a cube edge.
+  [branch] if (cube && !r.crossesFace)
+    return DiscVisibility(r, p, right, vertical, emitter, texelAngle, cap, radius, true);
+  return DiscVisibility(r, p, right, vertical, emitter, texelAngle, cap, radius, false);
 }
