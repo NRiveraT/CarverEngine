@@ -22,6 +22,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <tuple>
 #include <cmath>
 #include <cstring>
@@ -125,6 +127,34 @@ SDL_GPUColorTargetDescription ColorTarget(SDL_GPUTextureFormat format, bool alph
   return d;
 }
 
+// Carver's Vulkan backend can create pipelines on several threads. SDL does
+// not promise that, so its path stays serial. Shaders are released afterwards.
+struct PipelineBuilds {
+  static constexpr size_t threads=4;
+  struct Job {SDL_GPUGraphicsPipelineCreateInfo info; SDL_GPUGraphicsPipeline** out;};
+  SDL_GPUDevice* dev;
+  std::vector<Job> jobs;
+  std::vector<SDL_GPUShader*> shaders;
+  explicit PipelineBuilds(SDL_GPUDevice* device):dev(device) {}
+  // The arrays that info points to must outlive Run.
+  void Add(const SDL_GPUGraphicsPipelineCreateInfo& info,SDL_GPUGraphicsPipeline*& out) {jobs.push_back({info,&out});}
+  void Run() {
+    std::atomic<size_t> next{0};
+    const auto work=[&] {
+      for (size_t i;(i=next++)<jobs.size();) *jobs[i].out=SDL_CreateGPUGraphicsPipeline(dev,&jobs[i].info);
+    };
+    {
+      std::vector<std::jthread> pool;
+      if (SelectedGpuBackend()==GpuBackend::Vulkan)
+        for (size_t i=1;i<std::min(threads,jobs.size());++i) pool.emplace_back(work);
+      work();
+    }
+    for (auto* shader:shaders) SDL_ReleaseGPUShader(dev,shader);
+    jobs.clear();
+    shaders.clear();
+  }
+};
+
 }  // namespace
 
 #include "PostProcess.inl"
@@ -191,28 +221,31 @@ bool Renderer::Init(Gpu& gpu)
     info.target_info.num_color_targets = 1;
     info.target_info.has_depth_stencil_target = true;
     info.target_info.depth_stencil_format = gpu.DepthFormat();
-    meshPipeline_ = SDL_CreateGPUGraphicsPipeline(dev, &info);
+    // Each of these compiles the whole surface shader, seconds apiece on a
+    // cold driver cache. Collect them and build a few at a time.
+    PipelineBuilds builds(dev);
+    builds.Add(info,meshPipeline_);
     // Either specialization may fall back to the general shader independently.
     auto* lit=gpu.LoadShader("mesh_probe_lit",SDL_GPU_SHADERSTAGE_FRAGMENT,surfaceBindings);
-    if (lit && meshPipeline_) {
+    if (lit) {
       auto surface=info;
       surface.fragment_shader=lit;
-      probeLit_=SDL_CreateGPUGraphicsPipeline(dev,&surface);
+      builds.Add(surface,probeLit_);
     }
     auto* plain=gpu.LoadShader("mesh_lit",SDL_GPU_SHADERSTAGE_FRAGMENT,surfaceBindings);
-    if (plain && meshPipeline_) {
+    if (plain) {
       auto surface=info;
       surface.fragment_shader=plain;
-      lit_=SDL_CreateGPUGraphicsPipeline(dev,&surface);
+      builds.Add(surface,lit_);
     }
     auto cutout=info;
     cutout.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;
-    cutout_=SDL_CreateGPUGraphicsPipeline(dev,&cutout);
+    builds.Add(cutout,cutout_);
     auto glass=info;
     auto blend=ColorTarget(hdrFormat_,true);
     glass.target_info.color_target_descriptions=&blend;
     glass.depth_stencil_state.enable_depth_write=false;
-    glassPipeline_=SDL_CreateGPUGraphicsPipeline(dev,&glass);
+    builds.Add(glass,glassPipeline_);
     // Opaque fog depth uses a trivial fragment stage. Masks bind cutoutDepth_.
     if (SDL_GPUTextureSupportsFormat(dev,gpu.DepthFormat(),SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
@@ -232,14 +265,14 @@ bool Renderer::Init(Gpu& gpu)
     if(auto* indirect=gpu.LoadShader("scene_mesh",SDL_GPU_SHADERSTAGE_VERTEX,{.samplers=2,.storageBuffers=2,.uniformBuffers=2})) {
       auto variant=info;
       variant.vertex_shader=indirect;
-      driven.mesh=SDL_CreateGPUGraphicsPipeline(dev,&variant);
-      if (lit && driven.mesh) {
+      builds.Add(variant,driven.mesh);
+      if (lit) {
         variant.fragment_shader=lit;
-        probeLitDriven_=SDL_CreateGPUGraphicsPipeline(dev,&variant);
+        builds.Add(variant,probeLitDriven_);
       }
-      if (plain && driven.mesh) {
+      if (plain) {
         variant.fragment_shader=plain;
-        litDriven_=SDL_CreateGPUGraphicsPipeline(dev,&variant);
+        builds.Add(variant,litDriven_);
       }
       if(sampleDepth_) if(auto* empty=gpu.LoadShader("shadow",SDL_GPU_SHADERSTAGE_FRAGMENT,{})) {
         variant.fragment_shader=empty;
@@ -249,17 +282,23 @@ bool Renderer::Init(Gpu& gpu)
         if(auto* many=gpu.LoadShader("scene_multi",SDL_GPU_SHADERSTAGE_VERTEX,{.samplers=2,.storageBuffers=2,.uniformBuffers=2})) {
           variant.vertex_shader=many;
           driven.depthMulti=SDL_CreateGPUGraphicsPipeline(dev,&variant);
-          SDL_ReleaseGPUShader(dev,many);
+          // Colour over that depth. Nothing hidden is left to write.
+          auto surface=info;
+          surface.vertex_shader=many;
+          surface.depth_stencil_state.enable_depth_write=false;
+          for(auto [name,pipeline]:std::initializer_list<std::pair<const char*,SDL_GPUGraphicsPipeline**>>{{"mesh_opaque",&driven.color},{"mesh_lit_opaque",&driven.colorLit},
+                                    {"mesh_probe_lit_opaque",&driven.colorProbe}})
+            if(auto* shader=gpu.LoadShader(name,SDL_GPU_SHADERSTAGE_FRAGMENT,surfaceBindings)) {
+              surface.fragment_shader=shader;
+              builds.Add(surface,*pipeline);
+              builds.shaders.push_back(shader);
+            }
+          builds.shaders.push_back(many);
         }
         SDL_ReleaseGPUShader(dev,empty);
       }
-      SDL_ReleaseGPUShader(dev,indirect);
+      builds.shaders.push_back(indirect);
     }
-
-    if (lit) SDL_ReleaseGPUShader(dev,lit);
-    if (plain) SDL_ReleaseGPUShader(dev,plain);
-    if (!probeLit_ || (driven.mesh && !probeLitDriven_))
-      SDL_Log("Missing optimized static probe pipeline. Using general shading for affected draws.");
 
     // Debug wireframe: same shaders, lines, no depth writes, pulled towards
     // the camera (reverse-Z: a positive bias is closer) so it sits on the surface.
@@ -269,10 +308,12 @@ bool Renderer::Init(Gpu& gpu)
     info.rasterizer_state.depth_bias_constant_factor = 1.0f;
     info.rasterizer_state.depth_bias_slope_factor = 1.0f;
     info.depth_stencil_state.enable_depth_write = false;
-    wirePipeline_ = SDL_CreateGPUGraphicsPipeline(dev, &info);
+    builds.Add(info,wirePipeline_);
+    for (auto* shader:{lit,plain,vs,fs}) if (shader) builds.shaders.push_back(shader);
+    builds.Run();
+    if (!probeLit_ || (driven.mesh && !probeLitDriven_))
+      SDL_Log("Missing optimized static probe pipeline. Using general shading for affected draws.");
     if (!wirePipeline_) SDL_Log("Wireframe pipeline unavailable: %s", SDL_GetError());
-    SDL_ReleaseGPUShader(dev, vs);
-    SDL_ReleaseGPUShader(dev, fs);
   }
 
   // Sun shadow map: depth only, both faces, conventional depth (0 near).
@@ -991,7 +1032,7 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
   };
   // Everything in a run costs one indirect call, however many casters it
   // holds. The loop below keeps cutouts, displaced rock and fallbacks.
-  const bool runs=indirectView>=0 && driven.options.multidraw && driven.shadowMulti && !driven.runs.empty();
+  const bool runs=indirectView>=0 && driven.active && driven.options.multidraw && driven.shadowMulti && !driven.runs.empty();
   const auto frustum=Frustum::FromViewProjection(vp);
   if (runs) {
     bool begun=false;
@@ -1011,7 +1052,7 @@ void Renderer::DrawCasters(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,
       }
       begun=true;
       pushed=amount;
-      binding.Bind(pass,run.item->mesh);
+      binding.Bind(pass,items[run.item].mesh);
       SDL_DrawGPUIndexedPrimitivesIndirect(pass,driven.multi,(unsigned(indirectView)*DrivenScene::slots+run.first)*20,run.count);
       ++driven.stats.multidraws;
       driven.stats.multidrawSlots+=run.count;
@@ -1473,7 +1514,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   stats_ = {};
   driven.stats={};
   driven.active=false;
-  driven.runs.clear();
   driven.nextView=1;
   auto& mode=driven.options;
   auto mark=SDL_GetTicksNS();
@@ -1915,10 +1955,247 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     lo-=pad;
     hi+=pad;
   };
+  // Virtual pages and fixed tiles need the original surface owner for each lookup.
+  const bool ownerPages=(fu.surfaceMin.w>=2.5f && fu.surfaceMin.w<=3.5f) ||
+                        (fu.surfaceMin.w>4.5f && fu.surfaceMin.w<7.f);
+  // Camera depth, colour and nearby shadows share one immutable cut.
+  // Draw items, bake receivers and collision retain their base mesh.
+  TerrainDetail* detail=nullptr;
+  if(quality.SubdivisionActive() && shell.Pad()>0 && !ownerPages) {
+    if(!terrainDetail_) terrainDetail_=std::make_shared<TerrainDetail>();
+    TerrainRefinement::View view{glm::vec3(fu.cameraPos),camera.Forward(),fu.viewProj,
+                                       liveScale,shell.Pad(),quality.detailPages<=6};
+    terrainDetail_->Bounds(view,shell,*uploadedPages_);
+    if(terrainDetail_->Update(*gpu_,cmd,view,items)) {
+      detail=terrainDetail_.get();
+      stats_.refinedChunks=unsigned(detail->ranges.size());
+      stats_.extraTriangles=detail->added;
+    }
+  }
+  const auto refinement=[&](const DrawItem& item) {
+    return detail ? detail->Find(item) : nullptr;
+  };
+  const auto cameraMesh=[&](const DrawItem& item) {
+    return refinement(item) ? &detail->buffers : item.mesh;
+  };
+  const auto* atlas=surfaceUploaded_.get();
+  const unsigned terrainSize=atlas ? TerrainCount(*atlas):0;
+  const unsigned terrainBase=terrainSize ? TerrainStart(*atlas):0;
+  // The regular and GPU-driven vertex shaders must both unpack the two
+  // bands before interpolation. Preserve the existing atlas and bindings.
+  static_assert(60u*14400u<=TILE_STRIDE_MASK);
+  const unsigned terrainStride=terrainSize ?
+      (14400u*((atlas->dims.z-8)/2) | TileTransfer(atlas->preciseBounce,fu.skyParams.z)) : 0u;
+  auto terrainCode=[&](const DrawItem& item)->unsigned {
+    if(!terrainSize || item.terrainVolume!=atlas || !item.staticSurface || (!item.solidBehind && !item.staticImport && !item.mappedBrush) ||
+       !item.terrainCount || item.terrainCount!=item.mesh->vertexCount || item.terrainFirst>=terrainSize ||
+       item.terrainCount>terrainSize-item.terrainFirst || item.mesh->pageVertexFirst>=SceneTable::vertexBias) return 0;
+    return SceneTable::TerrainCode(item.terrainFirst,item.mesh->pageVertexFirst);
+  };
+  // One table of scene records feeds the camera and every shadow view.
+  const bool tabled=gpuReady && (gpuCamera || mode.shadows) && items.size()<=SceneTable::limit;
+  if (gpuReady && (gpuCamera || mode.shadows) && !tabled) driven.stats.overflow=true;
+  // Colour can follow the culled runs once the depth prepass has settled
+  // visibility. Inspection views count or recolour single draws, and unlit
+  // materials disable the prepass, so those keep the per-draw path.
+  const bool direct=tabled && wantHierarchy && mode.multidraw && driven.depthMulti && driven.color &&
+      !mode.clusterView && !adaptiveView &&
+      std::none_of(items.begin(),items.end(),[](auto& i){return i.unlit && !i.materialName.empty();});
+  auto& memory=sceneMemory_;
+  bool keep=false;
+  if(tabled) {
+    auto& table=driven.table;
+    driven.base=items.data();
+    const RecordKey key{atlas,terrainBase,terrainSize,detail ? detail->generation+1 : 0,shell.Pad(),
+        atlas ? atlas->cell : 0.f,mode.error,
+        surfaceUploaded_ && surfaceUploaded_->layout==SurfaceLayout::BakedTiles,
+        atlas && atlas->preciseBounce,mode.importedClusters};
+    keep=direct && memory.valid && memory.records==key && memory.items.size()==items.size();
+    memory.valid=false; // until this frame's rows are on their way
+    memory.records=key;
+    memory.items.resize(items.size());
+    memory.bounds.resize(items.size());
+    memory.changed.clear();
+    // Opaque first. A cutout or sorted pane uses one culling-only
+    // record and retains its original material and vertex pipeline.
+    std::array<uint8_t,SceneTable::limit> categories;
+    unsigned remaining=0;
+    for(unsigned i=0;i<items.size();++i) {
+      const auto& item=items[i];
+      uint8_t kind=3,flags=0;
+      // Tiny, fragmented paint strokes use ordinary draws instead of
+      // consuming one scene record each with the entire chunk's bounds.
+      if(item.IndexCount() && !item.unlit && !item.wireframe && item.firstIndex%3==0 && item.IndexCount()%3==0 &&
+         !(item.solidBehind && item.IndexCount()<48 && item.IndexCount()!=item.mesh->indexCount)) {
+        kind=GlassTint(item).a<1 ? 2 : masks_.contains(&item) ? 1 : 0;
+        if(kind==2 && !gpuCamera) kind=3;
+      }
+      if(kind==0) {
+        if(shellPad(item)>0) flags|=DrivenScene::Shell;
+        if(refinement(item)) flags|=DrivenScene::Refined;
+      }
+      categories[i]=kind;
+      if(kind<3) ++remaining;
+      bool fresh=true;
+      if(direct) {
+        const auto change=keep ? memory.items[i].Compare(item,kind,flags,activeCover) : ItemMemory::Change::Shape;
+        if(change==ItemMemory::Change::Shape) keep=false;
+        fresh=change!=ItemMemory::Change::None;
+        if(fresh) {
+          memory.items[i].Store(item,kind,flags,activeCover);
+          memory.changed.push_back(i);
+        }
+      }
+      if(fresh && item.IndexCount()) cameraBounds(item,memory.bounds[i].first,memory.bounds[i].second);
+    }
+    const auto clustersOf=[&](unsigned i) {
+      std::span<const ClusterRange> clusters;
+      const auto& item=items[i];
+      if(!categories[i] && !refinement(item) && ClusterCandidate(item,mode.importedClusters))
+        clusters=ClusterLod::Match(*item.mesh->clusters,item.firstIndex,item.IndexCount());
+      return clusters;
+    };
+    const auto writeRows=[&](unsigned i,std::span<const ClusterRange> clusters) {
+      const auto& item=items[i];
+      const auto* refined=refinement(item);
+      const auto span=table.spans[i];
+      const auto normal=glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model))));
+      const auto stretch=item.staticImport && !clusters.empty()?ClusterLod::ErrorScale(item.model):1.f;
+      for(unsigned j=0;j<span.count;++j) {
+        auto& row=table.records[span.first+j];
+        row.model=item.model;
+        row.normal=normal;
+        row.group={1,0,item.surfaceOwner,terrainCode(item)<<2};
+        if(!clusters.empty()) {
+          const auto& r=clusters[j];
+          auto lo=r.lo,hi=r.hi;
+          if(item.staticImport) ClusterLod::WorldBounds(r,item.model,lo,hi);
+          row.group.w|=SceneTable::ClusterFlags(item.staticSurface,key.tiled,row.group.w!=0 && item.terrainLod);
+          // A mapped parent must not replace the leaf until the texture
+          // has faded to its vertex samples. Keep geometric cuts elsewhere.
+          float error=r.error*stretch;
+          if(r.depth && item.terrainLod && terrainCode(item) && atlas->preciseBounce) {
+            error=std::max(error,atlas->cell*std::clamp(mode.error,.25f,3.f)/TILE_LOD_PITCH);
+            if(item.solidBehind)
+              error=std::max(error,r.lighting ? r.lighting->error:TerrainProxy::reject);
+          }
+          const float pad=shellPad(item);
+          row.lo={lo-pad,error};
+          row.hi={hi+pad,float(1+r.depth)};
+          row.group.y=r.parent?span.first+r.parent:0;
+          row.draw={item.mesh->pageFirst+r.first,r.count,item.mesh->pageFirst+r.coarseFirst,r.coarseCount};
+        } else {
+          row.lo={memory.bounds[i].first,0}; row.hi={memory.bounds[i].second,0};
+          // Camera and nearby shadow views use the same refined range.
+          // Retain the original address for the distant sun map.
+          auto alt=refined ? TerrainDetail::Remap(*refined,item) : glm::uvec2(0);
+          row.draw={FirstIndex(item),item.IndexCount(),alt.x,alt.y};
+        }
+        // With colour in runs only these still draw from the single slots.
+        if(direct && (categories[i] || refined)) row.group.w|=SceneTable::linked;
+      }
+    };
+    auto& runs=driven.runs;
+    if(keep) {
+      driven.stats.clusters=memory.built.clusters;
+      driven.stats.parents=memory.built.parents;
+      driven.stats.alternates=memory.built.alternates;
+      driven.stats.declined=memory.built.declined;
+      driven.dirty.clear();
+      for(unsigned i:memory.changed) {
+        const auto span=table.spans[i];
+        if(!span.count) continue;
+        auto clusters=clustersOf(i);
+        if(clusters.size()!=span.count) clusters={};
+        writeRows(i,clusters);
+        driven.dirty.push_back({span.first,span.first+span.count});
+      }
+      std::sort(driven.dirty.begin(),driven.dirty.end());
+      if(!driven.dirty.empty()) for(auto& run:runs) {
+        run.lo=glm::vec3(1e30f);
+        run.hi=glm::vec3(-1e30f);
+        for(unsigned n=0;n<run.members;++n) {
+          const auto& box=memory.bounds[driven.order[run.order+n]];
+          run.lo=glm::min(run.lo,box.first);
+          run.hi=glm::max(run.hi,box.second);
+        }
+      }
+    } else {
+      table.Begin(items.size());
+      runs.clear();
+      driven.member.assign(items.size(),0);
+      // Opaque records sort by everything a pass has to decide on the
+      // CPU, so each pass can submit long runs of slots at once.
+      auto& order=driven.order;
+      order.clear();
+      for(unsigned i=0;i<items.size();++i) {
+        if(categories[i]!=0) continue;
+        order.push_back(i);
+        if(shellPad(items[i])>0) driven.member[i]|=DrivenScene::Shell;
+        if(refinement(items[i])) driven.member[i]|=DrivenScene::Refined;
+      }
+      const auto runKey=[&](unsigned i) {
+        const auto& item=items[i];
+        return std::tuple(driven.member[i]&(DrivenScene::Shell|DrivenScene::Refined),item.solidBehind,
+                          item.staticSurface,item.castShadows,uintptr_t(item.mesh->vertexBuffer));
+      };
+      // Within a run, equal materials sit together and share a colour draw.
+      std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b) {
+        const auto x=runKey(a),y=runKey(b);
+        return x!=y ? x<y : items[a].materialName<items[b].materialName;
+      });
+      const size_t opaque=order.size();
+      for(int kind=1;kind<3;++kind) for(unsigned i=0;i<items.size();++i) if(categories[i]==kind) order.push_back(i);
+      for(size_t at=0;at<order.size();++at) {
+        const unsigned i=order[at];
+        --remaining;
+        const auto& item=items[i];
+        auto clusters=clustersOf(i);
+        const unsigned count=clusters.empty()?1:unsigned(clusters.size());
+        const auto accepted=table.ReserveDraw(i,count,remaining);
+        if(!accepted) {++driven.stats.declined; continue;}
+        if(accepted<count) {
+          ++driven.stats.declined;
+          clusters={};
+        }
+        writeRows(i,clusters);
+        driven.stats.clusters+=unsigned(clusters.size());
+        for(const auto& r:clusters) {
+          if(r.depth) ++driven.stats.parents;
+          if(r.coarseCount) ++driven.stats.alternates;
+        }
+        if(at>=opaque) continue;
+        const auto span=table.spans[i];
+        const auto [lo,hi]=memory.bounds[i];
+        if(!runs.empty() && runs.back().first+runs.back().count==span.first && runKey(runs.back().item)==runKey(i)) {
+          auto& run=runs.back();
+          run.count+=span.count;
+          run.lo=glm::min(run.lo,lo);
+          run.hi=glm::max(run.hi,hi);
+          run.members=unsigned(at)-run.order+1;
+          run.indices+=item.IndexCount();
+        } else runs.push_back({i,span.first,span.count,item.staticSurface,item.castShadows,item.solidBehind,
+                               (driven.member[i]&DrivenScene::Shell)!=0,(driven.member[i]&DrivenScene::Refined)!=0,
+                               lo,hi,unsigned(at),1,item.IndexCount()});
+        driven.member[i]|=DrivenScene::InRun;
+      }
+      memory.built=driven.stats;
+      driven.dirty.assign(1,{0,table.used});
+    }
+    driven.active=table.used>0;
+  }
+  if(driven.stats.overflow) driven.stats.status="CPU fallback: 4096 scene slots exceeded";
+  const auto inRuns=[&](const DrawItem& item) {
+    if(!direct || !driven.active) return false;
+    const auto member=driven.member[size_t(&item-items.data())];
+    return (member&DrivenScene::InRun) && !(member&DrivenScene::Refined);
+  };
+  std::vector<Candidate> covered;
   for (const auto& item:items) {
     if (!item.IndexCount() || (item.wireframe && !wirePipeline_)) continue;
     glm::vec3 lo,hi;
-    cameraBounds(item,lo,hi);
+    if(tabled) std::tie(lo,hi)=memory.bounds[size_t(&item-items.data())];
+    else cameraBounds(item,lo,hi);
     if (!frustum.Intersects(lo,hi)) { ++stats_.culled; continue; }
     if (item.wireframe) { wires.push_back(&item); continue; }
     float alpha=GlassTint(item).a;
@@ -1932,11 +2209,18 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
       auto eye=glm::vec3(fu.cameraPos);
       auto delta=glm::clamp(eye,lo,hi)-eye;
       float d=glm::dot(delta,delta);
-      solid.push_back({std::isfinite(d) ? d : 0.f,&item,masks_.contains(&item)});
+      (inRuns(item) ? covered : solid).push_back({std::isfinite(d) ? d : 0.f,&item,masks_.contains(&item),refinement(item)!=nullptr});
       // Debug draws can bypass normal material classification.
       if (item.unlit && !item.materialName.empty()) reuseDepth=false;
     }
   }
+  // The GPU decides visibility for items in runs. The CPU only ranks their
+  // textures, which can lag a few frames while the camera moves. Panes still
+  // need every blocker, since a visible one adds a fog pass.
+  const bool scan=!direct || !liveView || !panes.empty() || memory.scan==0 || memory.shading.pages!=uploadedPages_;
+  memory.scan=scan ? 3 : memory.scan-1;
+  stats_.batches.visible+=unsigned(covered.size());
+  if(scan) solid.insert(solid.end(),covered.begin(),covered.end());
   std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b){return a.distance<b.distance;});
   std::stable_sort(panes.begin(),panes.end(),[](auto& a,auto& b){return a.distance>b.distance;});
   // Camera visibility never removes a caster from any light pass.
@@ -2001,29 +2285,14 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   };
   filter(solid,true);
   filter(panes,false);
+  if(scan) memory.demand=demand;
+  else demand=memory.demand;
+  if(direct) std::erase_if(solid,[&](auto& entry) {return inRuns(*entry.item);});
   stats_.blockers=visibility.Count();
   if (!StreamDetail(cmd,demand)) {
     submissionFailed_=true;
     SDL_Log("Detail upload stopped by allocation or device guard");
     return abandonFrame();
-  }
-  // Virtual pages and fixed tiles need the original surface owner for each lookup.
-  const bool ownerPages=(fu.surfaceMin.w>=2.5f && fu.surfaceMin.w<=3.5f) ||
-                        (fu.surfaceMin.w>4.5f && fu.surfaceMin.w<7.f);
-  // Camera depth, colour and nearby shadows share one immutable cut.
-  // Draw items, bake receivers and collision retain their base mesh.
-  TerrainDetail* detail=nullptr;
-  if(quality.SubdivisionActive() && shell.Pad()>0 && !ownerPages) {
-    if(!terrainDetail_) terrainDetail_=std::make_shared<TerrainDetail>();
-    TerrainRefinement::View view{glm::vec3(fu.cameraPos),camera.Forward(),fu.viewProj,
-                                       liveScale,shell.Pad(),quality.detailPages<=6};
-    terrainDetail_->Bounds(view,shell,*uploadedPages_);
-    if(terrainDetail_->Update(*gpu_,cmd,view,items)) {
-      detail=terrainDetail_.get();
-      stats_.refinedChunks=unsigned(detail->ranges.size());
-      stats_.extraTriangles=detail->added;
-      for(auto& entry:solid) entry.refined=detail->Find(*entry.item)!=nullptr;
-    }
   }
   if(adaptiveView && !detail) {
     if(!quality.displacement) stats_.refinementHint="Displacement is off in Render Settings.";
@@ -2045,12 +2314,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     else if(terrainDetail_->job.valid()) stats_.refinementHint="Updating nearby triangles...";
     else stats_.refinementHint="No extra triangles in this view. Move closer to the terrain.";
   }
-  const auto refinement=[&](const DrawItem& item) {
-    return detail ? detail->Find(item) : nullptr;
-  };
-  const auto cameraMesh=[&](const DrawItem& item) {
-    return refinement(item) ? &detail->buffers : item.mesh;
-  };
   std::vector<DrawBatch> ordered;
   ordered.reserve(solid.size()+panes.size()+wires.size());
   PlanVisible(solid,ordered,stats_.batches,ownerPages,gpuCamera,mode.importedClusters);
@@ -2072,20 +2335,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
   static_assert(sizeof(MeshInstance)==144 && sizeof(ObjectBlock)<=uniformSlotBytes);
   ObjectBlock objects;
   objects.vp=fu.viewProj;
-  const auto* atlas=surfaceUploaded_.get();
-  const unsigned terrainSize=atlas ? TerrainCount(*atlas):0;
-  const unsigned terrainBase=terrainSize ? TerrainStart(*atlas):0;
-  // The regular and GPU-driven vertex shaders must both unpack the two
-  // bands before interpolation. Preserve the existing atlas and bindings.
-  static_assert(60u*14400u<=TILE_STRIDE_MASK);
-  const unsigned terrainStride=terrainSize ?
-      (14400u*((atlas->dims.z-8)/2) | TileTransfer(atlas->preciseBounce,fu.skyParams.z)) : 0u;
-  auto terrainCode=[&](const DrawItem& item)->unsigned {
-    if(!terrainSize || item.terrainVolume!=atlas || !item.staticSurface || (!item.solidBehind && !item.staticImport && !item.mappedBrush) ||
-       !item.terrainCount || item.terrainCount!=item.mesh->vertexCount || item.terrainFirst>=terrainSize ||
-       item.terrainCount>terrainSize-item.terrainFirst || item.mesh->pageVertexFirst>=SceneTable::vertexBias) return 0;
-    return SceneTable::TerrainCode(item.terrainFirst,item.mesh->pageVertexFirst);
-  };
   SDL_GPUTextureSamplerBinding terrainBindings[]={
     {surfaceTexture_ ? surfaceTexture_ : skyTexture_,skySampler_},{materialTexture_,materialSampler_}};
   static_assert(sizeof(shell)<=uniformSlotBytes);
@@ -2109,125 +2358,50 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     SDL_PushGPUVertexUniformData(cmd,0,&objects,uint32_t(sizeof(glm::mat4)+batch.instances*sizeof(MeshInstance)));
   };
   const bool visibleGlass=!panes.empty();
-  if(gpuReady && (gpuCamera || mode.shadows) && items.size()<=SceneTable::limit) {
-    auto& table=driven.table;
-    driven.base=items.data();
-    table.Begin(items.size());
-    // Opaque first. A cutout or sorted pane uses one culling-only
-    // record and retains its original material and vertex pipeline.
-    std::array<uint8_t,SceneTable::limit> categories{};
-    unsigned remaining=0;
-    for(unsigned i=0;i<items.size();++i) {
-      categories[i]=3;
-      const auto& item=items[i];
-      if(!item.IndexCount() || item.unlit || item.wireframe ||
-         item.firstIndex%3 || item.IndexCount()%3) continue;
-      // Tiny, fragmented paint strokes use ordinary draws instead of
-      // consuming one scene record each with the entire chunk's bounds.
-      if(item.solidBehind && item.IndexCount()<48 && item.IndexCount()!=item.mesh->indexCount) continue;
-      const uint8_t kind=GlassTint(item).a<1 ? 2 : masks_.contains(&item) ? 1 : 0;
-      if(kind==2 && !gpuCamera) continue;
-      categories[i]=kind;
-      ++remaining;
-    }
-    // Opaque records sort by everything a depth pass has to decide on the
-    // CPU, so each pass can submit long runs of slots at once.
-    driven.runs.clear();
-    driven.member.assign(items.size(),0);
-    auto& order=driven.order;
-    order.clear();
-    for(unsigned i=0;i<items.size();++i) {
-      if(categories[i]!=0) continue;
-      order.push_back(i);
-      const auto& item=items[i];
-      if(shellPad(item)>0) driven.member[i]|=DrivenScene::Shell;
-      if(refinement(item)) driven.member[i]|=DrivenScene::Refined;
-    }
-    const auto runKey=[&](unsigned i) {
-      const auto& item=items[i];
-      return std::tuple(driven.member[i]&(DrivenScene::Shell|DrivenScene::Refined),item.solidBehind,
-                        item.staticSurface,item.castShadows,uintptr_t(item.mesh->vertexBuffer));
-    };
-    std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return runKey(a)<runKey(b);});
-    const size_t opaque=order.size();
-    for(int kind=1;kind<3;++kind) for(unsigned i=0;i<items.size();++i) if(categories[i]==kind) order.push_back(i);
-    for(size_t at=0;at<order.size();++at) {
-      const unsigned i=order[at];
-      const int kind=categories[i];
-      --remaining;
-      const auto& item=items[i];
-      std::span<const ClusterRange> clusters;
-      const auto* refined=refinement(item);
-      if(!kind && !refined && ClusterCandidate(item,mode.importedClusters))
-        clusters=ClusterLod::Match(*item.mesh->clusters,item.firstIndex,item.IndexCount());
-      unsigned count=clusters.empty()?1:unsigned(clusters.size());
-      const auto accepted=table.ReserveDraw(i,count,remaining);
-      if(!accepted) {++driven.stats.declined; continue;}
-      if(accepted<count) {
-        ++driven.stats.declined;
-        clusters={};
-        count=1;
-      }
-      auto material=FrameMaterial(item).params;
-      auto normal=glm::mat4(glm::transpose(glm::inverse(glm::mat3(item.model))));
-      const auto stretch=item.staticImport && !clusters.empty()?ClusterLod::ErrorScale(item.model):1.f;
-      if(!clusters.empty()) driven.stats.clusters+=count;
-      for(unsigned j=0;j<count;++j) {
-        unsigned slot=table.spans[i].first+j;
-        auto& row=table.records[slot];
-        row.model=item.model;
-        row.normal=normal;
-        row.material=material;
-        row.group={1,0,item.surfaceOwner,terrainCode(item)<<2};
-        if(!clusters.empty()) {
-          const auto& r=clusters[j];
-          auto lo=r.lo,hi=r.hi;
-          if(item.staticImport) ClusterLod::WorldBounds(r,item.model,lo,hi);
-          const bool tiled=surfaceUploaded_ && surfaceUploaded_->layout==SurfaceLayout::BakedTiles;
-          row.group.w|=SceneTable::ClusterFlags(item.staticSurface,tiled,row.group.w!=0 && item.terrainLod);
-          // A mapped parent must not replace the leaf until the texture
-          // has faded to its vertex samples. Keep geometric cuts elsewhere.
-          float error=r.error*stretch;
-          if(r.depth && item.terrainLod && terrainCode(item) && atlas->preciseBounce) {
-            error=std::max(error,atlas->cell*std::clamp(mode.error,.25f,3.f)/TILE_LOD_PITCH);
-            if(item.solidBehind)
-              error=std::max(error,r.lighting ? r.lighting->error:TerrainProxy::reject);
-          }
-          const float pad=shellPad(item);
-          row.lo={lo-pad,error};
-          row.hi={hi+pad,float(1+r.depth)};
-          row.group.y=r.parent?table.spans[i].first+r.parent:0;
-          if(r.depth) ++driven.stats.parents;
-          row.draw={item.mesh->pageFirst+r.first,r.count,item.mesh->pageFirst+r.coarseFirst,r.coarseCount};
-          if(r.coarseCount) ++driven.stats.alternates;
-        } else {
-          glm::vec3 lo,hi;
-          cameraBounds(item,lo,hi);
-          row.lo={lo,0}; row.hi={hi,0};
-          // Camera and nearby shadow views use the same refined range.
-          // Retain the original address for the distant sun map.
-          auto alt=refined ? TerrainDetail::Remap(*refined,item) : glm::uvec2(0);
-          row.draw={FirstIndex(item),item.IndexCount(),alt.x,alt.y};
-        }
-      }
-      if(at<opaque) {
-        const auto span=table.spans[i];
-        auto& runs=driven.runs;
-        glm::vec3 lo,hi;
-        cameraBounds(item,lo,hi);
-        if(!runs.empty() && runs.back().first+runs.back().count==span.first &&
-           runKey(unsigned(runs.back().item-items.data()))==runKey(i)) {
-          auto& run=runs.back();
-          run.count+=span.count;
-          run.lo=glm::min(run.lo,lo);
-          run.hi=glm::max(run.hi,hi);
-        } else runs.push_back({&item,span.first,span.count,item.staticSurface,item.castShadows,item.solidBehind,
-                               (driven.member[i]&DrivenScene::Shell)!=0,refined!=nullptr,lo,hi});
-        driven.member[i]|=DrivenScene::InRun;
+  auto resident = [&](glm::ivec4& layers) {
+    for (int k=0;k<4;++k) {
+      int& layer=layers[k];
+      if (!quality.detail || layer<0) continue;
+      int slot=detailPool_.Slot(2*layer+int(k==1));
+      if (slot>=0) {
+        const int split=int(TextureDetail::linearSlots);
+        layer=detailColor_ && slot>=split ? 512+slot-split : 256+slot;
       }
     }
-    driven.active=!driven.stats.overflow && table.used>0;
-    if(driven.active && gpuCamera) {
+  };
+  const auto shadeItem=[&](const DrawItem& item) {
+    SceneShading out{};
+    // Lighting follows the live camera footprint, including singletons,
+    // full-detail neighbours and fallback draws. Freezing the cull or
+    // changing the submission path must never change a leaf's irradiance.
+    const bool mappedRock=item.solidBehind && terrainCode(item) && atlas->preciseBounce;
+    out.albedo=glm::vec4(item.albedo,mappedRock ? liveScale*atlas->cell : 0.f);
+    if (auto mask=masks_.find(&item);mask!=masks_.end()) out.surface=mask->second;
+    else out.surface=FrameMaterial(item);
+    const int basePage=out.surface.params.layers.x;
+    resident(out.surface.params.layers);
+    const bool blendCliff=item.terrainBase && cliff.Enabled();
+    const bool blendSnow=item.terrainBase && snow.Enabled();
+    out.snowLimits=blendSnow ? snow.limits : glm::vec4(0);
+    const bool hasCoats=item.terrainCoats && materials_ && uploadedPages_;
+    if (hasCoats) {
+      const auto& names=*item.terrainCoats;
+      out.coat0=coat(names[0]);
+      resident(out.coat0.layers);
+      if (!names[1].empty()) {
+        out.coat1=coat(names[1]);
+        resident(out.coat1.layers);
+      }
+    }
+    out.owner=glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,(activeCover && item.cover.get()==activeCover ? 1u : 0u) |
+                         (item.projection==Projection::Dominant ? 2u : 0u) | (blendCliff?4u:0u) | (hasCoats?8u:0u) |
+                         (hasRelief(item) ? 16u:0u) | (shellPad(item)>0 ? (rockShadowPipeline_ ? 64u : 128u) : 0u),
+                         unsigned(basePage+1));
+    out.flags=glm::vec4(item.grid ? 1.0f : 0.0f, item.unlit ? 1.0f : 0.0f, item.solidBehind ? 1.0f : 0.0f, item.staticSurface ? 1.f : 0.f);
+    return out;
+  };
+  if(driven.active) {
+    if(driven.active && gpuCamera && !direct) {
       // Link only surviving instances. Each group owns a disjoint 16-ID
       // output region. Shadow dispatches ignore the camera links.
       for(size_t i=0;i<glassStart+panes.size();++i) {
@@ -2242,18 +2416,41 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
             if(next.count!=1) {valid=false;break;}
             members[n]=next.first;
           }
-          if(!valid || !table.Link(members,batch.instances)) {
+          if(!valid || !driven.table.Link(members,batch.instances)) {
             ++driven.stats.declined;
             continue; // Leave this head inactive. Its batch stays direct.
           }
           ++driven.stats.groups;
         }
-        for(unsigned j=0;j<head.count;++j) table.records[head.first+j].group.w|=SceneTable::linked;
+        for(unsigned j=0;j<head.count;++j) driven.table.records[head.first+j].group.w|=SceneTable::linked;
       }
     }
-    if(driven.active && !driven.Upload(*gpu_,cmd,inFlightNext_)) return abandonFrame();
-  } else if (gpuReady && (gpuCamera || mode.shadows)) driven.stats.overflow=true;
-  if(driven.stats.overflow) driven.stats.status="CPU fallback: 4096 scene slots exceeded";
+    if(!driven.Upload(*gpu_,cmd,inFlightNext_)) return abandonFrame();
+    if(direct) {
+      const MaterialLibrary none;
+      const auto& library=materials_ ? *materials_ : none;
+      const bool edited=!(memory.materials==library);
+      if(edited) memory.materials=library;
+      ShadingKey look{atlas,activeCover,uploadedPages_,detailPool_.pages,snow.limits,cliff.limits,
+          atlas && atlas->preciseBounce ? liveScale*atlas->cell : 0.f,shell.Pad(),
+          quality.detail,detailColor_!=nullptr,reliefView,rockShadowPipeline_!=nullptr};
+      const bool every=!keep || edited || !memory.shaded || !(memory.shading==look);
+      memory.shading=std::move(look);
+      memory.shaded=false;
+      driven.shading.resize(items.size());
+      const auto shade=[&](unsigned i) {
+        if(!inRuns(items[i])) return;
+        auto& row=driven.shading[i]=shadeItem(items[i]);
+        // The opaque shaders read neither, so neither may split a draw.
+        row.owner.x=0;
+        row.surface.inverseModel=glm::mat4(1);
+      };
+      if(every) for(unsigned i=0;i<items.size();++i) shade(i);
+      else for(unsigned i:memory.changed) shade(i);
+      if(every || !memory.changed.empty()) driven.Split();
+      memory.shaded=memory.valid=true;
+    }
+  }
   gpuTimers.EndPass("Uploads");
   stage(1);
   const bool gpuCasters=driven.active && mode.shadows && driven.table.used;
@@ -2383,17 +2580,6 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     ++stats_.drawCalls;
     if(countTriangles) stats_.triangles+=range.y/3*b.instances; // upper bound for indirect commands
   };
-  auto resident = [&](glm::ivec4& layers) {
-    for (int k=0;k<4;++k) {
-      int& layer=layers[k];
-      if (!quality.detail || layer<0) continue;
-      int slot=detailPool_.Slot(2*layer+int(k==1));
-      if (slot>=0) {
-        const int split=int(TextureDetail::linearSlots);
-        layer=detailColor_ && slot>=split ? 512+slot-split : 256+slot;
-      }
-    }
-  };
   if (screenFogActive || (indirect && wantHierarchy && reuseDepth)) {
     SDL_GPUDepthStencilTargetInfo z{};
     z.texture=depth_;
@@ -2424,7 +2610,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
           const struct {glm::mat4 vp;glm::uvec4 slot;} u{fu.viewProj,{0,terrainBase,0,unsigned(run.shell)}};
           SDL_PushGPUVertexUniformData(cmd,0,&u,sizeof(u));
         }
-        binding.Bind(pass,run.item->mesh);
+        binding.Bind(pass,items[run.item].mesh);
         SDL_DrawGPUIndexedPrimitivesIndirect(pass,driven.multi,run.first*20,run.count);
         ++driven.stats.multidraws;
         driven.stats.multidrawSlots+=run.count;
@@ -2619,8 +2805,61 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
     material.cliffLimits=cliff.limits;
     material.cliff=cliff.surface.params;
     if (cliff.Enabled()) resident(material.cliff.layers);
+    const auto pushMaterial=[&](const SceneShading& look) {
+      material.albedo=look.albedo;
+      material.flags=look.flags;
+      if(displacementColors) material.flags.x=1000.f/std::clamp(adaptiveRangeMm,.25f,30.f);
+      material.owner=look.owner;
+      material.surface=look.surface;
+      material.snowLimits=look.snowLimits;
+      const bool layered=look.snowLimits!=glm::vec4(0) || (look.owner.z&(4u|16u))!=0;
+      const bool coats=(look.owner.z&8u)!=0;
+      if(coats) {
+        material.coat0=look.coat0;
+        material.coat1=look.coat1;
+      }
+      SDL_PushGPUFragmentUniformData(cmd,1,&material,coats ? sizeof(material) :
+                                     layered ? offsetof(DrawMaterial,coat0) : offsetof(DrawMaterial,snow));
+    };
     MeshBinding binding;
     auto* bound=opaque;
+    if(direct && indirect && !driven.runs.empty()) {
+      // One call per material and buffer. The GPU already dropped hidden
+      // records, and the prepass leaves nothing to overwrite.
+      const bool probe=probeView && driven.colorProbe;
+      SDL_BindGPUGraphicsPipeline(pass,probe ? driven.colorProbe : litView && driven.colorLit ? driven.colorLit : driven.color);
+      SDL_BindGPUFragmentSamplers(pass,0,shadowBinding,13);
+      SDL_BindGPUVertexSamplers(pass,0,terrainBindings,2);
+      SDL_BindGPUFragmentStorageBuffers(pass,0,shadingBuffers,3);
+      SDL_GPUBuffer* geometry[]={driven.scene,driven.ids};
+      SDL_BindGPUVertexStorageBuffers(pass,0,geometry,2);
+      int displaced=-1;
+      unsigned last=UINT_MAX;
+      bool shown=false;
+      for(const auto& segment:driven.segments) {
+        const auto& run=driven.runs[segment.run];
+        if(segment.run!=last) {
+          last=segment.run;
+          shown=frustum.Intersects(run.lo,run.hi);
+          if(shown) binding.Bind(pass,items[run.item].mesh);
+          if(shown && displaced!=int(run.shell)) {
+            displaced=run.shell;
+            const struct {glm::mat4 vp;glm::uvec4 slot;} u{fu.viewProj,{0,terrainBase,terrainStride,unsigned(run.shell)}};
+            SDL_PushGPUVertexUniformData(cmd,0,&u,sizeof(u));
+          }
+        }
+        if(!shown) continue;
+        pushMaterial(driven.shading[segment.item]);
+        SDL_DrawGPUIndexedPrimitivesIndirect(pass,driven.multi,segment.first*20,segment.count);
+        ++driven.stats.multidraws;
+        driven.stats.multidrawSlots+=segment.count;
+        ++stats_.drawCalls;
+        if(probe) ++stats_.probeLitBatches;
+      }
+      for(const auto& run:driven.runs) if(!run.refined && frustum.Intersects(run.lo,run.hi)) stats_.triangles+=run.indices/3;
+      bound=nullptr;
+      binding.last=nullptr;
+    }
     for (size_t index=0;index<ordered.size();++index) {
       if (index && index==glassStart) gpuTimers.EndPass("Opaque");
       const DrawItem& item=*ordered[index].first;
@@ -2656,34 +2895,7 @@ void Renderer::RenderFrame(const Camera& camera, const RenderSettings& rs, const
         SDL_BindGPUVertexSamplers(pass,0,terrainBindings,2);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, shadingBuffers, 3);
       }
-      // Lighting follows the live camera footprint, including singletons,
-      // full-detail neighbours and fallback draws. Freezing the cull or
-      // changing the submission path must never change a leaf's irradiance.
-      const bool mappedRock=item.solidBehind && terrainCode(item) && atlas->preciseBounce;
-      material.albedo=glm::vec4(item.albedo,mappedRock ? liveScale*atlas->cell : 0.f);
-      if (auto mask=masks_.find(&item);mask!=masks_.end()) material.surface=mask->second;
-      else material.surface=FrameMaterial(item);
-      const int basePage=material.surface.params.layers.x;
-      resident(material.surface.params.layers);
-      const bool blendCliff=item.terrainBase && cliff.Enabled();
-      const bool blendSnow=item.terrainBase && snow.Enabled();
-      material.snowLimits=blendSnow ? snow.limits : glm::vec4(0);
-      const bool hasCoats=item.terrainCoats && materials_ && uploadedPages_;
-      if (hasCoats) {
-        const auto& names=*item.terrainCoats;
-        material.coat0=coat(names[0]);
-        resident(material.coat0.layers);
-        material.coat1=names[1].empty() ? MaterialParams{} : coat(names[1]);
-        if (!names[1].empty()) resident(material.coat1.layers);
-      }
-      material.owner = glm::uvec4(item.surfaceOwner,item.sealedRock ? 1u : 0u,(activeCover && item.cover.get()==activeCover ? 1u : 0u) |
-                                  (item.projection==Projection::Dominant ? 2u : 0u) | (blendCliff?4u:0u) | (hasCoats?8u:0u) |
-                                  (hasRelief(item) ? 16u:0u) | (shellPad(item)>0 ? (rockShadowPipeline_ ? 64u : 128u) : 0u),
-                                  unsigned(basePage+1));
-      material.flags = glm::vec4(item.grid ? 1.0f : 0.0f, item.unlit ? 1.0f : 0.0f, item.solidBehind ? 1.0f : 0.0f, item.staticSurface ? 1.f : 0.f);
-      if(displacementColors) material.flags.x=1000.f/std::clamp(adaptiveRangeMm,.25f,30.f);
-      SDL_PushGPUFragmentUniformData(cmd,1,&material,hasCoats ? sizeof(material) :
-                                     (blendSnow || blendCliff || (material.owner.z&16u)) ? offsetof(DrawMaterial,coat0) : offsetof(DrawMaterial,snow));
+      pushMaterial(shadeItem(item));
       binding.Bind(pass,cameraMesh(item));
       if (span.PerRange(mode.clusterView)) {
         // Each indirect command still uses the GPU-selected index range

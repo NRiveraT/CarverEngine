@@ -4,11 +4,12 @@ void DrivenScene::Release(Gpu& gpu) {
   for(auto* b:{scene,commands,multi,ids,depth,grid}) if(b) gpu.ReleaseBuffer(b);
   for(auto* t:staging) if(t) SDL_ReleaseGPUTransferBuffer(dev,t);
   for(auto* p:{cull,reduce,cluster}) if(p) SDL_ReleaseGPUComputePipeline(dev,p);
-  for(auto* p:{mesh,prepass,depthMulti,shadowMulti}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
+  for(auto* p:{mesh,prepass,depthMulti,shadowMulti,color,colorLit,colorProbe}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
   scene=commands=multi=ids=depth=grid=nullptr;
+  resident.clear();
   staging[0]=staging[1]=nullptr;
   cull=reduce=cluster=nullptr;
-  mesh=prepass=depthMulti=shadowMulti=nullptr;
+  mesh=prepass=depthMulti=shadowMulti=color=colorLit=colorProbe=nullptr;
   ready=active=false;
 }
 
@@ -75,36 +76,54 @@ SceneSpan DrivenScene::Span(const DrawItem& item) const {
   return active ? table.spans[size_t(&item-base)] : SceneSpan{};
 }
 
+// Send the records that differ from the GPU copy. They keep their offset in
+// staging, and nearby edits share one region.
 bool DrivenScene::Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame) {
+  constexpr unsigned gap=8, size=sizeof(SceneRecord);
+  const auto& data=table.records;
   const auto count=table.used;
   stats.records=count;
-  if(!count) return true;
-  auto& data=table.records;
-  unsigned start=count,end=0;
-  for(unsigned i=0;i<count;++i) {
-    if(i<resident.size() && !std::memcmp(&data[i],&resident[i],sizeof(SceneRecord))) continue;
-    start=std::min(start,i);
-    end=i+1;
+  std::vector<std::pair<unsigned,unsigned>> spans;
+  for(auto [begin,end]:dirty) for(unsigned i=begin;i<end;++i) {
+    if(i<resident.size() && !std::memcmp(&data[i],&resident[i],size)) continue;
     ++stats.changed;
+    if(!spans.empty() && i-spans.back().second<=gap) spans.back().second=i+1;
+    else spans.push_back({i,i+1});
   }
-  if(end==0) return true;
-  // Coalesce dirty slots into a single bounded transfer, including any
-  // unchanged records between the first and last edit.
-  auto* transfer=staging[frame];
-  auto* dst=SDL_MapGPUTransferBuffer(gpu.Device(),transfer,false);
+  if(spans.empty()) return true;
+  auto* dst=static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(gpu.Device(),staging[frame],false));
   if(!dst) return false;
-  auto bytes=uint32_t((end-start)*sizeof(SceneRecord));
-  std::memcpy(dst,data.data()+start,bytes);
-  SDL_UnmapGPUTransferBuffer(gpu.Device(),transfer);
+  for(auto [first,last]:spans) std::memcpy(dst+first*size,&data[first],(last-first)*size);
+  SDL_UnmapGPUTransferBuffer(gpu.Device(),staging[frame]);
   auto* copy=SDL_BeginGPUCopyPass(cmd);
   if(!copy) return false;
-  SDL_GPUTransferBufferLocation src{transfer,0};
-  SDL_GPUBufferRegion target{scene,uint32_t(start*sizeof(SceneRecord)),bytes};
-  SDL_UploadToGPUBuffer(copy,&src,&target,false);
+  for(auto [first,last]:spans) {
+    SDL_GPUTransferBufferLocation src{staging[frame],first*size};
+    SDL_GPUBufferRegion region{scene,first*size,(last-first)*size};
+    SDL_UploadToGPUBuffer(copy,&src,&region,false);
+  }
   SDL_EndGPUCopyPass(copy);
   if(resident.size()<count) resident.resize(count);
-  std::memcpy(resident.data()+start,data.data()+start,bytes);
+  for(auto [first,last]:spans) std::copy(data.begin()+first,data.begin()+last,resident.begin()+first);
   return true;
+}
+
+void DrivenScene::Split() {
+  segments.clear();
+  for(unsigned r=0;r<runs.size();++r) {
+    const auto& run=runs[r];
+    if(run.refined) continue;
+    bool open=false;
+    for(unsigned n=0;n<run.members;++n) {
+      const unsigned i=order[run.order+n];
+      const auto span=table.spans[i];
+      if(!span.count) continue;
+      if(open && !std::memcmp(&shading[i],&shading[segments.back().item],sizeof(SceneShading)))
+        segments.back().count+=span.count;
+      else segments.push_back({r,i,span.first,span.count});
+      open=true;
+    }
+  }
 }
 
 void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,

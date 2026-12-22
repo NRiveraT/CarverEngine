@@ -6,6 +6,7 @@
 #include <engine/scene/Material.h>
 #include <array>
 #include <cstring>
+#include <span>
 
 namespace cave {
 struct DrawItem;
@@ -37,9 +38,17 @@ struct SceneRecord {
   glm::vec4 lo,hi;
   glm::uvec4 draw; // first/count, coarse first/count
   glm::uvec4 group; // count, instance link or parent+1, owner, active camera head
-  MaterialParams material;
 };
-static_assert(sizeof(SceneRecord)==320);
+static_assert(sizeof(SceneRecord)==192);
+// Per-item pixel shader inputs. Items with equal bytes share a draw.
+struct SceneShading {
+  glm::vec4 albedo,flags;
+  glm::uvec4 owner;
+  MaterialInstance surface;
+  glm::vec4 snowLimits;
+  MaterialParams coat0,coat1;
+};
+static_assert(sizeof(SceneShading)==512);
 struct SceneSpan {
   unsigned first=0,count=0;
   // A multidraw has a single vertex uniform. Only the inspector needs a
@@ -132,23 +141,33 @@ struct DrivenScene {
   SDL_GPUTransferBuffer* staging[2]{};
   SDL_GPUComputePipeline *cull=nullptr,*reduce=nullptr,*cluster=nullptr;
   SDL_GPUGraphicsPipeline *mesh=nullptr,*prepass=nullptr,*depthMulti=nullptr,*shadowMulti=nullptr;
+  // Colour over the prepass: general, lit and probe-lit pixel shaders.
+  SDL_GPUGraphicsPipeline *color=nullptr,*colorLit=nullptr,*colorProbe=nullptr;
   // Consecutive slots that share buffers and every per-pass decision. One
   // indirect call draws a run, and the GPU zeroes the hidden records.
   struct Run {
-    const DrawItem* item;
+    unsigned item; // index of the first item, for its buffers
     unsigned first,count;
     bool fixed,casts,solid,shell,refined;
     glm::vec3 lo,hi; // world bounds of every record in the run
+    unsigned order=0,members=0; // range in the sorted item list
+    unsigned indices=0;
   };
   std::vector<Run> runs;
   enum : uint8_t {InRun=1,Shell=2,Refined=4};
   std::vector<uint8_t> member; // per draw item
   std::vector<unsigned> order;
+  std::vector<std::pair<unsigned,unsigned>> dirty; // sorted slot ranges to compare
   std::vector<SceneRecord> resident;
+  std::vector<SceneShading> shading; // per draw item
+  // Part of a run with one material, drawn by one indirect call.
+  struct Segment {unsigned run,item,first,count;};
+  std::vector<Segment> segments;
   unsigned nextView=1;
   void Release(Gpu& gpu);
   bool Init(Gpu& gpu);
   bool Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame);
+  void Split(); // rebuild segments from the runs and shading
   void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
             const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell=false);
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);

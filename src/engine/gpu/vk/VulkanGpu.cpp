@@ -3,6 +3,7 @@
 #include "../GpuTimingApi.h"
 #include "Formats.h"
 
+#include <mutex>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -235,6 +236,7 @@ struct SDL_GPUDevice {
   uint32_t timestampBits=0;
   VmaAllocator allocator=VK_NULL_HANDLE;
   VkPipelineCache cache=VK_NULL_HANDLE;
+  std::mutex layoutLock; // pipelines may be created on several threads
   VkSemaphore timeline=VK_NULL_HANDLE;
   uint64_t submitted=0,completed=0;
   uint64_t serial=0,copyPass=0;
@@ -459,6 +461,7 @@ void DestroyViews(SDL_GPUDevice& d,SDL_GPUTexture& t)
 
 VkDescriptorSetLayout SetLayout(SDL_GPUDevice& d,const LayoutKey& key)
 {
+  std::scoped_lock lock(d.layoutLock);
   auto& layout=d.setLayouts[key];
   if (layout) return layout;
   std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -479,6 +482,7 @@ VkDescriptorSetLayout SetLayout(SDL_GPUDevice& d,const LayoutKey& key)
 
 VkPipelineLayout PipelineLayout(SDL_GPUDevice& d,const std::array<VkDescriptorSetLayout,4>& sets,uint32_t count)
 {
+  std::scoped_lock lock(d.layoutLock);
   auto& layout=d.layouts[sets];
   if (layout) return layout;
   VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};

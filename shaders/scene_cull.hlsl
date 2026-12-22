@@ -5,7 +5,6 @@ struct Record {
   float4x4 model,normal;
   float4 lo,hi;
   uint4 draw,group;
-  float4 material[8];
 };
 [[vk::binding(0,0)]] StructuredBuffer<Record> scene : register(t0,space0);
 [[vk::binding(1,0)]] StructuredBuffer<float> pyramid : register(t1,space0);

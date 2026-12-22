@@ -3,7 +3,6 @@ struct Record {
   float4x4 model,normal;
   float4 lo,hi;
   uint4 draw,group;
-  float4 material[8];
 };
 [[vk::binding(0,0)]] StructuredBuffer<Record> scene : register(t0,space0);
 [[vk::binding(0,1)]] cbuffer View : register(b0,space1) {

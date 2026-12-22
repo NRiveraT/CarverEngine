@@ -164,6 +164,9 @@ struct DrawItem {
   const MeshData* terrainSource=nullptr; // borrowed only for this frame, before cluster suffixes
 };
 
+}
+#include "SceneMemory.h"
+namespace cave {
 struct BatchStats {
   unsigned visible=0,merged=0,instances=0,groups=0,shadowSaved=0;
   unsigned masks=0,geometry=0,state=0,full=0,bucket=0;
@@ -207,6 +210,7 @@ public:
   RenderQuality quality;
   RenderScale scale;
   DrivenScene driven;
+  SceneMemory sceneMemory_;
   float stageMs[6]{};
   LocalLightDistances lightDistances;
   FogFloorCache fogFloors;

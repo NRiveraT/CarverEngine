@@ -1107,6 +1107,9 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
          +spec*visibility*radiance;
 }
 
+#ifdef CARVER_OPAQUE
+[earlydepthstencil] // no cutouts here, and the depth prepass is complete
+#endif
 float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
 {
 
@@ -1139,9 +1142,13 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   bool filterSpecular=frame.skyTop.w>0 && frame.skyHorizon.w>0 && frame.sunColor.w>0 &&
       sunView==0 && mode==0 && fogView==0 && materialFlags.y<.5 &&
       ((audit>=-2 && audit<=0) || audit==-6);
+#ifdef CARVER_OPAQUE
+  float opacity=1; // cutouts and glass keep their own draws
+#else
   float opacity=Coverage(i,int(surfaceOwner.w)-1);
   // Clip only after quad derivatives when filtering alpha-tested surfaces.
   [branch] if (!filterSpecular) opacity=SurfaceOpacity(opacity);
+#endif
   [branch] if (audit==9) {
     float shade=.65+.35*abs(dot(normalize(i.normal),float3(.36,.8,.48)));
     if (materialFlags.z<.5) return float4(float3(.075,.085,.10)*shade,opacity);
@@ -1214,7 +1221,9 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // reflection eligibility, and GI lookups so every path uses the same width.
   [branch] if (filterSpecular) {
     surface.roughness=FilterSpecularRoughness(surface.roughness,surface.normal);
+#ifndef CARVER_OPAQUE
     opacity=SurfaceOpacity(opacity);
+#endif
   }
   if (audit==-7 || audit==-10 || audit==-11) {
     float4 w=layerWeights;

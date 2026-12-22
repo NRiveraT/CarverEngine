@@ -1357,3 +1357,39 @@ TEST_CASE("35Q split only mapped camera clusters at their leaf to parent boundar
   table.records[4].hi.w=1.f;
   CHECK(table.TerrainSplit(span,true)==0);
 }
+
+TEST_CASE("Persistent scene records tell a rewrite in place from a rebuild") {
+  using namespace cave;
+  using Change=ItemMemory::Change;
+  GpuMesh mesh;
+  mesh.indexCount=6;
+  mesh.vertexCount=4;
+  mesh.shadowRevision=1;
+  mesh.boundsMax=glm::vec3(1);
+  SunCover cover;
+  DrawItem item;
+  item.mesh=&mesh;
+  item.materialName="Stone";
+  ItemMemory memory;
+  memory.Store(item,0,0,&cover);
+  CHECK(memory.Compare(item,0,0,&cover)==Change::None);
+  auto moved=item;
+  moved.model[3].x=2;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Look);
+  moved=item;
+  moved.albedo.x=.1f;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Look);
+  // A new material, class or shadow role changes the run it belongs to.
+  moved=item;
+  moved.materialName="Moss";
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Shape);
+  moved=item;
+  moved.castShadows=false;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Shape);
+  CHECK(memory.Compare(item,1,0,&cover)==Change::Shape);
+  // Skinning rewrites the same buffers. A replaced mesh may share the address.
+  mesh.shadowRevision=2;
+  CHECK(memory.Compare(item,0,0,&cover)==Change::Look);
+  mesh.pageFirst=3;
+  CHECK(memory.Compare(item,0,0,&cover)==Change::Shape);
+}

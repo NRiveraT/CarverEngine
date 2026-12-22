@@ -141,7 +141,7 @@ foreach(src IN LISTS SHADER_SOURCES)
     # The unmodified GPUOpen math header uses HLSL 2018 vector conditionals.
     set(shader_options -HV 2018)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_a.h ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_fsr1.h)
-  elseif(name MATCHES "^mesh_(probe_)?lit$")
+  elseif(name MATCHES "^mesh_((probe_)?lit|((probe_)?lit_)?opaque)$")
     set(stages frag)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl)
   elseif(name MATCHES "^(scene_(mesh|multi|shadow)|rock_shadow)$")

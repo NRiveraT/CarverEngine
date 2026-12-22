@@ -19,6 +19,7 @@ constexpr Mobility InheritMobility(Mobility parent, Mobility local)
 // A colour edited with a colour picker (a plain vec3 gets drag fields).
 struct Color3 {
   glm::vec3 rgb{1.0f};
+  bool operator==(const Color3&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(Color3, (), (rgb))
 

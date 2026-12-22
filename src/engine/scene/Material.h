@@ -36,6 +36,7 @@ struct SurfaceMaterial {
   static constexpr float maxEmissionStrength=1000.f;
   float emissionStrength=1.f;
   bool displacement=true; // Enable geometric and parallax relief without erasing the authored depth.
+  bool operator==(const SurfaceMaterial&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(SurfaceMaterial, (), (name,baseColor,roughness,metallic,normalStrength,opacity,emission,baseMap,normalMap,ormMap,emissionMap,projection,tilesPerMeter,offsetU,offsetV,rotationDeg,floorTint,floorSlope,dampTint,dampHeight,dampFalloff,macroVariation,assetId,shaderId,parentId,occlusionStrength,alphaMask,textureOpacity,alphaCutoff,alphaImported,overrides,geology,ormHeight,reliefCm,emissionStrength,displacement))
 
@@ -79,6 +80,7 @@ struct TerrainCliff {
   bool enabled=false;
   std::string material;
   float slope=42.f, slopeFade=18.f, weathering=.5f;
+  bool operator==(const TerrainCliff&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(TerrainCliff, (), (enabled,material,slope,slopeFade,weathering))
 
@@ -94,6 +96,7 @@ struct TerrainSnow {
   std::string material;
   float elevation = 65.f, transition = 12.f;
   float slope = 42.f, slopeFade = 14.f;
+  bool operator==(const TerrainSnow&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(TerrainSnow, (), (enabled, material, elevation, transition, slope, slopeFade))
 
@@ -128,6 +131,10 @@ struct MaterialLibrary {
   }
   CliffLayer ResolveCliff(const TexturePages& pages) const;
   SnowLayer ResolveSnow(const TexturePages& pages) const;
+  // The authored values. The page cache is derived from them.
+  bool operator==(const MaterialLibrary& o) const {
+    return entries==o.entries && rock==o.rock && snow==o.snow && cliff==o.cliff && terrainContrast==o.terrainContrast;
+  }
   mutable std::shared_ptr<const TexturePages> cached;
   static constexpr size_t maxChain=16;
   const SurfaceMaterial* Parent(const std::string& id) const;
