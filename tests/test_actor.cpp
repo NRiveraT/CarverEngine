@@ -110,7 +110,7 @@ TEST_CASE("Actor: the capsule stays valid whatever is typed in")
 
 TEST_CASE("Actor: saves to a new folder and loads back")
 {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "cave_test_actor";
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("cave_test_actor"+std::to_string(NewComponentId()));
   std::filesystem::remove_all(dir);
   const std::string path = (dir / "assets" / "player.actor.json").string();
   ActorAsset a = MakeDefaultPlayer();

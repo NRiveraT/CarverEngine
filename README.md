@@ -86,13 +86,14 @@ A small engine for one game: a first-person horror game in a cave system.
 Carver, the cave editor, and a light live editor run as a debug mode inside
 the engine (F1). Shipping builds compile them out (`-DCAVE_TOOLS=OFF`).
 
-Stack: SDL3 + SDL3 GPU (Vulkan/D3D12; HLSL compiled with the Vulkan SDK's dxc),
+Stack: SDL3 + SDL3 GPU or Carver's own Vulkan 1.3 backend (HLSL compiled with the Vulkan SDK's dxc),
+volk, Vulkan Memory Allocator,
 Jolt, Dear ImGui (docking), im3d, Boost.Describe, nlohmann/json, meshoptimizer,
 par_shapes, enkiTS, FastNoiseLite, doctest. All are fetched by CMake at pinned versions.
 
 ## Build and run
 
-Needs Visual Studio 2022 (C++ workload) and the Vulkan SDK (for `dxc`).
+Needs Visual Studio 2022 (C++ workload) and the Vulkan SDK (for `dxc` and the Vulkan headers).
 
 Easiest: double-click `build.bat`. It builds Release, runs the unit tests and offers to start Cave.
 From a terminal: `build.bat [debug|release] [notest] [nopause] [target]`. Or by hand:
@@ -103,9 +104,13 @@ build\Debug\bin\CarverEngine.exe           # any current directory: levels\ is f
 build\Debug\bin\CarverEngineTests.exe      # unit tests
 ```
 
-Options: `CarverEngine.exe [scene.json] [--play] [--gpu-debug] [--frames N [--screenshot out.bmp]] [--select <name>] [--play-keys "W,Left Shift"]`.
+Options: `CarverEngine.exe [scene.json] [--play] [--gpu-debug] [--frames N [--screenshot out.bmp]] [--select <name>] [--play-keys "W,Left Shift"] [--renderer sdl|vulkan] [--gpu-info]`.
 `--play-keys` holds those keys (SDL key names) for the whole run, for offscreen Play tests; Play then logs the
 player state every 30 frames.
+`--renderer vulkan` runs the same passes and shaders on Carver's own backend (`src/engine/gpu/vk`) instead of
+SDL's, which is still the default. If it cannot start, a normal session falls back to SDL and an automated run
+fails. With `--gpu-debug` it also reports missing barriers. `--gpu-info` lists each GPU and the optional features
+it has. `scripts\laptop-check.cmd` measures both renderers at 1920x1080 against the 30 FPS floor.
 The scene defaults to `levels/main.scene.json`; a built-in test scene is used if the file doesn't exist.
 
 ## Editor layout
@@ -139,7 +144,7 @@ queue, so overlapping work can affect the split. **Opaque** and **Glass** includ
 inside the material shader, including specular filtering and height-field shadows.
 **SSR history** measures the copy. The reflection lookup runs during shading.
 
-Use the SDL3 library built with this project for Vulkan timestamps. The overlay reports
+With the SDL renderer, use the SDL3 library built with this project for Vulkan timestamps. The overlay reports
 when the driver or library lacks support. Timing queries stop when the overlay is off.
 
 **Checking surface detail**

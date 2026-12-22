@@ -73,8 +73,18 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
   const auto size=options.offscreenSize.x ? options.offscreenSize :
                   options.tileCheck>=0 ? glm::ivec2(1920,1080) : glm::ivec2(1600,900);
   if (options.offscreenSize.x) flags&=~SDL_WINDOW_HIGH_PIXEL_DENSITY;
-  window = SDL_CreateWindow("CarverEngine", size.x, size.y, flags);
-  if (!window || !gpu.Init(window, options.gpuDebug, !options.noVsync)) return false;
+  const auto open=[&](GpuBackend backend) {
+    SelectGpuBackend(backend);
+    window = SDL_CreateWindow("CarverEngine", size.x, size.y, flags|(backend==GpuBackend::Vulkan ? SDL_WINDOW_VULKAN : 0));
+    if (window && gpu.Init(window, options.gpuDebug, !options.noVsync)) return true;
+    SDL_Log("%s renderer unavailable: %s",backend==GpuBackend::Vulkan ? "Vulkan" : "SDL",SDL_GetError());
+    if (window) SDL_DestroyWindow(window);
+    window=nullptr;
+    return false;
+  };
+  // Automated runs must measure what they asked for. Only a person's session falls back.
+  if (options.vulkan && !open(GpuBackend::Vulkan) && options.exitAfterFrames) return false;
+  if (!window && !open(GpuBackend::SDL)) return false;
   options.noVsync=!gpu.VSync();
   const auto props = SDL_GetGPUDeviceProperties(gpu.Device());
   const char* name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "");

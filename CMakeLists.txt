@@ -70,11 +70,14 @@ FetchContent_Declare(doctest GIT_REPOSITORY https://github.com/doctest/doctest.g
 # Editor icons: Lucide's icon font and IconFontCppHeaders' codepoint macros.
 # The header (generated from lucide-static "latest") was checked against
 # lucide-static 1.92.0: all of its 1962 codepoints match.
+# Carver's own Vulkan backend (src/engine/gpu/vk). Same versions as GameEngine.
+FetchContent_Declare(volk GIT_REPOSITORY https://github.com/zeux/volk.git GIT_TAG vulkan-sdk-1.4.341.0 GIT_SHALLOW TRUE SOURCE_SUBDIR no-cmake-here)
+FetchContent_Declare(VMA GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE SOURCE_SUBDIR no-cmake-here)
 FetchContent_Declare(IconFontCppHeaders GIT_REPOSITORY https://github.com/juliettef/IconFontCppHeaders.git
   GIT_TAG 210b5a399a64270674560d633638952d1e8d804d SOURCE_SUBDIR no-cmake-here)
 
 FetchContent_MakeAvailable(SDL3 glm json meshoptimizer JoltPhysics imgui im3d par
-                           boost_describe boost_mp11 enkiTS FastNoiseLite doctest IconFontCppHeaders)
+                           boost_describe boost_mp11 enkiTS FastNoiseLite doctest IconFontCppHeaders volk VMA)
 if(CAVE_TOOLS)
   set(LUCIDE_TTF "${CMAKE_BINARY_DIR}/bin/fonts/lucide.ttf")
   file(DOWNLOAD https://unpkg.com/lucide-static@1.92.0/font/lucide.ttf "${LUCIDE_TTF}"
@@ -91,12 +94,25 @@ add_library(imgui STATIC
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
+# ImGui's SDL GPU backend draws through the same call table as the renderer.
+if(MSVC)
+  set(_force_include "/FI${CMAKE_SOURCE_DIR}/src/engine/gpu/GpuApi.h")
+else()
+  set(_force_include "-include${CMAKE_SOURCE_DIR}/src/engine/gpu/GpuApi.h")
+endif()
+set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp PROPERTIES COMPILE_OPTIONS "${_force_include}")
 
 add_library(im3d STATIC ${im3d_SOURCE_DIR}/im3d.cpp)
 target_include_directories(im3d PUBLIC ${im3d_SOURCE_DIR})
 
 add_library(enkiTS STATIC ${enkits_SOURCE_DIR}/src/TaskScheduler.cpp)
 target_include_directories(enkiTS PUBLIC ${enkits_SOURCE_DIR}/src)
+
+# Vulkan entry points and allocator. The SDK already needed for dxc has the headers.
+find_path(VULKAN_HEADERS vulkan/vulkan.h HINTS "$ENV{VULKAN_SDK}/Include" REQUIRED)
+add_library(volk STATIC ${volk_SOURCE_DIR}/volk.c)
+target_include_directories(volk PUBLIC ${volk_SOURCE_DIR} ${vma_SOURCE_DIR}/include ${VULKAN_HEADERS})
+target_compile_definitions(volk PUBLIC VK_NO_PROTOTYPES)
 
 add_library(headeronly INTERFACE)
 target_include_directories(headeronly INTERFACE
@@ -185,7 +201,7 @@ target_compile_definitions(engine PUBLIC
 # Fallback for finding levels/ when the exe has been moved out of the tree.
 target_compile_definitions(engine PRIVATE CAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(engine PUBLIC manifold SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json
-  meshoptimizer Jolt imgui im3d enkiTS headeronly)
+  meshoptimizer Jolt imgui im3d enkiTS headeronly PRIVATE volk)
 if(MSVC)
   target_compile_options(engine PUBLIC /W3 /utf-8 /permissive- /Zc:preprocessor /bigobj)
 endif()

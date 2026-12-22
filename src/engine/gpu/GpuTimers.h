@@ -1,5 +1,5 @@
 #pragma once
-#include <SDL3/SDL_gpu.h>
+#include "GpuApi.h"
 #include <array>
 #include <cstdint>
 

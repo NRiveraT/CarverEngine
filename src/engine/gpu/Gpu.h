@@ -6,7 +6,7 @@
 #include "MemoryBudget.h"
 #include "Visibility.h"
 
-#include <SDL3/SDL_gpu.h>
+#include "GpuApi.h"
 
 #include <cstdint>
 #include <memory>

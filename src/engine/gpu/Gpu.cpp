@@ -36,7 +36,8 @@ bool Gpu::Init(SDL_Window* window, bool debug, bool vsync)
     SDL_Log("SDL_CreateGPUDevice failed: %s", SDL_GetError());
     return false;
   }
-  SDL_Log("GPU driver: %s", SDL_GetGPUDeviceDriver(device_));
+  SDL_Log("GPU driver: %s (%s)", SDL_GetGPUDeviceDriver(device_),
+          SelectedGpuBackend()==GpuBackend::Vulkan ? "Carver backend" : "SDL backend");
 #ifdef SDL_PROP_GPU_DEVICE_NAME_STRING
   SDL_Log("GPU adapter: %s", SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device_),
                                                   SDL_PROP_GPU_DEVICE_NAME_STRING,"unknown"));

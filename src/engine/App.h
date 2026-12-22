@@ -227,6 +227,7 @@ struct AppOptions {
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
   bool startInPlay = false;
   bool gpuDebug = false;
+  bool vulkan = false; // --renderer vulkan: Carver's own backend instead of SDL's
   std::string screenshotPath;  // with exitAfterFrames: save the last frame here (.bmp)
   std::string selectName;      // tools: select the object or light with this name at start
   std::string carverDebug;     // Carver debug view at start: comma list of bounds,tint,wire,raw,locked,bricks,selwall

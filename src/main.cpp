@@ -5,6 +5,7 @@
 //            [--hide-ui] [--offscreen [--offscreen-size WxH]] [--camera x,y,z,yawDeg,pitchDeg]
 //            [--carver-drag-bench N] [--carver-debug bounds,tint,wire,raw,locked,bricks]
 #include <engine/App.h>
+#include <engine/gpu/vk/VulkanGpu.h>
 #include <carver/LevelFiles.h>
 #include <carver/WorldCheck.h>
 #include <carver/CaveMesh.h>
@@ -25,6 +26,7 @@
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_messagebox.h>
 
 #include "AutomationGuard.h"
@@ -81,7 +83,7 @@ struct CaptureLog {
 int main(int argc, char** argv)
 {
   cave::AppOptions options;
-  bool cookRegions=false, checkWorld=false, streamRegions=false;
+  bool cookRegions=false, checkWorld=false, streamRegions=false, gpuInfo=false;
   bool checkLaptop=false, checkLocalFog=false;
   for (int i = 1; i < argc; ++i) options.bench|=!std::strcmp(argv[i],"--bench");
   for (int i = 1; i < argc; ++i) {
@@ -89,6 +91,15 @@ int main(int argc, char** argv)
     else if (!std::strcmp(argv[i], "--bench")) {} // Read before the loop. It changes the --frames limit.
     else if (!std::strcmp(argv[i], "--check-world")) checkWorld=true;
     else if (!std::strcmp(argv[i], "--gpu-debug")) options.gpuDebug = true;
+    else if (!std::strcmp(argv[i], "--gpu-info")) gpuInfo=true;
+    else if (!std::strcmp(argv[i], "--renderer") && i + 1 < argc) {
+      const std::string name=argv[++i];
+      if (name!="vulkan" && name!="sdl") {
+        std::fprintf(stderr,"--renderer is vulkan or sdl\n");
+        return 2;
+      }
+      options.vulkan=name=="vulkan";
+    }
     else if (!std::strcmp(argv[i], "--no-vsync")) options.noVsync = true;
     else if (!std::strcmp(argv[i], "--hide-ui")) options.hideUi = true;
     else if (!std::strcmp(argv[i], "--offscreen")) options.offscreen = true;
@@ -178,6 +189,12 @@ int main(int argc, char** argv)
     else options.scenePath = argv[i];
   }
 
+  if (gpuInfo) {
+    const bool video=SDL_Init(SDL_INIT_VIDEO);
+    std::printf("%s",video ? cave::vk::DescribeGpus().c_str() : SDL_GetError());
+    SDL_Quit();
+    return video ? 0 : 1;
+  }
   if (cookRegions && checkWorld) return 2;
   if (streamRegions) {
     if (cookRegions || checkWorld || options.tileCheck>=0 || options.staticProbeGI) return 2;
