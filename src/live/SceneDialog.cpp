@@ -1,5 +1,6 @@
 #include "LiveEditor.h"
 #include <carver_ui/CarverEditor.h>
+#include <carver/LevelFiles.h>
 #include <filesystem>
 #include <algorithm>
 
@@ -19,24 +20,17 @@ bool LiveEditor::ChangeScene(App& app)
   const auto cavePath = (folder / (name + ".carver.json")).string();
   Scene scene;
   auto layout=carver::NewWorld();
+  const carver::LevelFiles files{scenePath, cavePath};
   if (fileAction_ == FileAction::Open) {
-    if (!LoadScene(scenePath, scene, &fileError_)) return false;
-    if (fs::exists(cavePath) && !carver::LoadLayout(cavePath, layout, &fileError_)) return false;
+    if (!files.Load(scene, layout, fileError_)) return false;
   } else {
-    if (fs::exists(scenePath) || fs::exists(cavePath)) {
-      fileError_ = "That level already exists. Choose another name.";
-      return false;
-    }
     if (fileAction_ == FileAction::SaveAs) {
+      if (EditingLevel()) {fileError_="Finish the active edit before saving.";return false;}
+      CommitIfSettled(app,true);
       scene = app.scene;
       layout = carver_.LayoutData();
     }
-    if (!carver::SaveLayout(cavePath, layout, &fileError_)) return false;
-    if (!SaveScene(scenePath, scene, &fileError_)) {
-      std::error_code error;
-      fs::remove(cavePath, error);
-      return false;
-    }
+    if (!files.Save(scene, layout, fileError_, true)) return false;
   }
 
   app.options.scenePath = scenePath;
@@ -44,6 +38,7 @@ bool LiveEditor::ChangeScene(App& app)
   app.scene = std::move(scene);
   app.ResolveModels(true);
   carver_.SwitchLayout(app, layout);
+  carver_.levelMessage_ = fileError_;
   app.undo.Forget(this);
   savedScene_ = recordedScene_ = app.scene;
   savedState_ = json(app.scene).dump();
@@ -56,8 +51,10 @@ bool LiveEditor::ChangeScene(App& app)
   drag_ = {};
   handleObjectId_ = 0;
   layingFootprint_ = false;
-  if (fileAction_ != FileAction::SaveAs)
+  if (fileAction_ != FileAction::SaveAs) {
     app.camera.position = app.scene.playerStart + glm::vec3(0, 1.6f, 0);
+    app.SetCameraView(CameraView::Perspective);
+  }
   app.MarkCollisionDirty();
   status_ = "Current scene: " + name;
   return true;

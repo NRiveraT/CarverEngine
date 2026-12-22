@@ -116,9 +116,9 @@ set(SHADER_OUTPUTS)
 foreach(src IN LISTS SHADER_SOURCES)
   get_filename_component(name ${src} NAME_WE)
   set(stages vert frag)
-  if(name MATCHES "^(fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose)$")
+  if(name MATCHES "^(cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose)$")
     set(stages comp)
-  elseif(name STREQUAL "scene_mesh")
+  elseif(name MATCHES "^(scene_mesh|rock_shadow)$")
     set(stages vert)
   endif()
   foreach(stage IN LISTS stages)
@@ -136,11 +136,13 @@ foreach(src IN LISTS SHADER_SOURCES)
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
       COMMAND ${DXC} -spirv -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
+      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_projection.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/fog_interval.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/cloud_interval.hlsli ${CMAKE_SOURCE_DIR}/shaders/cloud_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/static_probes.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_relief.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_shell.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/rock_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_detail.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
       COMMENT "dxc ${name}.${stage}"
       VERBATIM)
     list(APPEND SHADER_OUTPUTS ${out})
@@ -181,7 +183,8 @@ if(CARVER_SOURCES)
   target_link_libraries(carver PUBLIC engine)
 endif()
 
-set(APP_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp")
+set(APP_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp" "${CMAKE_SOURCE_DIR}/src/runtime/RegionPlayer.cpp"
+    "${CMAKE_SOURCE_DIR}/src/runtime/RegionLighting.cpp")
 if(CAVE_TOOLS)
   file(GLOB_RECURSE TOOL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/src/live/*.cpp" "${CMAKE_SOURCE_DIR}/src/carver_ui/*.cpp")
@@ -205,7 +208,12 @@ if(CAVE_TESTS)
   add_test(NAME PlaySmoke COMMAND CarverEngineTests --test-case=35F*)
   set_tests_properties(PlaySmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 60)
   # Isolated CPU checks. No app entry point, renderer startup or shader target.
-  add_executable(TerrainTests tests/test_main.cpp tests/test_carver.cpp tests/test_shapes.cpp tests/test_terrain.cpp)
+  add_executable(TerrainTests tests/test_main.cpp tests/test_carver.cpp tests/test_shapes.cpp tests/test_terrain.cpp
+    tests/test_terrain_columns.cpp tests/test_material_coverage.cpp
+    tests/test_terrain_subdivision.cpp tests/test_terrain_refinement.cpp
+    tests/test_sculpt_preview.cpp tests/test_sculpt_relax.cpp
+    tests/test_sculpt_field.cpp tests/test_surface_brush.cpp tests/test_sculpt_mesh.cpp
+    tests/test_sculpt_spaces.cpp tests/test_compound_projection.cpp)
   target_link_libraries(TerrainTests PRIVATE carver)
   add_test(NAME TerrainTests COMMAND TerrainTests)
   add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)

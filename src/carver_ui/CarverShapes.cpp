@@ -5,6 +5,7 @@
 #include "CarverEditor.h"
 
 #include <live/Icons.h>
+#include <live/LiveEditor.h>
 
 #include <live/EditorUi.h>
 
@@ -127,10 +128,15 @@ bool Attaches(ShapePreset p) { return p == ShapePreset::Skylight || p == ShapePr
 
 }  // namespace
 
-Shape* CarverEditor::SelectedShape() { return layout_.FindShape(shape_); }
+Shape* CarverEditor::SelectedShape()
+{
+  auto* s = layout_.FindShape(shape_);
+  return s && s->Editable() ? s : nullptr;
+}
 
 void CarverEditor::SelectShape(uint32_t id)
 {
+  if (const auto* s = layout_.FindShape(id); s && !s->Editable()) id = 0;
   if (id != shape_) pathPoint_ = primitive_ = -1;
   shape_ = id;
   if (id == 0) return;
@@ -185,6 +191,11 @@ void CarverEditor::RefreshShapes()
 
 void CarverEditor::AddShape(App& app, Shape s)
 {
+  if (layout_.SculptBlockCount()+s.sculpt.blocks.size()>SculptLayer::limit) {
+    status_="The copy would exceed the level sculpt memory budget.";
+    return;
+  }
+  if (!layout_.CanAddBrushes(1,s.primitives.size())) {status_="Carver layer or primitive limit reached.";return;}
   s.id = layout_.NewId();
   s.name += " " + std::to_string(s.id);
   layout_.shapes.push_back(s);
@@ -272,6 +283,8 @@ void CarverEditor::ShapeSection(App& app)
   ImGui::PushID("shapes");
   const ShapeView& view = shapeView_[s->id];
   ImGui::SeparatorText((std::string(ICON_LC_SHAPES "  ") + s->name).c_str());
+  if (ImGui::SmallButton("Terrain Layers")) showLayers_ = true;
+  if (!s->Active()) { ImGui::SameLine(); ImGui::TextDisabled("Muted"); }
   if (scrollToShape_) {
     ImGui::SetScrollHereY(0.0f);
     scrollToShape_ = false;
@@ -280,7 +293,16 @@ void CarverEditor::ShapeSection(App& app)
   inspect::Inspect("name", s->name);
   if (s->IsTerrain())
     TerrainSection(app, *s);
-  else {
+  else if (s->IsSmooth()) {
+    ImGui::SeparatorText("Smooth stroke");
+    ImGui::Text("%zu samples", s->primitives.size());
+    ImGui::SliderFloat("Strength", &s->layer.strength, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("Fade the saved smoothing without changing its radius.");
+    inspect::Inspect("position", s->pos);
+    inspect::Inspect("rotation (deg)", s->rotationDeg);
+    ImGui::TextWrapped("Smooth strokes run last. Reorder them in Terrain Layers.");
+    ImGui::TextWrapped("Shift-drag while sculpting to smooth. Use [ and ] to resize the brush.");
+  } else {
     const char* operations[] = {"Additive", "Subtractive"};
     int operation = s->mode == ShapeMode::Fill ? 0 : 1;
     if (ImGui::Combo("Brush Type", &operation, operations, 2))
@@ -346,7 +368,8 @@ void CarverEditor::ShapeSection(App& app)
     if (!s->pathPoints.empty()) {
       ImGui::SeparatorText("Path");
       ImGui::DragFloat("Radius (m)", &s->pathRadius, .05f, .1f, 50, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-      ImGui::Checkbox("Closed loop", &s->closedPath);
+      if (s->pathPoints.size()>=3) ImGui::Checkbox("Closed loop", &s->closedPath);
+      SplineSection(*s);
       auto& points = s->pathPoints;
       if (ImGui::Button("Add point") && points.size() < TerrainField::maxPoints) {
         const auto step = points.size() > 1 ? points.back() - points[points.size() - 2] : glm::vec3(0, 2, 0);
@@ -362,10 +385,8 @@ void CarverEditor::ShapeSection(App& app)
         if (ImGui::Selectable(label.c_str(), pathPoint_ == i)) pathPoint_ = i;
         if (pathPoint_ == i) {
           inspect::Inspect("local position", points[i]);
-          if (points.size() > 2 && ImGui::SmallButton("Remove point")) {
-            points.erase(points.begin() + i);
-            pathPoint_ = -1;
-          }
+          SplineControlSection(*s,i);
+          if (points.size()>size_t(s->closedPath?3:2) && ImGui::SmallButton("Remove point")) RemoveTerrainPoint(*s);
         }
         ImGui::PopID();
       }
@@ -374,7 +395,9 @@ void CarverEditor::ShapeSection(App& app)
       if (single) {
         auto& p = s->primitives.front();
         ImGui::SeparatorText(KindName(p.kind));
+        const auto before=p;
         PrimitiveDimensions(p);
+        FollowPrimitive(*s,before,p);
         ImGui::TextDisabled("Q faces    W move    E rotate    R scale");
         ImGui::SetItemTooltip("Alt resizes around the center. Escape cancels a face drag.");
         if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Cylinder)
@@ -391,7 +414,7 @@ void CarverEditor::ShapeSection(App& app)
           if (ImGui::Selectable(label.c_str(), i == primitive_)) primitive_ = i == primitive_ ? -1 : i;
           ImGui::PopID();
         }
-        if (s->primitives.size() < 128 && ImGui::BeginCombo("##add", "Add primitive", ImGuiComboFlags_NoArrowButton)) {
+        if (s->primitives.size() < 128 && layout_.CanAddBrushes(0,1) && ImGui::BeginCombo("##add", "Add primitive", ImGuiComboFlags_NoArrowButton)) {
           boost::mp11::mp_for_each<boost::describe::describe_enumerators<PrimitiveKind>>([&](auto D) {
             if (ImGui::Selectable(D.name)) {
               Primitive p;
@@ -432,6 +455,7 @@ void CarverEditor::ShapeSection(App& app)
           Primitive& p = s->primitives[primitive_];
           ImGui::PushID("prim");
           const Primitive& pd = inspect::Defaults<Primitive>();
+          const auto before=p;
           const auto previousKind = p.kind;
           if (inspect::Inspect("kind", p.kind) && p.kind != previousKind) p.stretch = glm::vec3(1.f);
           if (primitive_ > 0) {
@@ -443,6 +467,7 @@ void CarverEditor::ShapeSection(App& app)
           inspect::Inspect("position", p.pos);
           inspect::Inspect("rotation (deg)", p.rotationDeg, pd.rotationDeg);
           if (!single) PrimitiveDimensions(p);
+          else FollowPrimitive(*s,before,p);
           if (p.kind == PrimitiveKind::Box || p.kind == PrimitiveKind::Cylinder) {
             ImGui::DragFloat(ui::Label("round all edges (m)"), &p.rounding, 0.01f, 0.0f, 10.0f);
             inspect::Reset(p.rounding, pd.rounding);
@@ -476,6 +501,7 @@ void CarverEditor::ShapeSection(App& app)
   }
   if (ImGui::Button("Duplicate shape")) {
     Shape copy = *s;
+    if (!copy.sculpt.blocks.empty()) copy.terrain.LockDomain(copy.pos,copy.rotationDeg);
     if (copy.attach.kind == AttachKind::Chamber)
       copy.attach.s = std::fmod(copy.attach.s + 0.05f, 1.0f);
     else if (copy.attach.kind == AttachKind::Passage)
@@ -509,6 +535,7 @@ void CarverEditor::ShapeSection(App& app)
 void CarverEditor::ShapeOverlay(App& app)
 {
   for (const Shape& s : layout_.shapes) {
+    if (!s.layer.visible) continue;
     const ShapeView& v = shapeView_[s.id];
     if (!v.valid) continue;
     const bool selected = s.id == shape_;
@@ -525,6 +552,7 @@ void CarverEditor::ShapeOverlay(App& app)
     const auto path = PathSegments(s);
     const auto& display = s.pathPoints.empty() ? s.primitives : path;
     for (int i = 0; i < int(display.size()); ++i) {
+      if (s.IsSmooth() && !selected && !hovered) break;
       const Primitive& p = display[i];
       const bool active = selected && i == primitive_;
       Im3d::Color c = p.op == CombineOp::Subtract    ? Im3d::Color(1.0f, 0.35f, 0.3f, alpha)
@@ -536,7 +564,8 @@ void CarverEditor::ShapeOverlay(App& app)
       Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&m));
       Im3d::PushSize(Px(active ? 3.5f : selected || hovered ? 2.5f : 1.5f));
       Im3d::PushColor(c);
-      DrawPrimitive(p);
+      if (s.IsSmooth()) Im3d::DrawCircle(Im3d::Vec3(0.f), Im3d::Vec3(0,1,0), p.size.x, 24);
+      else DrawPrimitive(p);
       Im3d::PopColor();
       Im3d::PopSize();
       Im3d::PopMatrix();
@@ -586,6 +615,7 @@ void CarverEditor::ShapeOverlay(App& app)
 void CarverEditor::ShapePicks(const App& app, const std::function<void(const glm::vec3&, Pick, uint32_t, int)>& test) const
 {
   for (const Shape& s : layout_.shapes) {
+    if (!s.Editable()) continue;
     auto it = shapeView_.find(s.id);
     if (it == shapeView_.end() || !it->second.valid) continue;
     if (s.id != shape_ && !app.view.show.shapes) continue;
@@ -606,7 +636,7 @@ Shape CarverEditor::ShapeAtRay(const App& app, ShapePreset preset, const glm::ve
   Shape s = MakeShapePreset(preset);
   const auto sdf = mesher_.LastSdf();
   float t = 0.0f;
-  if (sdf && sdf->Raycast(ro, rd, 500.0f, t)) {
+  if (sdf && sdf->Raycast(ro, rd, app.camera.Orthographic()?app.camera.farZ:500.f, t)) {
     const glm::vec3 hit = ro + rd * t;
     if (preset == ShapePreset::SurfacePath) return SurfacePathAt(hit, sdf->Land(), true, layout_.params.voxelSize);
     if (s.IsTerrain()) { s.pos=hit; return s; }
@@ -654,10 +684,10 @@ Shape CarverEditor::ShapeAtRay(const App& app, ShapePreset preset, const glm::ve
   } else {
     if (s.IsTerrain()) {
       const float ground=std::abs(rd.y)>.0001f ? -ro.y/rd.y : -1;
-      s.pos=ro+rd*(ground>0 && ground<500 ? ground:15.f);
+      s.pos=ro+rd*(ground>0 && ground<(app.camera.Orthographic()?app.camera.farZ:500.f) ? ground:15.f);
       if (preset == ShapePreset::SurfacePath) return SurfacePathAt(s.pos, nullptr, false, layout_.params.voxelSize);
     } else {
-      s.pos = app.camera.position + app.camera.Forward() * 15.0f;
+      s.pos = app.camera.Orthographic()?ro+rd*glm::dot(app.camera.orthoCenter-ro,rd):ro+rd*15.f;
       if (layout_.background==Background::Empty && preset>=ShapePreset::Box) s.mode=ShapeMode::Fill;
     }
   }
@@ -697,7 +727,8 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
 void CarverEditor::ShapeFaces(App& app)
 {
   auto* s = SelectedShape();
-  if (!app.pointerMode || app.focusOwner != this || !s || !app.placing.empty() || painting || s->IsTerrain() ||
+  if (!app.pointerMode || app.focusOwner != this || !s || !s->layer.visible || s->layer.locked ||
+      !app.placing.empty() || painting || s->IsTerrain() ||
       !s->pathPoints.empty() || app.actorEditorFocused) {
     face_ = {};
     return;
@@ -714,13 +745,25 @@ void CarverEditor::ShapeFaces(App& app)
     app.clickConsumed = true;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
       p = face_.before;
+      if (s->primitives.size()==1) s->sculpt=std::move(face_.sculpt);
       face_ = {};
       return;
     }
     const auto axis = face_.projected;
     float travel = glm::dot(mouse - face_.start, axis) / glm::dot(axis, axis);
-    if (app.view.snapMove > 0 && app.view.snap != io.KeyCtrl) travel = std::round(travel / app.view.snapMove) * app.view.snapMove;
+    const auto before=PrimitiveWorld(view.frame,face_.before);
+    const auto normal=before.rot[face_.axis]*face_.sign;
+    const auto start=before.origin+normal*PrimitiveExtent(face_.before)[face_.axis];
+    auto target=start+normal*travel;
+    if (precisionEditor_ && precisionEditor_->PrecisionSnap(app,target,normal))
+      travel=glm::dot(target-start,normal);
+    else if (app.view.snapMove > 0 && app.view.snap != io.KeyCtrl)
+      travel=std::round(travel / app.view.snapMove) * app.view.snapMove;
     p = DragPrimitiveFace(face_.before, face_.axis, face_.sign, travel, face_.mirror);
+    if (s->primitives.size()==1) {
+      s->sculpt=face_.sculpt;
+      FollowPrimitive(*s,face_.before,p);
+    }
     if (!ImGui::IsMouseDown(0)) face_ = {};
   }
   if (!app.CursorInView() && face_.axis < 0) return;
@@ -742,13 +785,14 @@ void CarverEditor::ShapeFaces(App& app)
       const auto color = s->mode == ShapeMode::Carve ? IM_COL32(255, 102, 90, 255) : IM_COL32(255, 191, 60, 255);
       draw->AddCircleFilled(screen, hover ? 8.f : 6.f, hover ? IM_COL32_WHITE : color);
       draw->AddCircle(screen, hover ? 8.f : 6.f, IM_COL32_BLACK);
-      const float distance = glm::distance(anchor, app.camera.position);
+      const float distance = glm::distance(anchor, app.camera.Eye());
       if (!hover || !ImGui::IsMouseClicked(0) || io.KeyCtrl || distance >= closest || (app.clickConsumed && closest == 1e30f))
         continue;
       auto projected = (tip - pixel) * 10.f;
       if (glm::length(projected) < 10.f) projected = {0, -80};
       closest = distance;
-      face_ = {s->id, i, axis, sign, io.KeyAlt, mouse, projected, p};
+      face_ = {s->id, i, axis, sign, io.KeyAlt, mouse, projected, p, {}};
+      if (s->primitives.size()==1) face_.sculpt=s->sculpt;
       app.clickConsumed = true;
     }
   draw->PopClipRect();
@@ -757,12 +801,36 @@ void CarverEditor::ShapeFaces(App& app)
 // The selected primitive: W moves, E turns, R resizes it (in the shape's
 // frame). Otherwise the shape: W moves it (an attached one slides over its
 // surface), E turns it.
-void CarverEditor::ShapeHandles(Shape& s)
+void CarverEditor::ShapeHandles(App& app, Shape& s)
 {
   const ShapeView& v = shapeView_[s.id];
   if (!v.valid) return;
   if (pathPoint_ >= 0 && pathPoint_ < int(s.pathPoints.size()) && Im3d::GetContext().m_gizmoMode == Im3d::GizmoMode_Translation) {
     auto world = PointWorld(s, v.frame, pathPoint_);
+    auto& drag=tangentDrag_;
+    if (!ImGui::IsMouseDown(0) || drag.id!=s.id || drag.index!=pathPoint_) drag={};
+    if (pathPoint_<int(s.terrain.overrides.size()) && s.terrain.overrides[pathPoint_].bezier) {
+      auto& control=s.terrain.overrides[pathPoint_];
+      for (int side:{-1,1}) {
+        if (!s.closedPath && (pathPoint_+side<0 || pathPoint_+side>=int(s.pathPoints.size()))) continue;
+        auto& offset=side<0?control.incoming:control.outgoing;
+        auto handle=world+v.frame.rot*offset;
+        Im3d::DrawLine(I3(world),I3(handle),Px(1.5f),Im3d::Color(1,.8f,.3f,1));
+        const auto previous=Im3d::GetActiveId();
+        const bool changed=Im3d::GizmoTranslation(side<0?"spline_in":"spline_out",&handle.x);
+        if (previous==Im3d::Id_Invalid && Im3d::GetActiveId()!=Im3d::Id_Invalid)
+          drag={s.id,pathPoint_,side,offset,false};
+        if (drag.side!=side) continue;
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+          offset=drag.before;
+          drag.cancelled=true;
+        } else if (changed && !drag.cancelled) {
+          if (precisionEditor_) precisionEditor_->PrecisionSnap(app,handle);
+          offset=glm::clamp(glm::transpose(v.frame.rot)*(handle-world),glm::vec3(-512.f),glm::vec3(512.f));
+        }
+      }
+      if (drag.id) return;
+    }
     const auto previous = Im3d::GetActiveId();
     const bool changed = Im3d::GizmoTranslation("path_point", &world.x);
     auto& g = pointGesture_;
@@ -770,6 +838,7 @@ void CarverEditor::ShapeHandles(Shape& s)
         previous == Im3d::Id_Invalid && Im3d::GetActiveId() != Im3d::Id_Invalid)
       StartPointDrag(s, pathPoint_, ImGui::GetIO().KeyAlt);
     if (g.cancelled || !changed) return;
+    if (precisionEditor_) precisionEditor_->PrecisionSnap(app,world);
     if (g.drag.shape) {
       if (ImGui::IsMouseDragging(0, 1.f))
         pathPoint_ = g.drag.Move(s, v.frame, PointLocal(s, v.frame, world));
@@ -789,10 +858,12 @@ void CarverEditor::ShapeHandles(Shape& s)
     glm::vec3 size = size0;
     if (Im3d::Gizmo("carver_primitive", &pos.x, &rot[0][0], &size.x)) {
       if (!scaling) {
+        const auto before=p;
         p.pos = v.frame.ToLocal(pos);
         p.rotationDeg = EulerDegFromRotation(glm::transpose(v.frame.rot) * rot);
+        FollowPrimitive(s,before,p);
       } else if (size != size0) {
-        SetPrimitiveExtents(p, size);
+        ResizePrimitive(s,p,size);
       }
     }
     return;
@@ -814,6 +885,7 @@ void CarverEditor::ShapeHandles(Shape& s)
   }
   if (!Im3d::Gizmo("carver_shape", &pos.x, &rot[0][0], nullptr)) return;
   if (s.attach.kind == AttachKind::None) {
+    if (!s.sculpt.blocks.empty()) s.terrain.LockDomain(s.pos,s.rotationDeg);
     s.pos = centered ? pos - rot * s.primitives.front().pos : pos;
     s.rotationDeg = EulerDegFromRotation(rot);
   } else if (pos != v.frame.origin) {

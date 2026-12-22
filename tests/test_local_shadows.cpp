@@ -767,6 +767,46 @@ using std::min;
 using std::max;
 using std::clamp;
 #include "../shaders/atmosphere.hlsli"
+using float2=glm::vec2;
+using float4=glm::vec4;
+#include "../shaders/cloud_interval.hlsli"
+}
+
+TEST_CASE("Cloud integration clips to both sides of a mountain and handles horizontal views")
+{
+  using namespace fog_test;
+  const glm::vec4 layer{10,20,100,1};
+  const auto upward=CloudSpan(0,.5f,layer);
+  CHECK(upward==glm::vec2(20,40));
+  CHECK(CloudSpan(30,-.5f,layer)==upward);
+  CHECK(CloudSpan(0,0,layer)==glm::vec2(0,0));
+  CHECK(CloudSpan(15,0,layer)==glm::vec2(0,100));
+  CHECK(CloudSpan(15,-.5f,layer)==glm::vec2(0,10));
+  CHECK(CloudSpan(0,.01f,layer)==glm::vec2(100,100));
+  CHECK(CloudIndex(upward.x,upward.y,15)==0);
+  CHECK(CloudIndex(upward.x,upward.y,90)==1);
+  for(int k=0;k<=11;++k) {
+    const float u=float(k)/11.f;
+    const auto distance=CloudDepth(upward.x,upward.y,u);
+    CHECK(CloudIndex(upward.x,upward.y,distance)==doctest::Approx(u));
+  }
+}
+
+TEST_CASE("Cloud settings stay with the scene and older skies default to clear")
+{
+  cave::RenderSettings settings;
+  settings.clouds.enabled=true;
+  settings.clouds.base=9.5f;
+  settings.clouds.wind={.25f,.04f};
+  settings.clouds.seed=68;
+  auto data=nlohmann::json(settings);
+  const auto clouds=data.get<cave::RenderSettings>().clouds;
+  CHECK(clouds.enabled);
+  CHECK(clouds.base==settings.clouds.base);
+  CHECK(clouds.wind==settings.clouds.wind);
+  CHECK(clouds.seed==settings.clouds.seed);
+  data.erase("clouds");
+  CHECK_FALSE(data.get<cave::RenderSettings>().clouds.enabled);
 }
 
 using namespace cave;
@@ -944,6 +984,33 @@ TEST_CASE("Physical radius controls contact hardening and survives authoring")
   auto legacy = json(light);
   legacy.erase("emitterRadius");
   CHECK(legacy.get<Light>().emitterRadius == .05f);
+}
+
+TEST_CASE("Placed and attached lights share relief independently of shadow maps")
+{
+  using namespace cave;
+  for (auto type : {LightType::Point,LightType::Spot}) {
+    PlayerLight lamp;
+    lamp.lightType=type;
+    lamp.spotAngleDeg=120.f;
+    lamp.spotSoftness=0.f;
+    lamp.castShadows=false;
+    lamp.heightFieldShadows=true;
+    ActorAsset asset;
+    asset.components.push_back(lamp);
+    const auto saved=json(asset).get<ActorAsset>();
+    REQUIRE(Find<PlayerLight>(saved));
+    const auto attached=CameraLight(*Find<PlayerLight>(saved),{},0,0);
+    const auto placed=json(attached).get<Light>();
+    CHECK(placed.type==type);
+    CHECK(placed.heightFieldShadows);
+    CHECK_FALSE(placed.castShadows);
+    CHECK(placed.spotAngleDeg==120.f);
+    CHECK(placed.spotSoftness==0.f);
+    auto old=json(placed);
+    old.erase("heightFieldShadows");
+    CHECK_FALSE(old.get<Light>().heightFieldShadows);
+  }
 }
 
 TEST_CASE("Sun receiver plane follows the sampled texel in light space")

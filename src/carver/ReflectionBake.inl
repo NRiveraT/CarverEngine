@@ -486,7 +486,8 @@ for(unsigned k=0;k<field->count;++k) {
     for(const auto& batch:result->batches)
       exclude.push_back(batch->owner.source==SurfelSource::Standalone && batch->owner.id==owner);
   }
-  const float reach=farDistance+glm::distance(p,bounds_.min);
+  const float reach=reflectionBounds_.Valid() ?
+    glm::length(glm::max(glm::abs(p-reflectionBounds_.min),glm::abs(p-reflectionBounds_.max)))+1.f : 1.f;
   for(unsigned face=0;face<6;++face) {
     const unsigned axis=face/2;
     size_t base=field->data.size();
@@ -503,18 +504,19 @@ for(unsigned k=0;k<field->count;++k) {
         uint32_t batch=0;
         SurfaceSample material{};
         if(!Trace(0,p,d,1.f/d,t,&n,nullptr,nullptr,&batch,exclude.empty()?nullptr:exclude.data(),
-                  captureGI ? &material : nullptr)) {
+                  &material,true)) {
           radiance=d.y>=0 ? glm::mix(env.skyHorizon,env.skyTop,std::sqrt(d.y))
                           : glm::mix(env.skyHorizon,env.ground,std::min(1.f,-6*d.y));
           t=60000.f;
-        } else if(n!=V(0) && batch<result->batches.size()) {
-          if(result->batches[batch]->owner.source==SurfelSource::Carver) ++field->carverHits[k];
+        } else if(n!=V(0)) {
+          const bool hasBatch=batch<result->batches.size();
+          if(hasBatch && result->batches[batch]->owner.source==SurfelSource::Carver) ++field->carverHits[k];
           const V point=p+d*t;
-          if(captureGI) {
+          if(captureGI || !hasBatch) {
             // The probe field is already cosine-convolved. Apply receiver
             // albedo once, with no donor lookup or recursive reflections.
             V indirect(0);
-            if(giIntensity>0) ReadStaticProbeGI(*captureGI,point,n,indirect);
+            if(captureGI && giIntensity>0) ReadStaticProbeGI(*captureGI,point,n,indirect);
             radiance=material.emission+material.diffuse*(captureDirect(point+bias*n,n)+giIntensity*indirect);
           } else {
             const auto j=index.Find(batch,point,n);

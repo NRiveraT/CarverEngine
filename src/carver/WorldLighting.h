@@ -55,21 +55,32 @@ public:
                                   SkyUpdate& update, const std::string& cachePath = {}, bool cacheOnly=false, bool forceRefresh=false);
 
 private:
+  // Only the region metadata reader may construct a hash-only snapshot.
+  // Keep it private: this variant has no geometry for tracing.
+  friend struct RegionLighting;
+  enum class SnapshotMode { Full, Signatures };
+  WorldLighting(const Scene&,const ChunkMap&,const std::vector<ActorDraw>&,BakeLimits,SnapshotMode);
+  static constexpr uint64_t kRevision=0x434152564552000aull;
   enum class Surface { Rock, Solid, Sheet };
   struct Triangle {
     glm::vec3 a,b,c,airNormal;
     std::array<uint32_t,3> uv;
     uint32_t material;
     Surface surface;
+    bool terrainLayers=false;
+    uint8_t coats=0;
   };
+  struct Visibility { bool gi, reflections; };
   struct Part {
+    Visibility visibility{true,true};
     uint64_t signature=0;
     double area=0;
     glm::mat4 model{1}, inverse{1};
     glm::mat3 normals{1};
     uint32_t first=0, end=0, material=0, batch=0;
     Surface surface{};
-    bool identity=true;
+    bool identity=true, terrainLayers=false;
+    uint8_t coats=0;
   };
   struct Pending {
     const MeshData* mesh;
@@ -77,11 +88,17 @@ private:
     SurfelOwner owner;
     uint32_t material,offset,count,first;
     Surface surface;
-    bool custom, unique;
+    bool custom, unique, terrainLayers;
+    Visibility visibility;
+    uint8_t coats=0;
   };
   struct PlacedPage { Aabb bounds; const Part* part; uint32_t page; };
   std::vector<CaveSdf::PassageSite> passages_;
   std::vector<MaterialInstance> materials_;
+  SnowLayer snow_;
+  CliffLayer cliff_;
+  float contrast_=0;
+  bool layerEmitter_=false;
   BakeCounts counts_;
   std::shared_ptr<const TerrainSnapshot> terrain_;
   size_t triangleCount_=0;
@@ -90,13 +107,13 @@ private:
   std::vector<PlacedPage> placements_;
   BakeTree tree_;
   bool flat_=false, prepared_=false;
-  void Freeze(BakeLimits limits);
+  void Freeze(BakeLimits limits, SnapshotMode mode);
   static Triangle Place(const BakeFace& face,const Part& part);
   Triangle At(const Part& part,uint32_t index) const;
   SurfaceSample SampleMaterial(const Triangle& t,glm::vec3 point,glm::vec3 normal) const;
   std::shared_ptr<const TexturePages> pages_;
   void Add(const MeshData& mesh, const glm::mat4& transform, const MaterialInstance& material, Surface surface, SurfelOwner owner,
-           const std::array<MaterialInstance,6>* faces=nullptr,size_t offset=0,size_t count=0);
+           const std::array<MaterialInstance,6>* faces=nullptr,size_t offset=0,size_t count=0,bool terrainBase=false, Visibility visibility={true,true});
   // Separate keys keep changes to reflection volumes out of the diffuse bake.
   std::shared_ptr<SurfelSet> CachedStaticProbes(const SurfelLighting&,const std::string&,bool force,
       const std::atomic<bool>*,std::atomic<unsigned>*,bool cacheOnly);
@@ -108,8 +125,11 @@ private:
   bool TraceDiffuse(SurfelSet& set,const SurfelLighting& input,const std::atomic<bool>* cancel,
                     std::atomic<unsigned>* progress, const uint64_t* texelSeeds=nullptr,
                     size_t offset=0, size_t total=0, const SunGuide* sunGuide=nullptr) const;
-  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr, const uint8_t* exclude = nullptr, SurfaceSample* hitMaterial=nullptr) const;
-  std::map<SurfelOwner, Part> sources_;
+  bool Trace(size_t node, glm::vec3 p, glm::vec3 direction, glm::vec3 inverse, float& distance, glm::vec3* normal = nullptr, glm::vec3* color = nullptr, bool* insideSolid = nullptr, uint32_t* batch = nullptr, const uint8_t* exclude = nullptr, SurfaceSample* hitMaterial=nullptr, bool reflectionRay=false) const;
+  // Both use the same bounded geometry pages and BVH. Reflection-only
+  // placements never consume GI samples, affect grid bounds or acquire a batch.
+  std::map<SurfelOwner, Part> sources_, reflectionOnly_;
+  Aabb reflectionBounds_;
   Aabb bounds_;
   std::map<uint64_t, Aabb> parts_;
 };

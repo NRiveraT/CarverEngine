@@ -6,6 +6,10 @@
 [[vk::combinedImageSampler]][[vk::binding(0,2)]] Texture3D<float4> fogField : register(t0,space2);
 [[vk::combinedImageSampler]][[vk::binding(0,2)]] SamplerState fogSampler : register(s0,space2);
 #include "fog_read.hlsli"
+[[vk::binding(1,3)]] cbuffer CloudView : register(b1,space3) { float4 cloudLayer,cloudGrid,cloudFootprint; };
+[[vk::combinedImageSampler]][[vk::binding(1,2)]] Texture3D<float4> cloudField : register(t1,space2);
+[[vk::combinedImageSampler]][[vk::binding(1,2)]] SamplerState cloudSampler : register(s1,space2);
+#include "cloud_read.hlsli"
 struct VSOut {
   float4 pos : SV_Position;
   float2 ndc : TEXCOORD0;
@@ -26,5 +30,6 @@ float4 PSMain(VSOut i) : SV_Target0
   float3 dir = normalize(world.xyz / world.w - frame.cameraPos.xyz);
   float d=frame.fogHeight.w;
   float3 color=Fogged(SkyColor(dir,frame),dir,d>0 ? d : frame.fogVolume.x,i.pos.xy);
+  color=ThroughClouds(color,dir,cloudLayer.z,i.pos.xy);
   return float4((frame.shadow.w>0 || frame.skyParams.z>0 || frame.lightAudit.x>0 || frame.fogVolume.y>0) ? DisplayPixel(color,frame.params.x,i.pos.xy) : clamp(color,0,60000),1.0);
 }

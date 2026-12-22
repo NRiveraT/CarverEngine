@@ -10,8 +10,34 @@
 
 namespace cave::carver {
 namespace {
-// Stable across unordered chunk iteration. Bump the revision for sampling changes.
-constexpr uint64_t kRevision = 0x434152564552000aull;
+// Carver has no authored UVs. On layered terrain reuse those three words
+// for interpolated vertex normals without enlarging any triangle pages.
+uint32_t PackTerrainNormal(glm::vec3 n)
+{
+  const float sum=glm::dot(glm::abs(n),glm::vec3(1));
+  if (!(sum>0) || !std::isfinite(sum)) return 0;
+  n/=sum;
+  glm::vec2 p(n);
+  if (n.z<0) p={(1-std::abs(n.y))*(n.x<0?-1.f:1.f),(1-std::abs(n.x))*(n.y<0?-1.f:1.f)};
+  return glm::packSnorm2x16(p);
+}
+// The layered variant stores two octahedral normal components and two
+// coverage weights. Keep the same page footprint as the ordinary rock path.
+uint32_t PackCoated(const Vertex& v)
+{
+  const auto p=glm::unpackSnorm2x16(PackTerrainNormal(v.normal));
+  const auto w=glm::unpackHalf2x16(v.texcoord);
+  return (glm::packSnorm4x8(glm::vec4(p,0,0))&0xffffu) | glm::packUnorm4x8(glm::vec4(0,0,w));
+}
+glm::vec3 TerrainNormal(uint32_t bits,bool coated)
+{
+  const auto p=coated ? glm::vec2(glm::unpackSnorm4x8(bits)) : glm::unpackSnorm2x16(bits);
+  glm::vec3 n(p,1-std::abs(p.x)-std::abs(p.y));
+  const float t=std::max(0.f,-n.z);
+  n.x+=n.x<0?t:-t;
+  n.y+=n.y<0?t:-t;
+  return glm::normalize(n);
+}
 // Project along the dominant ray axis. Adjacent triangles evaluate a shared
 // edge with the same two projected endpoints, even with opposite winding.
 bool HitBothSides(glm::dvec3 origin, glm::dvec3 ray, glm::dvec3 a,
@@ -63,25 +89,47 @@ uint64_t Checksum(uint64_t signature, const SkyVolume& volume)
 }  // namespace
 
 WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks, const std::vector<ActorDraw>& actors,BakeLimits limits)
+    : WorldLighting(scene,chunks,actors,limits,SnapshotMode::Full) {}
+
+WorldLighting::WorldLighting(const Scene& scene,const ChunkMap& chunks,const std::vector<ActorDraw>& actors,
+                             BakeLimits limits,SnapshotMode mode)
 {
   // Resolve the regular scene CSG cache once, before counting any bake data.
   const auto geometry=scene.Geometry();
   pages_ = scene.materials.Pages();
+  snow_ = scene.materials.ResolveSnow(*pages_);
+  cliff_ = scene.materials.ResolveCliff(*pages_);
+  contrast_=glm::clamp(scene.materials.terrainContrast,0.f,1.f);
   const auto rock = scene.materials.Resolve(scene.materials.rock,{.42f,.40f,.37f},Projection::Triplanar,0,glm::mat4(1),*pages_);
   PaintField paint;
   for (const auto& stamp:scene.rockPaint) if (!paint.Add(stamp)) break;
   for (const auto& [key, chunk] : chunks) {
+    if (chunk.mesh.indices.empty()) continue;
+    if (chunk.palette.Active()) {
+      // Coverage already includes paint. Keep one owner per chunk and put
+      // its assigned materials immediately after the base in the snapshot.
+      Add(chunk.mesh,glm::mat4(1),rock,Surface::Rock,{SurfelSource::Carver,0,key.x,key.y,key.z},nullptr,0,0,true);
+      auto& draw=pending_.back();
+      draw.terrainLayers=true;
+      for (const auto& name:chunk.palette.names) if (!name.empty()) {
+        if (materials_.size()>=65536) throw std::length_error("Bake material budget exceeded");
+        materials_.push_back(scene.materials.TerrainCoat(name,*pages_));
+        ++draw.coats;
+      }
+      continue;
+    }
     auto runs=PaintRuns(chunk.mesh,paint,chunk.terrainSlots);
-    if (runs.empty()) Add(chunk.mesh,glm::mat4(1),rock,Surface::Rock,{SurfelSource::Carver,0,key.x,key.y,key.z});
+    if (runs.empty()) Add(chunk.mesh,glm::mat4(1),rock,Surface::Rock,{SurfelSource::Carver,0,key.x,key.y,key.z},nullptr,0,0,true);
     for (const auto& run:runs) {
       auto mat=run.slot.empty()?rock:scene.materials.Resolve(run.slot,{.42f,.40f,.37f},Projection::Triplanar,0,glm::mat4(1),*pages_);
-      Add(chunk.mesh,glm::mat4(1),mat,Surface::Rock,{SurfelSource::Carver,run.first,key.x,key.y,key.z},nullptr,run.first,run.count);
+      Add(chunk.mesh,glm::mat4(1),mat,Surface::Rock,{SurfelSource::Carver,run.first,key.x,key.y,key.z},nullptr,run.first,run.count,run.slot.empty());
     }
   }
   // CSG vertices are already in world space. Cutters contribute only the
   // exposed cut faces returned by Manifold, never their original solids.
   for (const auto& object : scene.objects) {
-    if (!object.Baked() || !object.castShadows || IsSkinned(scene,object.model)) continue;
+    const Visibility visibility{object.affectsGI,object.visibleInReflectionProbes};
+    if (!object.Baked() || (!visibility.gi && !visibility.reflections) || IsSkinned(scene,object.model)) continue;
     const bool standalone = object.brushType == BrushType::Standalone;
     if (standalone && !object.model.empty()) {
       const auto* asset=FindModel(scene,object.model);
@@ -93,7 +141,7 @@ WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks, const s
         const auto& name=object.SlotName(slot.key,slot.material);
         auto response=scene.materials.Resolve(name,object.albedo.rgb,Projection::Authored,0,model,*pages_);
         Add(*asset->Geometry(),model,response,Surface::Solid,{SurfelSource::Standalone,object.id,slotIndex++},
-            nullptr,offset,slot.count);
+            nullptr,offset,slot.count,false,visibility);
         offset+=slot.count;
       }
       continue;
@@ -104,7 +152,7 @@ WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks, const s
     if (standalone)
       Add(UnitMesh(object.shape), ToMatrix(object.transform), material,
           object.shape == PrimitiveShape::Plane ? Surface::Sheet : Surface::Solid,
-          {SurfelSource::Standalone, object.id});
+          {SurfelSource::Standalone, object.id},nullptr,0,0,false,visibility);
     else if (auto it = geometry->surfaces.find(object.id); it != geometry->surfaces.end()) {
       std::array<MaterialInstance,6> faces;
       const bool custom=object.faceMaterials.Any();
@@ -113,31 +161,32 @@ WorldLighting::WorldLighting(const Scene& scene, const ChunkMap& chunks, const s
         faces[f]=slot.empty() ? material : scene.materials.Resolve(slot,object.albedo.rgb,
             Projection::Dominant,int(object.shape),glm::mat4(1),*pages_);
       }
-      Add(*it->second,glm::mat4(1),material,Surface::Solid,{SurfelSource::CSG,object.id},custom ? &faces : nullptr);
+      Add(*it->second,glm::mat4(1),material,Surface::Solid,{SurfelSource::CSG,object.id},custom ? &faces : nullptr,0,0,false,visibility);
     }
   }
-  int component=0;
+  int component=0, reflectionComponent=0;
   for (const auto& draw:actors) {
-    if (draw.mobility==Mobility::Movable || !draw.castShadows || IsSkinned(scene,draw.modelAsset)) continue;
-    ++component;
-    SurfelOwner owner{SurfelSource::Standalone,draw.instance,0,component};
+    const Visibility visibility{draw.affectsGI,draw.visibleInReflectionProbes};
+    if (draw.mobility==Mobility::Movable || (!visibility.gi && !visibility.reflections) || IsSkinned(scene,draw.modelAsset)) continue;
+    const int ordinal=visibility.gi ? ++component : -(++reflectionComponent);
+    SurfelOwner owner{SurfelSource::Standalone,draw.instance,0,ordinal};
     if (draw.modelAsset.empty()) {
       auto mat=scene.materials.Resolve(draw.material,draw.albedo,Projection::Primitive,int(draw.shape),draw.model,*pages_);
-      Add(UnitMesh(draw.shape),draw.model,mat,draw.shape==PrimitiveShape::Plane ? Surface::Sheet : Surface::Solid,owner);
+      Add(UnitMesh(draw.shape),draw.model,mat,draw.shape==PrimitiveShape::Plane ? Surface::Sheet : Surface::Solid,owner,nullptr,0,0,false,visibility);
     } else if (const auto* asset=FindModel(scene,draw.modelAsset); asset && asset->Geometry()) {
       size_t offset=0;
       int slotIndex=0;
       for (const auto& slot:asset->slots) {
         auto mat=scene.materials.Resolve(draw.material.empty()?slot.material:draw.material,draw.albedo,Projection::Authored,0,draw.model,*pages_);
-        Add(*asset->Geometry(),draw.model,mat,Surface::Solid,{SurfelSource::Standalone,draw.instance,slotIndex++,component},nullptr,offset,slot.count);
+        Add(*asset->Geometry(),draw.model,mat,Surface::Solid,{SurfelSource::Standalone,draw.instance,slotIndex++,ordinal},nullptr,offset,slot.count,false,visibility);
         offset+=slot.count;
       }
     }
   }
-  Freeze(limits);
+  Freeze(limits,mode);
 }
 void WorldLighting::Add(const MeshData& mesh, const glm::mat4& transform, const MaterialInstance& material, Surface surface, SurfelOwner owner,
-                        const std::array<MaterialInstance,6>* faces,size_t offset,size_t count)
+                        const std::array<MaterialInstance,6>* faces,size_t offset,size_t count,bool terrainBase,Visibility visibility)
 {
   if(!count && offset) return;
   if(offset>mesh.indices.size() || count>mesh.indices.size()-offset)
@@ -155,7 +204,7 @@ void WorldLighting::Add(const MeshData& mesh, const glm::mat4& transform, const 
     if(!std::isfinite(transform[i][j])) throw std::invalid_argument("Non-finite bake transform");
   const auto index=uint32_t(materials_.size());
   for(int i=0;i<(faces?6:1);++i) materials_.push_back(faces?(*faces)[i]:material);
-  pending_.push_back({&mesh,transform,owner,index,uint32_t(offset),uint32_t(count),0,surface,faces!=nullptr,false});
+  pending_.push_back({&mesh,transform,owner,index,uint32_t(offset),uint32_t(count),0,surface,faces!=nullptr,false,terrainBase && (snow_.Enabled() || cliff_.Enabled()),visibility});
   counts_.placed+=count/3;
   if(owner.source==SurfelSource::Carver) counts_.terrain+=count/3;
   else if(owner.source==SurfelSource::CSG) counts_.csg+=count/3;
@@ -170,7 +219,7 @@ void WorldLighting::Add(const MeshData& mesh, const glm::mat4& transform, const 
 WorldLighting::Triangle WorldLighting::Place(const BakeFace& f,const Part& part)
 {
   auto point=[&](glm::vec3 p){return part.identity?p:glm::vec3(part.model*glm::vec4(p,1));};
-  Triangle t{point(f.a),point(f.b),point(f.c),{},f.uv,part.material+f.face,part.surface};
+  Triangle t{point(f.a),point(f.b),point(f.c),{},f.uv,part.material+f.face,part.surface,part.terrainLayers,part.coats};
   // Canonical world endpoints, including the UV permutation, preserve the
   // watertight shared-edge test across pages and mirrored placements.
   auto sortPair=[&](glm::vec3& a,glm::vec3& b,int i,int j) {
@@ -190,18 +239,21 @@ WorldLighting::Triangle WorldLighting::Place(const BakeFace& f,const Part& part)
   return t;
 }
 
-void WorldLighting::Freeze(BakeLimits limits)
+void WorldLighting::Freeze(BakeLimits limits, SnapshotMode mode)
 {
+  const bool full=mode==SnapshotMode::Full;
   auto& plan=counts_;
   // The source pointers live only during this editor-thread pass. No mesh or
   // scene is borrowed by the worker. A slot's material is per placement.
-  using Key=std::tuple<const MeshData*,uint32_t,uint32_t,bool>;
+  using Key=std::tuple<const MeshData*,uint32_t,uint32_t,bool,bool,bool>;
   std::map<Key,uint32_t> ranges;
   constexpr auto capacity=BakePages::capacity;
   for(auto& draw:pending_) {
-    auto [it,inserted]=ranges.try_emplace({draw.mesh,draw.offset,draw.count,draw.custom},uint32_t(plan.pages));
+    const bool projected=draw.terrainLayers ||
+      (draw.surface==Surface::Rock && materials_[draw.material].params.variation.y<0);
+    auto [it,inserted]=ranges.try_emplace({draw.mesh,draw.offset,draw.count,draw.custom,projected,draw.coats!=0},uint32_t(plan.pages));
     draw.first=it->second;
-    draw.unique=inserted;
+    draw.unique=full && inserted;
     const auto pages=(draw.count/3+capacity-1)/capacity;
     plan.references+=pages;
     if(inserted) {
@@ -211,28 +263,37 @@ void WorldLighting::Freeze(BakeLimits limits)
   }
   // All products below use 64-bit counters bounded above by Add().
   plan.ranges=pending_.size();
-  plan.materials=materials_.capacity()*sizeof(MaterialInstance);
+  plan.materials=materials_.capacity()*sizeof(MaterialInstance)+(snow_.Enabled()?sizeof(SnowLayer):0)+
+                 (cliff_.Enabled()?sizeof(CliffLayer):0);
   plan.textures=pages_->pixels.capacity();
   plan.acceleration=BakeTree::Bytes(plan.references)+BakeTree::LocalBytes(plan.unique);
   plan.metadata=plan.materials+pending_.capacity()*sizeof(Pending)+plan.ranges*640+
       plan.pages*224+plan.references*(sizeof(PlacedPage)+BakeTree::Bytes(1))+BakePages::Cost(capacity);
   flat_=limits.flatReference;
-  storage_.Allocate(plan,limits);
-  placements_.reserve(plan.references);
+  if (full) {
+    storage_.Allocate(plan,limits);
+    placements_.reserve(plan.references);
+  } else if (plan.metadata>std::min(limits.resident,BakeLimits{}.resident)) {
+    throw std::length_error("Lighting signatures exceed the metadata budget.");
+  }
   for(const auto& draw:pending_) {
     const auto& mesh=*draw.mesh;
     Part part;
+    part.visibility=draw.visibility;
     part.model=draw.model;
     part.identity=draw.model==glm::mat4(1);
     part.inverse=glm::inverse(draw.model);
     part.normals=glm::transpose(glm::mat3(part.inverse));
     part.material=draw.material;
     part.surface=draw.surface;
+    part.terrainLayers=draw.terrainLayers;
+    part.coats=draw.coats;
     part.first=draw.first;
     part.end=draw.count/3;
     uint64_t hash=Mix(kRevision,uint64_t(part.surface));
-    for(int f=0;f<(draw.custom?6:1);++f) {
+    for(int f=0;f<(draw.custom?6:1+draw.coats);++f) {
       const auto& mat=materials_[draw.material+f];
+      if (draw.coats && f) layerEmitter_|=glm::any(glm::greaterThan(glm::vec3(mat.params.emission),glm::vec3(0)));
       for(auto byte:std::bit_cast<std::array<unsigned char,sizeof(mat.params)>>(mat.params)) hash=Mix(hash,byte);
       for(int i=0;i<4;++i) {
         const int layer=mat.params.layers[i];
@@ -241,7 +302,29 @@ void WorldLighting::Freeze(BakeLimits limits)
       }
       if(draw.custom) hash=Mix(hash,mesh.faceCounts[f]);
     }
-    auto [it,inserted]=sources_.try_emplace(draw.owner);
+    if (part.terrainLayers) {
+      hash=Mix(Mix(hash,0x434f41540001ull+part.coats),std::bit_cast<uint32_t>(contrast_));
+      auto hashLayer=[&](const auto& layer) {
+        const auto& params=layer.surface.params;
+        layerEmitter_|=glm::any(glm::greaterThan(glm::vec3(params.emission),glm::vec3(0)));
+        for (auto byte:std::bit_cast<std::array<unsigned char,sizeof(params)>>(params)) hash=Mix(hash,byte);
+        for (int i=0;i<4;++i) {
+          hash=Mix(hash,std::bit_cast<uint32_t>(layer.limits[i]));
+          if (params.layers[i]>=0) hash=Mix(hash,pages_->hashes.at(params.layers[i]));
+        }
+      };
+      if (cliff_.Enabled()) {
+        hash=Mix(hash,0x434c49464601ull); // cliff mask revision
+        hashLayer(cliff_);
+      }
+      if (snow_.Enabled()) hashLayer(snow_);
+    }
+    // An assigned scree or stone material uses the same interpolated
+    // triplanar orientation as the visible mesh, without automatic layers.
+    const bool projected=part.terrainLayers ||
+      (part.surface==Surface::Rock && materials_[part.material].params.variation.y<0);
+    auto& owners=draw.visibility.gi ? sources_ : reflectionOnly_;
+    auto [it,inserted]=owners.try_emplace(draw.owner);
     if(!inserted) throw std::invalid_argument("Duplicate bake owner");
     uint32_t face=0;
     size_t endFace=mesh.faceCounts[0];
@@ -258,6 +341,8 @@ void WorldLighting::Freeze(BakeLimits limits)
         const auto& a=vertex(0); const auto& b=vertex(1); const auto& c=vertex(2);
         BakeFace f{a.position,b.position,c.position,a.normal+b.normal+c.normal,
                    {a.texcoord,b.texcoord,c.texcoord},face};
+        if (part.coats) f.uv={PackCoated(a),PackCoated(b),PackCoated(c)};
+        else if (projected) f.uv={PackTerrainNormal(a.normal),PackTerrainNormal(b.normal),PackTerrainNormal(c.normal)};
         const auto t=Place(f,part);
         if(draw.unique) {
           // Canonicalize identity pages once. Most bake queries traverse
@@ -272,7 +357,7 @@ void WorldLighting::Freeze(BakeLimits limits)
           if(!glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e15f))))
             throw std::invalid_argument("Unsafe bake vertex");
         if(t.airNormal==glm::vec3(0)) continue;
-        ++triangleCount_;
+        if(draw.visibility.gi) ++triangleCount_;
         hash=MixPoint(hash,t.airNormal);
         for(auto uv:t.uv) hash=Mix(hash,uv);
         for(auto v:{t.a,t.b,t.c}) { bounds.Expand(v); hash=MixPoint(hash,v); }
@@ -281,13 +366,16 @@ void WorldLighting::Freeze(BakeLimits limits)
       if(draw.unique) storage_.Append(std::move(data));
       if(!bounds.Valid()) continue;
       box.Expand(bounds);
-      placements_.push_back({bounds,&it->second,part.first+start/capacity});
+      if (full) placements_.push_back({bounds,&it->second,part.first+start/capacity});
     }
-    if(!box.Valid()) { sources_.erase(it); continue; }
+    if(!box.Valid()) { owners.erase(it); continue; }
     part.signature=hash;
     it->second=part;
-    parts_[hash]=box;
-    bounds_.Expand(box);
+    if (draw.visibility.reflections) reflectionBounds_.Expand(box);
+    if (draw.visibility.gi) {
+      parts_[hash]=box;
+      bounds_.Expand(box);
+    } else it->second.batch=UINT32_MAX;
   }
   uint32_t batch=0;
   for(auto& [key,part]:sources_) part.batch=batch++;
@@ -313,12 +401,49 @@ bool WorldLighting::Prepare(const std::atomic<bool>* cancel)
 SurfaceSample WorldLighting::SampleMaterial(const Triangle& t,glm::vec3 point,glm::vec3 normal) const
 {
   glm::vec2 uv(0);
-  if (t.uv[0] || t.uv[1] || t.uv[2]) {
-    const glm::vec2 coords[]={glm::unpackHalf2x16(t.uv[0]),glm::unpackHalf2x16(t.uv[1]),glm::unpackHalf2x16(t.uv[2])};
+  const bool projected=t.terrainLayers ||
+    (t.surface==Surface::Rock && materials_[t.material].params.variation.y<0);
+  if (projected || t.uv[0] || t.uv[1] || t.uv[2]) {
     const auto u=t.b-t.a, v=t.c-t.a, d=point-t.a, cross=glm::cross(u,v);
     const float inv=1.f/glm::dot(cross,cross);
     const float b=glm::dot(glm::cross(d,v),cross)*inv;
     const float c=glm::dot(glm::cross(u,d),cross)*inv;
+    if (projected) {
+      auto unpack=[&](int i){ return TerrainNormal(t.uv[i],t.coats!=0); };
+      const auto n=unpack(0)*(1-b-c)+unpack(1)*b+unpack(2)*c;
+      if (glm::dot(n,n)>1e-12f) normal=glm::normalize(n);
+      if (!t.terrainLayers) return materials_[t.material].Evaluate(*pages_,point,normal);
+      const auto w=TerrainWeights(cliff_,snow_,point,normal.y);
+      DiffuseTerms terms;
+      auto base=materials_[t.material].Evaluate(*pages_,point,normal,{},&terms);
+      auto blend=[&](const MaterialInstance& layer,float weight) {
+        if (weight<=0) return;
+        DiffuseTerms shaded;
+        const auto sample=layer.Evaluate(*pages_,point,normal,{},&shaded);
+        weight=TerrainBlendWeight(weight,terms.height,shaded.height,contrast_);
+        terms.height=glm::mix(terms.height,shaded.height,weight);
+        terms.base=glm::mix(terms.base,shaded.base,weight);
+        if (weight>=1.f) base.covered=sample.covered;
+        terms.ao=glm::mix(terms.ao,shaded.ao,weight);
+        terms.metal=glm::mix(terms.metal,shaded.metal,weight);
+        base.emission=glm::mix(base.emission,sample.emission,weight);
+      };
+      if (w.y<1) blend(cliff_.surface,w.x);
+      blend(snow_.surface,w.y);
+      if (t.coats) {
+        auto masks=[&](int i) {
+          const auto v=glm::unpackUnorm4x8(t.uv[i]);
+          return glm::vec2(v.z,v.w);
+        };
+        auto a=glm::clamp(masks(0)*(1-b-c)+masks(1)*b+masks(2)*c,0.f,1.f);
+        if (a.x+a.y>=.9995f) a.x=1-a.y;
+        blend(materials_[t.material+1],glm::clamp(a.x/std::max(1-a.y,1e-7f),0.f,1.f));
+        if (t.coats>1) blend(materials_[t.material+2],a.y);
+      }
+      base.diffuse=terms.base*terms.ao*(1.f-terms.metal);
+      return base;
+    }
+    const glm::vec2 coords[]={glm::unpackHalf2x16(t.uv[0]),glm::unpackHalf2x16(t.uv[1]),glm::unpackHalf2x16(t.uv[2])};
     uv=coords[0]*(1-b-c)+coords[1]*b+coords[2]*c;
   }
   return materials_[t.material].Evaluate(*pages_,point,normal,uv);
@@ -366,6 +491,7 @@ bool WorldLighting::NearSurface(const Aabb& box) const
   auto overlaps=[&](const Aabb& b){return b.Overlaps(box);};
   return tree_.Walk(overlaps,[&](auto i){
     const auto& placed=placements_[i];
+    if(!placed.part->visibility.gi) return false;
     if(!placed.part->identity) return true; // world placement bounds already overlap
     return storage_.Get(placed.page).tree.Walk(overlaps,[](auto){return true;});
   });
@@ -390,14 +516,15 @@ bool Intersects(const Aabb& box,glm::vec3 p,glm::vec3 d,glm::vec3 inv,float dist
 }
 
 bool WorldLighting::Trace(size_t,glm::vec3 p,glm::vec3 d,glm::vec3 inv,float& distance,
-    glm::vec3* normal,glm::vec3* color,bool* insideSolid,uint32_t* batch,const uint8_t* exclude,SurfaceSample* hitMaterial) const
+    glm::vec3* normal,glm::vec3* color,bool* insideSolid,uint32_t* batch,const uint8_t* exclude,SurfaceSample* hitMaterial,bool reflectionRay) const
 {
   bool found=false;
   auto world=[&](const Aabb& b){return Intersects(b,p,d,inv,distance);};
   tree_.Walk(world,[&](auto index){
     const auto& placed=placements_[index];
     const auto& part=*placed.part;
-    if(exclude && exclude[part.batch]) return false;
+    if(!(reflectionRay ? part.visibility.reflections : part.visibility.gi)) return false;
+    if(exclude && part.visibility.gi && exclude[part.batch]) return false;
     const auto& page=storage_.Get(placed.page);
     // Only the bounds test uses local coordinates. Never normalize the
     // transformed direction: t remains a distance in world ray units.

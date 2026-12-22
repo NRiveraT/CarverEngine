@@ -6,6 +6,9 @@
 
 #include <carver/Sdf.h>
 #include <live/EditorUi.h>
+#include <live/LiveEditor.h>
+#include <carver/PrimitiveResize.h>
+#include <carver/Terrain.h>
 
 #include <im3d.h>
 #include <imgui.h>
@@ -57,14 +60,16 @@ void CarverEditor::PlaceItems(App&, std::vector<PlaceItem>& items)
   ShapePlaceItems(items);
 }
 
-bool CarverEditor::RaycastSurface(App&, const glm::vec3& ro, const glm::vec3& rd, float& t)
+bool CarverEditor::RaycastSurface(App& app, const glm::vec3& ro, const glm::vec3& rd, float& t)
 {
   const auto sdf = mesher_.LastSdf();
-  return sdf && sdf->Raycast(ro, rd, 500.0f, t);
+  return !app.EditorRockHidden() && sdf && sdf->Raycast(ro, rd, app.camera.Orthographic()?app.camera.farZ:500.f, t);
 }
 
-std::string CarverEditor::Status(App&)
+std::string CarverEditor::Status(App& app)
 {
+  if (!app.scene.geometryError.empty()) return app.scene.geometryError;
+  if (!levelMessage_.empty()) return levelMessage_;
   if (mesher_.Busy() || layoutRevision_ != requestedRevision_) return "Regenerating cave...";
   return mesher_.Error();
 }
@@ -81,8 +86,23 @@ bool CarverEditor::PlaceUpdate(App& app)
   app.PlacementRay(ro, rd);
   const auto sdf = mesher_.LastSdf();
   float t = 0.0f;
-  const bool hit = sdf && sdf->Raycast(ro, rd, 500.0f, t);
+  const bool hit = !app.EditorRockHidden() && sdf && sdf->Raycast(ro, rd, app.camera.Orthographic()?app.camera.farZ:500.f, t);
   const glm::vec3 at = hit ? ro + rd * t : ro + rd * 20.0f;
+  const std::string id = app.placing;
+  ShapePreset preset = ShapePreset::Empty;
+  const bool shape=ShapePresetFromId(id,preset);
+  // Attached openings, passages and wall paths still require a host.
+  const bool free=precisionEditor_ && (id=="cave.chamber" || (shape && preset>=ShapePreset::Box));
+  const bool numeric=free && app.placeNow && precisionEditor_->precision_.numeric &&
+                       precisionEditor_->precision_.numericItem==id;
+  glm::vec3 anchor;
+  const bool precise=free && precisionEditor_->PrecisionPlacement(app,ro,rd,anchor);
+  if (free && !precise && (precisionEditor_->precision_.plane || app.camera.Orthographic())) {
+    if (now) status_="The workplane is outside the view or edge-on.";
+    app.placeNow=false;
+    app.placeAtPixels=glm::vec2(-1.f);
+    return true;
+  }
   const glm::vec3 mark = at - rd * 0.2f;  // points just off the surface (not lost in it)
   // The element whose space the hit is in (a step back towards the camera, off the surface).
   const uint32_t element = hit ? sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f)) : 0;
@@ -93,12 +113,13 @@ bool CarverEditor::PlaceUpdate(App& app)
   bool keep = false;  // a step of a multi-click tool (the passage's first chamber)
   Im3d::PushColor(kGhost);
   Im3d::PushSize(Px(2.0f));
-  const std::string id = app.placing;
-  ShapePreset preset = ShapePreset::Empty;
   if (id == "cave.chamber") {
     Chamber c;
-    if (!hit && layout_.background==Background::Empty) c.shell.mode=RockMode::Exposed;
-    if (hit) {
+    if ((!hit || precise) && layout_.background==Background::Empty) c.shell.mode=RockMode::Exposed;
+    if (precise) {
+      c.pos=anchor;
+      if (precisionEditor_->precision_.plane) c.up=precisionEditor_->WorkAxes(app)[1];
+    } else if (hit) {
       float down = 0.0f;
       const glm::vec3 from = at - rd * 0.3f;
       c.pos = sdf->Raycast(from, glm::vec3(0, -1, 0), 100.0f, down) ? from - glm::vec3(0, down, 0) : at;
@@ -187,8 +208,26 @@ bool CarverEditor::PlaceUpdate(App& app)
       NoTarget(hit, mark);
       keep = now;  // only on a passage
     }
-  } else if (ShapePresetFromId(id, preset)) {
-    const Shape s = ShapeAtRay(app, preset, ro, rd);
+  } else if (shape) {
+    Shape s = precise ? MakeShapePreset(preset) : ShapeAtRay(app, preset, ro, rd);
+    if (precise) {
+      s.pos=anchor;
+      if (preset==ShapePreset::SurfacePath) {
+        s=SurfacePathAt(anchor,sdf?sdf->Land():nullptr,true,layout_.params.voxelSize);
+        s.pos=anchor;
+      } else if (!s.IsTerrain()) {
+        const auto axes=precisionEditor_->WorkAxes(app);
+        s.rotationDeg=EulerDegFromRotation(axes);
+        if (layout_.background==Background::Empty &&
+            (numeric || precisionEditor_->precision_.plane || app.camera.Orthographic() || !hit)) s.mode=ShapeMode::Fill;
+        if (s.primitives.size()==1) {
+          auto& p=s.primitives.front();
+          if (numeric) SetPrimitiveExtents(p,.5f*precisionEditor_->precision_.dimensions);
+          // Presets can offset their own primitive, e.g. the cylinder.
+          s.pos-=axes*p.pos;
+        }
+      }
+    }
     DrawShapeGhost(s);
     if (now) {
       AddShape(app, s);
@@ -199,6 +238,7 @@ bool CarverEditor::PlaceUpdate(App& app)
   Im3d::PopColor();
 
   if (!now) return true;
+  if (numeric) precisionEditor_->precision_.numeric=false;
   if (click) app.clickConsumed = true;
   if (placed) {
     app.focusOwner = this;

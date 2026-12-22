@@ -23,6 +23,17 @@ struct SunSky {
 };
 BOOST_DESCRIBE_STRUCT(SunSky, (), (azimuthDeg, elevationDeg, sunColor, sunIntensity, skyTop, skyHorizon, ground))
 
+// A world-space horizontal cloud layer. Distances are metres, wind is
+// the X/Z velocity in metres per second. Defaults preserve older skies.
+struct CloudLayer {
+  bool enabled=false;
+  float base=35.f, thickness=18.f, size=44.f;
+  float coverage=.46f, density=.72f, reach=480.f;
+  glm::vec2 wind{.5f,.1f};
+  int quality=1, seed=11;
+};
+BOOST_DESCRIBE_STRUCT(CloudLayer, (), (enabled,base,thickness,size,coverage,density,reach,wind,quality,seed))
+
 struct FogZone {
   static constexpr size_t limit=4;
   uint32_t id=0;
@@ -67,6 +78,7 @@ struct RenderSettings {
   bool autoReflections=true, screenReflections=false;
   std::vector<ReflectionProbe> reflectionProbes;
   SunSky sun;
+  CloudLayer clouds;
   float ambient = 0.3f;      // hemisphere ambient strength
   float exposure = 0.8f;
   Color3 fogColor{{0.05f, 0.06f, 0.07f}};
@@ -113,7 +125,7 @@ struct RenderSettings {
   float secondBounce = 1.f;
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
-BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, grade, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
                                            shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake, probeRays, probeBounces, probeSpacingCm, autoBakeProbes, probeFireflyClamp))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and

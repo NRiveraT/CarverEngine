@@ -26,7 +26,7 @@ struct LevelHierarchy {
     ValidateLevelLinks(scene.organization,valid);
   }
   void Compact() {
-    std::erase_if(scene.organization,[](const auto& l){return !l.group && !l.parent && l.folder.empty();});
+    std::erase_if(scene.organization,[](const auto& l){return !l.group && !l.parent && !l.prototype && l.folder.empty();});
   }
   bool ParentTo(const LevelSelection& set,LevelKey parent) {
     auto links=scene.organization;
@@ -81,6 +81,7 @@ struct LevelHierarchy {
       auto copy=r;
       copy.key=ids.at(r.key);
       if (ids.contains(r.parent)) copy.parent=ids.at(r.parent);
+      if (ids.contains(r.prototype)) copy.prototype=ids.at(r.prototype);
       if (r.group) {
         if (!groups.contains(r.group)) groups[r.group]=NewGroup();
         copy.group=groups[r.group];

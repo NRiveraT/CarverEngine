@@ -33,8 +33,8 @@ void RegisterFields(std::vector<BoardField>& fields, const std::string& owner,
               if (path == "intensity") f = std::clamp(f,0.f,100000.f);
               if (path == "range" || path == "seconds") f = std::max(.01f,f);
               if (path == "fovDeg") f = std::clamp(f,1.f,175.f);
-              if (path == "spotAngleDeg") f = std::clamp(f,1.f,89.f);
-              if (path == "spotSoftness") f = std::clamp(f,.001f,1.f);
+              if (path == "spotAngleDeg") f = std::clamp(f,1.f,LightSettings::maxSpotAngle);
+              if (path == "spotSoftness") f = std::clamp(f,0.f,1.f);
               if (path == "emitterRadius") f = std::clamp(f,0.f,.5f);
               v = f;
             }

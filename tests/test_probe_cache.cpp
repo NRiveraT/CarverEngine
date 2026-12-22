@@ -60,6 +60,44 @@ struct ProbeLevel {
 };
 } // namespace
 
+TEST_CASE("Shadow maps, static GI and reflection visibility are independent") {
+  ProbeLevel level;
+  level.input.sunlight=level.input.skyTop=level.input.skyHorizon=glm::vec3(0);
+  level.Add({0,0,1.5f},{2,2,.2f});
+  auto& o=level.scene.objects.back();
+  auto& lamp=level.scene.materials.entries.emplace_back();
+  lamp.name="Flame";
+  lamp.emission.rgb={1,0,0};
+  lamp.emissionStrength=4;
+  o.material=lamp.name;
+  o.castShadows=false;
+  auto bright=[](const SurfelSet& set) {
+    const auto& pixels=set.reflections->data;
+    return std::any_of(pixels.begin()+ReflectionField::header,pixels.end(),[](const auto& v){return v.x>=3.9f;});
+  };
+  auto both=level.Open();
+  REQUIRE(bright(*both));
+  o.castShadows=true;
+  auto shadow=level.Open();
+  CHECK(shadow->probeCacheState==State::Loaded);
+  CHECK(shadow->reflectionCacheState==State::Loaded);
+  o.visibleInReflectionProbes=false;
+  auto gi=level.Open();
+  CHECK(gi->probeCacheState==State::Loaded);
+  CHECK(gi->reflectionCacheState==State::Saved);
+  CHECK_FALSE(bright(*gi));
+  o.affectsGI=false;
+  auto neither=level.Open();
+  CHECK(neither->probeCacheState==State::Saved);
+  CHECK_FALSE(bright(*neither));
+  o.visibleInReflectionProbes=true;
+  auto mirror=level.Open();
+  CHECK(mirror->probeCacheState==State::Loaded);
+  CHECK(mirror->reflectionCacheState==State::Saved);
+  CHECK(bright(*mirror));
+  CHECK(level.Open()->reflectionCacheState==State::Loaded);
+}
+
 TEST_CASE("Static probe cache reloads both fields and separates reflection edits from GI") {
   ProbeLevel level;
   const auto first=level.Open();

@@ -1,6 +1,9 @@
 #include "LiveEditor.h"
 #include <engine/scene/BlockResize.h>
 #include <engine/scene/Picking.h>
+#include <carver_ui/CarverEditor.h>
+#include <glm/gtx/intersect.hpp>
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 
@@ -35,8 +38,10 @@ void Outline(App& app, glm::vec3 center, glm::vec3 size, glm::mat3 axes, ImU32 c
 }
 }  // namespace
 
+#include "Precision.inl"
+
 // A click keeps unit dimensions. Dragging in the view sizes the footprint.
-bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin)
+bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin, bool precise)
 {
   if (begin) {
     footprint_ = footprintEnd_ = point;
@@ -46,15 +51,26 @@ bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool
   glm::vec3 origin, direction;
   app.CursorRay(origin, direction);
   const auto mouse = ImGui::GetMouseDragDelta(0);
-  if (std::abs(direction.y) > .001f && (mouse.x != 0 || mouse.y != 0)) {
-    const float t = (footprint_.y - origin.y) / direction.y;
-    if (t > 0 && t < 500) footprintEnd_ = origin + direction * t;
+  const auto axes = WorkAxes(app);
+  const float dot = glm::dot(axes[1],direction);
+  bool feature = false;
+  if (mouse.x != 0 || mouse.y != 0) {
+    if (precise && precision_.target != PrecisionState::Grid && app.view.snap != ImGui::GetIO().KeyCtrl) {
+      // PlacementInput has already resolved the hovered feature. Project
+      // onto the starting plane so a drag cannot change the base height.
+      const auto h=point-footprint_;
+      footprintEnd_=point-axes[1]*glm::dot(axes[1],h);
+      feature=true;
+    } else if (std::abs(dot) > .001f) {
+      const float t = glm::dot(footprint_ - origin,axes[1]) / dot;
+      if (t >= 0 && t <= app.camera.farZ) footprintEnd_ = origin + direction * t;
+    }
   }
-  const auto delta = footprintEnd_ - footprint_;
+  const auto delta = glm::transpose(axes)*(footprintEnd_ - footprint_);
   if (glm::length(delta) > .05f) {
-    const glm::vec3 span{Snap(app, delta.x), 0, Snap(app, delta.z)};
+    const glm::vec3 span{feature?delta.x:Snap(app, delta.x), 0, feature?delta.z:Snap(app, delta.z)};
     size = glm::max(glm::abs(span), glm::vec3(.1f, 1, .1f));
-    point = footprint_ + span * .5f;
+    point = footprint_ + axes*span * .5f;
   } else point = footprint_;
   layingFootprint_ = ImGui::IsMouseDown(0);
   return !layingFootprint_;
@@ -63,6 +79,10 @@ bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool
 void LiveEditor::BlockTool(App& app)
 {
   if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (auto* object=SelectedObject(app); drag_.axis>=0 && object && handleObjectId_==object->id) {
+      object->transform.position=drag_.center;
+      object->transform.scale=drag_.size;
+    }
     drag_ = {};
     layingFootprint_ = false;
 
@@ -87,8 +107,12 @@ void LiveEditor::BlockTool(App& app)
     app.clickConsumed = true;
     const auto axis = drag_.pixelsPerMeter;
     const float travel = glm::dot(mouse - drag_.start, axis) / glm::dot(axis, axis);
+    const auto normal = axes[drag_.axis] * drag_.sign;
+    const auto start = drag_.center + normal * (drag_.size[drag_.axis]*.5f);
+    auto target = start + normal*travel;
+    const float step = PrecisionSnap(app,target,normal) ? glm::dot(target-start,normal) : Snap(app,travel);
     ResizeBlock(*object, drag_.axis, drag_.sign, drag_.mirrored,
-                drag_.center, drag_.size, Snap(app, travel));
+                drag_.center, drag_.size, step);
     if (!ImGui::IsMouseDown(0)) drag_ = {};
   }
 

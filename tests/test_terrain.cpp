@@ -2557,3 +2557,97 @@ TEST_CASE("Sponza imported GPU cluster inputs and 1080p camera cuts") {
     }
   }
 }
+
+TEST_CASE("37D layer visibility is editorial and support dependencies are local")
+{
+  auto l=Ground();
+  auto& path=Trail(l,1.f);
+  path.terrain.relative=true;
+  path.layer.support=l.shapes.front().id;
+  const auto road=path.id;
+  auto distant=l.shapes.front();
+  distant.id=l.NewId();
+  distant.pos={200,4,0};
+  l.shapes.push_back(distant);
+  const TerrainField initial(l);
+  REQUIRE(initial.Find(road));
+  REQUIRE(initial.Find(distant.id));
+  const auto remoteKey=initial.Find(distant.id)->key;
+  const auto originalKey=initial.Find(road)->key;
+  auto& support=l.shapes.front();
+  support.layer.visible=false;
+  support.layer.locked=true;
+  CHECK_FALSE(support.Editable());
+  const TerrainField hidden(l);
+  REQUIRE(hidden.Find(road));
+  CHECK(hidden.Find(road)->key==originalKey);
+  CHECK(hidden.Find(support.id)->key==initial.Find(support.id)->key);
+
+  support.layer.strength=.5f;
+  const TerrainField reduced(l);
+  REQUIRE(reduced.Find(road));
+  CHECK(reduced.Find(road)->key!=originalKey);
+  CHECK(reduced.Find(road)->points.front().y==doctest::Approx(-4.f));
+  CHECK(reduced.Find(distant.id)->key==remoteKey);
+  support.layer.enabled=false;
+  const TerrainField muted(l);
+  CHECK_FALSE(muted.Find(support.id));
+  CHECK_FALSE(muted.Find(road));
+  CHECK(muted.Find(distant.id)->key==remoteKey);
+  const auto restored=json(l).get<Layout>();
+  REQUIRE(restored.FindShape(road));
+  CHECK(restored.FindShape(road)->layer.support==support.id);
+  CHECK_FALSE(restored.shapes.front().Active());
+  auto legacy=json(support);
+  legacy.erase("layer");
+  CHECK(legacy.get<Shape>().Active());
+  CHECK(legacy.get<Shape>().Editable());
+}
+
+TEST_CASE("37G terrain snow blends the same diffuse layers for bake hits and respects overrides")
+{
+  Scene scene;
+  auto& rock=scene.materials.entries.emplace_back();
+  rock.name="Slate";
+  rock.baseColor.rgb={.2f,.1f,.1f};
+  scene.materials.rock=rock.name;
+  auto& snow=scene.materials.entries.emplace_back();
+  snow.name="Snow";
+  snow.baseColor.rgb={.8f,.8f,.8f};
+  auto& config=scene.materials.snow;
+  config.enabled=true;
+  config.material=snow.name;
+  config.elevation=0;
+  config.transition=2;
+  const auto layer=scene.materials.ResolveSnow(*scene.materials.Pages());
+  REQUIRE(layer.Enabled());
+  CHECK(layer.Weight(0,1)==doctest::Approx(.5f));
+  CHECK(layer.Weight(5,0)==0);
+  CHECK(layer.Weight(5,-1)==0);
+  auto library=json(scene.materials).get<MaterialLibrary>();
+  CHECK(library.snow.material=="Snow");
+  CHECK(library.snow.enabled);
+  ChunkMap chunks;
+  auto& chunk=chunks[{0,0,0}];
+  chunk.mesh.vertices={{{-1,0,-1},{0,1,0}},{{0,0,1},{0,1,0}},{{1,0,-1},{0,1,0}}};
+  chunk.mesh.indices={0,1,2};
+  auto sample=[&]() {
+    WorldLighting world(scene,chunks);
+    CHECK(world.Prepare());
+    glm::vec3 normal{},color{};
+    float distance=3.f;
+    CHECK(world.ClosestSurface({0,1,0},{0,-1,0},distance,normal,color));
+    return color.r;
+  };
+  CHECK(sample()==doctest::Approx(.5f));
+  config.elevation=-2;
+  CHECK(sample()==doctest::Approx(.8f));
+  for (auto& v:chunk.mesh.vertices) v.normal=glm::normalize(glm::vec3(1,.1f,0));
+  CHECK(sample()==doctest::Approx(.2f));
+  for (auto& v:chunk.mesh.vertices) v.normal={0,1,0};
+  chunk.terrainSlots.push_back({0,3,"Slate"});
+  CHECK(sample()==doctest::Approx(.2f));
+  config.enabled=false;
+  chunk.terrainSlots.clear();
+  CHECK(sample()==doctest::Approx(.2f));
+}

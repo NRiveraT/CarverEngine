@@ -4,6 +4,7 @@
 #include <cstring>
 #include <cmath>
 #include <unordered_map>
+#include <stdexcept>
 #include <manifold/manifold.h>
 
 namespace cave {
@@ -87,6 +88,12 @@ Manifold Solid(const Object& object, glm::vec3 size, glm::vec3 angles, glm::vec3
                      shape == PrimitiveShape::Cylinder ? cylinder : box;
   const auto axes = RotationMatrix(angles);
   auto column = [](glm::vec3 v) { return manifold::vec3(v.x, v.y, v.z); };
+  if (object.profile.kind != ProfileKind::Primitive) {
+    Manifold solid;
+    std::string reason;
+    if (!BuildProfile(object.profile, size, reason, &solid)) throw std::runtime_error(reason);
+    return solid.Transform({column(axes[0]),column(axes[1]),column(axes[2]),column(center)}).AsOriginal();
+  }
   if (object.bevels != Bevels{} && (shape == PrimitiveShape::Box || shape == PrimitiveShape::Cylinder)) {
     const auto half = size * .5f;
     auto solid = unit.Scale(column(size));
@@ -137,7 +144,8 @@ bool SameGeometry(const Object& a, const Object& b)
 {
   if (a.id != b.id || a.brushType != b.brushType) return false;
   if (a.brushType == BrushType::Standalone) return true;
-  return a.shape == b.shape && a.bevels == b.bevels && a.cutBevels == b.cutBevels && a.transform.position == b.transform.position &&
+  if (a.booleanScope != b.booleanScope) return false;
+  return a.profile == b.profile && a.shape == b.shape && a.bevels == b.bevels && a.cutBevels == b.cutBevels && a.transform.position == b.transform.position &&
          a.transform.scale == b.transform.scale && a.transform.rotationDeg == b.transform.rotationDeg;
 }
 
@@ -167,7 +175,7 @@ void SplitSurfaces(const manifold::MeshGL& mesh, const std::map<uint32_t, uint32
 // Separate disconnected solids while preserving hierarchy order within each group.
 std::map<size_t, std::vector<Object>> Partition(const std::vector<Object>& objects)
 {
-  struct Bounds { glm::vec3 center, radius; };
+  struct Bounds { glm::vec3 center, radius; uint32_t scope; };
   std::vector<Bounds> boxes;
   std::vector<size_t> parent;
   auto root = [&](size_t i) {
@@ -184,11 +192,12 @@ std::map<size_t, std::vector<Object>> Partition(const std::vector<Object>& objec
     const size_t i = boxes.size();
     parent.push_back(i);
     for (size_t j = 0; j < i; ++j) {
+      if (boxes[j].scope != o.booleanScope) continue;
       const auto gap = glm::abs(t.position - boxes[j].center);
       if (glm::all(glm::lessThanEqual(gap, radius + boxes[j].radius)))
         parent[root(j)] = i;
     }
-    boxes.push_back({t.position, radius});
+    boxes.push_back({t.position, radius, o.booleanScope});
   }
   std::map<size_t, std::vector<Object>> groups;
   size_t i = 0;
@@ -223,7 +232,8 @@ void BuildIsland(BrushIsland& island)
     batch.push_back(std::move(operand));
   }
   flush();
-  if (world.Status() == Manifold::Error::NoError && !world.IsEmpty()) {
+  if (world.Status() != Manifold::Error::NoError) throw std::runtime_error("Invalid Boolean result.");
+  if (!world.IsEmpty()) {
     if (owners.size() > 1) ApplyCutBevels(island, world, owners);
     SplitSurfaces(world.GetMeshGL(), owners, island.meshes);
   }
@@ -287,6 +297,7 @@ void CopyBrushVertices(void* destination, const MeshData& mesh, const Object& ob
 
 std::shared_ptr<const WorldGeometry> Scene::Geometry() const
 {
+  geometryError.clear();
   if (geometry && std::equal(objects.begin(), objects.end(), geometry->inputs.begin(),
                              geometry->inputs.end(), SameGeometry)) return geometry;
   auto result = std::make_shared<WorldGeometry>();
@@ -302,7 +313,13 @@ std::shared_ptr<const WorldGeometry> Scene::Geometry() const
     if (!island) {
       auto next = std::make_shared<BrushIsland>();
       next->inputs = std::move(inputs);
-      BuildIsland(*next);
+      try {
+        BuildIsland(*next);
+      } catch (const std::exception& failure) {
+        geometryError = std::string("Brush build failed. ") + failure.what();
+        if (!geometry) geometry = std::make_shared<WorldGeometry>();
+        return geometry;
+      }
       island = next;
       ++result->rebuilt;
     }

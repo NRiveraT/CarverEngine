@@ -2,7 +2,7 @@
 // Layout matches ReflectionField. Directions stay in world space even
 // for rotated influence boxes. Blend at most two nearby reflections.
 // Read mask bits as integers, including bit patterns that encode NaNs.
-[[vk::binding(12,2)]] StructuredBuffer<uint4> captures : register(t12,space2);
+[[vk::binding(15,2)]] StructuredBuffer<uint4> captures : register(t15,space2);
 float4 ProbeData(uint index) {return asfloat(captures[index]);}
 uint4 ProbeCandidates(float3 world,uint count) {
   if(count<=REFLECTION_DIRECT_COUNT) return uint4((1u<<count)-1u,0,0,0);

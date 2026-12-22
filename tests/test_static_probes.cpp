@@ -140,6 +140,53 @@ void Study(Scene& scene,const ChunkMap& chunks,glm::vec3 center,bool controls) {
 }
 } // namespace
 
+TEST_CASE("Static probe placement is identical for chunk and standalone triangles") {
+  for(bool compact:{false,true}) {
+    Scene objects,terrain;
+    ChunkMap chunks;
+    chunks[ChunkKey{}].mesh=UnitMesh(PrimitiveShape::Box);
+    Box(objects,{},glm::vec3(1));
+    // Offset the lattice so a column lies 12.5 cm inside the +X face.
+    // The remote box forces compact storage without changing that phase.
+    for(auto* scene:{&objects,&terrain}) {
+      Box(*scene,{1.125f,0,0},glm::vec3(.25f));
+      if(compact) Box(*scene,{21.125f,21.375f,20.375f},glm::vec3(.25f));
+    }
+    SurfelLighting env;
+    env.probeSpacingCm=50;
+    env.probeRays=32;
+    const auto a=WorldLighting(objects,{}).BakeStaticProbes(env);
+    const auto b=WorldLighting(terrain,chunks).BakeStaticProbes(env);
+    REQUIRE(a);
+    REQUIRE(b);
+    REQUIRE(a->preview);
+    REQUIRE(b->preview);
+    const auto& x=*a->preview;
+    const auto& y=*b->preview;
+    REQUIRE((x.probeGrid.x!=0)==compact);
+    REQUIRE(x.probeGrid==y.probeGrid);
+    REQUIRE(x.origin==y.origin);
+    REQUIRE(x.cell==y.cell);
+    REQUIRE(x.dims==y.dims);
+    const auto d=StaticProbeDebug::Grid(x);
+    unsigned moved=0,differences=0;
+    for(int k=0;k<d.z;++k) for(int j=0;j<d.y;++j) for(int i=0;i<d.x;++i) {
+      const glm::ivec3 q(i,j,k);
+      const auto left=StaticProbeDebug::Read(x,q);
+      const auto right=StaticProbeDebug::Read(y,q);
+      if(left.state!=right.state || left.position!=right.position ||
+         left.valid!=right.valid || left.hits!=right.hits) ++differences;
+      const auto p=glm::abs(x.origin+glm::vec3(q)*x.cell);
+      if(!right.valid || std::max({p.x,p.y,p.z})>=.5f) continue;
+      const auto dest=glm::abs(right.position);
+      CHECK(std::max({dest.x,dest.y,dest.z})>.5f);
+      ++moved;
+    }
+    CHECK(moved>0);
+    CHECK(differences==0);
+  }
+}
+
 TEST_CASE("Static probe GI stays bounded and blocks a subcell divider") {
   Scene scene;
   Study(scene,{},glm::vec3(0),true);
@@ -151,7 +198,11 @@ TEST_CASE("Static probe GI preserves constant emission and the diffuse bounce se
   auto& m=scene.materials.entries.emplace_back();
   m.baseColor.rgb=glm::vec3(.5f);
   m.emission.rgb={1,0,0};
-  for(auto& o:scene.objects) o.material=m.name;
+  for(auto& o:scene.objects) {
+    o.material=m.name;
+    o.castShadows=false;
+    o.visibleInReflectionProbes=false;
+  }
   WorldLighting world(scene,{});
   SurfelLighting env;
   // Every ray in a closed cavity sees the same emission and reflectance.
@@ -613,7 +664,7 @@ TEST_CASE("Static probe GI staged Main terrain receiver sweep") {
     MESSAGE((i<2?"Low band ":"Walls ")<<(i&1?"centroids":"vertices")<<": "<<s.samples<<" tested, "
             <<s.missing+s.behind+s.rejected<<" unsupported (missing "<<s.missing<<", facing "<<s.behind
             <<", visibility/weight "<<s.rejected<<"), valid black "<<s.black
-            <<", unsupported corner states (skipped "<<c[StaticProbeDebug::Skipped]<<", rock "<<c[StaticProbeDebug::Rock]
+            <<", unsupported corner states (skipped "<<c[StaticProbeDebug::Skipped]
             <<", solid "<<c[StaticProbeDebug::Solid]<<", close "<<c[StaticProbeDebug::TooClose]
             <<", active "<<c[StaticProbeDebug::Active]<<"), first gap ("<<s.first.x<<","<<s.first.y<<","<<s.first.z<<")");
     CHECK(s.samples>0);

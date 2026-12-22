@@ -38,7 +38,7 @@ struct CheckSettings {
 BOOST_DESCRIBE_STRUCT(CheckSettings, (), (cell, thinRock, clearance))
 
 enum class Severity { Info, Warning, Error };
-enum class IssueKind { NoStart, Isolated, Split, Sealed, NoSpace, Touches, UnplannedOpening, ThinRock, TooNarrow, TooLow, Steep, Pocket };
+enum class IssueKind { NoStart, Isolated, Split, Sealed, NoSpace, Touches, UnplannedOpening, ThinRock, TooNarrow, TooLow, Steep, Pocket, World };
 
 struct CheckIssue {
   IssueKind kind = IssueKind::Isolated;

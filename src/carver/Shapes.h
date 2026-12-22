@@ -86,8 +86,12 @@ struct CompiledPrimitive {
   glm::vec3 stretch{1},half{0};
   float distanceScale=1.f;
   bool stretched=false;
+  static constexpr size_t groupSize=8;
+  float groupReach=0; // optional sphere union bound stored at group heads
 };
 std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& prims);
+// Convert a signed offset from the original primitive metric after resizing.
+float PrimitiveSculptGain(const CompiledPrimitive& c,glm::vec3 point,glm::vec3 ratio,float delta);
 // The combined primitives at a point in the shape's frame (1e9 when empty).
 float EvalPrimitives(const std::vector<CompiledPrimitive>& prims, const glm::vec3& local);
 // The shape's own field at a world point, with its floor cut when it has one

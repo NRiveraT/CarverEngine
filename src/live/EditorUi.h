@@ -15,6 +15,21 @@
 
 namespace cave::ui {
 
+// A proportional step feels the same at pebble and mountain scale.
+inline bool BrushResize(float& radius,float minimum,float maximum)
+{
+  const auto& io=ImGui::GetIO();
+  // Focusing the sculpt panel can keep keyboard navigation enabled
+  // even with the pointer back over the viewport. Respect active widgets.
+  if (io.WantTextInput || ImGui::IsAnyItemActive() || io.KeyCtrl || io.KeyAlt || io.KeySuper ||
+      ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)) return false;
+  const int direction=int(ImGui::IsKeyPressed(ImGuiKey_RightBracket,true))-
+                      int(ImGui::IsKeyPressed(ImGuiKey_LeftBracket,true));
+  if (!direction) return false;
+  radius=glm::clamp(direction>0 ? radius*1.125f : radius/1.125f, minimum, maximum);
+  return true;
+}
+
 // Colours shared by the editor panels.
 inline constexpr ImVec4 kAccent{0.05f, 0.45f, 0.90f, 1.0f};
 inline constexpr ImVec4 kTextDim{0.55f, 0.55f, 0.55f, 1.0f};

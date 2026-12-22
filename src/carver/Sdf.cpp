@@ -1,12 +1,16 @@
 #include "Sdf.h"
 
 #include <carver/Exterior.h>
+#include <carver/PrimitiveResize.h>
 #include <carver/PassageGeometry.h>
 #include <carver/Spline.h>
+#include <carver/SculptKernel.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 #include <string>
 
 namespace cave::carver {
@@ -251,6 +255,13 @@ glm::vec3 ExteriorPatchCenter(const glm::vec3& exit)
 CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
 {
   const float inflate = params_.blend + params_.noiseAmp + 2.0f * params_.voxelSize;
+  if (layout.SculptBlockCount()>SculptLayer::limit)
+    throw std::invalid_argument("Surface edits exceed the level memory budget.");
+  sculpt_.Add(0,{},layout.sculpt);
+  auto attachSculpt=[&](uint32_t id,const ShapeFrame& frame,const SculptLayer& layer) {
+    if (!id && !layer.blocks.empty()) throw std::invalid_argument("Object sculpt requires a nonzero ID.");
+    sculpt_.Add(id,frame,layer);
+  };
   // A finite, authored landmass replaces the implicit roof of buried caves.
   // Capsule paths and explicit fills remain in the original shape pipeline.
   const bool authored = std::any_of(layout.shapes.begin(), layout.shapes.end(), [](const Shape& s) { return s.IsTerrain(); });
@@ -264,7 +275,16 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
             s.terrain.overrides.size() > TerrainField::maxPoints || s.terrain.material.size() > 192 || !s.primitives.empty() ||
             s.name.size() > 1024)
           throw std::invalid_argument("Terrain exceeds the editor's control point or form limits.");
-        key += json(s).dump();
+        // Sculpt samples have their own dirty boxes. Keep the procedural
+        // mountain and drainage cache stable through the entire gesture.
+        auto base=s;
+        base.sculpt={};
+        auto source = json(base);
+        source.erase("sculpt");
+        source.erase("name");
+        source["layer"].erase("visible");
+        source["layer"].erase("locked");
+        key += source.dump();
       }
     land_ = cache && cache->land && cache->landKey == key ? cache->land : std::make_shared<TerrainField>(layout);
     if (cache) {
@@ -273,6 +293,7 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
     }
     hybrid_ = HasLandmass();
     for (const auto& form : land_->Forms()) {
+      if (const auto* source=layout.FindShape(form.id)) attachSculpt(form.id,form.frame,source->sculpt);
       // Graded and tapered fields are implicit surfaces, not unit-distance
       // fields. Never approximate bricks intersecting their padded domains.
       elements_.push_back(
@@ -367,6 +388,7 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
     e.cullMargin = extraMargin;
     c.element = elements_.size();
     elements_.push_back(e);
+    attachSculpt(ch.id,{c.pos,glm::mat3(c.x,c.up,c.z)},ch.sculpt);
     chambers_.push_back(std::move(c));
   }
 
@@ -446,6 +468,8 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
 
     c.element = elements_.size();
     elements_.push_back(e);
+    const auto& start=S.front();
+    attachSculpt(ps.id,{start.p,glm::mat3(-start.b,start.n,start.t)},ps.sculpt);
     passages_.push_back(std::move(c));
   }
   if (cache) {  // drop what is no longer used
@@ -462,14 +486,22 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
   // Shapes. The terrain first, when any shape carves: whether a shape opens
   // to the outside depends on it.
   const bool anyCarve = std::any_of(layout.shapes.begin(), layout.shapes.end(), [](const Shape& s) {
-    return !s.IsTerrain() && s.mode == ShapeMode::Carve && (!s.primitives.empty() || !s.pathPoints.empty());
+    return s.Active() && !s.IsTerrain() && !s.IsSmooth() && s.mode == ShapeMode::Carve && (!s.primitives.empty() || !s.pathPoints.empty());
   });
   emptyWorld_=layout.background==Background::Empty;
   if (emptyWorld_) hybrid_=true;
   if (layout.background==Background::Rock) hybrid_=false;
   const bool shapesOnly = layout.chambers.empty() && layout.passages.empty() && !HasLandmass();
   if (!emptyWorld_ && !shapesOnly && !HasLandmass() && (anyCarve || hybrid_)) {
-    const std::string key = json(layout.chambers).dump() + json(layout.passages).dump() + json(layout.exterior).dump() +
+    auto baseKey=[](const auto& sources) {
+      std::string result;
+      for (auto base:sources) {
+        base.sculpt={};
+        result+=json(base).dump();
+      }
+      return result;
+    };
+    const std::string key = baseKey(layout.chambers) + baseKey(layout.passages) + json(layout.exterior).dump() +
                             std::to_string(params_.seed);
     if (cache && cache->terrain && cache->terrainKey == key) {
       terrain_ = cache->terrain;
@@ -516,7 +548,7 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
             const float y = first.y + step * j;
             if (!hybrid_ && y <= ground) continue;
             const glm::vec3 q(x, y, z);
-            if (EvalShape(c.frame, c.prims, c.floorCut, q) < 0.0f) {
+            if (EvalShape(c.frame, c.prims, c.floorCut, q)+SculptRead{&sculpt_,nullptr,this}(c.id,q) < 0.0f) {
               if (hybrid_ && !ExteriorAir(q)) {
                 touchesRock = true;
                 continue;
@@ -553,8 +585,34 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
       }
       continue;
     }
-    const auto path = PathSegments(shape);
-    const auto& primitives = shape.pathPoints.empty() ? shape.primitives : path;
+    if (shape.IsSmooth()) {
+      CompileSmooth(layout,shape);
+      continue;
+    }
+    if (std::any_of(shape.primitives.begin(),shape.primitives.end(),[](const Primitive& p) {return !p.relax.empty();}))
+      throw std::invalid_argument("Smooth samples require a separate layer.");
+    if (!shape.Active() && !chooseBackground) continue;
+    // Retain the authored handles at full size. Apply strength to a temporary
+    // copy at compile time, so dragging the slider never compounds edits.
+    const float strength = shape.LayerStrength();
+    Shape scaled;
+    if (strength > 0 && strength < 1) {
+      scaled = shape;
+      scaled.sculpt={}; // strength changes the base operand, never the authoring grid
+      if (scaled.pathPoints.empty()) ResizeCompound(scaled, strength);
+      else {
+        scaled.pathRadius *= strength;
+        for (auto& item : scaled.terrain.overrides)
+          if (item.enabled) {
+            item.profile.width *= strength;
+            item.height *= strength;
+          }
+      }
+      scaled.blend *= strength;
+    }
+    const Shape& source = strength > 0 && strength < 1 ? scaled : shape;
+    const auto path = PathSegments(source);
+    const auto& primitives = source.pathPoints.empty() ? source.primitives : path;
     if (primitives.empty()) continue;
     CompiledShape c;
     if (!ShapeFrameOf(layout, shape, c.frame)) continue;
@@ -562,7 +620,7 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
     c.mode = shape.mode;
     c.floorCut = shape.mode == ShapeMode::Carve && shape.floorCut;
     c.joinsRoom = orderedShapes_ ? shape.JoinsRoom() : c.floorCut;
-    c.blend = std::max(shape.blend, 0.0f);
+    c.blend = std::max(source.blend, 0.0f);
     c.prims = CompilePrimitives(primitives);
     if (c.prims.size() == 1 && c.mode == ShapeMode::Fill)
       c.top = c.prims.front().top.Transformed(c.frame);
@@ -575,21 +633,27 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
       standalone_ = c.mode == ShapeMode::Fill;
       chooseBackground = false;
     }
+    if (!shape.Active()) continue;  // preserve the inferred legacy background
     e.inflated = e.bounds.Inflated(std::max(c.blend, params_.blend) + params_.noiseAmp + 2.0f * params_.voxelSize);
     e.key = ShapeKey(shape, c.frame);
     if (standalone_ || orderedShapes_) {
-      const size_t order = shapes_.size();
-      e.key = Fnv64(&order, sizeof(order), e.key) | 1ull;
+      // Only earlier brushes whose padded influence intersects this one
+      // can affect it. A new brush across the level does not renumber us.
+      for (const auto& earlier : shapes_)
+        if (e.inflated.Overlaps(elements_[earlier.element].inflated))
+          e.key = Fnv64(&earlier.id, sizeof(earlier.id), e.key) | 1ull;
     }
     c.element = elements_.size();
     elements_.push_back(e);
 
-    if (!orderedShapes_) classifyOpening(c);
+    attachSculpt(c.id,c.frame,shape.sculpt);
     shapes_.push_back(std::move(c));
+    if (!orderedShapes_) classifyOpening(shapes_.back());
   }
   if (orderedShapes_)
     for (auto& shape : shapes_) classifyOpening(shape);
 
+  sculpt_.Finish(params_.voxelSize);
   // Flood from actual exterior cuts and exposed shells through overlapping
   // carve bounds. Overestimation only sends more chunks to the shadow map.
   // The exterior patch meshing radius is not a passage into the cave.
@@ -605,6 +669,10 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
   for (const auto& c : passages_) if (c.shell.Exposed()) seed(c.element);
   for (const auto& c : shapes_)
     if (c.opens || ((standalone_ || emptyWorld_) && c.mode == ShapeMode::Fill)) seed(c.element);
+  // A sculpt can open a passage to daylight. Keep the conservative
+  // shadow path for connected rock, leaving other cave systems sealed.
+  if (HasSculpt() && !hybrid_ && !standalone_)
+    sunRegions_.push_back(sculpt_.Bounds().Inflated(2.f*params_.voxelSize));
   for (size_t i = 0; i < sunRegions_.size(); ++i) {
     for (size_t j = 0; j < elements_.size(); ++j) {
       const auto& e = elements_[j];
@@ -649,6 +717,13 @@ void CaveSdf::BuildSunCover(float thickness)
     cover_.openings[2*count+1]=glm::vec4(box.max,0);
     ++count;
   }
+  if (HasSculpt()) {
+    if (count==SunCover::capacity) return;
+    const auto box=sculpt_.Bounds().Inflated(margin);
+    cover_.openings[2*count]=glm::vec4(box.min,0);
+    cover_.openings[2*count+1]=glm::vec4(box.max,0);
+    ++count;
+  }
   if (!count) return;
   cover_.grid={domain.min.x,domain.min.z,1.f/step,float(count)};
   for (int z=0;z<SunCover::side;++z) for (int x=0;x<SunCover::side;++x) {
@@ -672,8 +747,113 @@ bool CaveSdf::SealedRock(const Aabb& bounds) const
                       [&](const Aabb& region) { return region.Overlaps(bounds); });
 }
 
+void CaveSdf::CompileSmooth(const Layout& layout,const Shape& shape)
+{
+  if (!shape.Active()) return;
+  if (!shape.pathPoints.empty() || shape.primitives.size()>Layout::maxPrimitives-smoothDabs_)
+    throw std::invalid_argument("Smooth stroke exceeds the sculpt budget.");
+  SmoothStroke stroke;
+  if (!ShapeFrameOf(layout,shape,stroke.frame)) return;
+  stroke.id=shape.id;
+  stroke.strength=shape.LayerStrength();
+  stroke.samples.reserve(shape.primitives.size()*relax::words);
+  stroke.dabs.reserve(shape.primitives.size());
+  SdfElement e;
+  e.id=shape.id;
+  e.key=ShapeKey(shape,stroke.frame);
+  for (const auto& stamp:shape.primitives) {
+    if (stamp.kind!=PrimitiveKind::Sphere || stamp.relax.size()!=relax::words ||
+        stamp.op!=CombineOp::Union || stamp.relax.back()>65535)
+      throw std::invalid_argument("Invalid smooth stroke sample.");
+    for (int i=0;i<relax::count;++i) {
+      if (stamp.relax[i]==relax::invalid) continue;
+      const auto sample=glm::unpackSnorm2x16(stamp.relax[i]);
+      if (std::abs(sample.x)>relax::bracket+.0001f || std::abs(sample.y)>relax::maxShift+.0001f)
+        throw std::invalid_argument("Smooth sample outside the brush range.");
+    }
+    auto& dab=stroke.dabs.emplace_back();
+    const auto extent=PrimitiveExtent(stamp);
+    const auto axes=stroke.frame.rot*RotationFromEulerDeg(stamp.rotationDeg);
+    dab.center=stroke.frame.ToWorld(stamp.pos);
+    if (!glm::all(glm::lessThan(glm::abs(dab.center),glm::vec3(1e6f))) ||
+        !glm::all(glm::greaterThanEqual(extent,glm::vec3(.049f))) ||
+        !glm::all(glm::lessThanEqual(extent,glm::vec3(501.f))) ||
+        !std::isfinite(glm::determinant(axes)))
+      throw std::invalid_argument("Invalid smooth stroke transform.");
+    dab.toLocal=glm::transpose(glm::mat3(axes[0]/extent.x,axes[1]/extent.y,axes[2]/extent.z));
+    dab.axis=axes[1]*extent.y;
+    stroke.reach=std::max(stroke.reach,extent.y*relax::maxShift*stroke.strength);
+    stroke.samples.insert(stroke.samples.end(),stamp.relax.begin(),stamp.relax.end());
+    // Group nearby dabs so a long stroke does not query every sample per voxel.
+    if ((stroke.dabs.size()-1)%SmoothStroke::group==0) stroke.boxes.emplace_back();
+    auto& box=stroke.boxes.back();
+    const auto half=glm::abs(axes[0])*extent.x+glm::abs(axes[1])*extent.y+glm::abs(axes[2])*extent.z;
+    box.Expand(dab.center-half);
+    box.Expand(dab.center+half);
+    e.bounds.Expand(box);
+  }
+  // Offsetting the field can invalidate a distance bound within the patch.
+  // Leave center-based brick rejection enabled everywhere else.
+  e.inflated=e.bounds.Inflated(2.f*params_.voxelSize);
+  e.cullMargin=std::numeric_limits<float>::infinity();
+  // Two strokes commute only when their domains are disjoint.
+  for (const auto& prior:smooth_) if (e.inflated.Overlaps(elements_[prior.element].inflated))
+    e.key=Fnv64(&prior.id,sizeof(prior.id),e.key);
+  e.key|=1ull;
+  stroke.element=elements_.size();
+  elements_.push_back(e);
+  smoothDabs_+=stroke.dabs.size();
+  smooth_.push_back(std::move(stroke));
+}
+
+void CaveSdf::ExpandSmoothDirty(std::vector<Aabb>& dirty) const
+{
+  // An edit can reach a displaced sample just outside its original bounds.
+  // Propagate conservatively in evaluation order, without dirtying the
+  // entire stroke for small local edits.
+  for (const auto& stroke:smooth_) {
+    const auto& box=elements_[stroke.element].inflated;
+    for (auto& b:dirty) if (box.Overlaps(b)) {
+      const auto moved=b.Inflated(stroke.reach);
+      b.Expand(Aabb{glm::max(box.min,moved.min),glm::min(box.max,moved.max)});
+    }
+  }
+}
+
+glm::vec3 CaveSdf::SmoothPoint(glm::vec3 p) const
+{
+  // Evaluate the inverse displacement on the final composed surface. This
+  // preserves the source field's scale, material ownership and both signs.
+  // Dabs in one stroke average overlapping coverage. Separate strokes stack.
+  auto contains=[](const Aabb& b,glm::vec3 q) {
+    return glm::all(glm::greaterThanEqual(q,b.min)) && glm::all(glm::lessThanEqual(q,b.max));
+  };
+  for (auto it=smooth_.rbegin();it!=smooth_.rend();++it) {
+    const auto& stroke=*it;
+    if (!contains(elements_[stroke.element].bounds,p)) continue;
+    glm::vec3 move(0);
+    float weight=0;
+    for (size_t g=0;g<stroke.boxes.size();++g) {
+      if (!contains(stroke.boxes[g],p)) continue;
+      const size_t first=g*SmoothStroke::group;
+      const size_t last=std::min(stroke.dabs.size(),first+SmoothStroke::group);
+      for (auto j=first;j<last;++j) {
+        const auto& dab=stroke.dabs[j];
+        const glm::vec3 local=dab.toLocal*(p-dab.center);
+        const auto data=std::span<const uint32_t,relax::words>(stroke.samples.data()+j*relax::words,relax::words);
+        const auto coeff=relax::Sample(data,local);
+        move+=dab.axis*(coeff.x*coeff.y);
+        weight+=coeff.y;
+      }
+    }
+    p-=move*(stroke.strength/std::max(1.f,weight));
+  }
+  return p;
+}
+
 float CaveSdf::ExtraCullMargin(const Aabb& region) const
 {
+  if (SculptOverlaps(region)) return std::numeric_limits<float>::infinity();
   float m = 0.0f;
   for (const SdfElement& e : elements_)
     if (e.cullMargin > 0.0f && e.inflated.Overlaps(region)) m = std::max(m, e.cullMargin);
@@ -749,6 +929,11 @@ bool CaveSdf::FindChamber(uint32_t id, ChamberInfo& info) const
 
 bool CaveSdf::FindShape(uint32_t id, ShapeInfo& info) const
 {
+  for (const auto& stroke:smooth_) if (stroke.id==id) {
+    info={};
+    info.frame=stroke.frame;
+    return true;
+  }
   if (land_)
     if (const auto* f = land_->Find(id)) {
       info = {};
@@ -766,10 +951,129 @@ bool CaveSdf::FindShape(uint32_t id, ShapeInfo& info) const
   return false;
 }
 
+bool CaveSdf::SculptFrame(uint32_t id,ShapeFrame& frame) const
+{
+  if (!id) {frame={};return true;}
+  for (const auto& c:chambers_) if (c.id==id) {
+    frame={c.pos,glm::mat3(c.x,c.up,c.z)};
+    return true;
+  }
+  for (const auto& c:passages_) if (elements_[c.element].id==id) {
+    const auto& start=c.samples.front();
+    frame={start.p,glm::mat3(-start.b,start.n,start.t)};
+    return true;
+  }
+  for (const auto& c:shapes_) if (c.id==id) {frame=c.frame;return true;}
+  if (land_) if (const auto* form=land_->Find(id)) {frame=form->frame;return true;}
+  return false;
+}
+
+// A stored offset is in units of the operand's signed field. For a unit
+// distance field a plane with current normal n changes those units by
+// |A^T n|. Evaluate only inside nonzero, non-uniformly stretched detail.
+// Use the *unmodified* operand so a later stroke cannot change this metric.
+float CaveSdf::SculptGain(uint32_t id,const ShapeFrame& frame,glm::vec3 p,const glm::mat3& a,float delta) const
+{
+  const auto t=glm::transpose(a);
+  const float scale=glm::length(a[0]);
+  const auto metric=t*a;
+  const float tol=scale*scale*1.e-5f;
+  if (std::abs(metric[1][1]-metric[0][0])<=tol && std::abs(metric[2][2]-metric[0][0])<=tol &&
+      std::abs(metric[0][1])+std::abs(metric[0][2])+std::abs(metric[1][2])<=tol) return scale;
+
+  auto along=[&](glm::vec3 n) {
+    const float len=glm::length(n);
+    return len>1.e-6f ? glm::length(t*n)/len : scale;
+  };
+  auto derivative=[&](auto eval) {
+    const float step=std::clamp(.01f*params_.voxelSize,.001f,.01f);
+    glm::vec3 g;
+    for (int i=0;i<3;++i) {
+      const auto d=frame.rot[i]*step;
+      g[i]=(eval(p+d)-eval(p-d))/(2.f*step);
+    }
+    return g;
+  };
+  // Rock and path grading both return vertical metres, including
+  // the scaled skirt. No gradient taps are needed on a mountain.
+  if (land_ && land_->Find(id)) return along(glm::transpose(frame.rot)*glm::vec3(0,1,0));
+  for (const auto& shape:shapes_) if (shape.id==id) {
+    const auto local=frame.ToLocal(p);
+    if (shape.floorCut && -local.y>=EvalPrimitives(shape.prims,local)) return along({0,1,0});
+    if (shape.prims.size()==1) {
+      const auto& c=shape.prims.front();
+      if (c.kind!=PrimitiveKind::Box || (!c.rounding && c.cuts.empty())) {
+        const auto axes=t*glm::transpose(c.toPrim);
+        const glm::vec3 stretch(glm::length(axes[0]),glm::length(axes[1]),glm::length(axes[2]));
+        return PrimitiveSculptGain(c,c.toPrim*(local-c.pos),stretch,shape.mode==ShapeMode::Fill?delta:-delta);
+      }
+    }
+    return along(derivative([&](glm::vec3 q){return EvalShape(shape.frame,shape.prims,shape.floorCut,q);}));
+  }
+  auto room=[&](const auto& c,auto evaluate) {
+    return along(derivative([&](glm::vec3 q) {
+      float h=1e9f;
+      const float w=(this->*evaluate)(c,q,h,nullptr);
+      return SmoothMax(w,-h,params_.floorFillet);
+    }));
+  };
+  for (const auto& c:chambers_) if (c.id==id) return room(c,&CaveSdf::EvalChamber);
+  for (const auto& c:passages_) if (elements_[c.element].id==id) return room(c,&CaveSdf::EvalPassage);
+  return scale;
+}
+
+float SculptRead::operator()(uint32_t id,glm::vec3 p) const
+{
+  if (!id) return 0; // legacy objects without an ID never own world edits
+  auto read=[&](const ShapeFrame& frame,const SculptField& field) {
+    return field.Sample(frame.ToLocal(p),[&](const glm::mat3& a,float delta) {
+      return sdf?sdf->SculptGain(id,frame,p,a,delta):glm::length(a[1]);
+    });
+  };
+  if (draft && id==draft->id) return read(draft->frame,draft->field);
+  if (!stack || stack->Empty() || glm::any(glm::lessThan(p,stack->bounds_.min)) ||
+      glm::any(glm::greaterThan(p,stack->bounds_.max))) return 0;
+  const auto it=stack->entries_.find(id);
+  return it==stack->entries_.end()?0.f:read(it->second.frame,it->second.field);
+}
+
+float CaveSdf::SculptValue(glm::vec3 local,const SculptDraft& draft) const
+{
+  if (!draft.id) return EvalDraft(local,&draft);
+  const auto p=draft.frame.ToWorld(local);
+  const float delta=SculptRead{&sculpt_,&draft,this}(draft.id,p);
+  if (land_) if (const auto* form=land_->Find(draft.id)) {
+    if (form->settings.kind==TerrainKind::Landmass) return form->Rock(p)+delta;
+    if (form->settings.solidPath) return form->Tread(p)+delta;
+    // A grade has no independent surface outside its supporting terrain.
+    return EvalDraft(p,&draft);
+  }
+  for (const auto& c:shapes_) if (c.id==draft.id) {
+    const float d=EvalShape(c.frame,c.prims,c.floorCut,p);
+    return (c.mode==ShapeMode::Fill?-d:d)+delta;
+  }
+  auto room=[&](const auto& c,auto evaluate) {
+    float h=1e9f;
+    const float w=(this->*evaluate)(c,p,h,nullptr);
+    float d=SmoothMax(w,-h,params_.floorFillet);
+    if (c.shell.Exposed()) {
+      float outer=1e9f;
+      (this->*evaluate)(c,p,h,&outer);
+      if (c.shell.variation>0) outer-=c.shell.variation*(.5f+.5f*noise_.GetNoise(p.x,p.y,p.z));
+      d=std::min(d,-outer);
+    }
+    return d+delta;
+  };
+  for (const auto& c:chambers_) if (c.id==draft.id) return room(c,&CaveSdf::EvalChamber);
+  for (const auto& c:passages_) if (elements_[c.element].id==draft.id) return room(c,&CaveSdf::EvalPassage);
+  return -1e9f;
+}
+
 Aabb CaveSdf::Bounds() const
 {
   Aabb b;
   for (const SdfElement& e : elements_) b.Expand(e.inflated);
+  if (HasSculpt()) b.Expand(sculpt_.Bounds());
   return b;
 }
 
@@ -899,13 +1203,14 @@ float CaveSdf::EvalPassage(const CompiledPassage& c, const glm::vec3& p, float& 
 }
 
 // Positive inside the rock envelope. Carving the interior never enlarges it.
-float CaveSdf::ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills) const
+float CaveSdf::ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills, SculptRead edits) const
 {
-  float rock = HasLandmass() ? land_->Land(p,owner) : terrain_ ? terrain_->Air(p) : -1e9f;
+  float rock = HasLandmass() ? land_->Land(p,owner,edits) : terrain_ ? terrain_->Air(p) : -1e9f;
   auto add = [&](const auto& c, auto evaluate) {
     if (!c.shell.Exposed()) return;
+    const float delta=edits(elements_[c.element].id,p);
     const float distance = elements_[c.element].inflated.Distance(p);
-    if (distance > 0) {
+    if (distance > 0 && delta==0) {
       rock = std::max(rock, -distance - params_.voxelSize - params_.noiseAmp);
       return;
     }
@@ -913,14 +1218,15 @@ float CaveSdf::ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills) 
     (this->*evaluate)(c, p, h, &outer);
     if (c.shell.variation > 0)
       outer -= c.shell.variation * (.5f + .5f * noise_.GetNoise(p.x, p.y, p.z));
-    if (owner && -outer>rock) *owner=orderedShapes_ ? elements_[c.element].id : 0;
+    outer-=delta;
+    if (owner && -outer>rock) *owner=elements_[c.element].id;
     rock = SmoothMax(rock, -outer, c.shell.blend);
   };
   for (const auto& c : chambers_) add(c, &CaveSdf::EvalChamber);
   for (const auto& c : passages_) add(c, &CaveSdf::EvalPassage);
-  if (HasLandmass()) rock=land_->Grade(p,rock,owner);
+  if (HasLandmass()) rock=land_->Grade(p,rock,owner,edits);
   if (!includeFills) return rock;
-  if (orderedShapes_) return ApplyBrushes(p, rock, false, owner);
+  if (orderedShapes_) return ApplyBrushes(p, rock, false, owner, edits);
   if (emptyWorld_) {
     // Build a finite envelope before cutting rooms. Adding a chamber must
     // never synthesize an infinite ground plane or swallow a distant fill.
@@ -928,13 +1234,14 @@ float CaveSdf::ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills) 
     for (const auto& c:shapes_) {
       if (c.mode!=ShapeMode::Fill) continue;
       const auto& element=elements_[c.element];
-      if (element.inflated.Distance(p)>0) {
+      const float delta=edits(c.id,p);
+      if (element.inflated.Distance(p)>0 && delta==0) {
         rock=std::max(rock,-element.bounds.Distance(p));
         continue;
       }
-      const float field=-EvalPrimitives(c.prims,c.frame.ToLocal(p));
+      const float field=-EvalPrimitives(c.prims,c.frame.ToLocal(p))+delta;
       if (owner && field>rock) *owner=element.id;
-      rock=support.Add(rock,field,c.blend,c.top,p);
+      rock=support.Add(rock,field,c.blend,delta!=0?TopPlane{}:c.top,p);
     }
   }
   return rock;
@@ -942,15 +1249,15 @@ float CaveSdf::ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills) 
 
 // Start in open air. A finite path supplies a base just like terrain, then
 // authored fills and cuts apply in order. Exterior tests need the uncut rock.
-float CaveSdf::StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner) const
+float CaveSdf::StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner, SculptRead edits) const
 {
-  const float base = land_ && land_->HasSolidPaths() ? land_->SolidPaths(p, owner) : -1e9f;
-  return ApplyBrushes(p, base, includeCuts, owner);
+  const float base = land_ && land_->HasSolidPaths() ? land_->SolidPaths(p, owner, edits) : -1e9f;
+  return ApplyBrushes(p, base, includeCuts, owner, edits);
 }
 
 // Positive is rock. Compose free operations once, in Outliner order. The
 // optional owner follows the dominant operand for surface picking/materials.
-float CaveSdf::ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner) const
+float CaveSdf::ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner, SculptRead edits) const
 {
   bool haveRock = !standalone_ || (land_ && land_->HasSolidPaths());
   FillFold support;
@@ -960,18 +1267,20 @@ float CaveSdf::ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, ui
     const bool fill = c.mode == ShapeMode::Fill;
     if (!fill && (!includeCuts || !haveRock)) continue;
     const auto& e = elements_[c.element];
-    if (e.inflated.Distance(p) > 0) {
+    const float delta=edits(c.id,p);
+    if (e.inflated.Distance(p) > 0 && delta==0) {
       // Bound far ray steps and brick skips without blending a proxy box
       // into the surface. Use the actual bounds so the padding cannot hit.
       float& nearest = fill ? nearestFill : nearestCut;
       nearest = std::min(nearest, e.bounds.Distance(p));
       continue;
     }
-    const float shape = EvalShape(c.frame, c.prims, c.floorCut, p);
+    const float shape = EvalShape(c.frame, c.prims, c.floorCut, p)+(fill?-delta:delta);
     if (fill) {
       if (owner && (!haveRock || -shape >= rock)) *owner = c.id;
-      if (!haveRock) support.top = c.top;
-      rock = haveRock ? support.Add(rock, -shape, c.blend, c.top, p) : -shape;
+      const auto top=delta!=0?TopPlane{}:c.top;
+      if (!haveRock) support.top = top;
+      rock = haveRock ? support.Add(rock, -shape, c.blend, top, p) : -shape;
       haveRock = true;
     } else {
       if (owner && shape <= rock) *owner = c.id;
@@ -982,21 +1291,32 @@ float CaveSdf::ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, ui
   return glm::clamp(rock, -nearestFill, nearestCut);
 }
 
-bool CaveSdf::ExteriorAir(const glm::vec3& p) const
+bool CaveSdf::ExteriorAir(const glm::vec3& sample) const
 {
-  if (standalone_) return StandaloneField(p, false) < 0;
-  if (land_ && land_->HasSolidPaths() && land_->SolidPaths(p) >= 0) return false;
-  return hybrid_ ? ShellAir(p) < 0 : terrain_ && terrain_->Air(p) < 0;
+  const auto p=smooth_.empty()?sample:SmoothPoint(sample);
+  const SculptRead edits{&sculpt_,nullptr,this};
+  const float delta=edits.World(sample);
+  if (standalone_) return StandaloneField(p,false,nullptr,edits)+delta < 0;
+  if (land_ && land_->HasSolidPaths() && land_->SolidPaths(p,nullptr,edits)+delta >= 0) return false;
+  return hybrid_ ? ShellAir(p,nullptr,true,edits)+delta < 0 : terrain_ && terrain_->Air(p)+delta < 0;
 }
 
 float CaveSdf::Eval(const glm::vec3& p) const
 {
-  return Evaluate(p, nullptr);
+  return EvalDraft(p,nullptr);
 }
 
-float CaveSdf::Evaluate(const glm::vec3& p, uint32_t* owner) const
+float CaveSdf::EvalDraft(glm::vec3 p,const SculptDraft* draft,uint32_t* owner) const
 {
-  if (standalone_) return StandaloneField(p, true, owner);
+  if (owner) *owner=0;
+  const SculptRead edits{&sculpt_,draft,this};
+  return Evaluate(p,owner,edits)+edits.World(p);
+}
+
+float CaveSdf::Evaluate(const glm::vec3& sample, uint32_t* owner, SculptRead edits) const
+{
+  const glm::vec3 p=smooth_.empty()?sample:SmoothPoint(sample);
+  if (standalone_) return StandaloneField(p, true, owner, edits);
   const float k = params_.blend;
   const float inflate = params_.blend + params_.noiseAmp + 2.0f * params_.voxelSize;
   constexpr float kNoFloor = 1e9f;
@@ -1035,41 +1355,45 @@ float CaveSdf::Evaluate(const glm::vec3& p, uint32_t* owner) const
   // the result a safe lower bound for brick culling.
   float bound = 1e9f, h = 0.0f;
   for (const CompiledChamber& c : chambers_) {
+    const float delta=edits(elements_[c.element].id,p);
     const float da = elements_[c.element].inflated.Distance(p);
-    if (da > 0.0f) {
+    if (da > 0.0f && delta==0) {
       bound = std::min(bound, da + inflate);
       continue;
     }
     const float w = EvalChamber(c, p, h);
-    unite(w, h, k, elements_[c.element].id);
+    unite(w+delta, h-delta, k, elements_[c.element].id);
   }
   for (const CompiledPassage& c : passages_) {
+    const float delta=edits(elements_[c.element].id,p);
     const float da = elements_[c.element].inflated.Distance(p);
-    if (da > 0.0f) {
+    if (da > 0.0f && delta==0) {
       bound = std::min(bound, da + inflate);
       continue;
     }
     h = kNoFloor;
     const float w = EvalPassage(c, p, h);
-    unite(w, h, k, elements_[c.element].id);
+    unite(w+delta, h-delta, k, elements_[c.element].id);
   }
   // Carve shapes with a floor: in the union, their floor at their own y = 0.
   auto outside = [&](const CompiledShape& c) {
     const SdfElement& e = elements_[c.element];
     const float da = e.inflated.Distance(p);
+    if (da>0 && edits(c.id,p)!=0) return false;
     if (da > 0.0f && c.mode == ShapeMode::Carve) bound = std::min(bound, da + (e.inflated.max.x - e.bounds.max.x));
     return da > 0.0f;
   };
   for (const CompiledShape& c : shapes_) {
     if (!c.joinsRoom || outside(c)) continue;
     const glm::vec3 local = c.frame.ToLocal(p);
-    unite(EvalPrimitives(c.prims, local), local.y, c.blend, c.id);
+    const float delta=edits(c.id,p);
+    unite(EvalPrimitives(c.prims, local)+delta, local.y-delta, c.blend, c.id);
   }
   float d = any ? SmoothMax(W, -H, params_.floorFillet) : 1e9f;  // the floor rule, once, with its cove
   // The other carve shapes after the floor cut: they may open through a floor.
   if (!orderedShapes_) for (const CompiledShape& c : shapes_) {
     if (hybrid_ || c.mode != ShapeMode::Carve || c.floorCut || outside(c)) continue;
-    d = SmoothMin(d, EvalPrimitives(c.prims, c.frame.ToLocal(p)), c.blend);
+    d = SmoothMin(d, EvalPrimitives(c.prims, c.frame.ToLocal(p))+edits(c.id,p), c.blend);
   }
 
   // Then the air above the terrain, within reach of each opening.
@@ -1085,15 +1409,16 @@ float CaveSdf::Evaluate(const glm::vec3& p, uint32_t* owner) const
   if (!hybrid_) {
     if (land_ && land_->HasSolidPaths()) {
       uint32_t path = 0;
-      const float tread = land_->SolidPaths(p, owner ? &path : nullptr);
+      const float tread = land_->SolidPaths(p, owner ? &path : nullptr, edits);
       if (owner && tread > d) *owner = path;
       d = std::max(d, tread);
     }
     FillFold support;
-    if (orderedShapes_) d = ApplyBrushes(p, d, true, owner);
+    if (orderedShapes_) d = ApplyBrushes(p, d, true, owner, edits);
     else for (const CompiledShape& c : shapes_) {
       if (c.mode != ShapeMode::Fill || outside(c)) continue;
-      d = support.Add(d, -EvalPrimitives(c.prims, c.frame.ToLocal(p)), c.blend, c.top, p);
+      const float delta=edits(c.id,p);
+      d = support.Add(d, -EvalPrimitives(c.prims, c.frame.ToLocal(p))+delta, c.blend, delta!=0?TopPlane{}:c.top, p);
     }
   }
   const float hFloor = H;
@@ -1109,30 +1434,31 @@ float CaveSdf::Evaluate(const glm::vec3& p, uint32_t* owner) const
     // Build finite solids first. Rooms always hollow the result, except for
     // solid treads which may bridge the void and can themselves be drilled.
     uint32_t surface = 0;
-    float rock = ShellAir(p, owner ? &surface : nullptr, false);
+    float rock = ShellAir(p, owner ? &surface : nullptr, false, edits);
     if (land_ && land_->HasSolidPaths()) {
       uint32_t path = 0;
-      const float tread = land_->SolidPaths(p, owner ? &path : nullptr);
+      const float tread = land_->SolidPaths(p, owner ? &path : nullptr, edits);
       if (owner && tread > rock) surface = path;
       if (owner && tread > d) *owner = path;
       rock = std::max(rock, tread);
       d = std::max(d, tread);
     }
-    rock = ApplyBrushes(p, rock, true, owner ? &surface : nullptr);
+    rock = ApplyBrushes(p, rock, true, owner ? &surface : nullptr, edits);
     if (owner && rock <= d) *owner = surface;
     return std::min(d, rock);
   }
   if (hybrid_) {
-    d = std::min(d, ShellAir(p));
+    d = std::min(d, ShellAir(p,nullptr,true,edits));
     // Solid trails can bridge an existing chamber. Grade only modifies
     // the outer shell, but a tread must also add rock in the interior.
-    if (land_ && land_->HasSolidPaths()) d = std::max(d, land_->SolidPaths(p));
+    if (land_ && land_->HasSolidPaths()) d = std::max(d, land_->SolidPaths(p,nullptr,edits));
     // A later through-cut can also drill through a previously placed fill.
     FillFold support;
     for (const auto& c : shapes_) {
       if (c.floorCut || (emptyWorld_ && c.mode==ShapeMode::Fill) || outside(c)) continue;
-      const float shape = EvalPrimitives(c.prims, c.frame.ToLocal(p));
-      if (c.mode == ShapeMode::Fill) d = support.Add(d, -shape, c.blend, c.top, p);
+      const float delta=edits(c.id,p);
+      const float shape = EvalPrimitives(c.prims, c.frame.ToLocal(p))+(c.mode==ShapeMode::Fill?-delta:delta);
+      if (c.mode == ShapeMode::Fill) d = support.Add(d, -shape, c.blend, delta!=0?TopPlane{}:c.top, p);
       else {
         support.Cut(d, shape, c.blend);
         d = SmoothMin(d, shape, c.blend);
@@ -1143,16 +1469,24 @@ float CaveSdf::Evaluate(const glm::vec3& p, uint32_t* owner) const
   return d;
 }
 
-bool CaveSdf::Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, float& tHit) const
+bool CaveSdf::Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, float& tHit, const SculptDraft* draft) const
 {
   // Sphere tracing: |Eval| is a lower bound on the distance to the surface
   // (approximately; steps are scaled down a little for the first-order parts).
   constexpr float kEps = 0.01f, kMinStep = 0.02f, kSafety = 0.8f;
   float t = 0.0f;
-  bool inOpen = Eval(ro) < 0.0f;
+  bool inOpen = EvalDraft(ro,draft) < 0.0f;
   const auto advance = [&](float step) {
-    if (!land_) return step;
     const glm::vec3 q = ro + rd * t;
+    const float fine=.125f*params_.voxelSize;
+    step=sculpt_.Step(q,step,fine);
+    if (draft && !draft->field.Empty())
+      step=std::min(step,std::max(fine,draft->field.Bounds().Distance(draft->frame.ToLocal(q))));
+    for (const auto& stroke:smooth_) {
+      const float distance=elements_[stroke.element].bounds.Distance(q);
+      step=std::min(step,std::max(.35f*params_.voxelSize,distance));
+    }
+    if (!land_) return step;
     for (const auto& f : land_->Forms()) {
       float distance = f.bounds.Distance(q);
       if (f.settings.solidPath && distance < step) {
@@ -1164,9 +1498,9 @@ bool CaveSdf::Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, floa
     }
     return step;
   };
-  const int limit = land_ && !land_->Forms().empty() ? 16384 : 1024;
+  const int limit = (HasSculpt() || draft || !smooth_.empty() || (land_ && !land_->Forms().empty())) ? 16384 : 1024;
   for (int i = 0; i < limit && t < maxT; ++i) {
-    const float d = Eval(ro + rd * t);
+    const float d = EvalDraft(ro + rd * t,draft);
     if (!inOpen) {
       if (d < 0.0f)
         inOpen = true; // entered the cave from the rock
@@ -1184,39 +1518,45 @@ bool CaveSdf::Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, floa
   return false;
 }
 
-bool CaveSdf::OnExteriorCutoff(const glm::vec3& p, float tolerance) const
+bool CaveSdf::OnExteriorCutoff(const glm::vec3& sample, float tolerance) const
 {
   if (hybrid_ || !terrain_) return false;
+  const auto p=smooth_.empty()?sample:SmoothPoint(sample);
   for (const CompiledShape& c : shapes_)
     if (c.airElement && std::abs(glm::distance(p, c.patchCenter) - exteriorRadius_) < tolerance && terrain_->Air(p) < -0.5f * tolerance)
       return true;
   return false;
 }
 
-uint32_t CaveSdf::ElementAt(const glm::vec3& p, bool fills) const
+uint32_t CaveSdf::ElementAt(const glm::vec3& sample, bool fills, const SculptDraft* draft) const
 {
+  const SculptRead edits{&sculpt_,draft,this};
   float best = 1e30f, h = 0.0f;
   uint32_t id = 0;
   if (orderedShapes_ && fills) {
-    Evaluate(p, &id);
+    EvalDraft(sample,draft,&id);
     return id;
   }
+  const auto p=smooth_.empty()?sample:SmoothPoint(sample);
   for (const CompiledChamber& c : chambers_) {
-    if (elements_[c.element].inflated.Distance(p) > 0.0f) continue;
-    const float w = EvalChamber(c, p, h);
+    const float delta=edits(c.id,p);
+    if (delta==0 && elements_[c.element].inflated.Distance(p) > 0.0f) continue;
+    const float w = EvalChamber(c, p, h)+delta;
     if (w < best) best = w, id = c.id;
   }
   for (const CompiledPassage& c : passages_) {
-    if (elements_[c.element].inflated.Distance(p) > 0.0f) continue;
-    const float w = EvalPassage(c, p, h);
+    const float delta=edits(elements_[c.element].id,p);
+    if (delta==0 && elements_[c.element].inflated.Distance(p) > 0.0f) continue;
+    const float w = EvalPassage(c, p, h)+delta;
     if (w < best) best = w, id = elements_[c.element].id;
   }
   // Fills: their surface is the cave's surface where they are.
   float fillBest = 0.5f;
   uint32_t fillId = 0;
   for (const CompiledShape& c : shapes_) {
-    if (elements_[c.element].inflated.Distance(p) > 0.0f) continue;
-    const float w = EvalShape(c.frame, c.prims, c.floorCut, p);
+    const float delta=edits(c.id,p);
+    if (delta==0 && elements_[c.element].inflated.Distance(p) > 0.0f) continue;
+    const float w = EvalShape(c.frame, c.prims, c.floorCut, p)+(c.mode==ShapeMode::Fill?-delta:delta);
     if (c.mode == ShapeMode::Carve && w < best) best = w, id = c.id;
     if (fills && c.mode == ShapeMode::Fill && std::abs(w) < fillBest) fillBest = std::abs(w), fillId = c.id;
   }
@@ -1224,12 +1564,12 @@ uint32_t CaveSdf::ElementAt(const glm::vec3& p, bool fills) const
   // Pick it directly so the editor and the material pass see the same owner.
   if (fills && land_ && land_->HasSolidPaths()) {
     uint32_t path = 0;
-    const float tread = land_->SolidPaths(p, &path);
+    const float tread = land_->SolidPaths(p, &path, edits);
     if (path && std::abs(tread) < fillBest) return path;
   }
   if (fills && HasLandmass() && !fillId) {
     uint32_t owner = 0;
-    const float rock = ShellAir(p, &owner);
+    const float rock = ShellAir(p, &owner, true, edits);
     if (owner && std::abs(rock) <= std::max(.35f, params_.voxelSize * 1.5f) && rock <= best) return owner;
   }
   return fillId ? fillId : id;
@@ -1243,7 +1583,7 @@ const std::string& CaveSdf::TerrainMaterial(glm::vec3 p) const
   if (!form) return empty;
   if (form->settings.material.empty() && form->settings.kind==TerrainKind::SurfacePath) {
     uint32_t id=0;
-    land_->Land(p,&id);
+    land_->Land(smooth_.empty()?p:SmoothPoint(p),&id,{&sculpt_});
     form=land_->Find(id);
   }
   return form ? form->settings.material : empty;

@@ -11,11 +11,15 @@
 #include <carver/Checks.h>
 #include <carver/Surfels.h>
 #include <carver/Shapes.h>
+#include <carver/Spline.h>
 #include <carver/SkyVisibility.h>
 #include <carver/Layout.h>
 #include <carver/PassageGeometry.h>
 #include <engine/App.h>
+#include <carver/TerrainScatter.h>
+#include <engine/TerrainScatterDraw.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -27,8 +31,10 @@
 
 namespace cave {
 
+class LiveEditor;
 class CarverEditor : public ToolLayer {
   friend class LiveEditor;
+  LiveEditor* precisionEditor_ = nullptr;  // optional, non-owning editor tool
   bool HasPoint() const {
     if (multi_) return false;
     return pointGesture_.Active() || (shape_ && (primitive_ >= 0 || pathPoint_ >= 0)) ||
@@ -41,6 +47,38 @@ class CarverEditor : public ToolLayer {
     passageSize_ = 0;
   }
   int pointCommandFrame_ = -1;
+  bool showLayers_=false;
+  void LayerPanel(App& app);
+  struct SculptState {
+    struct Dab { glm::vec3 p,n; uint32_t owner=0; };
+    bool open=false, active=false;
+    int tool=0, seed=12;
+    float radius=1.f, depth=.35f, spacing=.45f, soft=.15f, target=0, terrace=.5f;
+    int iterations=6, mode=0, strokeTool=0, space=0;
+    float smoothStrength=.8f;
+    std::unique_ptr<carver::SculptDraft> draft;
+    size_t blockBudget=0;
+    float preserve=.2f;
+    size_t revision=0, submitted=0, remaining=0, layerRoom=0;
+    uint64_t nextPreview=0;
+    bool dragging=false, continuous=false, previewWanted=false, exhausted=false;
+    Dab first{}, last{};
+    glm::vec2 cursor{};
+    std::vector<carver::Shape> layers;
+    size_t stamps=0;
+    std::string message;
+  } sculpt_;
+  struct SculptChunk {
+    GpuMesh mesh;
+    carver::TerrainPalette palette;
+    std::vector<carver::PaintRun> runs;
+  };
+  std::unordered_map<carver::ChunkKey,SculptChunk,carver::ChunkKeyHash> sculptPreview_;
+  bool fullPreview_=false;
+  void ClearSculptPreview();
+  void CancelSculpt();
+  void PollSculptPreview(App& app);
+  bool SculptTool(App& app);
   bool bevelMode_=false;
   bool viewportCovered_=false;
   bool reloaded_=false;
@@ -49,8 +87,33 @@ public:
   ~CarverEditor() override;
   const carver::SurfelSet* Surfels() const { return surfelKey_ == skyRevision_ ? surfels_.get() : nullptr; }
   bool painting=false;
+private:
+  struct PaintGesture {
+    std::unique_ptr<carver::PaintField> field;
+    size_t start=0;
+    glm::vec2 cursor{};
+    glm::vec3 last{};
+    bool connected=false,full=false;
+  } paintGesture_;
+  void PaintTerrain(App&);
+  void ScatterControls(App&);
+  bool PaintScatter(App&);
+  void DrawScatter(App&,std::vector<DrawItem>&);
+  struct ScatterCache {
+    std::weak_ptr<const carver::CaveSdf> surface;
+    ScatterRule rule;
+    glm::vec3 spawn{};
+    std::vector<carver::ScatterPlacement> placements;
+    std::string error;
+  };
+  std::array<ScatterCache,ScatterData::maxRules> scatterCache_;
+  std::vector<DrawItem> scatterRanges_; // scratch only, cleared before returning
+  int scatterPaint_=-1;
+  float scatterRadius_=2.f;
+  bool scatterInclude_=false;
+  unsigned scatterDrawn_=0, scatterLimited_=0;
+public:
   carver::PaintStamp brush;
-  size_t paintedTriangles=0;
   std::string BakeStatus() const;
   std::string tileEstimate;
   bool BakingFinal() const { return finalQueued_ || finalRunning_; }
@@ -95,6 +158,10 @@ public:
   bool RaycastSurface(App& app, const glm::vec3& ro, const glm::vec3& rd, float& t) override;
   std::string Status(App& app) override;
   const carver::Layout& LayoutData() const { return layout_; }
+  void InitialLayout(carver::Layout&& data, std::string message) {
+    layout_ = std::move(data);
+    levelMessage_ = std::move(message);
+  }
   bool Unsaved() const { return json(layout_).dump() != savedState_; }
   void ResetLevelLighting(App& app) {
     CancelFinal();
@@ -121,6 +188,9 @@ public:
     skyKey_ = 0;
   }
   void SwitchLayout(App& app, const carver::Layout& layout) {
+    scatterPaint_=-1;
+    scatterCache_={};
+    levelMessage_.clear();
     ResetLevelLighting(app);
     path_ = app.options.carverPath;
     SelectChamber(0);
@@ -146,7 +216,7 @@ private:
   };
   using Clock = std::chrono::steady_clock;
 
-  void Load(App& app);
+  bool Load(App& app);
   void ApplyBuild(App& app);
   void ChamberSection(App& app);
   void ShellSection(carver::RockShell& shell);
@@ -185,7 +255,7 @@ private:
   void HoverHint(App& app);
   void Shortcuts(App& app);
   void ApplyLayout(const json& state);
-  void Save();
+  bool SaveLevel(App& app, std::string& error);
   void DragBench(App& app, float dt);
 
   // Passages (CarverPassages.cpp).
@@ -232,7 +302,18 @@ private:
   void RefreshShapes();
   void ShapeOverlay(App& app);
   void ShapePicks(const App& app, const std::function<void(const glm::vec3&, Pick, uint32_t, int)>& test) const;
-  void ShapeHandles(carver::Shape& s);
+  std::vector<carver::SplineSample> SplineSamples(const carver::Shape& s) const;
+  void SplineSection(carver::Shape&);
+  void SplineControlSection(carver::Shape&,int);
+  carver::TrailOverride copiedSection_{};
+  bool copiedSurface_=false, hasSection_=false;
+  struct TangentDrag {
+    uint32_t id=0;
+    int index=-1, side=0;
+    glm::vec3 before{};
+    bool cancelled=false;
+  } tangentDrag_;
+  void ShapeHandles(App& app, carver::Shape& s);
   void ShapeFaces(App& app);
   struct FaceDrag {
     uint32_t shape=0;
@@ -241,6 +322,7 @@ private:
     bool mirror=false;
     glm::vec2 start{},projected{};
     carver::Primitive before;
+    carver::SculptLayer sculpt;
   } face_;
   // Shape presets for the Place list; a preset's shape where a ray meets the
   // cave (wall presets attach to the surface, the rest stand on the floor).
@@ -270,6 +352,7 @@ private:
   Gpu* gpu_ = nullptr;
   std::string path_;
   carver::Layout layout_, observedLayout_;
+  std::vector<carver::PaintStamp> observedPaint_;
   uint64_t nextPreview_ = 0, settleAt_ = 0;
   mutable std::unordered_map<uint32_t, PassageCache> pathCache_;
   PickHit hover_;  // this frame, for highlighting
@@ -283,7 +366,7 @@ private:
   double uploadMs_ = 0.0;
   std::string status_;
 
-  std::string savedState_;
+  std::string savedState_, levelMessage_;
 
   uint32_t chamber_ = 0;   // selected chamber id
   int footprintPoint_ = -1;
@@ -331,7 +414,6 @@ private:
   bool forceBake_=false, forceStaticBake_=false, tracingPreview_=false;
   size_t previewRevision_=0;
   std::string skyError_;
-  std::vector<carver::PaintStamp> skyPaint_;
   std::unordered_map<carver::ChunkKey,std::vector<carver::PaintRun>,carver::ChunkKeyHash> paintRuns_;
   std::vector<Object> skyObjects_;
   std::vector<ActorDraw> skyActors_, pendingActors_;
@@ -377,6 +459,8 @@ private:
   uint64_t surfelSettleAt_ = 0;
   size_t skyKey_ = 0;
   carver::SkyVisibilityStats skyStats_;
+  std::vector<carver::CheckIssue> worldIssues_;
+  bool worldChecked_=false;
   carver::CheckReport checks_;
   size_t checksKey_ = 0;  // inputs of checks_ (0: none yet)
   carver::CheckSettings checkSettings_;

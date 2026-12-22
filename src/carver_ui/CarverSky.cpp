@@ -31,6 +31,7 @@ bool SameEmitter(const Light& a, const Light& b)
 bool SameOccluder(const Object& a, const Object& b)
 {
   return a.id == b.id && a.model==b.model && inspect::Same(a.overrides,b.overrides) && inspect::Same(a.faceMaterials,b.faceMaterials) && a.material == b.material && a.albedo.rgb == b.albedo.rgb && a.shape == b.shape && a.brushType == b.brushType &&
+         a.booleanScope == b.booleanScope && a.profile == b.profile &&
          a.bevels == b.bevels && a.cutBevels == b.cutBevels &&
          a.transform.position == b.transform.position && a.transform.scale == b.transform.scale &&
          a.transform.rotationDeg == b.transform.rotationDeg;
@@ -112,27 +113,51 @@ void CarverEditor::UpdateSkyVolume(App& app)
   const auto now = SDL_GetTicks();
   const auto& objects = app.scene.objects;
   const auto pages = app.scene.materials.Pages();
-  const bool repaint=skyBuild_!=buildCount_ || !inspect::Same(skyPaint_,app.scene.rockPaint);
+  // Draw only committed geometry and paint together. Reclassifying an
+  // old mesh with a new gesture would flash hard faces before publication.
+  const bool repaint=opening || skyBuild_!=buildCount_;
   if (repaint) {
-    skyPaint_=app.scene.rockPaint;
-    PaintField field;
-    for (auto& stamp:skyPaint_) if (!field.Add(stamp)) break;
     paintRuns_.clear();
-    paintedTriangles=0;
-    for (auto& [key,chunk]:mesher_.Chunks()) {
-      if (skyPaint_.empty() && chunk.terrainSlots.empty()) continue;
-      auto runs=PaintRuns(chunk.mesh,field,chunk.terrainSlots);
-      for (auto& run:runs) if (!run.slot.empty()) paintedTriangles+=run.count/3;
-      if (!runs.empty()) paintRuns_.emplace(key,std::move(runs));
+    const auto& stamps=mesher_.PublishedPaint();
+    if (!stamps.empty()) {
+      PaintField field;
+      for (const auto& [key,chunk]:mesher_.Chunks()) {
+        if (chunk.palette.Active()) continue;
+        const auto box=ChunkBounds(key,builtLayout_.params.voxelSize).Inflated(2*builtLayout_.params.voxelSize+.125f);
+        if (std::none_of(stamps.begin(),stamps.end(),[&](const auto& s){return box.Distance(s.center)<=s.radius;})) continue;
+        if (field.Stamps().empty()) for (const auto& s:stamps) if (!field.Add(s)) break;
+        auto runs=PaintRuns(chunk.mesh,field,chunk.terrainSlots);
+        if (!runs.empty()) paintRuns_.emplace(key,std::move(runs));
+      }
     }
   }
   AppendBakeDraws(app.scene.actors,app.actorAssets,pendingActors_);
   std::erase_if(pendingActors_,[&](const ActorDraw& a){return IsSkinned(app.scene,a.modelAsset);});
-  auto contributes=[&](const Object& o){ return o.Baked() && o.castShadows && !IsSkinned(app.scene,o.model); };
+  auto contributes=[&](const Object& o){ return o.Baked() && !IsSkinned(app.scene,o.model); };
   auto previous=skyObjects_.begin();
-  bool changed=false;
+  bool changed=false, captureChanged=false;
   for (const auto& o:objects) if (contributes(o)) {
-    if (previous==skyObjects_.end() || !SameOccluder(o,*previous++)) { changed=true; break; }
+    if (previous==skyObjects_.end() || o.affectsGI!=previous->affectsGI ||
+        !SameOccluder(o,*previous)) { changed=true; break; }
+    captureChanged|=o.visibleInReflectionProbes!=previous->visibleInReflectionProbes;
+    previous->visibleInReflectionProbes=o.visibleInReflectionProbes;
+    ++previous;
+  }
+  // A shadow-map switch has no effect on the frozen lighting geometry.
+  if (pendingActors_.size()==skyActors_.size()) for(size_t i=0;i<skyActors_.size();++i) {
+    auto& old=skyActors_[i];
+    const auto& next=pendingActors_[i];
+    old.castShadows=next.castShadows;
+    captureChanged|=old.visibleInReflectionProbes!=next.visibleInReflectionProbes;
+    old.visibleInReflectionProbes=next.visibleInReflectionProbes;
+  }
+  if (captureChanged) {
+    if (!app.scene.render.StaticProbes()) changed=true;
+    else if (probeUpdates_.HasCaptures()) {
+      ++probeUpdates_.requested;
+      probeUpdates_.due=now+120;
+      if (refreshingProbes_ && surfelCancel_) surfelCancel_->store(true);
+    }
   }
   // Clip imports change immutable model revisions, never baked geometry.
   auto bakeModel=[](const ModelAsset& asset) {
@@ -174,7 +199,7 @@ void CarverEditor::UpdateSkyVolume(App& app)
     forceBake_=forceStaticBake_=false;
     probeUpdates_.force=false;
   }
-  const bool settled = now >= skySettleAt_ && now >= settleAt_ && !mesher_.Busy() &&
+  const bool settled = !paintGesture_.field && now >= skySettleAt_ && now >= settleAt_ && (!mesher_.Busy() || mesher_.Previewing()) &&
                        layoutRevision_ == requestedRevision_;
   if (settled && app.scene.render.volumetricFog && !app.scene.render.fogZones.empty()) {
     const auto& zones=app.scene.render.fogZones;

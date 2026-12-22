@@ -130,7 +130,8 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
         m.SetOverride(key,local);
         effective=library.Effective(m);
       }
-      ImGui::SetItemTooltip("Override %s on this instance",key);
+      if (std::string_view(key)=="emissionStrength") ImGui::SetItemTooltip("Set brightness for this instance.");
+      else ImGui::SetItemTooltip("Override %s on this instance",key);
       ImGui::SameLine();
     }
     ImGui::BeginDisabled(!local);
@@ -141,6 +142,11 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
       std::string_view name=key;
       if (name=="alphaCutoff" || name=="opacity" || name=="roughness" || name=="metallic" || name=="macroVariation")
         ImGui::SliderFloat(ui::Label(key),&value,0,1);
+      else if (name=="emissionStrength")
+        ImGui::SliderFloat(ui::Label("Emissive strength"),&value,0.f,SurfaceMaterial::maxEmissionStrength,
+                           "%.3fx",ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+      else if (name=="reliefCm")
+        ImGui::SliderFloat("Rock relief",&value,0,12,"%.1f cm",ImGuiSliderFlags_AlwaysClamp);
       else if (name=="occlusionStrength") {
         bool detect=value<0;
         if (ImGui::Checkbox("Detect unused red channel",&detect)) value=detect ? -1.f : 1.f;
@@ -160,11 +166,24 @@ static void MaterialFields(MaterialLibrary& library,SurfaceMaterial& m)
   MATERIAL_FIELD(roughness);
   MATERIAL_FIELD(metallic);
   MATERIAL_FIELD(emission);
+  ImGui::SetItemTooltip("Black turns emission off. White keeps the colors of the emission map.");
+  MATERIAL_FIELD(emissionStrength);
+  ImGui::SetItemTooltip("Multiplies the emission color and map. Set to 0 to turn it off or 1 for the original brightness.");
   if (ImGui::CollapsingHeader("Texture maps",ImGuiTreeNodeFlags_DefaultOpen)) {
+    MATERIAL_FIELD(geology);
+    ImGui::SetItemTooltip("Generate rock color, normals, roughness and occlusion. Each map you supply replaces that channel.");
+    if (effective.geology!=Geology::Off)
+      ImGui::TextWrapped("Set the stone size under Projection and tiling. Macro variation breaks up repetition on triplanar rock.");
     MATERIAL_FIELD(baseMap);
     MATERIAL_FIELD(normalMap);
     MATERIAL_FIELD(normalStrength);
     MATERIAL_FIELD(ormMap);
+    MATERIAL_FIELD(ormHeight);
+    ImGui::SetItemTooltip("Use the packed map alpha for terrain height. White marks peaks and black marks cracks.");
+    if (effective.ormHeight || (effective.geology!=Geology::Off && effective.ormMap.empty())) {
+      MATERIAL_FIELD(reliefCm);
+      ImGui::SetItemTooltip("Depth of the rock surface in centimeters. Higher values deepen ridges and their shadows. Zero turns relief off.");
+    }
     MATERIAL_FIELD(occlusionStrength);
     MATERIAL_FIELD(emissionMap);
   }

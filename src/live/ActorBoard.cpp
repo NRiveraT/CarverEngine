@@ -848,7 +848,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
       if (light->lightType == LightType::Spot) {
         // The cone: its outer angle, and (selected) the softer inner one and the range.
         const float length = std::min(std::max(light->range, 0.05f), selected ? 3.0f : 1.2f);
-        const float half = glm::radians(std::clamp(light->spotAngleDeg, 1.0f, 89.0f) * 0.5f);
+        const float half = glm::radians(std::clamp(light->spotAngleDeg, 1.0f, LightSettings::maxSpotAngle) * 0.5f);
         const float rim = std::tan(half) * length;
         const glm::vec3 end = p + forward * length;
         const glm::vec3 u = rotation[0], v = rotation[1];
@@ -1081,8 +1081,8 @@ void PlayerEditor::Compile(App& app)
       ++lights;
       if (light->intensity <= 0.0f) warn(name + ": intensity is 0, it lights nothing.", i);
       if (light->range <= 0.0f) warn(name + ": range is 0, it lights nothing.", i);
-      if (light->lightType == LightType::Spot && (light->spotAngleDeg < 1.0f || light->spotAngleDeg > 89.0f))
-        warn(name + ": Play keeps the spot angle between 1 and 89 degrees.", i);
+      if (light->lightType == LightType::Spot && (light->spotAngleDeg < 1.0f || light->spotAngleDeg > LightSettings::maxSpotAngle))
+        warn(name + ": Play keeps the spot angle between 1 and 175 degrees.", i);
       if (light->emitterRadius < 0.0f) warn(name + ": emitter radius is below 0.", i);
       if (!light->toggleAction.name.empty() && !hasKey(light->toggleAction.name))
         warn(name + ": its Toggle Action \"" + light->toggleAction.name + "\" has no key (Input tab).", i);

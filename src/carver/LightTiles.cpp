@@ -1660,7 +1660,7 @@ void WorldLighting::CaptureTerrain(const ChunkMap& chunks,const Scene* scene,flo
     for(const auto& o:scene->objects) {
       if(imports.size()==importRanges || reserved==importBudget || work>1000000) break;
       if(!o.id || o.brushType!=BrushType::Standalone || o.model.empty() ||
-         o.mobility!=Mobility::Static || !o.castShadows) continue;
+         o.mobility!=Mobility::Static || !o.affectsGI) continue;
       const auto* asset=FindModel(*scene,o.model);
       const auto* m=asset ? asset->Geometry():nullptr;
       if(!m || m->skin || m->vertices.empty() || m->vertices.size()>importBudget-reserved ||
@@ -1718,7 +1718,7 @@ void WorldLighting::CaptureTerrain(const ChunkMap& chunks,const Scene* scene,flo
         for(const auto& obj:scene->objects) {
           if(refine && !general && obj.shape!=PrimitiveShape::Cylinder) continue;
           if(imports.size()==importRanges || reserved==importBudget || work>1000000) break;
-          if(!obj.id || obj.brushType==BrushType::Standalone || !obj.castShadows) continue;
+          if(!obj.id || obj.brushType==BrushType::Standalone || !obj.affectsGI) continue;
           const auto it=sources_.find({SurfelSource::CSG,obj.id});
           const auto mesh=geometry->surfaces.find(obj.id);
           if(it==sources_.end() || mesh==geometry->surfaces.end()) continue;
@@ -1826,7 +1826,7 @@ void WorldLighting::CaptureTerrain(const ChunkMap& chunks,const Scene* scene,flo
     candidates.reserve(std::min<size_t>(candidateLimit,scene->objects.size()));
     for(const auto& o:scene->objects) {
       if(candidates.size()==candidateLimit) break;
-      if(!o.id || o.brushType!=BrushType::Standalone || !o.castShadows || o.mobility!=Mobility::Static) continue;
+      if(!o.id || o.brushType!=BrushType::Standalone || !o.affectsGI || o.mobility!=Mobility::Static) continue;
       const auto part=sources_.find({SurfelSource::Standalone,o.id});
       if(part!=sources_.end() && std::isfinite(part->second.area))
         candidates.push_back({&o,part->second.area});

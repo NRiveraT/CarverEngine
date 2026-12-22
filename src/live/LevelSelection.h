@@ -47,7 +47,7 @@ inline RowDrop OutlinerDrop(LevelKey source, LevelKey target, bool brushes, floa
 struct LevelItems {
   using K=LevelKind;
   using Box=carver::Aabb;
-  struct Row {LevelKey key;std::string name,type;int rank=0;};
+  struct Row {LevelKey key;std::string name,type;int rank=0;uint32_t scope=0;};
   static bool IsBrush(const Object& o) { return o.brushType != BrushType::Standalone; }
   static bool IsBrush(const carver::Shape& s) { return s.OrderedBrush(); }
   Scene& scene;
@@ -77,7 +77,7 @@ struct LevelItems {
         } else type = IsSkinned(scene,x.model) ? "Skeletal mesh" : "Mesh";
       } else if constexpr (requires {x.terrain;}) {
         type = x.terrain.kind == carver::TerrainKind::Landmass ? "Landmass" :
-               x.IsTerrain() ? "Surface path" : x.mode == carver::ShapeMode::Fill ? "Additive" : "Subtractive";
+               x.IsTerrain() ? "Surface path" : x.IsSmooth() ? "Smooth" : x.mode == carver::ShapeMode::Fill ? "Additive" : "Subtractive";
         if (IsBrush(x)) rank = ++carverOrder;
       }
       else if constexpr (requires {x.asset;}) type=x.asset.c_str();
@@ -87,6 +87,7 @@ struct LevelItems {
       else if (k.kind==K::Fog) type="Fog";
       else if (k.kind==K::Reflection) type="Reflection";
       rows.push_back({k,x.name,type,rank});
+      if constexpr (requires { x.booleanScope; }) rows.back().scope=x.booleanScope;
     });
     return rows;
   }
@@ -134,7 +135,10 @@ struct LevelItems {
             b.Expand(w);
           }
           if (x.IsTerrain()) {
-            if (x.terrain.kind==carver::TerrainKind::Landmass) b.min.y=frame.origin.y-x.terrain.depth;
+            if (x.terrain.kind==carver::TerrainKind::Landmass) {
+              b.min.y=frame.origin.y-x.terrain.depth;
+              b.max.y+=x.terrain.ReliefHeight();
+            }
             else {
               const glm::vec3 pad(x.terrain.profile.width*.5f,0,x.terrain.profile.width*.5f);
               b.min-=pad;b.max+=pad;

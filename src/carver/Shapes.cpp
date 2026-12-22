@@ -240,45 +240,116 @@ std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& p
     if (p.rounding <= 0 && out.back().cuts.empty())
       out.back().top = TopPlane{{0,1,0},half.y*scale.y}.Transformed(PrimitiveFrame(p));
   }
+  // A sculpt gesture can leave thousands of ordered stamps. For a group
+  // of unstretched sphere unions, the distance to any stamp less its blend
+  // is bounded below by distance to the first center less groupReach.
+  constexpr size_t group=CompiledPrimitive::groupSize;
+  for (size_t i=0;i+group<=out.size();i+=group) {
+    float reach=0;
+    for (size_t j=i;j<i+group;++j) {
+      const auto& c=out[j];
+      if (c.kind!=PrimitiveKind::Sphere || c.op!=CombineOp::Union ||
+          c.stretched || prims[j].rotationDeg!=glm::vec3(0)) {reach=0;break;}
+      reach=std::max(reach,glm::distance(out[i].pos,c.pos)+std::max(.05f,c.size.x)+c.smooth);
+    }
+    out[i].groupReach=reach;
+  }
   return out;
+}
+
+static inline float PrimitiveDistance(const CompiledPrimitive& c,glm::vec3 point,bool stretched,
+                                      glm::vec3 stretch,glm::vec3 half,float distanceScale)
+{
+  auto q=stretched ? point/stretch : point;
+  float pd;
+  const bool flatCylinder=stretched && c.kind==PrimitiveKind::Cylinder && c.top.Valid();
+  if (flatCylinder) {
+    // Independent radial and axial distances retain a unit top plane
+    // for the coplanar fill rule, even on a very tall cylinder.
+    const float side=(glm::length(glm::vec2(q.x,q.z))-std::max(.05f,c.size.x))*
+                     std::min(stretch.x,stretch.z);
+    const float cap=std::abs(point.y)-half.y;
+    pd=std::min(std::max(side,cap),0.f)+glm::length(glm::max(glm::vec2(side,cap),glm::vec2(0)));
+  } else pd=SdPrimitive(c.kind,c.size,c.rounding,q);
+  if (!c.bevelPlanes.empty()) {
+    if (c.kind == PrimitiveKind::Cylinder) q.x = glm::length(glm::vec2(q.x,q.z));
+    for (const auto& cut : c.cuts) {
+      if (glm::any(glm::lessThan(q * cut.sides, glm::vec3(0)))) continue;
+      for (int j=cut.begin; j<cut.end; ++j) {
+        const auto plane = c.bevelPlanes[j];
+        pd = std::max(pd, glm::dot(glm::vec3(plane),q) + plane.w);
+      }
+    }
+  }
+  if (stretched) {
+    if (!flatCylinder) pd*=distanceScale;
+    // The inverse transform gives a conservative field. Tighten it
+    // against its enclosing box outside so a long axis cannot extend
+    // the smooth union beyond the spatial index's existing padding.
+    // Both bounds are 1-Lipschitz and agree on the solid's sign.
+    const auto delta=glm::abs(point)-half;
+    pd=std::max(pd,std::max({delta.x,delta.y,delta.z}));
+  }
+  return pd;
+}
+
+// Both sides of a sculpted zero crossing must use the same units as
+// EvalPrimitives. Stretched shapes use a conservative profile distance
+// tightened against their bounds. A normal alone cannot recover that ratio.
+float PrimitiveSculptGain(const CompiledPrimitive& c,glm::vec3 point,glm::vec3 ratio,float delta)
+{
+  const auto half=PrimitiveExtent(c.kind,c.size)*c.stretch;
+  const auto oldHalf=half/ratio;
+  const auto least=[](glm::vec3 v){return std::min({v.x,v.y,v.z});};
+  if (c.kind==PrimitiveKind::Ellipsoid) return least(half)/least(oldHalf);
+  if (c.kind==PrimitiveKind::Box) {
+    const auto d=glm::abs(point)-half;
+    const auto old=d/ratio;
+    auto distance=[](glm::vec3 v) {
+      return glm::length(glm::max(v,glm::vec3(0)))+std::min(std::max({v.x,v.y,v.z}),0.f);
+    };
+    if (std::abs(distance(old))>1.e-6f) return distance(d)/distance(old);
+    return d.x>=d.y && d.x>=d.z?ratio.x:d.y>=d.z?ratio.y:ratio.z;
+  }
+  const auto oldStretch=c.stretch/ratio;
+  auto values=[&](glm::vec3 q) {
+    const float before=PrimitiveDistance(c,q/ratio,true,oldStretch,oldHalf,least(oldStretch));
+    const float after=PrimitiveDistance(c,q,c.stretched,c.stretch,half,c.distanceScale);
+    return glm::vec2(before,after);
+  };
+  auto distances=values(point);
+  if (std::abs(distances.x)<1.e-5f) {
+    // At a zero, use the limit on the side receiving the displacement.
+    // The exterior bound can be tighter than the interior at a pole.
+    const float sign=std::copysign(1.f,delta);
+    for (int i=0;i<3;++i) {
+      glm::vec3 step(0);
+      step[i]=.001f*half[i];
+      for (const auto& v:{values(point+step),values(point-step)})
+        if (sign*v.x>sign*distances.x) distances=v;
+    }
+  }
+  const float gain=std::abs(distances.x)>1.e-7f ? distances.y/distances.x : least(c.stretch)/least(oldStretch);
+  return glm::clamp(gain,least(ratio),std::max({ratio.x,ratio.y,ratio.z}));
 }
 
 float EvalPrimitives(const std::vector<CompiledPrimitive>& prims, const glm::vec3& local)
 {
   float d = 1e9f;  // empty
   FillFold support;
-  for (const CompiledPrimitive& c : prims) {
-    const auto point=c.toPrim*(local-c.pos);
-    auto q=c.stretched ? point/c.stretch : point;
-    float pd;
-    const bool flatCylinder=c.stretched && c.kind==PrimitiveKind::Cylinder && c.top.Valid();
-    if (flatCylinder) {
-      // Independent radial and axial distances retain a unit top plane
-      // for the coplanar fill rule, even on a very tall cylinder.
-      const float side=(glm::length(glm::vec2(q.x,q.z))-std::max(.05f,c.size.x))*
-                       std::min(c.stretch.x,c.stretch.z);
-      const float cap=std::abs(point.y)-c.half.y;
-      pd=std::min(std::max(side,cap),0.f)+glm::length(glm::max(glm::vec2(side,cap),glm::vec2(0)));
-    } else pd=SdPrimitive(c.kind,c.size,c.rounding,q);
-    if (!c.bevelPlanes.empty()) {
-      if (c.kind == PrimitiveKind::Cylinder) q.x = glm::length(glm::vec2(q.x,q.z));
-      for (const auto& cut : c.cuts) {
-        if (glm::any(glm::lessThan(q * cut.sides, glm::vec3(0)))) continue;
-        for (int j=cut.begin; j<cut.end; ++j) {
-          const auto plane = c.bevelPlanes[j];
-          pd = std::max(pd, glm::dot(glm::vec3(plane),q) + plane.w);
-        }
+  for (size_t i=0;i<prims.size();++i) {
+    const auto& c=prims[i];
+    if (c.groupReach>0) {
+      // Only skip when every Add would take the unchanged-rock branch.
+      // Include slack for floating-point error near blends and large offsets.
+      const float limit=c.groupReach+std::max(d,0.f);
+      if (glm::distance(local,c.pos)>limit+1.e-5f*(limit+1.f)) {
+        i+=CompiledPrimitive::groupSize-1;
+        continue;
       }
     }
-    if (c.stretched) {
-      if (!flatCylinder) pd*=c.distanceScale;
-      // The inverse transform gives a conservative field. Tighten it
-      // against its enclosing box outside so a long axis cannot extend
-      // the smooth union beyond the spatial index's existing padding.
-      // Both bounds are 1-Lipschitz and agree on the solid's sign.
-      const auto delta=glm::abs(point)-c.half;
-      pd=std::max(pd,std::max({delta.x,delta.y,delta.z}));
-    }
+    const auto point=c.toPrim*(local-c.pos);
+    const float pd=PrimitiveDistance(c,point,c.stretched,c.stretch,c.half,c.distanceScale);
     if (c.op != CombineOp::Union) support.top = {};
     switch (c.op) {
     case CombineOp::Union: d = -support.Add(-d, -pd, c.smooth, c.top, local); break;
@@ -320,9 +391,22 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
   h = FnvOf(s.mode, h);
   h = FnvOf(s.floorCut, h);
   h = FnvOf(s.blend, h);
+  if (s.LayerStrength() != 1.f) h = FnvOf(s.LayerStrength(), h);
   h = FnvOf(s.pathRadius, h);
   h = FnvOf(s.closedPath, h);
   for (const auto& point : s.pathPoints) h = FnvOf(point, h);
+  for (size_t i=0;i<std::min(s.pathPoints.size(),s.terrain.overrides.size());++i) {
+    const auto& control=s.terrain.overrides[i];
+    if (!control.bezier && !control.enabled) continue;
+    h=FnvOf(uint32_t(i),h);
+    h=FnvOf(control.bezier,h);
+    if (control.bezier) {
+      h=FnvOf(control.incoming,h);
+      h=FnvOf(control.outgoing,h);
+    }
+    h=FnvOf(control.enabled,h);
+    if (control.enabled) h=FnvOf(SplineDimensions(s,int(i)),h);
+  }
   for (const Primitive& p : s.primitives) {
     h = FnvOf(p.kind, h);
     h = FnvOf(p.op, h);
@@ -333,6 +417,10 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
     const auto stretch=PrimitiveStretch(p);
     if (stretch!=glm::vec3(1)) h=FnvOf(stretch,h);
     h = FnvOf(p.rounding, h);
+    if (!p.relax.empty()) {
+      h = FnvOf(uint32_t(p.relax.size()), h);
+      h = Fnv(p.relax.data(), p.relax.size()*sizeof(uint32_t), h);
+    }
     if (p.bevels != Bevels{}) {
       h = FnvOf(p.bevels.width, h);
       if (p.bevels.segments != Bevels{}.segments) h = FnvOf(p.bevels.segments,h);
@@ -351,17 +439,15 @@ std::vector<Primitive> PathSegments(const Shape& shape)
   const int count = int(points.size());
   if (count < 2) return segments;
   const bool closed = shape.closedPath && count > 2;
-  auto point = [&](int i) {
-    if (closed) return points[(i + count) % count];
-    if (i < 0) return 2.f * points[0] - points[1];
-    if (i >= count) return 2.f * points.back() - points[count - 2];
-    return points[i];
-  };
+  const int samples = SplineSteps(shape.terrain,count);
+  const bool custom=std::any_of(shape.terrain.overrides.begin(),shape.terrain.overrides.end(),
+    [](const auto& control) {return control.enabled;});
+  glm::vec3 previousSide(0);
   for (int i = 0; i < (closed ? count : count - 1); ++i) {
-    auto a = point(i);
-    const int samples = count == 2 ? 1 : 6;
+    auto a = points[i];
+    const auto start=SplineDimensions(shape,i), end=SplineDimensions(shape,(i+1)%count);
     for (int j = 1; j <= samples; ++j) {
-      const auto b = CatmullRom(point(i - 1), point(i), point(i + 1), point(i + 2), float(j) / samples);
+      const auto b = SplinePosition(points,shape.terrain,closed,i,float(j)/samples);
       const float length = glm::distance(a, b);
       if (length < .001f) continue;
       const auto y = (b - a) / length;
@@ -373,7 +459,21 @@ std::vector<Primitive> PathSegments(const Shape& shape)
       p.smooth = 0;
       p.pos = (a + b) * .5f;
       p.size = {std::max(.1f, shape.pathRadius), length * .5f, 0};
-      p.rotationDeg = EulerDegFromRotation(glm::mat3(x, y, glm::cross(x, y)));
+      if (custom) {
+        // Radius stretches along the two transverse axes only. Transport
+        // side across vertical segments to avoid twisting an oval shaft.
+        auto side=glm::cross(y,glm::vec3(0,1,0));
+        if (glm::length(side)<.1f) side=previousSide-y*glm::dot(y,previousSide);
+        side=glm::length(side)>1.e-5f?glm::normalize(side):x;
+        if (glm::dot(side,previousSide)<0) side=-side;
+        previousSide=side;
+        const auto section=glm::mix(start,end,(float(j)-.5f)/float(samples));
+        const float roll=glm::radians(section.z);
+        side=side*std::cos(roll)+glm::cross(side,y)*std::sin(roll);
+        p.size.x=section.x*.5f;
+        p.stretch.z=section.y/section.x;
+        p.rotationDeg=EulerDegFromRotation(glm::mat3(side,y,glm::cross(side,y)));
+      } else p.rotationDeg = EulerDegFromRotation(glm::mat3(x, y, glm::cross(x, y)));
       segments.push_back(p);
       a = b;
     }
@@ -391,6 +491,7 @@ void Layout::EnableShapeOrder()
   standaloneBase = false;
   if (background != Background::Legacy || !chambers.empty() || !passages.empty()) return;
   for (const auto& shape : shapes) {
+    if (shape.IsSmooth()) continue;
     if (shape.IsTerrain()) {
       if (shape.terrain.kind != TerrainKind::SurfacePath || !shape.terrain.solidPath) continue;
       standaloneBase = true;

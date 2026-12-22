@@ -5,6 +5,7 @@
 
 #include <carver/Sdf.h>
 #include <live/EditorUi.h>
+#include <live/LiveEditor.h>
 #include <live/Icons.h>
 #include <live/Inspector.h>
 
@@ -41,8 +42,10 @@ void CarverEditor::OutlinerItems(App& app, OutlinerBuilder& out)
     for (const Shape& s : layout_.shapes) {
       const char* type = s.terrain.kind==TerrainKind::Landmass ? "Landmass" :
                          s.terrain.kind==TerrainKind::SurfacePath ? "Surface Path" :
-                         s.mode == ShapeMode::Fill ? "Additive" : "Subtractive";
+                         s.IsSmooth() ? "Smooth" : s.mode == ShapeMode::Fill ? "Additive" : "Subtractive";
+      ImGui::BeginDisabled(!s.Editable());
       if (out.Row(ICON_LC_SHAPES, s.name, type, focused && s.id == shape_, s.mode == ShapeMode::Fill)) pick(s.id);
+      ImGui::EndDisabled();
     }
     out.EndFolder();
   }
@@ -63,9 +66,56 @@ bool CarverEditor::DetailsPanel(App& app)
   return true;
 }
 
-void CarverEditor::WorldSettings(App&)
+void CarverEditor::WorldSettings(App& app)
 {
+  ScatterControls(app);
+  if (ImGui::CollapsingHeader("Terrain materials")) {
+    auto& library=app.scene.materials;
+    auto& snow=library.snow;
+    ImGui::PushID("Terrain materials");
+    MaterialPicker("Rock",library.rock,library);
+    ImGui::DragFloat("Material transition",&layout_.params.materialTransition,.025f,0.f,8.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("Soften the edges of terrain materials. Zero uses hard triangle edges.");
+    ImGui::SliderFloat("Height contrast",&library.terrainContrast,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("Raise stones through the blend and fill cracks first. Zero follows coverage alone.");
+    if (layout_.params.materialTransition>0) {
+      const auto& chunks=mesher_.Chunks();
+      const auto hard=std::count_if(chunks.begin(),chunks.end(),[](const auto& entry){return entry.second.palette.overflow;});
+      if (hard) ImGui::TextWrapped("%zu chunks use hard edges. Each chunk can blend two assigned materials over rock, cliff and snow.",size_t(hard));
+    }
+    auto& cliff=library.cliff;
+    ImGui::Checkbox("Cliff faces",&cliff.enabled);
+    ImGui::SetItemTooltip("Blend a second rock material onto steep faces. Painted or assigned surfaces keep their finish.");
+    if (cliff.enabled) {
+      ImGui::PushID("Cliff");
+      MaterialPicker("Cliff",cliff.material,library);
+      ImGui::TextWrapped("Leave the material empty to use layered stone. Choose a material to change the texture and scale.");
+      ImGui::SliderFloat("Cliff slope",&cliff.slope,0,90,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("A cliff is steeper than this angle. Flat ground is zero degrees.");
+      ImGui::SliderFloat("Slope transition",&cliff.slopeFade,1,90,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Widen the blend between ground and cliffs.");
+      ImGui::SliderFloat("Weathering",&cliff.weathering,0,1,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Break up the boundary between rock, cliff and snow. Zero keeps a uniform boundary.");
+      ImGui::PopID();
+    }
+    ImGui::Checkbox("Snow cover",&snow.enabled);
+    ImGui::SetItemTooltip("Blend snow over unpainted rock. Painted areas and assigned surface materials keep their finish.");
+    if (snow.enabled) {
+      MaterialPicker("Snow",snow.material,library);
+      ImGui::TextWrapped("Snow uses opaque triplanar projection. Leave the material empty for plain snow.");
+      ImGui::DragFloat("Snow line",&snow.elevation,.25f,-100000.f,100000.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("World height at the middle of the snow transition.");
+      ImGui::DragFloat("Height transition",&snow.transition,.1f,.1f,5000.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Vertical distance between bare ground and full cover.");
+      ImGui::SliderFloat("Slope limit",&snow.slope,0,90,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Steeper surfaces collect less snow. A flat surface is zero degrees.");
+      ImGui::SliderFloat("Slope transition",&snow.slopeFade,1,90,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Soften the change from snowy slopes to bare cliffs.");
+    }
+    ImGui::PopID();
+  }
   if (ImGui::CollapsingHeader("Carver world",ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::Button("Terrain Layers")) showLayers_ = true;
     int mode=int(layout_.background);
     const char* options[]={"Legacy (preserve layout)","Empty (finite solids)","Rock (solid)"};
     if (ImGui::Combo("Background",&mode,options,3)) {
@@ -96,11 +146,7 @@ void CarverEditor::WorldSettings(App&)
 
 void CarverEditor::FileMenuItems(App& app)
 {
-  const bool dirty = json(layout_).dump() != savedState_;
-  if (ImGui::MenuItem(ICON_LC_SAVE "  Save cave", nullptr, false, dirty)) Save();
-  ImGui::SetItemTooltip("%s", path_.c_str());
-  if (ImGui::MenuItem(ICON_LC_FOLDER_OPEN "  Reload cave from file")) {
-    Load(app);
+  if (ImGui::MenuItem(ICON_LC_FOLDER_OPEN "  Reload cave from file") && Load(app)) {
     chamber_ = passage_ = 0;
     footprintPoint_ = passagePoint_ = -1;
     SelectShape(0);
@@ -138,6 +184,10 @@ void CarverEditor::FocusSelection(App& app)
       }
     } else if (s->primitives.size()==1) target=it->second.frame.ToWorld(s->primitives[0].pos);
   } else {
+    return;
+  }
+  if(app.camera.Orthographic()) {
+    app.FrameOrtho(target-glm::vec3(size),target+glm::vec3(size));
     return;
   }
   glm::vec3 dir = target - app.camera.position;

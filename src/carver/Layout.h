@@ -7,6 +7,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -48,6 +49,50 @@ struct RockShell {
 };
 BOOST_DESCRIBE_STRUCT(RockShell, (), (mode, wall, ceiling, floor, variation, blend))
 
+// Sparse signed displacements, in object-local or world metres. Each
+// layer keeps its original lattice when the meshing resolution changes.
+// Each block stores a 4 x 4 x 4 cube, X fastest, in units of pitch / 512.
+struct SculptBlock {
+  int x=0, y=0, z=0, level=0;
+  std::array<int16_t,64> values{};
+  int grid=0; // zero is the current, metre-spaced drawing grid
+  bool operator==(const SculptBlock&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(SculptBlock, (), (x, y, z, level, values, grid))
+
+// Mapping from the local metres at the time of a stroke to the owner's
+// current local metres. A resize composes with the existing mappings.
+// The next stroke can still use a round brush and a regular stencil.
+struct SculptGrid {
+  glm::vec3 x{1,0,0}, y{0,1,0}, z{0,0,1}, offset{0};
+  glm::mat3 Basis() const { return {x,y,z}; }
+  bool operator==(const SculptGrid&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(SculptGrid, (), (x, y, z, offset))
+
+// Vertical displacement in the original drawing grid, shared by every
+// projected sculpt block above the same 4 x 4 patch of a landmass.
+struct SculptLift {
+  int x=0, z=0, level=0, grid=0;
+  std::array<float,16> values{};
+  bool operator==(const SculptLift&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(SculptLift, (), (x, z, level, grid, values))
+
+struct SculptLayer {
+  static constexpr size_t limit=4096; // 512 KiB of samples shared across the entire layout
+  bool enabled=true;
+  float spacing=0;
+  std::vector<SculptBlock> blocks;
+  std::vector<SculptGrid> grids; // at most one per occupied set of blocks
+  std::vector<SculptLift> lifts; // at most one per occupied block column
+  bool Transform(const glm::mat3& basis,glm::vec3 offset=glm::vec3(0));
+  bool Scale(glm::vec3 factor);
+};
+BOOST_DESCRIBE_STRUCT(SculptLayer, (), (enabled, spacing, blocks, grids, lifts))
+void to_json(json& j, const SculptLayer& layer);
+void from_json(const json& j, SculptLayer& layer);
+
 struct Chamber {
   uint32_t id = 0;
   std::string name = "Chamber";
@@ -64,8 +109,9 @@ struct Chamber {
   std::vector<glm::vec2> footprint;
   std::vector<WallPath> wallPaths;
   RockShell shell;
+  SculptLayer sculpt;
 };
-BOOST_DESCRIBE_STRUCT(Chamber, (), (id, name, pos, up, yawDeg, radius, height, autoDomeStart, domeStart, footprint, wallPaths, shell))
+BOOST_DESCRIBE_STRUCT(Chamber, (), (id, name, pos, up, yawDeg, radius, height, autoDomeStart, domeStart, footprint, wallPaths, shell, sculpt))
 
 struct PassagePoint {
   glm::vec3 pos{0.0f};  // on the passage floor (the centreline of the cut capsule)
@@ -120,8 +166,9 @@ struct Passage {
   float width = 3.0f, height = 3.0f;  // at the ends when there are no control points
   std::vector<PassageWallPath> wallPaths;
   RockShell shell;
+  SculptLayer sculpt;
 };
-BOOST_DESCRIBE_STRUCT(Passage, (), (id, name, from, to, fromAttach, toAttach, points, width, height, wallPaths, shell))
+BOOST_DESCRIBE_STRUCT(Passage, (), (id, name, from, to, fromAttach, toAttach, points, width, height, wallPaths, shell, sculpt))
 
 enum class MesherKind { SurfaceNets, DualContouring };
 BOOST_DESCRIBE_ENUM(MesherKind, SurfaceNets, DualContouring)
@@ -144,8 +191,9 @@ struct CarverParams {
   bool simplify = true;
   float simplifyError = 0.5f;  // in voxels
   Regularize simplifyRegularize = Regularize::Full;  // spike: 1.6% slivers vs 25% with Light, ~2.7x the triangles
+  float materialTransition = .75f; // metres across assigned terrain boundaries, zero for hard slots
 };
-BOOST_DESCRIBE_STRUCT(CarverParams, (), (voxelSize, blend, floorFillet, domeClearance, noiseAmp, noiseFreq, noiseOctaves, floorNoise, seed, mesher, simplify, simplifyError, simplifyRegularize))
+BOOST_DESCRIBE_STRUCT(CarverParams, (), (voxelSize, blend, floorFillet, domeClearance, noiseAmp, noiseFreq, noiseOctaves, floorNoise, seed, mesher, simplify, simplifyError, simplifyRegularize, materialTransition))
 
 // The rock mass above and around the cave, which shapes can open through. Its top
 // is a terrain that hugs the cave: at least rockThickness above every chamber
@@ -196,8 +244,11 @@ struct Primitive {
   Bevels bevels;
   // Local deformation of radial profiles. Older files omit this field.
   glm::vec3 stretch{1.f};
+  // Smooth stroke samples only. Unset on all Boolean primitives.
+  std::vector<uint32_t> relax;
+  bool operator==(const Primitive&) const = default;
 };
-BOOST_DESCRIBE_STRUCT(Primitive, (), (kind, op, smooth, pos, rotationDeg, size, rounding, bevels, stretch))
+BOOST_DESCRIBE_STRUCT(Primitive, (), (kind, op, smooth, pos, rotationDeg, size, rounding, bevels, stretch, relax))
 
 enum class TerrainKind { None, Landmass, SurfacePath };
 BOOST_DESCRIBE_ENUM(TerrainKind, None, Landmass, SurfacePath)
@@ -213,11 +264,25 @@ struct TrailOverride {
   TrailProfile profile;
   float corner = 0, rim = 0; // metres at point, and along outgoing landmass edge
   int cornerSegments = 1, rimSegments = 1;
+  // Offsets in the shape's local frame. Empty controls keep legacy curves.
+  bool bezier = false;
+  glm::vec3 incoming{}, outgoing{};
+  float height = 3.2f; // underground cross-section only
 };
-BOOST_DESCRIBE_STRUCT(TrailOverride, (), (enabled, profile, corner, rim, cornerSegments, rimSegments))
+BOOST_DESCRIBE_STRUCT(TrailOverride, (), (enabled, profile, corner, rim, cornerSegments, rimSegments, bezier, incoming, outgoing, height))
 
 // Both tools share Shape's stable ID, local control points and edit history.
 // A landmass uses a simple closed boundary. Positive skirt extends the base.
+// Optional local elevation modifier. Existing landmasses retain the old field.
+struct MountainRelief {
+  bool enabled = false;
+  float height = 8.f, scale = 6.f, azimuth = 0.f, ridge = .65f;
+  float fracture = .65f, erosion = .4f, strata = .8f;
+  int seed = 17;
+  bool operator==(const MountainRelief&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(MountainRelief, (), (enabled, height, scale, azimuth, ridge, fracture, erosion, strata, seed))
+
 struct TerrainSettings {
   TerrainKind kind = TerrainKind::None;
   float depth = 6, skirt = 0, noise = 0, frequency = .12f;
@@ -228,8 +293,34 @@ struct TerrainSettings {
   TrailProfile profile;
   std::vector<TrailOverride> overrides;
   std::string material;
+  float slopeLimit = 0; // advisory degrees, zero disables warnings
+  MountainRelief relief;
+  bool refine = false; // local 2:1 surface extraction
+  // Landscape generation uses the footprint and units at first transform.
+  // Stretch the result, keeping drainage and fracture locations stable.
+  bool domainLocked = false;
+  glm::vec2 domainOrigin{0};
+  glm::vec3 domainRotation{0}, domainScale{1};
+  float ReliefHeight() const { return domainScale.y*(noise+(relief.enabled?relief.height:0.f)); }
+  void LockDomain(glm::vec3 origin,glm::vec3 rotation) {
+    if (kind!=TerrainKind::Landmass || domainLocked) return;
+    domainOrigin={origin.x,origin.z};
+    domainRotation=rotation;
+    domainLocked=true;
+  }
 };
-BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material))
+BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material, slopeLimit, relief, refine, domainLocked, domainOrigin, domainRotation, domainScale))
+
+// The stable shape ID and its slot in Layout::shapes are the layer identity
+// and order. Visibility only hides editing guides. Enable controls the field.
+struct ShapeLayer {
+  bool enabled = true;
+  bool visible = true;
+  bool locked = false;
+  float strength = 1.f;
+  uint32_t support = 0;  // Relative Surface Path. Zero resolves the highest landmass.
+};
+BOOST_DESCRIBE_STRUCT(ShapeLayer, (), (enabled, visible, locked, strength, support))
 
 struct Shape {
   uint32_t id = 0;
@@ -257,12 +348,18 @@ struct Shape {
   float pathRadius = 1.6f;
   bool closedPath = false;
   TerrainSettings terrain;
+  ShapeLayer layer;
+  SculptLayer sculpt;
+  float LayerStrength() const { return layer.strength > 0 ? glm::min(layer.strength, 1.f) : 0.f; }
+  bool Active() const { return layer.enabled && LayerStrength() > 0; }
+  bool Editable() const { return layer.visible && !layer.locked; }
   bool IsTerrain() const { return terrain.kind != TerrainKind::None; }
   // An attached floor joins the host's shared floor and fillet pass.
   bool JoinsRoom() const { return mode == ShapeMode::Carve && floorCut && attach.kind != AttachKind::None; }
-  bool OrderedBrush() const { return !IsTerrain() && !JoinsRoom(); }
+  bool IsSmooth() const { return !primitives.empty() && !primitives.front().relax.empty(); }
+  bool OrderedBrush() const { return !IsTerrain() && !JoinsRoom() && !IsSmooth(); }
 };
-BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath, terrain))
+BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath, terrain, layer, sculpt))
 
 // Legacy is a compatibility policy for existing cave, fill-first and
 // landmass scenes. New editor levels explicitly opt into Empty.
@@ -270,6 +367,15 @@ enum class Background { Legacy, Empty, Rock };
 BOOST_DESCRIBE_ENUM(Background, Legacy, Empty, Rock)
 
 struct Layout {
+  static constexpr size_t maxShapes=1024, maxPrimitives=4096;
+  size_t PrimitiveCount() const {
+    size_t count=0;
+    for (const auto& shape:shapes) count+=shape.primitives.size();
+    return count;
+  }
+  bool CanAddBrushes(size_t layers,size_t primitives) const {
+    return shapes.size()+layers<=maxShapes && PrimitiveCount()+primitives<=maxPrimitives;
+  }
   int version = 3;  // In-memory legacy data. Version 4 saves an explicit background.
   Background background=Background::Legacy;
   // Absent in older files. Preserve their evaluation rule until an explicit edit.
@@ -282,6 +388,15 @@ struct Layout {
   Exterior exterior;
   CarverParams params;
   uint32_t nextId = 1;
+  SculptLayer sculpt; // final world-space edits, after object composition
+
+  size_t SculptBlockCount() const {
+    size_t count=sculpt.blocks.size();
+    for (const auto& c:chambers) count+=c.sculpt.blocks.size();
+    for (const auto& p:passages) count+=p.sculpt.blocks.size();
+    for (const auto& s:shapes) count+=s.sculpt.blocks.size();
+    return count;
+  }
 
   uint32_t NewId() { return nextId++; }
   Chamber* FindChamber(uint32_t id);
@@ -290,7 +405,8 @@ struct Layout {
   Shape* FindShape(uint32_t id);
   const Shape* FindShape(uint32_t id) const;
 };
-BOOST_DESCRIBE_STRUCT(Layout, (), (version, chambers, passages, shapes, exterior, params, nextId, background, orderedShapes, standaloneBase))
+BOOST_DESCRIBE_STRUCT(Layout, (), (version, chambers, passages, shapes, exterior, params, nextId, background, orderedShapes, standaloneBase, sculpt))
+void from_json(const json& j, Layout& layout);
 
 inline Layout NewWorld()
 {

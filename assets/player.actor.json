@@ -72,16 +72,17 @@
       "componentId": 17976451920796291,
       "emitterRadius": 0.6000000238418579,
       "fogScattering": 1.0,
+      "heightFieldShadows": true,
       "intensity": 10.0,
       "lightType": "Point",
-      "lightsFog": true,
+      "lightsFog": false,
       "name": "Light",
       "offset": [
         0.0,
-        0.0,
-        0.0
+        -0.20445573329925537,
+        -0.024492964148521423
       ],
-      "parentId": 0,
+      "parentId": 17976451920796289,
       "range": 15.0,
       "rotationDeg": [
         0.0,
@@ -90,7 +91,7 @@
       ],
       "spotAngleDeg": 85.0,
       "spotSoftness": 2.0,
-      "startEnabled": false,
+      "startEnabled": true,
       "toggleAction": "",
       "type": "PlayerLight"
     },

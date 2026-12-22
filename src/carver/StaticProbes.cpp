@@ -104,7 +104,7 @@ std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,Ai
       for(unsigned id=0;id<count;++id) {
         if((id&63)==0 && stopped()) return {};
         const V p=volume->origin+V(id%d.x,(id/d.x)%d.y,id/(d.x*d.y))*cell;
-        const auto state=classify(p,cell);
+        const auto state=classify(p,cell,data[4*id+3]);
         if(state!=StaticProbeDebug::Active) {data[4*id+2]=state;continue;}
         if(++slots>capacity) break;
         data[4*id]=uint8_t(slots);
@@ -112,7 +112,7 @@ std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,Ai
       }
       if(slots>capacity || !slots) continue;
       // A surface shell alone leaves movable receivers in an empty band.
-      // Use the address table's unused alpha byte as scratch. Admit whole
+      // Only skipped entries have a free relocation byte. Admit whole
       // layers above floors, nearest first, without evicting surface probes,
       // changing spacing or favouring one end of the world in scan order.
       std::array<unsigned,16> layers{};
@@ -128,6 +128,7 @@ std::shared_ptr<SkyVolume> ProbeGrid(const Aabb& box,int cm,Classify classify,Ai
       while(last+1<layers.size() && layers[last+1]<=remaining) remaining-=layers[++last];
       for(unsigned id=0;id<count;++id) {
         auto* address=data.data()+4*id;
+        if(address[2]!=StaticProbeDebug::Skipped) continue;
         const auto layer=address[3];
         if(!layer) continue;
         address[3]=0;
@@ -250,10 +251,74 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
     const std::atomic<bool>* cancel,std::atomic<unsigned>* progress) {
   auto stopped=[&] {return cancel && cancel->load();};
   if(stopped() || !Prepare(cancel)) return {};
-  auto classify=[&](V p,float cell) {
+  // Placement uses the final oriented triangles, regardless of their source.
+  // Trace returns a zero air normal for a solid backface. A two-sided sheet
+  // always returns its facing normal, so it blocks movement from both sides.
+  auto classify=[&](V p,float cell,uint8_t& move) {
+    move=0;
     if(!NearSurface(Aabb{p,p}.Inflated(1.25f*cell))) return StaticProbeDebug::Skipped;
-    if(InRock(p,std::sqrt(3.f)*cell)) return StaticProbeDebug::Rock;
-    return StaticProbeDebug::Active;
+    const float radius=std::sqrt(3.f)*cell;
+    const float clearance=.0125f*cell;
+    constexpr float startPad=.00025f; // Include hits at the lattice point.
+    auto axis=[](int k) {
+      V dir(0);
+      dir[k/2]=(k&1)?-1.f:1.f;
+      return dir;
+    };
+    struct Opening {float distance; bool exit;};
+    std::array<Opening,6> openings{};
+    // Keep placement independent of the radiance ray count. The six axes
+    // are the representable moves. Diagonals also check edges and corners.
+    auto inspect=[&](V point,bool record) {
+      auto state=StaticProbeDebug::Active;
+      for(int k=0;k<14;++k) {
+        const int bits=k-6;
+        const V dir=k<6?axis(k):V(bits&1?1.f:-1.f,bits&2?1.f:-1.f,bits&4?1.f:-1.f)*.57735027f;
+        const V inverse=k<6?dir:1.f/dir;
+        float t=radius+startPad;
+        V n(0);
+        const bool hit=Trace(0,point-dir*startPad,dir,inverse,t,&n);
+        t=std::max(0.f,t-startPad);
+        const bool exit=hit && n==V(0);
+        if(record && k<6) openings[k]={t,exit};
+        if(exit) state=StaticProbeDebug::Solid;
+        else if(t<clearance && state==StaticProbeDebug::Active) state=StaticProbeDebug::TooClose;
+        if(!record && state!=StaticProbeDebug::Active) break;
+      }
+      return state;
+    };
+    const auto state=inspect(p,true);
+    if(state==StaticProbeDebug::Active) return state;
+
+    // Exit through the nearest reachable backface, or move away from a
+    // very close front face. Never cross a second surface to find space.
+    float best=std::numeric_limits<float>::max();
+    for(int k=0;k<6;++k) {
+      const auto [distance,exit]=openings[k];
+      if(exit!=(state==StaticProbeDebug::Solid)) continue;
+      const float start=exit?distance:0.f;
+      if(start+clearance>.45f*cell) continue;
+      const V dir=axis(k);
+      float end=distance;
+      if(exit) {
+        float gap=.9f*cell;
+        V n(0);
+        if(Trace(0,p+dir*(start+startPad),dir,dir,gap,&n) && n==V(0)) continue;
+        end=start+startPad+gap;
+      }
+      if(end-start<2*clearance) continue;
+      const float score=exit?start:-end;
+      if(score>=best) continue;
+      const int steps=std::clamp(int(std::lround((start+end)*.5f/(.01125f*cell))),1,40);
+      const auto code=uint8_t(k*40+steps);
+      const V offset=cell*StaticProbeDebug::Offset(code);
+      const float travel=glm::dot(offset,dir);
+      if(travel<start+clearance || travel>end-clearance) continue;
+      if(inspect(p+offset,false)!=StaticProbeDebug::Active) continue;
+      best=score;
+      move=code;
+    }
+    return move?StaticProbeDebug::Active:state;
   };
   // Cover standing receivers independently of movable objects. The normal
   // offset and upper interpolation corner reach up to 1.5 cells above them.
@@ -278,7 +343,7 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
   const int bounces=std::clamp(env.probeBounces,1,4);
   const float fireflyClamp=std::isfinite(env.probeFireflyClamp)
                             ? std::clamp(env.probeFireflyClamp,0.f,256.f) : 0.f;
-  const bool emissive=std::any_of(materials_.begin(),materials_.end(),[](const auto& m){
+  const bool emissive=layerEmitter_ || std::any_of(materials_.begin(),materials_.end(),[](const auto& m){
     return glm::any(glm::greaterThan(V(m.params.emission),V(0)));
   });
   const auto table=Directions(rays);
@@ -319,33 +384,12 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
       return false;
     };
     if(!compact) {
-      const auto state=classify(p,cell);
+      const auto state=classify(p,cell,moveCode(id,dst));
       if(state!=StaticProbeDebug::Active &&
          (state!=StaticProbeDebug::Skipped || !airLayer(p,cell))) return reject(state);
     }
-    // A regular lattice can put the only possible contributor inside a
-    // solid. Seek a nearby air gap across its closest exit, then trace
-    // again from exactly the quantized position used by the shader.
-    float nearest=.43f*cell;
-    unsigned move=0;
-    for(int k=0;k<6;++k) {
-      V dir(0),n{};
-      dir[k/2]=(k&1)?-1.f:1.f;
-      float t=nearest;
-      bool inside=false;
-      if(!Trace(0,p,dir,dir,t,&n,nullptr,&inside) || !inside) continue;
-      float gap=.9f*cell;
-      Trace(0,p+dir*(t+.001f*cell),dir,dir,gap,&n);
-      if(gap<.04f*cell) continue;
-      const int steps=std::clamp(int(std::lround((t+.5f*gap)/(.01125f*cell))),1,40);
-      const unsigned code=1+k*40+steps-1;
-      const V candidate=p+cell*StaticProbeDebug::Offset(code);
-      if(InRock(candidate,diagonal)) continue;
-      nearest=t;
-      move=code;
-    }
-    moveCode(id,dst)=uint8_t(move);
-    p+=cell*StaticProbeDebug::Offset(move);
+    // Compact probes were classified before committing scarce atlas slots.
+    p+=cell*StaticProbeDebug::Offset(moveCode(id,dst));
     std::array<glm::vec4,6> irradiance{};
     std::array<glm::vec2,bins> depth{};
     // An average depth cannot represent a thin wall beside an opening.
@@ -365,14 +409,11 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
       float t=reach;
       V incoming(0),normal{};
       SurfaceSample hit{};
-      bool inside=false;
-      if(Trace(0,p,dir,1.f/dir,t,&normal,nullptr,&inside,nullptr,nullptr,&hit)) {
-        // Trace resolves alpha and flips the hit normal for two-sided sheets.
-        // Reject points inside a solid, including grazing grid coincidences.
-        if(inside) return reject(StaticProbeDebug::Solid);
-        if(t<.0125f*cell) return reject(StaticProbeDebug::TooClose);
+      const bool found=Trace(0,p,dir,1.f/dir,t,&normal,nullptr,nullptr,nullptr,nullptr,&hit);
+      const bool backface=found && normal==V(0);
+      if(found) {
         ++info[1];
-        if(normal!=V(0)) {
+        if(!backface) {
           for(int axis=0;axis<3;++axis) {
             const int k=2*axis+(dir[axis]<0);
             if(limit[k]>0 && std::abs(normal[axis])>.999999f &&
@@ -416,12 +457,18 @@ std::shared_ptr<SurfelSet> WorldLighting::BakeStaticProbes(const SurfelLighting&
           }
         }
       }
-      incoming=ProbePathRadiance(incoming,fireflyClamp);
-      for(unsigned axis=0;axis<3;++axis)
-        irradiance[axis*2+(dir[axis]<0)]+=glm::vec4(incoming,1)*std::abs(dir[axis]);
+      // An opaque backside still blocks visibility, but it supplies no
+      // radiance measurement. Keep real black hits and misses in the mean.
+      if(!backface) {
+        incoming=ProbePathRadiance(incoming,fireflyClamp);
+        for(unsigned axis=0;axis<3;++axis)
+          irradiance[axis*2+(dir[axis]<0)]+=glm::vec4(incoming,1)*std::abs(dir[axis]);
+      }
       const float r=std::min(1.f,t/diagonal);
       for(unsigned b=0;b<bins;++b) depth[b]+=glm::vec2(r,r*r)*table[i].weight[b];
     }
+    // Reject before writing any validity bytes if a whole lobe has no data.
+    for(const auto& lobe:irradiance) if(lobe.a<=0) return reject(StaticProbeDebug::Solid);
     for(int k=0;k<6;++k) {
       linear[index(id)][k]=V(irradiance[k])/irradiance[k].a;
       const uint8_t bound=support[k]>=(rays+31)/32?std::max<uint8_t>(1,Byte(limit[k]/(1.5f*cell))):255;

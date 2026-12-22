@@ -7,6 +7,7 @@
 #include <game/Gameplay.h>
 
 #include <carver/PassageGeometry.h>
+#include <carver/WorldCheck.h>
 #include <carver/Sdf.h>
 #include <live/Inspector.h>
 
@@ -77,7 +78,7 @@ void CarverEditor::UpdateChecks(App& app)
     }
     checkJob_.reset();
   }
-  const bool settled = SDL_GetTicks() >= settleAt_ && !mesher_.Busy() && layoutRevision_ == requestedRevision_ && mesher_.LastSdf() != nullptr;
+  const bool settled = SDL_GetTicks() >= settleAt_ && (!mesher_.Busy() || mesher_.Previewing()) && layoutRevision_ == requestedRevision_ && mesher_.LastSdf() != nullptr;
   if (checkJob_ && (!checksOn_ || key != checkJob_->key || !settled)) checkJob_->cancel->store(true);  // stale: stop early
   if (checkJob_ || !checksOn_ || !settled || key == checksKey_) return;
 
@@ -114,6 +115,10 @@ void CarverEditor::SelectElement(uint32_t id)
 void CarverEditor::GoToIssue(App& app, const CheckIssue& issue)
 {
   if (!issue.elements.empty()) SelectElement(issue.elements[0]);
+  if(app.camera.Orthographic()) {
+    app.FrameOrtho(issue.pos-glm::vec3(3),issue.pos+glm::vec3(3));
+    return;
+  }
   // Look at the spot from where the camera is, backing off up to 6 m but
   // staying in open space (the cave's rock is solid from behind).
   glm::vec3 dir = issue.pos - app.camera.position;
@@ -137,6 +142,38 @@ void CarverEditor::ChecksPanel(App& app)
     scrollToChecks_ = false;
   }
   if (ImGui::Begin("Checks")) {
+    if (reloaded_) { worldIssues_.clear(); worldChecked_=false; }
+    const bool pending=mesher_.Busy() || requestedRevision_!=layoutRevision_ || !mesher_.LastSdf() ||
+                       !mesher_.Error().empty() || reloaded_;
+    ImGui::BeginDisabled(pending);
+    if (ImGui::SmallButton("Check world")) {
+      try {
+        worldIssues_=CheckWorld(app.scene,layout_,mesher_.LastSdf().get(),app.Dims(),&mesher_.Chunks());
+      } catch (const std::exception& e) {
+        worldIssues_={{IssueKind::World,Severity::Error,e.what(),{},app.scene.playerStart}};
+      }
+      worldChecked_=true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Check the player start, paths, materials, brush order and links.");
+    ImGui::SameLine();
+    if (!mesher_.Error().empty()) ImGui::TextWrapped("%s",mesher_.Error().c_str());
+    else if (pending) ImGui::TextDisabled("Waiting for terrain");
+    else if (worldChecked_) ImGui::TextDisabled("Last check found %d issues. Run again after edits.",int(worldIssues_.size()));
+    else ImGui::TextDisabled("Run after editing");
+    if (!pending && !worldIssues_.empty()) {
+      ImGui::BeginChild("World issues",{0,ImGui::GetTextLineHeightWithSpacing()*6});
+      for (size_t i=0;i<worldIssues_.size();++i) {
+        const auto& issue=worldIssues_[i];
+        ImGui::PushID(int(i));
+        if (ImGui::SmallButton("Focus")) GoToIssue(app,issue);
+        ImGui::SameLine();
+        ImGui::TextWrapped("%s  %s",issue.severity==Severity::Error?"Error":"Warning",issue.text.c_str());
+        ImGui::PopID();
+      }
+      ImGui::EndChild();
+    }
+    ImGui::Separator();
     static std::vector<ActorIssue> issues;
     static double nextCheck=0;
     if (ImGui::SmallButton("Check actors") || ImGui::GetTime()>=nextCheck) {

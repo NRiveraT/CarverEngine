@@ -11,7 +11,7 @@ namespace cave::carver {
 namespace {
 // Private, versioned sidecars. The diffuse file contains exactly the
 // published bytes. Reflections depend on those bytes, never the reverse.
-constexpr uint64_t diffuseVersion=0x4341564547490001ull;
+constexpr uint64_t diffuseVersion=0x4341564547490002ull;
 constexpr uint64_t reflectionVersion=0x4341564552460002ull;
 constexpr size_t diffuseLimit=4*1024*1024;
 
@@ -173,6 +173,12 @@ uint64_t WorldLighting::ReflectionKey(const SurfelSet& field,const SurfelLightin
   Fingerprint h;
   h.Add(reflectionVersion,field.probeCacheKey,input.reflectionGIIntensity,input.ground,
         input.automatic,ReflectionField::limit,ReflectionField::side,ReflectionField::autoSpacing);
+  // The diffuse digest already covers GI geometry and shading. Hash
+  // visibility exceptions here so changing only captures can reuse GI.
+  for (const auto& [owner,part]:sources_) if (!part.visibility.reflections)
+    h.Add(uint8_t(0),owner.source,owner.id,owner.x,owner.y,owner.z,part.signature);
+  for (const auto& [owner,part]:reflectionOnly_)
+    h.Add(uint8_t(1),owner.source,owner.id,owner.x,owner.y,owner.z,part.signature);
   for(const auto& p:input.captures) if(p.enabled)
     h.Add(p.id,p.transform.position,p.transform.rotationDeg,p.transform.scale);
   if(input.automatic) for(const auto& site:passages_) h.Add(site.p,site.yaw,site.metres,site.route);

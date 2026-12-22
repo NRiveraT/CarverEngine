@@ -17,6 +17,7 @@ void VisitModels(SceneT& scene,Player& player,Assets& actors,const std::string& 
     if (a.name==preview || std::any_of(scene.actors.begin(),scene.actors.end(),
         [&](const auto& placed){return placed.asset==a.name;})) parts(a);
   for (auto& object:scene.objects) if (!object.model.empty()) visit(object);
+  for (auto& rule:scene.scatter.rules) if (rule.enabled && !rule.model.empty()) visit(rule);
 }
 }
 

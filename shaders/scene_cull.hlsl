@@ -13,7 +13,7 @@ struct Record {
 [[vk::binding(1,1)]] RWStructuredBuffer<uint> ids : register(u1,space1);
 [[vk::binding(0,2)]] cbuffer Camera : register(b0,space2) {
   float4x4 vp;
-  uint4 control; // count, view, use depth, LOD
+  uint4 control; // count, view, use depth, camera LOD or shadow shell
   float4 screen; // dimensions, projection scale, pixel threshold
 };
 
@@ -106,7 +106,10 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
     index=scene[index].group.y;
   }
   uint4 range=scene[slot].draw;
-  bool lod=coarse && count==1 && range.w!=0;
+  // The camera and displaced shadow draws bind the same alternate page.
+  // A distant sun map still binds the source. Shadow clusters stay at LOD0.
+  bool refined=(!control.y || control.w!=0) && scene[slot].hi.w==0 && range.w!=0;
+  bool lod=(coarse || refined) && count==1 && range.w!=0;
   // A scene slot is below 4096. Use spare bits to report the actual
   // camera draw. Shadow commands never change the remap. Batches bypass LOD.
   if(!control.y && count==1 && live==1) {

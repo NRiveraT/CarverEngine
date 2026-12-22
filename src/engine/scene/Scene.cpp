@@ -93,8 +93,29 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
   try {
     Scene s;
     const json j = json::parse(*text);
+    if (!j.is_object()) throw std::runtime_error("Invalid scene document");
+    if (const auto objects = j.find("objects"); objects != j.end()) {
+      for (const auto& entry : *objects) {
+        auto it = entry.find("profile");
+        if (it == entry.end()) continue;
+        if (!it->is_object() || !it->contains("kind")) throw std::runtime_error("Invalid brush profile.");
+        if ((it->contains("points") && it->at("points").size() > BrushProfile::maxPoints) ||
+            (it->contains("path") && it->at("path").size() > BrushProfile::maxPath))
+          throw std::runtime_error("Brush profile has too many points.");
+        const auto kind = it->at("kind").get<ProfileKind>();
+        if (it->at("kind") != json(kind)) throw std::runtime_error("Unknown brush profile.");
+      }
+    }
     j.get_to(s);
     ExpandLegacyBrushes(s, j);
+    for (const auto& o : s.objects) {
+      if (o.profile.kind == ProfileKind::Primitive) continue;
+      if (o.shape != PrimitiveShape::Box || o.brushType == BrushType::Standalone || !o.model.empty())
+        throw std::runtime_error("Only a CSG box can hold a profile.");
+      std::string reason;
+      if (!BuildProfile(o.profile, glm::abs(o.transform.scale), reason))
+        throw std::runtime_error(o.name + ": " + reason);
+    }
     auto& render=s.render;
     const auto block=j.find("render");
     if(block==j.end() || !block->contains("lightingMode")) {
@@ -108,6 +129,16 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
       }
     }
     if(!render.PathTraced() && !render.StaticProbes()) render.lightingMode=LightingMode::Approximate;
+    auto& clouds=render.clouds;
+    clouds.base=std::clamp(clouds.base,-100000.f,100000.f);
+    clouds.thickness=std::clamp(clouds.thickness,.5f,5000.f);
+    clouds.size=std::clamp(clouds.size,1.f,5000.f);
+    clouds.reach=std::clamp(clouds.reach,5.f,50000.f);
+    clouds.coverage=std::clamp(clouds.coverage,0.f,1.f);
+    clouds.density=std::clamp(clouds.density,0.f,2.f);
+    clouds.wind=glm::clamp(clouds.wind,-100.f,100.f);
+    clouds.quality=std::clamp(clouds.quality,0,2);
+    clouds.seed=std::clamp(clouds.seed,0,1000000);
     render.probeRays=std::clamp(render.probeRays,32,192);
     render.probeBounces=std::clamp(render.probeBounces,1,4);
     render.probeFireflyClamp=std::clamp(render.probeFireflyClamp,0.f,256.f);

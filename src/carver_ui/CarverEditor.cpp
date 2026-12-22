@@ -2,10 +2,12 @@
 #include "CarverEditor.h"
 
 #include <live/Icons.h>
+#include <live/LiveEditor.h>
 
 #include <live/EditorUi.h>
 
 #include <carver/PassageGeometry.h>
+#include <carver/LevelFiles.h>
 #include <carver/Sdf.h>
 #include <engine/scene/Picking.h>
 #include <engine/scene/ActorPick.h>
@@ -80,25 +82,26 @@ CarverEditor::~CarverEditor()
     skyJob_->result.wait();
   }
   if (!gpu_) return;
+  ClearSculptPreview();
   for (auto& [k, m] : gpuChunks_) gpu_->DestroyMesh(m);
   for (auto& [k, m] : gpuRaw_) gpu_->DestroyMesh(m);
 }
 
-void CarverEditor::Load(App& app)
+bool CarverEditor::Load(App& app)
 {
+  if (loaded_) {
+    Scene unused;
+    const LevelFiles files{app.options.scenePath, app.options.carverPath};
+    if (!files.Load(unused, layout_, levelMessage_)) return false;
+  }
   loaded_ = true;
   gpu_ = &app.gpu;
   path_ = app.options.carverPath;
-  std::string error;
-  if (std::filesystem::exists(path_) && LoadLayout(path_, layout_, &error)) {
-    status_ = "Loaded " + path_;
-    savedState_ = json(layout_).dump();
-  } else {
-    layout_ = MakeSpikeLayout();
-    status_ = error.empty() ? "New layout (spike)" : "Load failed: " + error;
-    savedState_.clear();
-  }
+  status_ = "Loaded " + path_;
+  savedState_ = json(layout_).dump();
+  worldIssues_.clear(); worldChecked_=false;
   reloaded_=true;
+  scatterPaint_=-1;
   requestedRevision_ = 0;
 
   // --select <name> also finds chambers, passages and shapes.
@@ -158,6 +161,7 @@ void CarverEditor::Load(App& app)
       app.focusOwner = this;
     }
   }
+  return true;
 }
 
 // --carver-drag-bench N: drags chamber A's first footprint point every frame
@@ -223,26 +227,43 @@ void CarverEditor::Update(App& app, float dt)
     t = now;
   };
   sectionMs_[kApply] = 0.0;
+  if (paintGesture_.field && (!painting || !ImGui::IsMouseDown(0) || app.CurrentMode()!=Mode::Edit ||
+      !app.placing.empty() || app.gameView || app.EditorRockHidden() || reloaded_)) paintGesture_={};
+  PollSculptPreview(app);
   if (mesher_.Poll()) ApplyBuild(app);
   lap(kApply);
   const auto ticks = SDL_GetTicks();
-  if (!layoutRevision_ || !inspect::Same(layout_, observedLayout_)) {
+  // Names, guide visibility and selection locks participate in save and
+  // undo, but must not schedule field extraction or lighting updates.
+  if (layout_.shapes.size() == observedLayout_.shapes.size()) {
+    for (size_t i = 0; i < layout_.shapes.size(); ++i) {
+      const auto& current = layout_.shapes[i];
+      auto& before = observedLayout_.shapes[i];
+      if (current.id != before.id) continue;
+      before.terrain.slopeLimit = current.terrain.slopeLimit;
+      before.layer.visible = current.layer.visible;
+      before.layer.locked = current.layer.locked;
+      if (before.name != current.name) before.name = current.name;
+    }
+  }
+  if (!layoutRevision_ || !inspect::Same(layout_, observedLayout_) || observedPaint_!=app.scene.rockPaint) {
+    observedPaint_=app.scene.rockPaint;
     observedLayout_ = layout_;
     if (layoutRevision_) settleAt_ = ticks + 120;
     ++layoutRevision_;
   }
   // Keep full-resolution seams. Coalesce rapid input when previews are expensive.
-  const bool dragging = pointGesture_.Active() || face_.axis>=0 || ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid;
+  const bool dragging = paintGesture_.field || pointGesture_.Active() || face_.axis>=0 || ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid;
   if (layoutRevision_ != requestedRevision_ && !mesher_.Busy() &&
       (!dragging || ticks >= nextPreview_ || !requestedRevision_)) {
     nextPreview_ = ticks + uint64_t(std::clamp(double(stats_.wallMs) * 1.5, 16.0, 100.0));
     mesher_.SetKeepDebug(debug_.data);
-    mesher_.Begin(layout_);
+    mesher_.Begin(layout_,false,app.scene.rockPaint);
     buildingLayout_ = layout_;
     requestedRevision_ = layoutRevision_;
     bench_.jobChangedAt = bench_.changedAt;
   }
-  if(app.options.tileCheck>=0 && mesher_.Busy()) {
+  if(app.options.tileCheck>=0 && mesher_.Busy() && !mesher_.Previewing()) {
     while(!mesher_.Poll()) SDL_Delay(1);
     ApplyBuild(app);
   }
@@ -250,45 +271,24 @@ void CarverEditor::Update(App& app, float dt)
   UpdateSkyVolume(app);
   lap(kState);
 
-  if (app.CurrentMode() != Mode::Edit) { face_={}; return; }
+  if (app.CurrentMode() != Mode::Edit) { scatterPaint_=-1; face_={}; CancelSculpt(); sculpt_.active=false; return; }
   SyncDebugView(app);
   RefreshShapes();
+  if (showLayers_ && !app.gameView && !app.actorEditorFocused) LayerPanel(app);
   StatsPanel(app);
   ChecksPanel(app);
   lap(kPanel);
+  if (SculptTool(app)) return;
   if (app.gameView || viewportCovered_) {
     face_={};
     Shortcuts(app);
     return;
   }
+  if (app.EditorRockHidden()) {scatterPaint_=-1;face_={};Shortcuts(app);return;}
+  if (PaintScatter(app)) { face_={}; return; }
   if (painting && app.placing.empty()) {
     face_={};
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) painting=false;
-    auto sdf=mesher_.LastSdf();
-    if (sdf && !ImGui::GetIO().WantCaptureMouse && !ImGui::IsMouseDown(1)) {
-      glm::vec3 ro,rd;
-      app.CursorRay(ro,rd);
-      float t=0,other=0;
-      if (sdf->Raycast(ro,rd,500.f,t) && !(RaycastScene(app.scene,ro,rd,other) && other<t)) {
-        auto p=ro+rd*t;
-        auto n=-sdf->Gradient(p,.03f);
-        if (glm::length(n)>.0001f) {
-          n=glm::normalize(n);
-          Im3d::DrawCircle(I3(p+n*.02f),I3(n),brush.radius,48);
-          if (ImGui::IsMouseClicked(0) && !brush.materialId.empty()) {
-            app.clickConsumed=true;
-            auto stamp=brush;
-            stamp.center=p;
-            stamp.normal=n;
-            for (auto& m:app.scene.materials.entries)
-              if (m.name==stamp.materialId && !m.assetId.empty()) stamp.materialId="asset://"+m.assetId;
-            PaintField field;
-            for (auto& s:app.scene.rockPaint) field.Add(s);
-            if (field.Add(stamp)) app.scene.rockPaint.push_back(stamp);
-          }
-        }
-      }
-    }
+    PaintTerrain(app);
     return;
   }
   const bool handles = !multi_ && !bevelMode_ && !pointGesture_.Active() && app.focusOwner == this &&
@@ -316,8 +316,85 @@ void CarverEditor::Update(App& app, float dt)
   lap(kHandles);
 }
 
+void CarverEditor::PaintTerrain(App& app)
+{
+  auto& io=ImGui::GetIO();
+  auto& paint=app.scene.rockPaint;
+  auto& g=paintGesture_;
+  if (app.LevelShortcuts() && ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
+    if (g.field && g.start<=paint.size()) paint.resize(g.start);
+    else painting=false;
+    g={};
+    app.clickConsumed=true;
+    return;
+  }
+  if (g.field) app.clickConsumed=true;
+  auto sdf=mesher_.LastSdf();
+  if (!sdf || !app.CursorInView() || io.WantCaptureMouse || ImGui::IsMouseDown(1)) {
+    g.connected=false;
+    return;
+  }
+  if (app.LevelShortcuts() && ui::BrushResize(brush.radius,.1f,4.f)) g.connected=false;
+  auto hit=[&](glm::vec2 pixels,PaintStamp& stamp) {
+    glm::vec3 ro,rd;
+    app.RayAtPixels(pixels,ro,rd);
+    float t=0,other=0;
+    if (!sdf->Raycast(ro,rd,app.camera.Orthographic()?app.camera.farZ:500.f,t) ||
+        (RaycastScene(app.scene,ro,rd,other) && other<t)) return false;
+    stamp.center=ro+rd*t;
+    auto n=-sdf->Gradient(stamp.center,.03f);
+    if (!(glm::length(n)>.0001f)) return false;
+    stamp.normal=glm::normalize(n);
+    return true;
+  };
+  const auto cursor=app.input.mousePixels;
+  auto tip=brush;
+  if (!hit(cursor,tip)) {g.connected=false;return;}
+  Im3d::DrawCircle(I3(tip.center+tip.normal*.02f),I3(tip.normal),tip.radius,48);
+  if (ImGui::IsMouseClicked(0) && !app.clickConsumed && !brush.materialId.empty()) {
+    g={};
+    g.field=std::make_unique<PaintField>();
+    g.start=paint.size();
+    for (const auto& s:paint) if (!g.field->Add(s)) {
+      status_="Fix invalid paint or remove stamps before painting.";
+      g={};
+      return;
+    }
+  }
+  if (!g.field || g.full) return;
+  app.clickConsumed=true;
+  for (const auto& m:app.scene.materials.entries)
+    if (m.name==tip.materialId && !m.assetId.empty()) {tip.materialId="asset://"+m.assetId;break;}
+  const float spacing=.35f*tip.radius;
+  auto add=[&](const PaintStamp& stamp) {
+    if (g.full || (g.connected && glm::distance(g.last,stamp.center)<spacing)) return;
+    if (!g.field->Add(stamp)) {
+      status_="Paint budget reached. Remove stamps or use a smaller brush.";
+      g.full=true;
+      return;
+    }
+    paint.push_back(stamp);
+    g.last=stamp.center;
+    g.connected=true;
+  };
+  // Raycast along the screen path so a rapid stroke cannot paint through a gap.
+  if (g.connected && g.cursor!=cursor) {
+    const auto span=std::max(glm::distance(g.last,tip.center)/spacing,glm::distance(g.cursor,cursor)/10.f);
+    const int steps=int(std::ceil(std::clamp(span,1.f,32.f)));
+    for (int i=1;i<steps && !g.full;++i) {
+      auto mid=tip;
+      if (hit(glm::mix(g.cursor,cursor,float(i)/steps),mid)) add(mid);
+      else g.connected=false;
+    }
+  }
+  if (g.cursor!=cursor || paint.size()==g.start) add(tip);
+  g.cursor=cursor;
+}
+
 void CarverEditor::ApplyBuild(App& app)
 {
+  ClearSculptPreview();
+  sculpt_.previewWanted=false;
   if (!mesher_.Error().empty()) {
     status_=mesher_.Error();
     SDL_Log("Carver kept the last good mesh. %s",status_.c_str());
@@ -411,23 +488,32 @@ void CarverEditor::ApplyBuild(App& app)
           static_cast<unsigned long long>(stats_.rawTriangles), static_cast<unsigned long long>(stats_.finalTriangles));
 }
 
+#include "Scatter.inl"
+
 void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
 {
+  if (app.EditorRockHidden()) return;
+  DrawScatter(app,items);
   // Show > Raw mesh: the shaded surface is the raw mesh too, so its lines lie
   // on it (the simplified surface is up to half a voxel off).
   const bool edit = app.CurrentMode() == Mode::Edit && !app.gameView;
-  const bool raw = edit && app.view.mode!=ViewMode::ClusterLod && app.view.show.rawWire && !gpuRaw_.empty();
+  const auto* inspection=DiagnosticFor(app.view.mode);
+  const bool raw = edit && !(inspection && inspection->geometry) && app.view.show.rawWire && !gpuRaw_.empty();
   const bool tint = edit && app.view.mode == ViewMode::ChunkColors;
   const auto sdf = mesher_.LastSdf();
   const bool sealedView=sdf && sdf->SealedAir(app.camera.position);
-  for (const auto& [k, m] : raw ? gpuRaw_ : gpuChunks_) {
+  const bool previewing=edit && sculpt_.previewWanted;
+  const auto replaced=[&](ChunkKey k) {return previewing && (fullPreview_ || sculptPreview_.contains(k));};
+  const auto draw=[&](const ChunkKey& k,const GpuMesh& m,const TerrainPalette& palette,
+                      const std::vector<PaintRun>& runs,bool preview) {
     DrawItem item;
     item.mesh = &m;
     item.albedo = tint ? ChunkColor(k) : glm::vec3(0.42f, 0.40f, 0.37f);
     if (!tint && !raw) item.materialName = app.scene.materials.rock;
+    item.terrainBase = !tint && !raw && (app.scene.materials.snow.enabled || app.scene.materials.cliff.enabled);
     item.projection = Projection::Triplanar;
     item.staticSurface = !raw;
-    if(!raw && app.surfelPreview && !app.surfelPreview->terrain.empty()) {
+    if(!raw && !preview && app.surfelPreview && !app.surfelPreview->terrain.empty()) {
       const auto& ranges=app.surfelPreview->terrain;
       auto it=std::lower_bound(ranges.begin(),ranges.end(),k,[](const TerrainRange& r,const ChunkKey& key) {
         return std::tie(r.x,r.y,r.z)<std::tie(key.x,key.y,key.z);
@@ -446,18 +532,28 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
     if (sdf && sdf->Cover().grid.w>0)
       item.cover=std::shared_ptr<const SunCover>(sdf,&sdf->Cover());
     item.solidBehind = true;  // rock behind every cave surface
-    auto runs=paintRuns_.find(k);
-    if (!raw && !tint && runs!=paintRuns_.end()) {
-      for (auto& run:runs->second) {
-        item.materialName=run.slot.empty()?app.scene.materials.rock:run.slot;
+    if (!raw && !tint && !previewing && !preview) item.terrainSource=&mesher_.Chunks().at(k).mesh;
+    if (!raw && !tint && palette.Active()) item.terrainCoats=&palette.names;
+    if (!raw && !tint && !runs.empty()) {
+      for (const auto& run:runs) {
+        item.terrainBase=(item.terrainCoats || run.slot.empty()) && (app.scene.materials.snow.enabled || app.scene.materials.cliff.enabled);
+        item.materialName=(item.terrainCoats || run.slot.empty())?app.scene.materials.rock:run.slot;
         item.firstIndex=run.first;
         item.rangeCount=run.count;
         items.push_back(item);
       }
     } else items.push_back(item);
+  };
+  for (const auto& [k, m] : raw ? gpuRaw_ : gpuChunks_) {
+    if (replaced(k)) continue;
+    const auto it=paintRuns_.find(k);
+    const auto& chunk=mesher_.Chunks().at(k);
+    draw(k,m,chunk.palette,it==paintRuns_.end()?chunk.terrainSlots:it->second,false);
   }
+  if (previewing) for (const auto& [k,c]:sculptPreview_)
+    if (c.mesh.indexCount) draw(k,c.mesh,c.palette,c.runs,true);
   if (!raw) return;
-  for (const auto& [k, m] : gpuRaw_) {
+  auto wire=[&](const GpuMesh& m) {
     DrawItem item;
     item.mesh = &m;
     item.wireframe = true;
@@ -465,7 +561,9 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
     item.grid = false;
     item.albedo = glm::vec3(1.0f, 0.55f, 0.15f);
     items.push_back(item);
-  }
+  };
+  for (const auto& [k,m]:gpuRaw_) if (!replaced(k)) wire(m);
+  if (previewing) for (const auto& [k,c]:sculptPreview_) if (c.mesh.indexCount) wire(c.mesh);
 }
 
 // The cave debug views follow the viewport's Show flags; the raw mesh, border
@@ -477,7 +575,7 @@ void CarverEditor::SyncDebugView(App& app)
   debug_.locked = show.lockedVertices;
   debug_.bricks = show.bricks;
   debug_.data = show.rawWire || show.lockedVertices || show.bricks;
-  if (debug_.data != mesher_.KeepDebug()) {
+  if (debug_.data != mesher_.KeepDebug() && !mesher_.Busy()) {
     mesher_.SetKeepDebug(debug_.data);
     requestedRevision_ = 0;
   }
@@ -506,6 +604,9 @@ void CarverEditor::AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bo
 // LiveEditor owns undo for the scene and layout together.
 void CarverEditor::ApplyLayout(const json& state)
 {
+  CancelSculpt();
+  worldIssues_.clear(); worldChecked_=false;
+  scatterPaint_=-1;
   face_={};
   pointGesture_={};
   Layout l;
@@ -526,27 +627,23 @@ void CarverEditor::ApplyLayout(const json& state)
   }
 }
 
-void CarverEditor::Save()
+bool CarverEditor::SaveLevel(App& app, std::string& error)
 {
-  std::string error;
-  if (SaveLayout(path_, layout_, &error)) {
-    savedState_ = json(layout_).dump();
-    status_ = "Saved " + path_;
-  } else {
-    status_ = "Save failed: " + error;
-  }
+  const LevelFiles files{app.options.scenePath, app.options.carverPath};
+  if (!files.Save(app.scene, layout_, error)) return false;
+  savedState_ = json(layout_).dump();
+  levelMessage_.clear();
+  status_ = "Saved " + path_;
+  return true;
 }
 
 void CarverEditor::Shortcuts(App& app)
 {
-  // Toolbar and menu commands.
-  if (app.Requested(App::kCmdSave)) Save();  // Ctrl+S requests it (live editor)
-
   const ImGuiIO& io = ImGui::GetIO();
-  if (io.WantTextInput || app.gameView || viewportCovered_ || app.actorEditorFocused) return;
+  if (!app.LevelShortcuts() || io.KeyAlt || io.KeySuper || app.gameView || viewportCovered_) return;
   if (bevelMode_ || pointGesture_.Active() || !HasPoint() || app.focusOwner!=this || ImGui::IsAnyItemActive() ||
       ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)) return;
-  if (!io.KeyCtrl && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F, false)) FocusSelection(app);
+  if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) FocusSelection(app);
 
   // Don't let a point deletion clear the selection and delete its parent
   // in LiveEditor's shortcut pass later in this same frame.
@@ -578,13 +675,8 @@ void CarverEditor::Shortcuts(App& app)
     }
   // Del removes the selected point (or primitive).
   if (!io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace,false))) {
-    if (Shape* s = SelectedShape(); s && s->IsTerrain() && pathPoint_>=0) {
+    if (Shape* s = SelectedShape(); s && pathPoint_>=0) {
       RemoveTerrainPoint(*s);
-    } else if (s && pathPoint_>=0 && pathPoint_<int(s->pathPoints.size())) {
-      if (s->pathPoints.size()>size_t(s->closedPath?3:2)) {
-        s->pathPoints.erase(s->pathPoints.begin()+pathPoint_);
-        pathPoint_=-1;
-      }
     } else if (s && primitive_ >= 0 && primitive_<int(s->primitives.size())) {
       s->primitives.erase(s->primitives.begin() + primitive_);
       primitive_ = -1;
@@ -643,6 +735,7 @@ void CarverEditor::ChamberSection(App& app)
   const Chamber& d = inspect::Defaults<Chamber>();
   inspect::Inspect("up", c->up, d.up);
   inspect::Inspect("yawDeg", c->yawDeg, d.yawDeg);
+  const auto oldRadius=c->radius,oldHeight=c->height;
   inspect::Inspect("radius", c->radius, d.radius);
   inspect::Inspect("height", c->height, d.height);
   ShellSection(c->shell);
@@ -656,6 +749,13 @@ void CarverEditor::ChamberSection(App& app)
   }
   c->radius = std::max(c->radius, 0.5f);
   c->height = std::max(c->height, 0.5f);
+  if (oldRadius>0 && oldHeight>0 && (oldRadius!=c->radius || oldHeight!=c->height)) {
+    const float horizontal=c->footprint.empty()?c->radius/oldRadius:1.f;
+    if (!c->sculpt.Scale({horizontal,c->height/oldHeight,horizontal})) {
+      c->height=oldHeight;
+      c->radius=oldRadius;
+    }
+  }
   if (glm::length(c->up) < 1e-3f) c->up = glm::vec3(0, 1, 0);
   ImGui::TextDisabled("W move / E rotate | PageUp/Down raise/lower (Shift: fine)");
 
@@ -711,6 +811,9 @@ void CarverEditor::StatsPanel(App& app)
   ImGui::Text("Last build %.1f ms: %d of %d chunks  |  CPU sdf %.0f, extract %.0f, simplify %.0f ms  |  upload %.1f ms  |  %.2f M samples",
               stats_.wallMs, stats_.chunksRebuilt, stats_.chunksTotal, stats_.sdfMs, stats_.extractMs, stats_.simplifyMs, uploadMs_,
               stats_.samplesEvaluated / 1e6);
+  if (stats_.detailFallback) ImGui::TextColored(ui::kWarning,"Fine detail exceeded the budget. Using base spacing.");
+  else if (stats_.refinedCells)
+    ImGui::Text("Refined cells in last build  %llu",static_cast<unsigned long long>(stats_.refinedCells));
   ImGui::TextDisabled("Editor frame: panel %.1f  overlays %.1f  pick %.1f  handles %.1f  state %.1f  render %.1f ms",
                       sectionMs_[kPanel], sectionMs_[kOverlay], sectionMs_[kPick], sectionMs_[kHandles], sectionMs_[kState],
                       app.renderMs);
@@ -986,10 +1089,11 @@ CarverEditor::PickHit CarverEditor::PickAt(App& app, bool handlesOnly)
       app.CursorRay(ro, rd);
       float t = 0.0f, tScene = 0.0f;
       uint32_t actorId=0;
-      if (sdf->Raycast(ro, rd, 500.0f, t) && !((surfaces || !app.view.show.lightIcons ? RaycastObjects(app.scene,ro,rd,tScene,actorId) : RaycastScene(app.scene,ro,rd,tScene)) && tScene < t) &&
+      if (sdf->Raycast(ro, rd, app.camera.Orthographic()?app.camera.farZ:500.f, t) && !((surfaces || !app.view.show.lightIcons ? RaycastObjects(app.scene,ro,rd,tScene,actorId) : RaycastScene(app.scene,ro,rd,tScene)) && tScene < t) &&
           !(ImGui::IsMouseClicked(0) && PickActor(app.scene,app.actorAssets,ro,rd,t,actorId,surfaces))) {
         const uint32_t element = sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f));
-        if (element != 0) {
+        const Shape* layer = layout_.FindShape(element);
+        if (element != 0 && (!layer || layer->Editable())) {
           pick = Pick::Surface;
           id = element;
           index = -1;
@@ -1163,6 +1267,8 @@ void CarverEditor::ClickPick(App& app)
   const uint32_t id = hit.id;
   const int index = hit.index;
   if (pick == Pick::None) return;
+  for (auto type:{LevelKind::Shape,LevelKind::Chamber,LevelKind::Passage})
+    if (app.editorLocked.contains({type,id})) return;
   app.clickConsumed = true;
   app.focusOwner = this;
   if (pick == Pick::ShapeOrigin || pick == Pick::ShapePrimitive || pick == Pick::PathPoint) {
@@ -1214,7 +1320,7 @@ void CarverEditor::Handles(App& app)
   if (pointGesture_.direct || app.pointerMode || multi_ || !HasPoint()) return;
   if (app.focusOwner != this) return;
   if (Shape* s = SelectedShape()) {
-    ShapeHandles(*s);
+    ShapeHandles(app,*s);
   } else if (Chamber* c = SelectedChamber()) {
     const std::vector<glm::vec2> points = EditablePoints(*c);
     if (footprintPoint_ >= 0 && footprintPoint_ < static_cast<int>(points.size())) {

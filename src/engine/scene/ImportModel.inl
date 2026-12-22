@@ -214,6 +214,11 @@ struct Import {
         ao.texcoord==p.metallic_roughness_texture.texcoord ? ao.scale : 0.f;
     }
     m.emission.rgb=glm::make_vec3(source->emissive_factor);
+    if (source->has_emissive_strength) {
+      const float strength=source->emissive_strength.emissive_strength;
+      Require(std::isfinite(strength) && strength>=0.f,"Invalid emissive strength");
+      m.emissionStrength=std::min(strength,SurfaceMaterial::maxEmissionStrength);
+    }
     m.emissionMap=Texture(source->emissive_texture);
     m.normalMap=Texture(source->normal_texture);
     m.normalStrength=source->normal_texture.scale;
@@ -343,9 +348,12 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     Require(data->nodes_count<=4096,"More than 4096 nodes. Split the scene.");
     Require(data->buffers_count<=128,"More than 128 buffers. Merge buffers on export.");
     Require(data->materials_count<=64,"More than 64 materials. Merge materials or split the scene.");
-    if (data->extensions_required_count)
+    for (cgltf_size i=0;i<data->extensions_required_count;++i) {
+      const char* extension=data->extensions_required[i];
+      if (extension && std::strcmp(extension,"KHR_materials_emissive_strength")==0) continue;
       throw std::runtime_error(std::string("Unsupported required glTF extension: ")+
-        (data->extensions_required[0]?data->extensions_required[0]:"unknown"));
+        (extension?extension:"unknown"));
+    }
     if (content && !attach) {
       content->images=data->images_count;
       Require(content->images<=256,"More than 256 images in one source");

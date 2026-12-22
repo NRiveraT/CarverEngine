@@ -19,7 +19,8 @@ Use PNG or JPEG paths relative to assets/textures, such as slate_base.png. Use R
 | Base color | Linear tint times sRGB base map. Unassigned objects retain their albedo. |
 | Normal | Linear tangent-space map with positive green along increasing V. Strength zero flattens it. |
 | ORM | Linear red ambient occlusion, green roughness, blue metallic. Roughness and metallic multiply their sliders. Set both to 1 for full map control. |
-| Emission | Linear color times sRGB emission map. Black disables emission. |
+| Emission | The color tints the emission map in linear space. White keeps the map colors. Black disables emission. |
+| Emissive strength | Multiplies emission from 0× to 1000×. 1× keeps the original brightness. Ctrl-click to type an exact value. Rebuild baked lighting and reflection probes to update stored lighting. |
 | UV | Uniform tiling, rotation in degrees, U/V offset in repeats. World projections use metres. Primitive mapping uses local repeats. |
 | Floor tint | Blends in as the upward normal component rises from Floor slope to 1. |
 | Damp tint | Full below Damp height, fading to neutral over Damp falloff metres. |

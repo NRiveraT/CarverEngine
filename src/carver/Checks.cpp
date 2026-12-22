@@ -29,6 +29,7 @@ const char* IssueKindName(IssueKind k)
   case IssueKind::TooNarrow: return "narrow";
   case IssueKind::TooLow: return "low";
   case IssueKind::Steep: return "steep";
+  case IssueKind::World: return "world";
   case IssueKind::Pocket: return "pocket";
   }
   return "?";

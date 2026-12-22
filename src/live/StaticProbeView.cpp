@@ -15,8 +15,7 @@ const char* Reason(Sample::State state) {
   switch(state) {
     case Sample::Active: return "Active";
     case Sample::Skipped: return "Skipped empty space";
-    case Sample::Rock: return "Inside Carver rock";
-    case Sample::Solid: return "Inside a closed solid";
+    case Sample::Solid: return "Blocked by geometry";
     case Sample::TooClose: return "Too close to a surface";
     case Sample::Error: return "Inconsistent probe data";
     default: return "No diagnostics";
@@ -27,7 +26,6 @@ V Marker(Sample::State state) {
   switch(state) {
     case Sample::Active: return {.2f,1.f,.7f};
     case Sample::Skipped: return {.55f,.58f,.64f};
-    case Sample::Rock: return {1,.26f,.33f};
     case Sample::Solid: return {1,.65f,.12f};
     case Sample::TooClose: return {.72f,.38f,1};
     case Sample::Error: return {1,0,1};
@@ -131,7 +129,7 @@ void LiveEditor::StaticProbePlacement(App& app) {
     ImGui::PopItemWidth();
     ImGui::TextUnformatted("Mint = active, even when the center is black.");
     if(s.filter!=0) {
-      ImGui::TextUnformatted("Red = rock, orange = solid, violet = too close.");
+      ImGui::TextUnformatted("Orange = blocked by geometry, violet = too close.");
       ImGui::TextUnformatted("Gray = skipped, pink = inconsistent data.");
     }
   }

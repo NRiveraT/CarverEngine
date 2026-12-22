@@ -324,7 +324,10 @@ TEST_CASE("Project conversion skins matching glTF and GLB through cache and acto
     "nodes":[{"mesh":0,"skin":0,"translation":[99,0,0]},{"name":"Root","children":[2]},
              {"name":"Elbow","translation":[1,0,0]}],
     "skins":[{"joints":[1,2],"inverseBindMatrices":3}],
-    "materials":[{"name":"Bronze","pbrMetallicRoughness":{"metallicFactor":0.7}}],
+    "extensionsUsed":["KHR_materials_emissive_strength"],
+    "extensionsRequired":["KHR_materials_emissive_strength"],
+    "materials":[{"name":"Bronze","pbrMetallicRoughness":{"metallicFactor":0.7},
+                  "emissiveFactor":[0.2,0.5,1],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":6}}}],
     "meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2},"material":0}]}],
     "animations":[{"name":"Slide","samplers":[{"input":4,"output":5}],"channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}]}],
     "buffers":[{"byteLength":220,"uri":"Rig.bin"}],
@@ -375,6 +378,8 @@ TEST_CASE("Project conversion skins matching glTF and GLB through cache and acto
     CHECK(model.revision==revision);
     REQUIRE(model.slots.size()==1);
     CHECK(model.slots.front().key=="Bronze");
+    REQUIRE(report.asset.materials.size()==1);
+    CHECK(report.asset.materials.front().surface.emissionStrength==6.f);
     model.mesh.reset();
     model.attempted=false;
     auto mesh=model.Geometry();
@@ -893,6 +898,8 @@ TEST_CASE("A moving door samples the same baked world without contributing trian
   scene.objects.back().mobility=Mobility::Stationary;
   CHECK(WorldLighting(scene,{}).TriangleCount()>room.stats.triangles);
   scene.objects.back().castShadows=false;
+  CHECK(WorldLighting(scene,{}).TriangleCount()>room.stats.triangles);
+  scene.objects.back().affectsGI=false;
   CHECK(WorldLighting(scene,{}).TriangleCount()==room.stats.triangles);
 }
 
@@ -2368,6 +2375,39 @@ TEST_CASE("Curved Carver chamber with a cut wall and prop retains surfel coverag
     CHECK(error < energy*0.25);
   }
 }
+TEST_CASE("Emission strength scales mapped and plain light without changing projection or tint") {
+  MaterialLibrary library;
+  SurfaceMaterial parent;
+  parent.name="Glow"; parent.assetId="11";
+  parent.emission.rgb={.25f,.5f,1.f};
+  parent.emissionStrength=4.f;
+  auto old=json(parent);
+  old.erase("emissionStrength");
+  CHECK(old.get<SurfaceMaterial>().emissionStrength==1.f);
+
+  auto child=parent;
+  child.name="Lamp"; child.assetId="22"; child.parentId="11";
+  child.emissionStrength=0.f;
+  library.entries={parent,child};
+  library=json(library).get<MaterialLibrary>();
+  TexturePages pages;
+  auto resolve=[&] { return library.Resolve("Lamp",{},Projection::XY,3,glm::mat4(1),pages); };
+  CHECK(resolve().params.emission==glm::vec4(1,2,4,3));
+  CHECK(resolve().Evaluate(pages,{},glm::vec3(0,1,0)).emission==glm::vec3(1,2,4));
+
+  library.entries[1].SetOverride("emissionStrength",true);
+  CHECK(resolve().params.emission==glm::vec4(0,0,0,3));
+  pages.names={"s:glow.png"};
+  pages.pixels.assign(4*TexturePages::side*TexturePages::side,128);
+  library.entries[0].emissionMap="glow.png";
+  library.entries[1].emissionStrength=8.f;
+  auto mapped=resolve().Evaluate(pages,{},glm::vec3(0,1,0));
+  CHECK(mapped.emission.z==doctest::Approx(8.f*128.f/255.f));
+  CHECK(library.entries[0].emission.rgb==parent.emission.rgb);
+  library.entries[1].emissionStrength=-1.f;
+  CHECK(resolve().params.emission==glm::vec4(0,0,0,3));
+}
+
 TEST_CASE("Material parent IDs survive rename and preserve independent field overrides") {
   MaterialLibrary library;
   SurfaceMaterial a;
@@ -2860,6 +2900,11 @@ TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
   CHECK(DiagnosticFor(ViewMode::FogDepth)->fog==6);
   CHECK(DiagnosticFor(ViewMode::LightSamples)->light==4);
   CHECK(DiagnosticFor(ViewMode::ClusterLod)->geometry);
+  const auto* adaptive=DiagnosticFor(ViewMode::AdaptiveDisplacement);
+  REQUIRE(adaptive);
+  CHECK(adaptive->geometry);
+  CHECK(std::string_view(adaptive->category)=="Geometry");
+  CHECK(adaptive->mode!=ViewMode::ClusterLod);
   CHECK(DiagnosticFor(ViewMode::BakeReconstruction)->bake);
   CHECK(DiagnosticFor(ViewMode::BakePrecision)->bake);
   CHECK(DiagnosticFor(ViewMode::BakeLoss)->bake);

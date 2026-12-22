@@ -3,6 +3,7 @@
 #include "Frustum.h"
 #include "TerrainProxy.h"
 #include <meshoptimizer.h>
+#include <engine/scene/TerrainCoverage.h>
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -207,6 +208,9 @@ private:
       ranges.push_back(r);
     }
 
+    std::vector<unsigned char> coverage;
+    if (!imported && frontier.size()>1 && budget>=12)
+      coverage=TerrainCoverageLocks(mesh,{original,n});
     std::vector<uint32_t> simplified;
     for(unsigned level=1;level<=levels && frontier.size()>1 && budget>=12;++level) {
       std::vector<uint32_t> next;
@@ -233,8 +237,9 @@ private:
         // Sparse remaps only this group's referenced vertices. Limit the
         // imported proxy deviation relative to its local extent as well.
         const float errorLimit=imported?glm::length(r.hi-r.lo)*.008f:.15f;
-        const auto size=meshopt_simplify(simplified.data(),src+(r.first-base),r.count,
-            positions,mesh.vertices.size(),sizeof(Vertex),r.count/(level==1?2:4),errorLimit,
+        const auto size=meshopt_simplifyWithAttributes(simplified.data(),src+(r.first-base),r.count,
+            positions,mesh.vertices.size(),sizeof(Vertex),nullptr,0,nullptr,0,
+            coverage.empty()?nullptr:coverage.data(),r.count/(level==1?2:4),errorLimit,
             meshopt_SimplifyLockBorder|meshopt_SimplifyErrorAbsolute|meshopt_SimplifySparse,&measured);
         if(!size || size%3 || size*5>r.count*4 || size*4>budget || !std::isfinite(measured)) continue;
         if(!imported) {

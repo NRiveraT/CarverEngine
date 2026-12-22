@@ -13,7 +13,23 @@
 namespace cave::carver {
 using cave::to_json;
 using cave::from_json;
+// Two local weights fit the unused half2 texture coordinates of a Carver
+// vertex. The underlying rock, cliff and snow stack occupies the remainder.
+struct TerrainPalette {
+  std::array<std::string,2> names;
+  bool overflow=false;
+  bool Active() const {return !overflow && !names[0].empty();}
+  int Index(const std::string& name) {
+    for (int i=0;i<2;++i) {
+      if (names[i]==name) return i;
+      if (names[i].empty()) {names[i]=name; return i;}
+    }
+    overflow=true;
+    return -1;
+  }
+};
 struct PaintStamp {
+  bool operator==(const PaintStamp&) const = default;
   glm::vec3 center{},normal{0,1,0};
   float radius=.25f,strength=1;
   std::string materialId;
@@ -94,9 +110,10 @@ struct PaintRun {
   std::string slot;
 };
 inline std::vector<PaintRun> PaintRuns(const MeshData& mesh,const PaintField& field,
-                                       const std::vector<PaintRun>& base={})
+                                       const std::vector<PaintRun>& base={},bool* overflow=nullptr)
 {
   std::vector<PaintRun> out;
+  if (overflow) *overflow=false;
   if (field.Stamps().empty()) return base;
   size_t slot=0;
   for (uint32_t i=0;i+2<mesh.indices.size();i+=3) {
@@ -108,7 +125,10 @@ inline std::vector<PaintRun> PaintRuns(const MeshData& mesh,const PaintField& fi
                               slot<base.size()?base[slot].slot:"");
     auto best=std::max_element(weights.begin(),weights.end(),[](auto& l,auto& r){return l.second<r.second;});
     if (out.empty() || out.back().slot!=best->first) {
-      if (out.size()==128) return base;
+      if (out.size()==128) {
+        if (overflow) *overflow=true;
+        return base;
+      }
       out.push_back({i,0,best->first});
     }
     out.back().count+=3;

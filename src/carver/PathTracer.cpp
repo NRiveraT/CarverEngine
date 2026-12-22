@@ -239,14 +239,14 @@ bool WorldLighting::TraceDiffuse(SurfelSet& set,const SurfelLighting& env,
   double area=0;
   constexpr size_t maxPatches=131072;
   bool overflow=false;
-  const bool emissive=std::any_of(materials_.begin(),materials_.end(),[](const auto& m){
+  const bool emissive=layerEmitter_ || std::any_of(materials_.begin(),materials_.end(),[](const auto& m){
     return glm::any(glm::greaterThan(V(m.params.emission),V(0)));
   });
   if(emissive) for(const auto& [owner,part]:sources_) {
     for(uint32_t i=0;i<part.end;++i) {
       if((i&255)==0 && stopped()) return false;
       auto t=At(part,i);
-      if(!glm::any(glm::greaterThan(V(materials_[t.material].params.emission),V(0)))) continue;
+      if(!(t.terrainLayers && layerEmitter_) && !glm::any(glm::greaterThan(V(materials_[t.material].params.emission),V(0)))) continue;
       if(t.airNormal==V(0)) continue;
       if(patches.size()==maxPatches) {overflow=true;break;}
       area+=.5*glm::length(glm::cross(D(t.b-t.a),D(t.c-t.a)));

@@ -14,7 +14,9 @@ inline bool SameBuffers(const DrawItem& a,const DrawItem& b) {
   return a.mesh==b.mesh || (a.mesh->page && a.mesh->page==b.mesh->page);
 }
 inline bool SameSurface(const DrawItem& a,const DrawItem& b) {
-  return a.materialName==b.materialName && a.albedo==b.albedo &&
+  const bool sameCoats=a.terrainCoats==b.terrainCoats ||
+      (a.terrainCoats && b.terrainCoats && *a.terrainCoats==*b.terrainCoats);
+  return sameCoats && a.terrainBase==b.terrainBase && a.materialName==b.materialName && a.albedo==b.albedo &&
     a.projection==b.projection && a.primitive==b.primitive &&
     (!a.terrainVolume && !b.terrainVolume || a.mesh==b.mesh) &&
     a.cover==b.cover && a.grid==b.grid && a.unlit==b.unlit &&
@@ -51,6 +53,7 @@ struct DrawCandidate {
   float distance;
   const DrawItem* item;
   bool masked=false;
+  bool refined=false;
   unsigned Bucket() const {
     // Squared camera distance. Preserve coarse front-to-back rejection.
     return unsigned(std::min(65535.f,std::sqrt(std::max(0.f,distance))/8.f));
@@ -84,6 +87,7 @@ inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>
     else if (i && !solid[i-1].masked) {
       auto& batch=out.back();
       if (entry.Bucket()!=solid[i-1].Bucket()) ++stats.bucket;
+      else if (entry.refined || solid[batch.start].refined) ++stats.geometry;
       else if (preserveClusters && (ClusterCandidate(item,imports) || ClusterCandidate(*batch.first,imports))) ++stats.geometry;
       else if (batch.AppendOpaque(item,false,requireOwner)) {++stats.merged; continue;}
       else if (batch.Instance(item)) {

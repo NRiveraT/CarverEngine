@@ -222,7 +222,8 @@ static Mobility PartMobility(const std::vector<Component>& parts,int index,Mobil
 }
 
 void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t instance, std::vector<ActorDraw>& out,
-                      Mobility mobility, bool castShadows,const Transform* body)
+                      Mobility mobility, bool castShadows,const Transform* body,
+                      bool affectsGI,bool visibleInReflectionProbes)
 {
   for (const Component& c : asset.components) {
     const MeshPart* part = std::get_if<MeshPart>(&c);
@@ -230,7 +231,8 @@ void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t i
     int index=int(&c-asset.components.data());
     bool bodyPart=asset.kind==ActorKind::Player && UsesBodyRoot(asset.components,index);
     auto model=(bodyPart?(body?ToMatrix(*body):glm::mat4(1)):root)*PartTransform(asset.components,index);
-    out.push_back({instance,part->shape,model,glm::clamp(part->albedo.rgb,0.f,1.f),part->material,part->model,mobility,castShadows && part->castShadows,part->pose});
+    out.push_back({instance,part->shape,model,glm::clamp(part->albedo.rgb,0.f,1.f),part->material,part->model,mobility,castShadows && part->castShadows,part->pose,
+                   affectsGI && part->affectsGI,visibleInReflectionProbes && part->visibleInReflectionProbes});
     out.back().mobility=PartMobility(asset.components,int(&c-asset.components.data()),mobility);
   }
 }
@@ -242,28 +244,21 @@ void AppendBakeDraws(const std::vector<ActorInstance>& placed, const std::vector
   for (const auto& actor : placed) {
     if (!actor.enabled || actor.mobility==Mobility::Movable) continue;
     if (const auto* asset=FindActorAsset(assets,actor.asset))
-      AppendActorDraws(*asset,ToMatrix(actor.transform),actor.id,out,actor.mobility,actor.castShadows);
+      AppendActorDraws(*asset,ToMatrix(actor.transform),actor.id,out,actor.mobility,actor.castShadows,nullptr,
+                       actor.affectsGI,actor.visibleInReflectionProbes);
   }
-  std::erase_if(out,[](const ActorDraw& d){ return d.mobility==Mobility::Movable || !d.castShadows; });
+  std::erase_if(out,[](const ActorDraw& d){ return d.mobility==Mobility::Movable || (!d.affectsGI && !d.visibleInReflectionProbes); });
 }
 
 Light AttachedLight(const LightComponent& part, const Transform& root)
 {
   const auto basis = RotationMatrix(root.rotationDeg);
   Light light;
+  static_cast<LightSettings&>(light)=part;
   light.name = part.name;
   light.type = part.lightType;
-  light.castShadows = part.castShadows;
-  light.lightsFog=part.lightsFog;
-  light.fogScattering=glm::clamp(part.fogScattering,0.f,5.f);
-  light.emitterRadius = glm::clamp(part.emitterRadius,0.f,.5f);
   light.position = root.position + basis*(root.scale*part.offset);
   light.rotationDeg = RotationDegFromMatrix(basis*RotationMatrix(part.rotationDeg));
-  light.color = part.color;
-  light.intensity = glm::max(0.f,part.intensity);
-  light.range = glm::max(.01f,part.range);
-  light.spotAngleDeg = glm::clamp(part.spotAngleDeg,1.f,89.f);
-  light.spotSoftness = glm::clamp(part.spotSoftness,.001f,1.f);
   return light;
 }
 
@@ -1416,6 +1411,8 @@ void ActorWorld::Begin(const std::vector<ActorInstance>& instances, const std::v
     state.instance = placed.id;
     state.mobility = placed.mobility;
     state.castShadows = placed.castShadows;
+    state.affectsGI=placed.affectsGI;
+    state.visibleInReflectionProbes=placed.visibleInReflectionProbes;
     state.name = placed.name;
     state.base = placed.transform;
     Initialize(state,*asset,placed.bindings,{instances,assets,context.objects},log_);
@@ -1721,7 +1718,8 @@ void ActorWorld::CollectBoxes(std::vector<glm::mat4>& out) const
 void ActorWorld::Collect(std::vector<ActorDraw>& out) const
 {
   for (const ActorState& actor : actors_)
-    if (actor.visible) AppendActorDraws(actor.asset, ToMatrix(actor.Pose()), actor.instance, out, actor.mobility, actor.castShadows);
+    if (actor.visible) AppendActorDraws(actor.asset, ToMatrix(actor.Pose()), actor.instance, out, actor.mobility, actor.castShadows,
+                                       nullptr,actor.affectsGI,actor.visibleInReflectionProbes);
 }
 
 void PlayerLogic::Begin(const ActorAsset& player,const LogicContext& context)

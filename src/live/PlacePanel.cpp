@@ -5,6 +5,7 @@
 #include "LiveEditor.h"
 
 #include <engine/scene/Picking.h>
+#include <carver_ui/CarverEditor.h>
 #include <engine/scene/ModelUse.h>
 #include <live/EditorUi.h>
 #include <live/Icons.h>
@@ -35,6 +36,22 @@ Im3d::Vec3 I3(const glm::vec3& v) { return Im3d::Vec3(v.x, v.y, v.z); }
 
 bool Owns(const std::string& placing, const char* prefix) { return placing.rfind(prefix, 0) == 0; }
 
+bool PlacementSurface(const App& app,glm::vec3 ro,glm::vec3 rd,float& t)
+{
+  if (app.editorHidden.empty()) return RaycastScene(app.scene,ro,rd,t);
+  t=1e30f;
+  float distance=0;
+  for (const auto& light:app.scene.lights)
+    if (!app.EditorHidden({LevelKind::Light,light.id}) &&
+        RayHitsSphere(light.position,kLightPickRadius,ro,rd,distance)) t=std::min(t,distance);
+  uint32_t id=0;
+  std::vector<std::pair<float,uint32_t>> hits;
+  RaycastObjects(app.scene,ro,rd,distance,id,nullptr,&hits);
+  for (const auto& hit:hits)
+    if (!app.EditorHidden({LevelKind::Object,hit.second})) t=std::min(t,hit.first);
+  return t<1e30f;
+}
+
 }  // namespace
 
 void LiveEditor::PlaceItems(App& app, std::vector<PlaceItem>& items)
@@ -54,6 +71,15 @@ void LiveEditor::PlaceItems(App& app, std::vector<PlaceItem>& items)
 void LiveEditor::Arm(App& app, const std::string& id)
 {
   layingFootprint_ = false;
+  if (precision_.tool!=PrecisionState::None) precision_.count=0;
+  precision_.tool=PrecisionState::None;
+  precision_.numeric=false;
+  if (!id.empty()) {
+    carver_.bevelMode_=false;
+    carver_.painting=false;
+    carver_.sculpt_.active=false;
+    carver_.scatterPaint_=-1;
+  }
   app.placing = app.placing == id ? std::string() : id;
   app.placeNow = false;
   app.placeAtPixels = glm::vec2(-1.0f);
@@ -66,6 +92,51 @@ static void MeshPlacement(int& meshPlacement_)
   ImGui::SetItemTooltip("Choose how new meshes move and receive lighting.");
 }
 
+void LiveEditor::PlacementNumbers(App& app)
+{
+  auto& p=precision_;
+  using Preset=carver::ShapePreset;
+  Preset preset=Preset::Empty;
+  const bool carverShape=carver_.ShapePresetFromId(app.placing,preset) && preset>=Preset::Box;
+  const bool scene=Owns(app.placing,"scene.");
+  if (!scene && !carverShape && app.placing!="cave.chamber") return;
+  const bool primitive=app.placing=="scene.box" || app.placing=="scene.sphere" ||
+                       app.placing=="scene.cylinder" || app.placing=="scene.plane";
+  const bool dimensions=primitive || (carverShape && preset<Preset::Path);
+  if (p.numericItem!=app.placing) {
+    p.numericItem=app.placing;
+    p.numeric=false;
+    p.dimensions=glm::vec3(1.f);
+    if (carverShape && dimensions) {
+      const auto shape=carver::MakeShapePreset(preset);
+      if (!shape.primitives.empty()) p.dimensions=2.f*carver::PrimitiveExtent(shape.primitives.front());
+    }
+  }
+  if (!ImGui::CollapsingHeader("Exact placement")) return;
+  ImGui::TextDisabled("%s",dimensions?"World center (m)":"World origin (m)");
+  ImGui::SetNextItemWidth(-1);
+  ImGui::InputFloat3("##place-position",&p.position.x,"%.3f");
+  if (p.plane && ImGui::SmallButton("Use workplane origin")) p.position=p.origin;
+  if (dimensions) {
+    ImGui::TextDisabled("Local size X, Y, Z (m)");
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputFloat3("##place-size",&p.dimensions.x,"%.3f");
+    if (app.placing=="scene.plane") ImGui::SetItemTooltip("Y scales the thickness of a solid plane.");
+  }
+  const bool valid=glm::all(glm::lessThanEqual(glm::abs(p.position),glm::vec3(100000.f))) &&
+    (!dimensions || (glm::all(glm::greaterThanEqual(p.dimensions,glm::vec3(carverShape?.1f:.01f))) &&
+                     glm::all(glm::lessThanEqual(p.dimensions,glm::vec3(1000.f)))));
+  ImGui::BeginDisabled(!valid || dragging_ || app.gameView || viewCovered_);
+  if (ImGui::Button("Place at coordinates",ImVec2(-1,0))) {
+    layingFootprint_=false;
+    p.numeric=true;
+    app.placeNow=true;
+    app.placeAtPixels=glm::vec2(-1.f);
+  }
+  ImGui::EndDisabled();
+  if (!valid) ImGui::TextWrapped("Use positions within 100,000 m and sizes from %g to 1,000 m.",carverShape?.1:.01);
+}
+
 void LiveEditor::PlacePanel(App& app)
 {
   if (!ImGui::Begin("Place")) {
@@ -73,6 +144,7 @@ void LiveEditor::PlacePanel(App& app)
     return;
   }
   MeshPlacement(meshPlacement_);
+  if (!app.placing.empty()) PlacementNumbers(app);
   std::vector<PlaceItem> items;
   app.Tools()->PlaceItems(app, items);
   const ImGuiStyle& style = ImGui::GetStyle();
@@ -117,6 +189,8 @@ void LiveEditor::PlacePanel(App& app)
       ImGui::SetDragDropPayload(kPayload, it.id.c_str(), it.id.size() + 1);
       ImGui::TextUnformatted(it.label.c_str());
       ImGui::EndDragDropSource();
+      carver_.bevelMode_=false;
+      precision_.numeric=false;
       app.placing = it.id;  // the ghost follows the cursor while dragging
       dragging_ = true;
     }
@@ -145,7 +219,7 @@ void LiveEditor::PlacePanel(App& app)
 void LiveEditor::AddMenu(App& app)
 {
   const ImGuiIO& io = ImGui::GetIO();
-  if (io.KeyShift && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false) && !io.WantCaptureKeyboard && !flying_ &&
+  if (io.KeyShift && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false) && app.LevelShortcuts() && !flying_ &&
       app.CursorInView()) {
     addMenuAt_ = app.input.mousePixels;
     ImGui::OpenPopup("##addmenu");
@@ -169,6 +243,8 @@ void LiveEditor::AddMenu(App& app)
     for (const PlaceItem& it : items) {
       if (it.category != category) continue;
       if (ui::PictogramMenuItem(it.pictogram, it.label.c_str())) {
+        carver_.bevelMode_=false;
+        precision_.numeric=false;
         app.placing = it.id;
         app.placeNow = true;
         app.placeAtPixels = addMenuAt_;
@@ -278,7 +354,7 @@ void LiveEditor::PlacementInput(App& app)
       app.placing.clear();
     }
   }
-  if (!app.placing.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) {
+  if (!app.placing.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && app.LevelShortcuts()) {
     Arm(app, {});
   }
   if (!app.placing.empty() && !Owns(app.placing, "scene.")) return;
@@ -289,15 +365,28 @@ void LiveEditor::PlacementInput(App& app)
                      app.CursorInView() && !dragging_;
   glm::vec3 ro, rd;
   app.PlacementRay(ro, rd);
-  float t = 12.0f, tScene = 0.0f;
-  bool hit = app.Tools()->RaycastSurface(app, ro, rd, t);
-  if (RaycastScene(app.scene, ro, rd, tScene) && (!hit || tScene < t)) {
-    t = tScene;
-    hit = true;
-  }
   const bool light = Owns(app.placing, "scene.light.");
-  // Lights hang 0.5 m off the surface towards the camera; objects sit on it.
-  glm::vec3 at = hit ? ro + rd * std::max(t - (light ? 0.5f : 0.0f), 0.0f) : ro + rd * 6.0f;
+  const bool numeric=precision_.numeric && app.placeNow && app.placing==precision_.numericItem;
+  glm::vec3 at{};
+  const bool precise=PrecisionPlacement(app,ro,rd,at);
+  precision_.numeric=false;
+  if (!precise && (precision_.plane || app.camera.Orthographic())) {
+    if (app.placeNow || click) status_="The workplane is outside the view or edge-on.";
+    app.placeNow=false;
+    app.placeAtPixels=glm::vec2(-1.f);
+    if (!ImGui::IsMouseDown(0)) layingFootprint_=false;
+    return;
+  }
+  if (!precise) {
+    float t = 12.f, tScene = 0.f;
+    bool hit = app.Tools()->RaycastSurface(app, ro, rd, t);
+    if (PlacementSurface(app, ro, rd, tScene) && (!hit || tScene < t)) {
+      t = tScene;
+      hit = true;
+    }
+    // Free placement keeps lights half a metre off the surface.
+    at = hit ? ro + rd * std::max(t - (light ? .5f : 0.f), 0.f) : ro + rd * 6.f;
+  }
   const auto& io = ImGui::GetIO();
 
   if (app.placing=="scene.playerstart" || Owns(app.placing,"scene.actor.")) {
@@ -360,11 +449,12 @@ void LiveEditor::PlacementInput(App& app)
                      app.placing == "scene.cylinder" ? PrimitiveShape::Cylinder :
                      app.placing == "scene.plane" ? PrimitiveShape::Plane : PrimitiveShape::Box;
   const bool plane = shape == PrimitiveShape::Plane;
-  glm::vec3 size(1);
+  const auto axes=WorkAxes(app);
+  glm::vec3 size=numeric?precision_.dimensions:glm::vec3(1);
   bool commit = click || app.placeNow;
   if (!light && !app.placeNow && (click || layingFootprint_))
-    commit = DragFootprint(app, at, size, click);
-  const auto pos = light || plane ? at : at + glm::vec3(0, size.y * .5f, 0);
+    commit = DragFootprint(app, at, size, click, precise);
+  const auto pos = light || plane || numeric ? at : at + axes[1]*(size.y*.5f);
 
   Im3d::PushColor(Im3d::Color(1, .85f, .3f, .9f));
   Im3d::PushSize(Px(2.0f));
@@ -372,6 +462,7 @@ void LiveEditor::PlacementInput(App& app)
   else {
     Transform preview;
     preview.position = pos;
+    preview.rotationDeg = RotationDegFromMatrix(axes);
     preview.scale = size;
 
     const auto matrix = ToMatrix(preview);
@@ -397,6 +488,7 @@ void LiveEditor::PlacementInput(App& app)
     AddObject(app, shape);
     auto& object = app.scene.objects.back();
     object.transform.position = pos;
+    object.transform.rotationDeg = RotationDegFromMatrix(axes);
     object.transform.scale = size;
     handleObjectId_ = object.id;
 

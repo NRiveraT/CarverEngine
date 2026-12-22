@@ -11,6 +11,7 @@
 #include <engine/scene/Light.h>
 #include <engine/scene/MeshData.h>
 #include <engine/scene/Material.h>
+#include <engine/scene/Scatter.h>
 #include <engine/scene/Model.h>
 #include <memory>
 #include <map>
@@ -48,6 +49,7 @@ struct WorldGeometry {
 
 struct Scene {
   mutable std::shared_ptr<const WorldGeometry> geometry;
+  mutable std::string geometryError;
   std::shared_ptr<const WorldGeometry> Geometry() const;
   void MoveObject(uint32_t id, uint32_t target, bool after);
   std::vector<Light> lights;
@@ -63,13 +65,14 @@ struct Scene {
   ActorBindings playerBindings;
   // Parent IDs drive Play. Groups and folders are editor-only. Poses on disk stay in world space.
   std::vector<LevelLink> organization;
+  ScatterData scatter;
   // Not saved: the "player" block of a level saved before the player became
   // an actor asset (null if none), for migrating it (game/ActorAsset.h).
   json legacyPlayer;
 
   uint32_t NewId() { return nextId++; }
 };
-BOOST_DESCRIBE_STRUCT(Scene, (), (lights, objects, actors, render, playerStart, nextId, materials, models, rockPaint, playerBindings, organization))
+BOOST_DESCRIBE_STRUCT(Scene, (), (lights, objects, actors, render, playerStart, nextId, materials, models, rockPaint, playerBindings, organization, scatter))
 
 // A small scene to start from when no file exists.
 Scene MakeDefaultScene();

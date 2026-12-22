@@ -1,10 +1,13 @@
 #include "CaveMesh.h"
+#include "AdaptiveTerrain.h"
 
 #include <carver/Exterior.h>
 #include <carver/PassageGeometry.h>
 
 #include <TaskScheduler.h>
 #include <meshoptimizer.h>
+#include <engine/scene/TerrainCoverage.h>
+#include <glm/gtc/packing.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -47,16 +50,24 @@ constexpr size_t kMaxCollisionIndices = 4096 * 3;
 // angle. Preserve the sampled profile where a single grid edge already
 // spans more than 15 degrees. Use the same positions and field normals
 // on both sides of a chunk seam.
-size_t SimplifySurface(const MeshData& mesh, uint32_t* dst, float error, unsigned options)
+size_t SimplifySurface(const MeshData& mesh, uint32_t* dst, float error, unsigned options,
+                       const std::vector<unsigned char>& sculptLocks)
 {
   const auto& vertices=mesh.vertices;
   const auto& src=mesh.indices;
   std::vector<unsigned char> lock(vertices.size());
-  bool bent=false;
+  // A sculpt may be smaller than the global error target. Keep the
+  // edited leaves through simplification. ReducePlanes can still remove
+  // coplanar interiors afterwards without changing the silhouette.
+  const bool edited=std::any_of(sculptLocks.begin(),sculptLocks.end(),[](auto b){return b!=0;});
+  if (edited) lock=sculptLocks;
+  bool bent=edited,hasGradient=false;
   for (size_t i=0;i<src.size();i+=3) {
     for (unsigned k=0;k<3;++k) {
       const auto a=src[i+k], b=src[i+(k+1)%3];
-      if (glm::dot(vertices[a].normal,vertices[b].normal)<.965926f) {
+      const bool gradient=vertices[a].texcoord!=vertices[b].texcoord;
+      hasGradient|=gradient;
+      if (gradient || glm::dot(vertices[a].normal,vertices[b].normal)<.965926f) {
         lock[a]=lock[b]=meshopt_SimplifyVertex_Lock;
         bent=true;
       }
@@ -69,6 +80,17 @@ size_t SimplifySurface(const MeshData& mesh, uint32_t* dst, float error, unsigne
     // Do not push a previously reducible chunk past the collision
     // simplifier's input ceiling on densely folded surfaces.
     if (n<=2*kMaxCollisionIndices) return n;
+    if (hasGradient || edited) {
+      // Retry without curvature locks, retaining all material boundaries
+      // and the edited surface. Collision may reuse the render indices.
+      lock=TerrainCoverageLocks(mesh,src);
+      if (edited) {
+        lock.resize(vertices.size());
+        for (size_t i=0;i<lock.size();++i) lock[i]|=sculptLocks[i];
+      }
+      return meshopt_simplifyWithAttributes(dst,src.data(),src.size(),positions,vertices.size(),
+          sizeof(Vertex),nullptr,0,nullptr,0,lock.data(),0,error,options,nullptr);
+    }
   }
   return meshopt_simplify(dst,src.data(),src.size(),positions,vertices.size(),sizeof(Vertex),0,error,options,nullptr);
 }
@@ -88,7 +110,7 @@ void ReducePlanes(ChunkMesh& chunk,float voxel,std::vector<uint32_t>& scratch)
       const auto& u=mesh.vertices[a];
       const auto& w=mesh.vertices[b];
       const auto delta=w.position-u.position;
-      if (glm::dot(u.normal,w.normal)<.99999f ||
+      if (u.texcoord!=w.texcoord || glm::dot(u.normal,w.normal)<.99999f ||
           std::abs(glm::dot(delta,u.normal))>voxel*.0001f ||
           std::abs(glm::dot(delta,w.normal))>voxel*.0001f)
         lock[a]=lock[b]=meshopt_SimplifyVertex_Lock;
@@ -155,18 +177,21 @@ void BuildCollision(ChunkMesh& chunk,const CaveSdf& sdf,float voxel)
     if (valid) chunk.collisionIndices.assign(reduced.begin(),reduced.begin()+n);
   }
 
+  chunk.collisionHash=CollisionFingerprint(chunk);
+}
+
+}  // namespace
+
+uint64_t CollisionFingerprint(const ChunkMesh& chunk)
+{
   // Hash position bits and topology, excluding normals and material names.
   uint64_t h=1469598103934665603ull;
   auto add=[&](uint32_t word){h=(h^word)*1099511628211ull;};
-  for (const auto& v:verts)
+  for (const auto& v:chunk.mesh.vertices)
     for (int axis=0;axis<3;++axis) add(std::bit_cast<uint32_t>(v.position[axis]));
   for (auto index:chunk.CollisionIndices()) add(index);
-  chunk.collisionHash=h ? h : 1;
+  return h ? h : 1;
 }
-
-int FloorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
-
-}  // namespace
 
 Aabb ChunkBounds(const ChunkKey& key, float v)
 {
@@ -196,13 +221,81 @@ static void AssignTerrainSlots(const CaveSdf& sdf, ChunkMesh& chunk)
   }
 }
 
+// A continuous field in world space, sampled before simplification. Holding
+// the same stencil at duplicated seam vertices also works across detail tiers.
+// Texture coordinates are otherwise unused on generated triplanar rock.
+static void AssignCoverage(const CaveSdf& sdf,ChunkMesh& chunk,const Aabb& box,float width,const PaintField* paint)
+{
+  if (!(width>0)) return;
+  const auto* land=sdf.Land();
+  const bool painted=paint && !paint->Stamps().empty() &&
+    std::any_of(paint->Stamps().begin(),paint->Stamps().end(),[&](const auto& s){return box.Distance(s.center)<=s.radius;});
+  const auto padded=box.Inflated(width);
+  const bool assigned=land && land->HasMaterials() &&
+    std::any_of(land->Forms().begin(),land->Forms().end(),[&](const auto& f) {
+      return !f.settings.material.empty() && padded.Overlaps(f.bounds);
+    });
+  if (!painted && !assigned) return;
+  auto& palette=chunk.palette;
+  for (auto& v:chunk.mesh.vertices) {
+    glm::vec2 weights(0);
+    const auto add=[&](const std::string& name,float w) {
+      if (w<=0 || name.empty()) return;
+      const int index=palette.Index(name);
+      if (index>=0) weights[index]+=w;
+    };
+    // Paint composites from the top down. Apply its remaining transparency
+    // to every contributing terrain layer, including the default rock.
+    float remaining=1;
+    if (painted) {
+      auto layers=paint->Sample(v.position,v.normal,"");
+      remaining=layers.at("");
+      for (const auto& [name,w]:layers) add(name,w);
+    }
+    if (assigned && remaining>0) {
+      const auto n=glm::dot(v.normal,v.normal)>1e-12f ? glm::normalize(v.normal) : glm::vec3(0,1,0);
+      const auto axis=std::abs(n.y)>.85f ? glm::vec3(1,0,0) : glm::vec3(0,1,0);
+      const auto u=glm::normalize(glm::cross(n,axis))*(.45f*width);
+      const auto t=glm::cross(n,u);
+      // A tent filter in the surface tangent plane. No screen derivatives
+      // or triangle centres enter the edge position.
+      for (int i=-1;i<=1;++i) for (int j=-1;j<=1;++j) {
+        const auto p=v.position+float(i)*u+float(j)*t;
+        add(sdf.TerrainMaterial(p),remaining*float((i?1:2)*(j?1:2))/16.f);
+      }
+    }
+    if (palette.overflow) break;
+    // Match the compact eight-bit coverage in lighting pages exactly.
+    weights=glm::round(glm::clamp(weights,0.f,1.f)*255.f);
+    // Resolve a half-byte tie by material name, independent of the order
+    // in which the two chunks discovered their local palette.
+    if (!palette.names[1].empty() && palette.names[1]<palette.names[0])
+      weights.x=std::min(weights.x,255.f-weights.y);
+    else weights.y=std::min(weights.y,255.f-weights.x);
+    v.texcoord=glm::packHalf2x16(weights/255.f);
+  }
+  if (palette.overflow) {
+    // Use the existing explicit ranges intact if this tile is too diverse.
+    for (auto& v:chunk.mesh.vertices) v.texcoord=0;
+  } else if (!palette.names[1].empty() && palette.names[1]<palette.names[0]) {
+    std::swap(palette.names[0],palette.names[1]);
+    for (auto& v:chunk.mesh.vertices) v.texcoord=(v.texcoord<<16)|(v.texcoord>>16);
+  }
+}
+
 ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const ChunkKey& key, RegenStats* stats, bool keepDebug,
-                     bool cullBricks)
+                     bool cullBricks, bool allowRefinement,const PaintField* paint,bool buildCollision)
 {
   const float v = params.voxelSize;
   const glm::ivec3 base = glm::ivec3(key.x, key.y, key.z) * kChunkCells - glm::ivec3(1);
   auto worldOf = [&](int i, int j, int k) { return glm::vec3(base + glm::ivec3(i, j, k)) * v; };
   ChunkMesh out;
+  const terrain_detail::BrickMask detail(allowRefinement ? &sdf : nullptr,key,v);
+  using Detail=terrain_detail::Lattice;
+  const float surfaceStep=detail.quarterActive ? .25f*v : detail.active ? .5f*v : v;
+  // Neither a steep landmass nor constrained transition samples obey the
+  // unit-distance bound. Never fill a detail brick with its centre value.
+  cullBricks=cullBricks && !detail.active;
 
   // 1. Sample, brick by brick; far bricks are filled with their centre value.
   const auto t0 = Clock::now();
@@ -242,109 +335,228 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
   }
   bool anyOpen = false, anyRock = false;
   for (float x : d) (x < 0.0f ? anyOpen : anyRock) = true;
-  if (!anyOpen || !anyRock) {
+  if (!detail.active && (!anyOpen || !anyRock)) {
     finish();
     return out;
   }
 
-  // 2. One vertex per cell that the surface crosses.
+  std::unique_ptr<Detail> fine;
+  if (detail.active) fine=std::make_unique<Detail>(detail,sdf,d,base,v);
+
+  // 2. One vertex per crossing leaf. Both tiers use the same solver. The
+  // parent of a split cell is never emitted as overlapping render geometry.
   std::vector<int> cellVertex(kC * kC * kC, -1);
   MeshData& mesh = out.mesh;
   const bool dc = params.mesher == MesherKind::DualContouring;
-  for (int k = 0; k < kC; ++k)
-    for (int j = 0; j < kC; ++j)
-      for (int i = 0; i < kC; ++i) {
-        float cd[8];
-        int mask = 0;
-        for (int c = 0; c < 8; ++c) {
-          cd[c] = d[SIdx(i + kCorner[c][0], j + kCorner[c][1], k + kCorner[c][2])];
-          if (cd[c] < 0.0f) mask |= 1 << c;
-        }
-        if (mask == 0 || mask == 255) continue;
+  std::vector<unsigned char> sculptLocks;
+  auto makeVertex = [&](glm::vec3 cellMin, float step, const float (&cd)[8], bool edited) -> int {
+    int mask=0;
+    for (int c=0;c<8;++c) if (cd[c]<0) mask|=1<<c;
+    if (mask==0 || mask==255) return -1;
+    if (fine && mesh.vertices.size()>=Detail::maxVertices) throw terrain_detail::Limit{};
+    glm::vec3 points[12];
+    int count = 0;
+    for (const auto& e : kEdge) {
+      const float a = cd[e[0]], b = cd[e[1]];
+      if ((a < 0.0f) == (b < 0.0f)) continue;
+      const float t = a / (a - b);
+      const glm::vec3 pa = cellMin + glm::vec3(kCorner[e[0]][0], kCorner[e[0]][1], kCorner[e[0]][2]) * step;
+      const glm::vec3 pb = cellMin + glm::vec3(kCorner[e[1]][0], kCorner[e[1]][1], kCorner[e[1]][2]) * step;
+      points[count++] = pa + (pb - pa) * t;
+    }
+    glm::vec3 mass(0.0f);
+    for (int c = 0; c < count; ++c) mass += points[c];
+    mass /= static_cast<float>(count);
 
-        const glm::vec3 cellMin = worldOf(i, j, k);
-        glm::vec3 points[12];
-        int count = 0;
-        for (const auto& e : kEdge) {
-          const float a = cd[e[0]], b = cd[e[1]];
-          if ((a < 0.0f) == (b < 0.0f)) continue;
-          const float t = a / (a - b);
-          const glm::vec3 pa = cellMin + glm::vec3(kCorner[e[0]][0], kCorner[e[0]][1], kCorner[e[0]][2]) * v;
-          const glm::vec3 pb = cellMin + glm::vec3(kCorner[e[1]][0], kCorner[e[1]][1], kCorner[e[1]][2]) * v;
-          points[count++] = pa + (pb - pa) * t;
-        }
-        glm::vec3 mass(0.0f);
-        for (int c = 0; c < count; ++c) mass += points[c];
-        mass /= static_cast<float>(count);
-
-        glm::vec3 pos = mass;  // Surface Nets
-        if (dc) {
-          // QEF with a bias toward the mass point, solved relative to it.
-          glm::mat3 AtA(0.0f);
-          glm::vec3 Atb(0.0f);
-          for (int c = 0; c < count; ++c) {
-            const glm::vec3 g = sdf.Gradient(points[c], 0.5f * v);
-            const float len = glm::length(g);
-            if (len < 1e-6f) continue;
-            const glm::vec3 n = g / len;
-            AtA += glm::outerProduct(n, n);
-            Atb += n * glm::dot(n, points[c] - mass);
-          }
-          constexpr float kBias = 0.1f;
-          const glm::vec3 x = glm::inverse(AtA + glm::mat3(kBias)) * Atb;
-          pos = glm::clamp(mass + x, cellMin, cellMin + glm::vec3(v));
-        }
-        const glm::vec3 g = sdf.Gradient(pos, 0.5f * v);
+    glm::vec3 pos = mass;  // Surface Nets
+    if (dc) {
+      // QEF with a bias toward the mass point, solved relative to it.
+      glm::mat3 AtA(0.0f);
+      glm::vec3 Atb(0.0f);
+      for (int c = 0; c < count; ++c) {
+        const glm::vec3 g = sdf.Gradient(points[c], 0.5f * step);
         const float len = glm::length(g);
-        cellVertex[CIdx(i, j, k)] = static_cast<int>(mesh.vertices.size());
-        mesh.vertices.push_back({pos, len > 1e-6f ? -g / len : glm::vec3(0, 1, 0)});
+        if (len < 1e-6f) continue;
+        const glm::vec3 n = g / len;
+        AtA += glm::outerProduct(n, n);
+        Atb += n * glm::dot(n, points[c] - mass);
       }
+      constexpr float kBias = 0.1f;
+      const glm::vec3 x = glm::inverse(AtA + glm::mat3(kBias)) * Atb;
+      pos = glm::clamp(mass + x, cellMin, cellMin + glm::vec3(step));
+    }
+    const glm::vec3 g = sdf.Gradient(pos, 0.5f * step);
+    const float len = glm::length(g);
+    const auto vertex=static_cast<int>(mesh.vertices.size());
+    mesh.vertices.push_back({pos, len > 1e-6f ? -g / len : glm::vec3(0, 1, 0)});
+    if (params.simplify && detail.hasSculptMask)
+      sculptLocks.push_back(edited ? meshopt_SimplifyVertex_Lock : 0);
+    return vertex;
+  };
+
+  auto splitHalf=[&](glm::ivec3 child) -> int {
+    ++fine->subdivided;
+    Detail::Patch patch;
+    float values[27];
+    for (int z=0;z<=2;++z) for (int y=0;y<=2;++y) for (int x=0;x<=2;++x) {
+      const glm::ivec3 offset(x,y,z);
+      const int at=Detail::Patch::Corner(offset);
+      values[at]=fine->QuarterGet(child*2+offset);
+      if (values[at]<0) patch.open|=1u<<at;
+    }
+    if (patch.open==0 || patch.open==((1u<<27)-1)) return -1;
+    if (fine->patches.size()>=Detail::maxPatches) throw terrain_detail::Limit{};
+    for (int i=0;i<8;++i) {
+      const glm::ivec3 offset(kCorner[i][0],kCorner[i][1],kCorner[i][2]);
+      float corners[8];
+      for (int j=0;j<8;++j) {
+        const glm::ivec3 c(kCorner[j][0],kCorner[j][1],kCorner[j][2]);
+        corners[j]=values[Detail::Patch::Corner(offset+c)];
+      }
+      const auto point=glm::vec3((fine->base+child)*2+offset)*(.25f*v);
+      patch.vertex[i]=makeVertex(point,.25f*v,corners,true);
+    }
+    const int handle=-2-int(fine->patches.size());
+    fine->patches.push_back(patch);
+    return handle;
+  };
+
+  for (int k=0;k<kC;++k)
+    for (int j=0;j<kC;++j)
+      for (int i=0;i<kC;++i) {
+        float cd[8];
+        const glm::ivec3 parent(i,j,k);
+        if (fine && detail.Split(parent)) {
+          ++fine->subdivided;
+          const bool edited=detail.Edited(parent);
+          for (const auto& sub:kCorner) {
+            const auto child=parent*2+glm::ivec3(sub[0],sub[1],sub[2]);
+            if (detail.Quarter(parent)) {
+              fine->vertices[Detail::Cell(child)]=splitHalf(child);
+              continue;
+            }
+            for (int c=0;c<8;++c)
+              cd[c]=fine->Get(child+glm::ivec3(kCorner[c][0],kCorner[c][1],kCorner[c][2]));
+            fine->vertices[Detail::Cell(child)]=makeVertex(fine->World(child),fine->step,cd,edited);
+          }
+        } else {
+          for (int c=0;c<8;++c) cd[c]=d[SIdx(i+kCorner[c][0],j+kCorner[c][1],k+kCorner[c][2])];
+          cellVertex[CIdx(i,j,k)]=makeVertex(worldOf(i,j,k),v,cd,false);
+        }
+      }
+  if (fine && stats) {
+    stats->refinedCells+=fine->subdivided;
+    stats->samplesEvaluated+=fine->evaluated;
+  }
 
   const bool exterior = sdf.Terrain() != nullptr;
-  // 3. A quad for every sign-change edge this chunk owns (start sample 1..32).
-  for (int k = 1; k <= kChunkCells; ++k)
-    for (int j = 1; j <= kChunkCells; ++j)
-      for (int i = 1; i <= kChunkCells; ++i) {
-        const glm::ivec3 s(i, j, k);
-        const bool open0 = d[SIdx(i, j, k)] < 0.0f;
-        for (int a = 0; a < 3; ++a) {
-          glm::ivec3 s1 = s;
-          s1[a] += 1;
-          const bool open1 = d[SIdx(s1.x, s1.y, s1.z)] < 0.0f;
-          if (open0 == open1) continue;
-          const int b = (a + 1) % 3, c = (a + 2) % 3;
-          glm::ivec3 eb(0), ec(0);
-          eb[b] = 1;
-          ec[c] = 1;
-          // Counter-clockwise seen from +a; front faces must face the open side.
-          const glm::ivec3 cells[4] = {s - eb - ec, s - ec, s, s - eb};
-          int q[4];
-          for (int n = 0; n < 4; ++n) q[n] = cellVertex[CIdx(cells[n].x, cells[n].y, cells[n].z)];
-          if (open0) std::swap(q[1], q[3]);  // open side is -a: reverse
-          const glm::vec3& v0 = mesh.vertices[q[0]].position;
-          const glm::vec3& v1 = mesh.vertices[q[1]].position;
-          const glm::vec3& v2 = mesh.vertices[q[2]].position;
-          const glm::vec3& v3 = mesh.vertices[q[3]].position;
-          auto quality=[&](glm::vec3 x,glm::vec3 y,glm::vec3 z) {
-            return TriangleQuality(x,y,z,a,open0);
-          };
-          const float q02=std::min(quality(v0,v1,v2),quality(v0,v2,v3));
-          const float q13=std::min(quality(v0,v1,v3),quality(v1,v2,v3));
-          auto emit = [&](int x, int y, int z) {
-            const glm::vec3 &a = mesh.vertices[x].position, &b = mesh.vertices[y].position, &c = mesh.vertices[z].position;
-            if (glm::cross(b-a,c-a)==glm::vec3(0)) return;
-            if (exterior && sdf.OnExteriorCutoff((a + b + c) / 3.0f, 1.5f * v)) return;  // the patch's limiting sphere
-            mesh.indices.insert(mesh.indices.end(), {uint32_t(x), uint32_t(y), uint32_t(z)});
-          };
-          if (q02>q13 || (q02==q13 && glm::distance(v0,v2)<=glm::distance(v1,v3))) {
-            emit(q[0], q[1], q[2]);
-            emit(q[0], q[2], q[3]);
+  auto emitFace = [&](int (&q)[4], int a, bool open0) {
+    if (fine && mesh.indices.size()+6>Detail::maxIndices) throw terrain_detail::Limit{};
+    for (const auto vertex:q)
+      if (vertex<0) throw std::logic_error("Surface edge lacks an incident crossing cell.");
+    if (open0) std::swap(q[1], q[3]);  // open side is -a: reverse
+    const glm::vec3& v0 = mesh.vertices[q[0]].position;
+    const glm::vec3& v1 = mesh.vertices[q[1]].position;
+    const glm::vec3& v2 = mesh.vertices[q[2]].position;
+    const glm::vec3& v3 = mesh.vertices[q[3]].position;
+    auto quality=[&](glm::vec3 x,glm::vec3 y,glm::vec3 z) {
+      return TriangleQuality(x,y,z,a,open0);
+    };
+    const float q02=std::min(quality(v0,v1,v2),quality(v0,v2,v3));
+    const float q13=std::min(quality(v0,v1,v3),quality(v1,v2,v3));
+    auto emit = [&](int x, int y, int z) {
+      const glm::vec3 &a = mesh.vertices[x].position, &b = mesh.vertices[y].position, &c = mesh.vertices[z].position;
+      if (glm::cross(b-a,c-a)==glm::vec3(0)) return;
+      if (exterior && sdf.OnExteriorCutoff((a + b + c) / 3.0f, 1.5f * v)) return;  // the patch's limiting sphere
+      mesh.indices.insert(mesh.indices.end(), {uint32_t(x), uint32_t(y), uint32_t(z)});
+    };
+    if (q02>q13 || (q02==q13 && glm::distance(v0,v2)<=glm::distance(v1,v3))) {
+      emit(q[0], q[1], q[2]);
+      emit(q[0], q[2], q[3]);
+    } else {
+      emit(q[0], q[1], q[3]);
+      emit(q[1], q[2], q[3]);
+    }
+  };
+
+  // Subdivide just the half-edges incident to a crossing patch. A
+  // quarter edge on a transition uses the half vertex on the far side,
+  // exactly as the half-to-base transition below reuses its parent.
+  auto emitQuarters=[&](glm::ivec3 p,int axis,glm::ivec3 ea,glm::ivec3 eb,glm::ivec3 ec) {
+    for (const auto& sub:kCorner) {
+      const auto r=p*2+glm::ivec3(sub[0],sub[1],sub[2]);
+      const glm::ivec3 leaf[4]={r-eb-ec,r-ec,r,r-eb};
+      int ring[4];
+      bool crossing=false,first=false;
+      for (int n=0;n<4;++n) {
+        const auto half=leaf[n]/2;
+        const int handle=fine->vertices[Detail::Cell(half)];
+        if (handle>=-1) {
+          ring[n]=handle;
+          continue;
+        }
+        const auto& patch=fine->patches[-2-handle];
+        const auto offset=leaf[n]-half*2;
+        ring[n]=patch.vertex[offset.x+2*offset.y+4*offset.z];
+        const auto local=r-half*2;
+        first=patch.Open(local);
+        crossing=first!=patch.Open(local+ea);
+      }
+      if (crossing) emitFace(ring,axis,first);
+    }
+  };
+
+  // 3. The owning origin is still in 1..32 on the base grid. Subdivide an
+  // edge only when a touching leaf splits. A coarse cell on the far side of
+  // a split face supplies the SAME vertex to two children: one of the quad's
+  // triangles collapses, leaving a triangle fan with no hanging vertices.
+  for (int k=1;k<=kChunkCells;++k)
+    for (int j=1;j<=kChunkCells;++j)
+      for (int i=1;i<=kChunkCells;++i) {
+        const glm::ivec3 s(i,j,k);
+        const bool open0=d[SIdx(i,j,k)]<0;
+        for (int a=0;a<3;++a) {
+          glm::ivec3 ea(0),eb(0),ec(0);
+          ea[a]=1;
+          eb[(a+1)%3]=1;
+          ec[(a+2)%3]=1;
+          const glm::ivec3 cells[4]={s-eb-ec,s-ec,s,s-eb};
+          if (fine && (detail.Split(cells[0]) || detail.Split(cells[1]) ||
+                       detail.Split(cells[2]) || detail.Split(cells[3]))) {
+            for (const auto& sub:kCorner) {
+              const auto p=s*2+glm::ivec3(sub[0],sub[1],sub[2]);
+              const glm::ivec3 leaves[4]={p-eb-ec,p-ec,p,p-eb};
+              // Some subedges may lie entirely inside coarse cells. Only
+              // genuine fine edges have both endpoint samples in the cache.
+              bool hasFine=false;
+              int q[4];
+              for (int n=0;n<4;++n) {
+                const auto parent=leaves[n]/2;
+                if (detail.Split(parent)) {
+                  hasFine=true;
+                  q[n]=fine->vertices[Detail::Cell(leaves[n])];
+                } else {
+                  q[n]=cellVertex[CIdx(parent.x,parent.y,parent.z)];
+                }
+              }
+              if (!hasFine) continue;
+              if (q[0]<-1 || q[1]<-1 || q[2]<-1 || q[3]<-1) {
+                emitQuarters(p,a,ea,eb,ec);
+                continue;
+              }
+              const bool first=fine->values[Detail::Sample(p)]<0;
+              if (first!=(fine->values[Detail::Sample(p+ea)]<0)) emitFace(q,a,first);
+            }
           } else {
-            emit(q[0], q[1], q[3]);
-            emit(q[1], q[2], q[3]);
+            const auto end=s+ea;
+            if (open0==(d[SIdx(end.x,end.y,end.z)]<0)) continue;
+            int q[4];
+            for (int n=0;n<4;++n) q[n]=cellVertex[CIdx(cells[n].x,cells[n].y,cells[n].z)];
+            emitFace(q,a,open0);
           }
         }
       }
+  fine.reset(); // release the bounded scratch lattice before simplification
   const auto t2 = Clock::now();
   out.rawTriangles = static_cast<uint32_t>(mesh.indices.size() / 3);
   if (stats) stats->extractMs += Ms(t1, t2);
@@ -365,6 +577,9 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
     for (uint32_t i : border) out.lockedVertices.push_back(mesh.vertices[i].position);
   }
 
+  if (!mesh.indices.empty())
+    AssignCoverage(sdf,out,chunkSamples.Inflated(v),params.materialTransition,paint);
+
   // 4. meshoptimizer.
   if (!mesh.indices.empty()) {
     if (params.simplify) {
@@ -372,12 +587,15 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
       if (params.simplifyRegularize == Regularize::Light) options |= meshopt_SimplifyRegularizeLight;
       if (params.simplifyRegularize == Regularize::Full) options |= meshopt_SimplifyRegularize;
       std::vector<uint32_t> simplified(mesh.indices.size());
-      simplified.resize(SimplifySurface(mesh,simplified.data(),params.simplifyError*v,options));
+      // A local edit should not halve the error tolerance of the rest
+      // of a previously coarse chunk.
+      const float simplifyStep=detail.terrainActive ? .5f*v : v;
+      simplified.resize(SimplifySurface(mesh,simplified.data(),params.simplifyError*simplifyStep,options,sculptLocks));
       mesh.indices.swap(simplified);
       // Preserve material boundaries. A planar path can still carry a
       // different slot from the flat land that surrounds it.
       AssignTerrainSlots(sdf,out);
-      if (params.simplifyError>0) ReducePlanes(out,v,simplified);
+      if (params.simplifyError>0) ReducePlanes(out,surfaceStep,simplified);
     } else AssignTerrainSlots(sdf,out);
     std::vector<uint32_t> ordered(mesh.indices.size());
     if (out.terrainSlots.size()>1) {
@@ -389,7 +607,8 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
     compact.resize(meshopt_optimizeVertexFetch(compact.data(), mesh.indices.data(), mesh.indices.size(), mesh.vertices.data(),
                                                mesh.vertices.size(), sizeof(Vertex)));
     mesh.vertices.swap(compact);
-    BuildCollision(out,sdf,v);
+    if (detail.active) mesh.vertices.shrink_to_fit();
+    if (buildCollision) BuildCollision(out,sdf,surfaceStep);
   }
   if (stats) {
     stats->simplifyMs += Ms(t2, Clock::now());
@@ -411,13 +630,15 @@ struct CaveMesher::Job {
   std::atomic<size_t> retained{0};
   std::atomic<bool> rejected{false};
   std::atomic<bool> workerError{false};
-  bool bounded = false;
+  bool bounded = false, preview = false;
+  bool detail = false, fallback = false;
   Layout layout;
+  PaintField paint;
   bool keepDebug = false;
   std::unique_ptr<CaveSdf> sdf;
   std::vector<Aabb> dirty;
   bool full = false; // parameters changed: every old chunk is dropped on apply
-  std::vector<ChunkKey> list;
+  std::vector<ChunkKey> list,sourceCandidates;
   std::vector<ChunkMesh> results;
   std::vector<RegenStats> per;
   std::unique_ptr<enki::TaskSet> prepare;
@@ -449,30 +670,60 @@ void CaveMesher::Clear()
   for (const auto& [k, c] : chunks_) changed_.push_back(k);
   chunks_.clear();
   elements_.clear();
+  sourceCandidates_.clear();
   error_.clear();
   cache_={};
   lastSdf_.reset();
+  previousPaint_.clear();
   paramsJson_.clear();
 }
 
-bool CaveMesher::Begin(const Layout& layout)
+bool CaveMesher::Begin(const Layout& layout,bool preview,const std::vector<PaintStamp>& paint)
 {
   if (job_) return false;
   auto job = std::make_unique<Job>();
   job->start = Clock::now();
   job->layout = layout;  // a snapshot: the editor keeps editing its own copy
-  job->keepDebug = keepDebug_;
+  job->preview = preview;
+  for (const auto& stamp:paint)
+    if (!job->paint.Add(stamp)) {job->error="Invalid paint or paint budget exceeded."; break;}
+  job->keepDebug = keepDebug_ && !preview;
   Job* j = job.get();
   job->prepare = std::make_unique<enki::TaskSet>(1, [this, j](enki::TaskSetPartition, uint32_t) {
-    try {
-      Prepare(*j);
-    } catch (const std::exception& e) {
-      j->error = e.what();
-      return;
+    if (!j->error.empty()) return;
+    for (;;) {
+      try {
+        Prepare(*j);
+        if (j->list.empty()) return;
+        scheduler_->AddTaskSetToPipe(j->chunks.get());
+        scheduler_->WaitforTask(j->chunks.get());
+        if (j->preview || !j->detail || !j->rejected || j->workerError) return;
+      } catch (const std::length_error& e) {
+        if (j->preview || !j->detail) { j->error=e.what(); return; }
+      } catch (const std::bad_alloc& e) {
+        if (j->preview || !j->detail) { j->error=e.what(); return; }
+      } catch (const std::exception& e) {
+        j->error = e.what();
+        return;
+      }
+      // A single local fallback could strand a half-resolution edge on
+      // the wrong neighbour. Discard the staged generation and retry once
+      // on the original grid. The published render/collision pair is live
+      // until Apply commits one complete result.
+      j->fallback=true;
+      j->detail=false;
+      j->chunks.reset();
+      j->results.clear();
+      j->list.clear();
+      j->sourceCandidates.clear();
+      j->per.clear();
+      j->next.clear();
+      j->sdf.reset();
+      j->cache={};
+      j->dirty.clear();
+      j->retained=0;
+      j->rejected=false;
     }
-    if (j->list.empty()) return;
-    scheduler_->AddTaskSetToPipe(j->chunks.get());
-    scheduler_->WaitforTask(j->chunks.get());
   });
   job_ = std::move(job);
   scheduler_->AddTaskSetToPipe(job_->prepare.get());
@@ -480,11 +731,10 @@ bool CaveMesher::Begin(const Layout& layout)
 }
 
 // Only commit the new cache and stamps alongside a successful mesh.
-static constexpr size_t kTerrainChunks = 4096;
-static constexpr size_t kTerrainBytes = 96u * 1024u * 1024u;
 static size_t MeshBytes(const ChunkMesh& c)
 {
-  return (c.mesh.vertices.capacity() + c.raw.vertices.capacity()) * sizeof(Vertex) +
+  return c.palette.names[0].capacity()+c.palette.names[1].capacity()+sizeof(TerrainPalette)+
+         (c.mesh.vertices.capacity() + c.raw.vertices.capacity()) * sizeof(Vertex) +
          (c.mesh.indices.capacity() + c.raw.indices.capacity() + c.collisionIndices.capacity()) * sizeof(uint32_t) + c.evaluatedBricks.capacity() * sizeof(Aabb) +
          c.lockedVertices.capacity() * sizeof(glm::vec3) + c.terrainSlots.capacity() * (sizeof(PaintRun) + 192);
 }
@@ -492,12 +742,19 @@ static size_t MeshBytes(const ChunkMesh& c)
 void CaveMesher::Prepare(Job& job)
 {
   const Layout& layout = job.layout;
+  if (!(layout.params.materialTransition>=0 && layout.params.materialTransition<=8))
+    throw std::invalid_argument("Terrain material transition must be between 0 and 8 metres.");
   if (!(layout.params.voxelSize >= .01f && layout.params.voxelSize <= 100.f))
     throw std::invalid_argument("Invalid Carver voxel size.");
   const std::shared_ptr<const TerrainGrid> oldTerrain = cache_.terrain;
   job.cache = cache_;
   job.sdf = std::make_unique<CaveSdf>(layout, &job.cache);
-  job.bounded = job.sdf->Land() != nullptr || !layout.shapes.empty();
+  const auto* land=job.sdf->Land();
+  const bool sculpt=job.sdf->HasSculpt();
+  job.bounded = job.preview || boundAll_ || land != nullptr || !layout.shapes.empty() || sculpt;
+  const bool terrainDetail=!job.fallback && land && std::any_of(land->Forms().begin(),land->Forms().end(),
+      [](const auto& f){return f.settings.refine;});
+  job.detail=terrainDetail || (!job.fallback && sculpt);
 
   // What changed since the last build?
   auto& next = job.next;
@@ -506,24 +763,42 @@ void CaveMesher::Prepare(Job& job)
       if (e.id == id) return e.inflated;
     return Aabb{};
   };
+  // Sparse edits are diffed by world footprint separately. Including
+  // their payload here would dirty the entire object on each dab.
+  auto sourceJson=[](const auto& object) {
+    auto source=object;
+    source.sculpt={};
+    return json(source).dump();
+  };
   // A chamber's shape also depends on its passages through the auto dome start.
   for (const Chamber& c : layout.chambers)
-    next[c.id] = {inflatedOf(c.id), json(c).dump() + "#ds=" + std::to_string(EffectiveDomeStart(layout, c))};
+    next[c.id] = {inflatedOf(c.id), sourceJson(c) + "#ds=" + std::to_string(EffectiveDomeStart(layout, c))};
   // A passage's shape also depends on what its ends are attached to: key on its full path.
-  for (const Passage& p : layout.passages) next[p.id] = {inflatedOf(p.id), json(p).dump() + json(PassagePath(layout, p)).dump()};
+  for (const Passage& p : layout.passages) next[p.id] = {inflatedOf(p.id), sourceJson(p) + json(PassagePath(layout, p)).dump()};
   // Shapes and exterior patches carry their own key.
-  for (const SdfElement& e : job.sdf->Elements())
-    if (e.key) next[e.id] = {e.inflated, "#k=" + std::to_string(e.key)};
+  for (const SdfElement& e : job.sdf->Elements()) {
+    if (!e.key) continue;
+    auto bounds=e.inflated;
+    if (terrainDetail) {
+      if (auto f=land->Find(e.id); f && f->settings.refine)
+        bounds=bounds.Inflated((kBrick+2)*layout.params.voxelSize);
+    }
+    next[e.id] = {bounds, "#k=" + std::to_string(e.key)};
+  }
 
   job.params = json(layout.params).dump()+json(layout.background).dump();
   if (layout.orderedShapes) job.params += "ordered";
+  if (land && land->HasMaterials()) job.params+="#slots";
   // Changing the background can reverse or remove surfaces far outside the edited shape.
   if (job.sdf->HasLandmass()) job.params += "land";
   else if (job.sdf->StandaloneSolids()) job.params += "standalone";
   else if (job.sdf->HasShells())
     job.params += std::string(job.sdf->Terrain() ? "mixed" : "exposed") + json(layout.exterior).dump();
   auto& dirty = job.dirty;
-  if (job.params != paramsJson_) {
+  // After a coarse retry, a subsequent detail build must replace the
+  // entire base generation, even when only one form has been edited.
+  if (job.fallback) job.params+="#base";
+  if (job.fallback || job.params != paramsJson_) {
     job.full = true;
     for (const auto& [id, s] : next) dirty.push_back(s.inflated);
   } else {
@@ -535,6 +810,42 @@ void CaveMesher::Prepare(Job& job)
       auto it = elements_.find(id);
       if (it == elements_.end() || it->second.json != s.json) dirty.push_back(s.inflated);
     }
+  }
+  const bool reuseSource=!job.full && dirty.empty() && !sourceCandidates_.empty();
+  const float sculptPad=terrain_detail::BrickMask::sculptPadCells*layout.params.voxelSize;
+  const size_t firstSculpt=dirty.size();
+  job.sdf->SculptDirty(job.full ? nullptr : lastSdf_.get(),dirty,sculptPad);
+  if (land && !job.full) {
+    // A graded path samples land at both ends of its vertical reach
+    // window. An edit to that support can switch the grade on or off
+    // above/below the actual stroke. Keep the XZ footprint local.
+    for (size_t i=firstSculpt;i<dirty.size();++i) {
+      const auto support=dirty[i];
+      for (const auto& f:land->Forms()) {
+        if (f.settings.kind!=TerrainKind::SurfacePath || f.settings.solidPath || !support.Overlaps(f.bounds)) continue;
+        const float reach=2.f*f.settings.reach;
+        dirty[i].min.y=std::min(dirty[i].min.y,support.min.y-reach);
+        dirty[i].max.y=std::max(dirty[i].max.y,support.max.y+reach);
+      }
+    }
+  }
+  if (!job.full && layout.params.materialTransition>0) {
+    // Only grow the affected region. Material reach cannot create surface
+    // outside the geometry and must not expand the candidate chunk budget.
+    if (land && land->HasMaterials())
+      for (auto& box:dirty) if (box.Valid()) box=box.Inflated(layout.params.materialTransition);
+    const auto& now=job.paint.Stamps();
+    size_t prefix=0;
+    while (prefix<now.size() && prefix<previousPaint_.size() && now[prefix]==previousPaint_[prefix]) ++prefix;
+    auto touch=[&](const auto& list) {
+      for (size_t i=prefix;i<list.size();++i) {
+        const auto& s=list[i];
+        const float pad=s.radius+2.f*layout.params.voxelSize;
+        dirty.push_back({s.center-pad,s.center+pad});
+      }
+    };
+    touch(previousPaint_);
+    touch(now);
   }
   // Where the ground changed, the exterior patches over it (their keys
   // leave the terrain out). Only a band around the ground: above and below
@@ -553,40 +864,91 @@ void CaveMesher::Prepare(Job& job)
       }
   }
 
+  job.sdf->ExpandSmoothDirty(dirty);
   // Chunks whose samples (global c*32-1 .. c*32+32) fall in a dirty box.
   const float v = layout.params.voxelSize;
   std::unordered_set<ChunkKey, ChunkKeyHash> keys;
-  auto collect = [&](const Aabb& box) {
-    if (!box.Valid()) return;
-    if (!glm::all(glm::lessThan(glm::max(glm::abs(box.min), glm::abs(box.max)) / v, glm::vec3(1e8f))))
-      throw std::out_of_range("Carver edit is outside the voxel coordinate range.");
-    const glm::ivec3 gmin(glm::floor(box.min / v)), gmax(glm::ceil(box.max / v));
-    glm::ivec3 cmin, cmax;
-    // Sample g is in chunk c iff c*32-1 <= g <= c*32+32, i.e. ceil((g-32)/32) <= c <= floor((g+1)/32).
-    for (int a = 0; a < 3; ++a) {
-      cmin[a] = FloorDiv(gmin[a] - kChunkCells + (kChunkCells - 1), kChunkCells);
-      cmax[a] = FloorDiv(gmax[a] + 1, kChunkCells);
-    }
-    for (int z = cmin.z; z <= cmax.z; ++z)
-      for (int y = cmin.y; y <= cmax.y; ++y)
-        for (int x = cmin.x; x <= cmax.x; ++x) {
-          keys.insert({x, y, z});
-          if (job.bounded && keys.size() > kTerrainChunks)
-            throw std::length_error("Carver exceeds 4096 chunks. Reduce the footprint or increase voxel size.");
-        }
+  auto add = [&](ChunkKey key) {
+    keys.insert(key);
+    if (job.bounded && keys.size() > kTerrainChunks)
+      throw std::length_error("Carver exceeds 4096 chunks. Reduce the footprint or increase voxel size.");
   };
-  // Count overlapping chambers, landmasses and paths once. Incremental
-  // builds must fit both the final domain and the old/new dirty union.
-  if (job.bounded && !job.full) {
-    for (const auto& [id, state] : next) collect(state.inflated);
-    keys.clear();
+  size_t scanned = 0;
+  auto collect = [&](const Aabb& box, const TerrainField::Form* form) {
+    if (!box.Valid()) return;
+    const auto [cmin,cmax] = TerrainChunkSpan::From(box,v);
+    const auto span = cmax-cmin+glm::ivec3(1);
+    const uint64_t columns = uint64_t(span.x)*span.z;
+    constexpr size_t scanLimit = 32*kTerrainChunks;
+    // Measure only the landmass that owns this box. Never reject a path,
+    // chamber, sculpt cut or attached brush by a neighbouring cap's height.
+    // Fall back to padded dense enumeration on small or unsupported spans.
+    const bool sparse = form && form->settings.kind == TerrainKind::Landmass &&
+                        columns && columns <= 2*kTerrainChunks && span.y >= 3 &&
+                        span.y <= int(scanLimit / columns) && columns*span.y >= 64 &&
+                        layout.params.blend >= 0 && layout.params.noiseAmp >= 0;
+    if (!sparse) {
+      for (int z=cmin.z;z<=cmax.z;++z)
+        for (int y=cmin.y;y<=cmax.y;++y)
+          for (int x=cmin.x;x<=cmax.x;++x) add({x,y,z});
+      return;
+    }
+    scanned += size_t(columns)*span.y;
+    if (scanned > 3*scanLimit)
+      throw std::length_error("Terrain edit covers too many candidate chunks. Reduce the footprint or increase voxel size.");
+    for (int z=cmin.z;z<=cmax.z;++z)
+      for (int x=cmin.x;x<=cmax.x;++x) {
+        const auto column = TerrainColumn::Measure(*form,x,z,v,terrainDetail);
+        for (int y=cmin.y;y<=cmax.y;++y)
+          if (!column.Empty(y,v)) add({x,y,z});
+      }
+  };
+  if (job.bounded && !dirty.empty()) {
+    // Land is a max union. A sign change on a lattice edge requires a
+    // crossing in at least one operand, or an operation acting on that
+    // edge. Keep every land's candidate shell and the full influence of
+    // each other element separately. A distant cut cannot bridge the gap.
+    if (reuseSource) {
+      keys.insert(sourceCandidates_.begin(),sourceCandidates_.end());
+    } else {
+      for (const auto& [id, state] : next)
+        collect(state.inflated,land ? land->Find(id) : nullptr);
+    }
+    job.sourceCandidates.assign(keys.begin(),keys.end());
+    // The original height columns cannot predict a sculpted crossing
+    // above a cap or inside a solid. Include its sparse support directly.
+    for (const auto& box:job.sdf->SculptBoxes()) collect(box.Inflated(sculptPad),nullptr);
+    if (!job.full) {
+      // Rebuild any current candidate touched by either the old or new
+      // footprint. This also exposes surfaces buried by a deleted layer.
+      // Old nonempty chunks must retire even if no current field covers
+      // them. Never enumerate a deleted mountain as a dense volume.
+      std::vector<TerrainChunkSpan> changed;
+      changed.reserve(dirty.size());
+      for (const auto& box : dirty)
+        if (box.Valid()) changed.push_back(TerrainChunkSpan::From(box,v));
+      auto affected = [&](ChunkKey key) {
+        return std::any_of(changed.begin(),changed.end(),[&](const auto& range){return range.Contains(key);});
+      };
+      std::erase_if(keys,[&](ChunkKey key){return !affected(key);});
+      for (const auto& [key,chunk] : chunks_)
+        if (affected(key)) add(key);
+    }
+  } else if (!job.bounded) {
+    for (const auto& box : dirty) collect(box,nullptr);
   }
-  for (const auto& box : dirty) collect(box);
 
   job.list.assign(keys.begin(), keys.end());
-  if (job.bounded && !job.full)
+  if (job.preview) {
+    // Preview geometry is transient and cannot evict the published mesh.
+    // Bound its staging to 16 MiB or the remaining terrain budget, whichever is smaller.
+    size_t published=0;
+    for (const auto& [key,c]:chunks_) published+=MeshBytes(c);
+    job.retained=std::max(published,kTerrainBytes-16u*1024u*1024u);
+  } else if (job.bounded && !job.full) {
     for (const auto& [key, c] : chunks_)
       if (!keys.count(key)) job.retained += MeshBytes(c);
+  }
   job.results.resize(job.list.size());
   job.per.resize(job.list.size());
   Job* j = &job;
@@ -594,12 +956,17 @@ void CaveMesher::Prepare(Job& job)
       std::make_unique<enki::TaskSet>(static_cast<uint32_t>(j->list.size()), [j](enki::TaskSetPartition range, uint32_t) {
         for (uint32_t i = range.start; i < range.end && !j->rejected.load(); ++i) {
           try {
-            auto c = BuildChunk(*j->sdf, j->layout.params, j->list[i], &j->per[i], j->keepDebug);
+            auto c = BuildChunk(*j->sdf, j->layout.params, j->list[i], &j->per[i], j->keepDebug, true, j->detail,&j->paint,!j->preview);
             if (j->bounded && (j->retained += MeshBytes(c)) > kTerrainBytes) {
               j->rejected = true;
               break;
             }
             j->results[i] = std::move(c);
+          } catch (const terrain_detail::Limit&) {
+            j->rejected=true;
+          } catch (const std::bad_alloc&) {
+            if (!j->detail) j->workerError=true;
+            j->rejected=true;
           } catch (const std::exception&) {
             j->workerError = true;
             j->rejected = true;
@@ -609,9 +976,27 @@ void CaveMesher::Prepare(Job& job)
   job.chunks->m_MinRange = 1;
 }
 
+bool CaveMesher::Previewing() const { return job_ && job_->preview; }
+
+bool CaveMesher::PollPreview(Preview& output)
+{
+  if (!job_ || !job_->preview || !job_->prepare->GetIsComplete()) return false;
+  auto job=std::move(job_);
+  output={};
+  if (!job->error.empty()) output.error=std::move(job->error);
+  else if (job->workerError) output.error="Cannot build the sculpt preview.";
+  else if (job->rejected) output.error="Live preview reached the mesh budget. Release to finish.";
+  else {
+    output.full=job->full;
+    output.keys=std::move(job->list);
+    output.meshes=std::move(job->results);
+  }
+  return true;
+}
+
 bool CaveMesher::Poll()
 {
-  if (!job_ || !job_->prepare->GetIsComplete()) return false;
+  if (!job_ || job_->preview || !job_->prepare->GetIsComplete()) return false;
   Apply();
   return true;
 }
@@ -633,9 +1018,15 @@ void CaveMesher::Apply()
     return;
   }
   paramsJson_=std::move(job.params);
+  previousPaint_=job.paint.Stamps();
   elements_=std::move(job.next);
+  if (job.full || !job.bounded || !job.dirty.empty())
+    sourceCandidates_=std::move(job.sourceCandidates);
   cache_=std::move(job.cache);
   if (job.full) {
+    // A transition-width edit rebuilds all chunks. A key in both sets
+    // must only be uploaded once. The publish loop below owns those keys.
+    for (const auto& key:job.list) chunks_.erase(key);
     for (const auto& [k, c] : chunks_) changed_.push_back(k);
     chunks_.clear();
   }
@@ -647,9 +1038,11 @@ void CaveMesher::Apply()
     stats.extractMs += job.per[i].extractMs;
     stats.simplifyMs += job.per[i].simplifyMs;
     stats.samplesEvaluated += job.per[i].samplesEvaluated;
+    stats.refinedCells += job.per[i].refinedCells;
     stats.rawTriangles += job.per[i].rawTriangles;
     stats.finalTriangles += job.per[i].finalTriangles;
   }
+  stats.detailFallback=job.fallback;
   stats.chunksRebuilt = static_cast<int>(job.list.size());
   stats.chunksTotal = static_cast<int>(chunks_.size());
   stats.wallMs = Ms(job.start, Clock::now());
@@ -660,13 +1053,14 @@ void CaveMesher::Apply()
   job_.reset();
 }
 
-RegenStats CaveMesher::Update(const Layout& layout)
+RegenStats CaveMesher::Update(const Layout& layout,const std::vector<PaintStamp>& paint)
 {
   if (job_) {
     scheduler_->WaitforTask(job_->prepare.get());
-    Apply();
+    if (job_->preview) job_.reset();
+    else Apply();
   }
-  Begin(layout);
+  Begin(layout,false,paint);
   scheduler_->WaitforTask(job_->prepare.get());
   Apply();
   return lastStats_;

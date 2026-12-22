@@ -31,6 +31,7 @@ struct ActorDraw {
   Mobility mobility = Mobility::Movable;
   bool castShadows = true;
   JointPose pose;
+  bool affectsGI=true, visibleInReflectionProbes=true;
   bool operator==(const ActorDraw&) const = default;
 };
 
@@ -43,7 +44,8 @@ struct ActorInstance {
   ActorBindings bindings;
   Mobility mobility = Mobility::Movable;
   bool castShadows = true;
+  bool affectsGI=true, visibleInReflectionProbes=true;
 };
-BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings, mobility, castShadows))
+BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings, mobility, castShadows, affectsGI, visibleInReflectionProbes))
 
 }  // namespace cave

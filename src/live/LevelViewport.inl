@@ -2,7 +2,9 @@
 // drives Details. Tool-specific control points never enter the level set.
 void LiveEditor::SelectLevel(App& app,LevelKey key,bool add,bool toggle)
 {
+  if (key && !CanSelectLevel(app,key)) return;
   LevelHierarchy{app.scene}.Pick(selected_,key,add,toggle);
+  std::erase_if(selected_.keys,[&](LevelKey k){return !CanSelectLevel(app,k);});
   const auto active=selected_.Primary();
   carver_.multi_=selected_.keys.size()>1;
   carver_.face_={};
@@ -27,6 +29,11 @@ void LiveEditor::SyncLevelSelection(App& app)
   if (app.focusOwner==&carver_) {
     auto& c=carver_;
     active=items.CarverKey(c.shape_ ? c.shape_ : c.passage_ ? c.passage_ : c.chamber_);
+  }
+  if ((active && !CanSelectLevel(app,active)) ||
+      std::any_of(selected_.keys.begin(),selected_.keys.end(),[&](auto k){return !CanSelectLevel(app,k);})) {
+    SelectLevel(app,{});
+    return;
   }
   if (active!=selected_.Primary()) {
     selected_.Pick(active);
@@ -107,6 +114,8 @@ void LiveEditor::LevelTree(App& app)
       (branch?0:ImGuiTreeNodeFlags_Leaf|ImGuiTreeNodeFlags_NoTreePushOnOpen)|
       (selected_.Has(k)?ImGuiTreeNodeFlags_Selected:0);
     auto* r=tree.Find(k);
+    const bool editable=CanSelectLevel(app,k);
+    if (!editable) ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     auto icon=k.Carver()?ICON_LC_SHAPES:k.kind==Kind::Light?ICON_LC_LIGHTBULB:
               k.kind==Kind::Fog?ICON_LC_CLOUD_FOG:k.kind==Kind::Reflection?ICON_LC_APERTURE:ICON_LC_BOX;
     const bool legacy = k.Carver() && !items.layout.orderedShapes;
@@ -114,6 +123,8 @@ void LiveEditor::LevelTree(App& app)
     const bool open = row.rank ?
       ImGui::TreeNodeEx("##level",flags,"%s  %s%d  %s",icon,legacy ? "~" : "#",row.rank,row.name.c_str()) :
       ImGui::TreeNodeEx("##level",flags,"%s  %s",icon,row.name.c_str());
+    if (!editable) ImGui::PopStyleColor();
+    if (editable) {
     if (row.rank && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
       ImGui::SetTooltip("%s %d  /  %s\n%s\nDrop on an edge to reorder or the center to parent.",
           system,row.rank,row.type.c_str(),legacy ? "Legacy rules. Reorder to enable top-to-bottom evaluation."
@@ -153,11 +164,17 @@ void LiveEditor::LevelTree(App& app)
       }
       ImGui::EndPopup();
     }
+    }
     ImGui::TableNextColumn();
+    if (!editable) ImGui::TextDisabled(app.EditorHidden(k)?"Hidden":"Protected");
+    else if (row.scope && row.rank) {
+      ImGui::TextColored({.96f,.75f,.4f,1.f},"C%u",row.scope);ImGui::SameLine();
+    }
     r=tree.Find(k);
-    if (r && r->group) {ImGui::TextColored({.49f,.81f,.75f,1},"G%u",r->group);ImGui::SameLine();}
+    if (editable && r && r->prototype) {ImGui::TextDisabled("Link #%u",r->prototype.id);ImGui::SameLine();}
+    if (editable && r && r->group) {ImGui::TextColored({.49f,.81f,.75f,1},"G%u",r->group);ImGui::SameLine();}
     auto motion=app.Motion().nodes.find(k);
-    if (motion!=app.Motion().nodes.end() && motion->second.blocked) {
+    if (!editable) {} else if (motion!=app.Motion().nodes.end() && motion->second.blocked) {
       ImGui::TextColored({1,.7f,.25f,1},"Fixed in Play");
       ImGui::SetItemTooltip("Select the child to inspect its attachment in Details.");
     } else ImGui::TextDisabled("%s",row.type.c_str());
@@ -328,7 +345,7 @@ void LiveEditor::PickLevel(App& app)
     if (!ImGui::IsMouseDown(0)) marquee_=false;
     return;
   }
-  const bool cycle=!io.WantTextInput && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_Tab,false);
+  const bool cycle=app.LevelShortcuts() && ImGui::IsKeyPressed(ImGuiKey_Tab,false);
   if (marquee_ && (ImGui::IsMouseDragging(0) || ImGui::IsMouseReleased(0))) {
     const auto p=io.MousePos;
     const ImVec2 a(std::min(p.x,marqueeStart_.x),std::min(p.y,marqueeStart_.y));
@@ -377,7 +394,7 @@ void LiveEditor::PickLevel(App& app)
     bool geometryOnly=DiagnosticFor(app.view.mode) && !io.KeyAlt;
     PickActor(app.scene,app.actorAssets,ro,rd,t,id,geometryOnly,&meshHits);
     for (auto [d,key]:meshHits) hits.push_back({d,{Kind::Actor,key}});
-    if (auto sdf=carver_.mesher_.LastSdf();sdf && sdf->Raycast(ro,rd,500.f,t)) {
+    if (auto sdf=carver_.mesher_.LastSdf();sdf && sdf->Raycast(ro,rd,app.camera.Orthographic()?app.camera.farZ:500.f,t)) {
       auto owner=items.CarverKey(sdf->ElementAt(ro+rd*t));
       if (owner) hits.push_back({t,owner});
       if (cycle) for (const auto& e:sdf->Elements())
@@ -400,8 +417,11 @@ void LiveEditor::PickLevel(App& app)
             float w=std::sqrt(ImLengthSqr(ImVec2(d.x-p.x,d.y-p.y))/
                     std::max(.00001f,ImLengthSqr(ImVec2(q.x-p.x,q.y-p.y))));
             auto forward=app.camera.Forward();
-            float z=glm::mix(1.f/glm::dot(a-ro,forward),1.f/glm::dot(b-ro,forward),w);
-            hits.push_back({1.f/(z*glm::dot(rd,forward)),key});
+            if (app.camera.Orthographic()) hits.push_back({glm::dot(glm::mix(a,b,w)-ro,forward),key});
+            else {
+              float z=glm::mix(1.f/glm::dot(a-ro,forward),1.f/glm::dot(b-ro,forward),w);
+              hits.push_back({1.f/(z*glm::dot(rd,forward)),key});
+            }
           }
         }
       };
@@ -418,7 +438,7 @@ void LiveEditor::PickLevel(App& app)
     std::sort(hits.begin(),hits.end());
     candidates_.clear();
     for (auto& [distance,key]:hits)
-      if (std::find(candidates_.begin(),candidates_.end(),key)==candidates_.end()) candidates_.push_back(key);
+      if (CanSelectLevel(app,key) && std::find(candidates_.begin(),candidates_.end(),key)==candidates_.end()) candidates_.push_back(key);
     hover_=candidates_.empty()?LevelKey{}:candidates_.front();
   }
   if (cycle && !candidates_.empty()) {
@@ -426,6 +446,7 @@ void LiveEditor::PickLevel(App& app)
     hover_=i==candidates_.end() || ++i==candidates_.end() ? candidates_.front() : *i;
     SelectLevel(app,hover_);
   }
+  if (hover_ && !CanSelectLevel(app,hover_)) {hover_={};pickDirty_=true;}
   if (hover_) {
     Highlight(app,hover_,true);
     if (!ImGui::IsMouseDown(0)) items.Visit([&](LevelKey k,const auto& x){

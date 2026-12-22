@@ -1,6 +1,7 @@
 // Included once by Scene.cpp. No device or editor dependencies.
 #include "TextureDetail.h"
 #include <engine/Paths.h>
+#include <glm/gtc/noise.hpp>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -14,6 +15,7 @@
 
 namespace cave {
 namespace {
+#include "Geology.inl"
 std::string PageName(const std::string& path,bool color) {
   return (color ? "s:" : "l:")+path;
 }
@@ -26,6 +28,8 @@ std::filesystem::path PreviewPath(const std::string& key) {
   return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(key[0]=='s'?".color":".linear")+".v2.thumb");
 }
 bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages::side) {
+  if (name.size()>2 && name.compare(2,16,"builtin/geology/")==0)
+    return geological::Generate(pages,name,size);
   namespace fs = std::filesystem;
   const fs::path path(name.substr(2));
   if (path.has_root_path() || name.size()>512 || name.find(':',2)!=std::string::npos) return false;
@@ -166,11 +170,23 @@ std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
     if (keys.size()>=TexturePages::limit) { overflow=true; return; }
     keys.push_back(std::move(key));
   };
+  // Imported maps keep priority under pressure. Append at most one
+  // shared page per missing channel and preset, regardless of instances.
+  bool geology[3][3]{};
+  auto need=[&](Geology kind,bool base,bool normal,bool orm) {
+    if (kind<Geology::Granite || kind>Geology::Scree) return;
+    auto& maps=geology[int(kind)-1];
+    maps[0]|=base; maps[1]|=normal; maps[2]|=orm;
+  };
+  if (cliff.enabled && cliff.material.empty()) need(Geology::Strata,true,true,true);
   for (const auto& entry:entries) {
     SurfaceMaterial inherited;
     const auto& m=entry.parentId.empty() ? entry : (inherited=Effective(entry));
     add(m.baseMap,true); add(m.normalMap,false); add(m.ormMap,false); add(m.emissionMap,true);
+    need(m.geology,m.baseMap.empty(),m.normalMap.empty(),m.ormMap.empty());
   }
+  for (int i=0;i<3;++i) for (int c=0;c<3;++c)
+    if (geology[i][c]) add(geological::Map(Geology(i+1),c),c==0);
   if (cached && cached->requested==keys && cached->overflow==overflow) return cached;
   auto pages=std::make_shared<TexturePages>();
   pages->requested=keys;
@@ -236,26 +252,139 @@ MaterialInstance MaterialLibrary::Resolve(const std::string& name,glm::vec3 lega
     if (projection==Projection::Primitive && std::abs(glm::determinant(model))>1e-12f) result.inverseModel=glm::inverse(model);
     p.tint=glm::vec4(glm::clamp(m.baseColor.rgb,0.f,1.f),glm::clamp(m.opacity,0.f,1.f));
     p.pbr={glm::clamp(m.roughness,.045f,1.f),glm::clamp(m.metallic,0.f,1.f),glm::clamp(m.normalStrength,0.f,4.f),float(projection)};
-    p.emission=glm::vec4(glm::clamp(m.emission.rgb,0.f,100.f),float(shape));
+    // Apply intensity once for both CPU light transport and GPU shading.
+    // The fourth component encodes primitive mapping or terrain relief.
+    const float strength=std::isfinite(m.emissionStrength)
+        ? std::clamp(m.emissionStrength,0.f,SurfaceMaterial::maxEmissionStrength) : 1.f;
+    auto radiance=glm::clamp(m.emission.rgb,0.f,100.f)*strength;
+    const float peak=std::max({radiance.r,radiance.g,radiance.b});
+    if (peak>60000.f) radiance*=60000.f/peak; // Preserve hue for legacy HDR colors.
+    p.emission=glm::vec4(radiance,float(shape));
     p.uv={glm::clamp(m.tilesPerMeter,.001f,1000.f),glm::radians(m.rotationDeg),m.offsetU,m.offsetV};
     p.floorTint=glm::vec4(glm::clamp(m.floorTint.rgb,0.f,1.f),glm::clamp(m.floorSlope,-1.f,.999f));
     p.dampTint=glm::vec4(glm::clamp(m.dampTint.rgb,0.f,1.f),m.dampHeight);
     p.variation={std::max(.001f,m.dampFalloff),glm::clamp(m.macroVariation,0.f,1.f),0,0};
     p.layers={pages.Find(m.baseMap,true),pages.Find(m.normalMap,false),pages.Find(m.ormMap,false),pages.Find(m.emissionMap,true)};
+    if (m.geology!=Geology::Off) {
+      if (m.baseMap.empty()) p.layers.x=pages.Find(geological::Map(m.geology,0),true);
+      if (m.normalMap.empty()) p.layers.y=pages.Find(geological::Map(m.geology,1),false);
+      if (m.ormMap.empty()) p.layers.z=pages.Find(geological::Map(m.geology,2),false);
+      // Negative variation encodes procedural macro variation without
+      // increasing the material stride. Opacity maps keep their exact UVs.
+      if (!m.alphaMask && !m.textureOpacity) p.variation.y=-1.f-p.variation.y;
+    }
     const bool unusedRed=m.ormMap.starts_with("imported/") && p.layers.z>=0 && pages.zeroRed[p.layers.z];
     const float ao=m.occlusionStrength<0 ? (unusedRed?0.f:1.f) : glm::clamp(m.occlusionStrength,0.f,1.f);
     // Positive codes store 1 + cutoff. Negative selects continuous texture opacity.
     p.variation.w=m.alphaMask ? 1.f+glm::clamp(m.alphaCutoff,0.f,1.f) : m.textureOpacity ? -1.f : 0.f;
-    p.variation.z=1.f-ao; // Amount to blend sampled occlusion toward neutral.
+    // The negative range signals packed height without adding a sampler
+    // or changing the mask/opacity channel. Decode in Evaluate and ReadLayer.
+    const bool height=p.layers.z>=0 && (m.ormHeight || (m.geology!=Geology::Off && m.ormMap.empty()));
+    p.variation.z=height ? ao-2.f : 1.f-ao;
+    // Only primitive UVs consume the non-negative shape code. Negative W
+    // carries metres of inward relief without increasing the constant block.
+    if (height && automatic==Projection::Triplanar && projection==Projection::Triplanar &&
+        !m.alphaMask && !m.textureOpacity && p.tint.a==1 && std::isfinite(m.reliefCm) && m.reliefCm>0)
+      p.emission.w=-.01f*std::min(m.reliefCm,12.f);
     break;
   }
   return result;
 }
-SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos,glm::vec3 n,glm::vec2 authoredUV) const {
+CliffLayer MaterialLibrary::ResolveCliff(const TexturePages& pages) const {
+  CliffLayer layer;
+  if (!cliff.enabled || !std::isfinite(cliff.slope) || !std::isfinite(cliff.slopeFade) ||
+      !std::isfinite(cliff.weathering)) return layer;
+  const float angle=glm::clamp(cliff.slope,0.f,90.f);
+  const float width=.5f*glm::clamp(cliff.slopeFade,1.f,90.f);
+  layer.limits={std::max(0.f,std::cos(glm::radians(std::min(90.f,angle+width)))),
+                std::cos(glm::radians(std::max(0.f,angle-width))),glm::clamp(cliff.weathering,0.f,1.f),0};
+  layer.surface=Resolve(cliff.material,{.26f,.25f,.24f},Projection::Triplanar,0,glm::mat4(1),pages);
+  auto& p=layer.surface.params;
+  if (p.pbr.w==0) {
+    p.pbr={.8f,0,1,1};
+    p.floorTint.w=.65f;
+    p.uv.x=.25f;
+    p.variation.y=-1.32f;
+    if (cliff.material.empty()) {
+      for (int c=0;c<3;++c) p.layers[c]=pages.Find(geological::Map(Geology::Strata,c),c==0);
+      if (p.layers.z>=0) p.variation.z=-1.f;
+    }
+  }
+  p.pbr.w=float(Projection::Triplanar);
+  p.tint.w=1;
+  p.variation.w=0;
+  return layer;
+}
+
+// Normalize two height-weighted coverages. Dividing both by the lower
+// layer's exponential leaves one exp2. The denominator is at least 1/32,
+// even for opposing extremes. Flat inputs preserve the exact original mask.
+float TerrainBlendWeight(float coverage,float belowHeight,float overHeight,float contrast) {
+  const float w=glm::clamp(coverage,0.f,1.f);
+  if (w<=0 || w>=1 || !(contrast>0) || belowHeight==overHeight) return w;
+  const float delta=glm::clamp(overHeight-belowHeight,-1.f,1.f);
+  const float top=w*std::exp2(5.f*std::min(contrast,1.f)*delta);
+  return top/((1.f-w)+top);
+}
+
+// Match RockWeather in mesh.hlsl. World-space distortion is continuous
+// over projection axes, chunk borders, material runs and cluster LODs.
+static glm::vec3 RockWeather(glm::vec3 p) {
+  const float a=std::sin(glm::dot(p,glm::vec3(.31f,.41f,-.27f)));
+  const float b=std::sin(glm::dot(p,glm::vec3(-.55f,.12f,.39f))+1.43f*a);
+  const float c=std::sin(glm::dot(p,glm::vec3(.82f,-1.86f,.67f))+2.7f*b+.95f*a);
+  return {a,b,c};
+}
+glm::vec2 TerrainWeights(const CliffLayer& cliff,const SnowLayer& snow,glm::vec3 world,float up) {
+  float rock=0;
+  if (cliff.Enabled()) {
+    const auto m=cliff.limits;
+    const float gust=glm::dot(RockWeather(world),glm::vec3(.22f,.32f,.46f))*m.z;
+    up+=gust*.72f*std::min(m.y-m.x,.4f)*glm::smoothstep(0.f,.3f,up);
+    rock=1.f-glm::smoothstep(m.x,m.y,up);
+    world.y+=gust*.48f*(snow.limits.y-snow.limits.x);
+  }
+  return {rock,snow.Enabled()?snow.Weight(world.y,up):0.f};
+}
+
+SnowLayer MaterialLibrary::ResolveSnow(const TexturePages& pages) const {
+  SnowLayer layer;
+  if (!snow.enabled || !std::isfinite(snow.elevation) || !std::isfinite(snow.transition) ||
+      !std::isfinite(snow.slope) || !std::isfinite(snow.slopeFade)) return layer;
+  const float y=glm::clamp(snow.elevation,-100000.f,100000.f);
+  const float range=.5f*glm::clamp(snow.transition,.1f,5000.f);
+  const float angle=glm::clamp(snow.slope,0.f,90.f);
+  const float width=.5f*glm::clamp(snow.slopeFade,1.f,90.f);
+  layer.limits={y-range,y+range,std::max(0.f,std::cos(glm::radians(std::min(90.f,angle+width)))),
+                std::cos(glm::radians(std::max(0.f,angle-width)))};
+  layer.surface=Resolve(snow.material,{.78f,.83f,.88f},Projection::Triplanar,0,glm::mat4(1),pages);
+  auto& p=layer.surface.params;
+  if (p.pbr.w == 0) p.floorTint.w=.65f;
+  p.pbr.w=float(Projection::Triplanar);
+  p.tint.w=1;
+  p.variation.w=0;
+  return layer;
+}
+SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos,glm::vec3 n,glm::vec2 authoredUV,
+                                         DiffuseTerms* terms) const {
   const auto& m=params;
-  if (!m.pbr.w) return {glm::vec3(m.tint),glm::vec3(0)};
+  if (!m.pbr.w) {
+    if (terms) *terms={glm::vec3(m.tint),1,0};
+    return {glm::vec3(m.tint),glm::vec3(0)};
+  }
   const auto mode=Projection(int(m.pbr.w));
+  glm::vec3 projected=pos;
+  float macro=m.variation.y;
+  float variation=1;
+  if (macro<0) {
+    const glm::vec3 weather=RockWeather(pos);
+    macro=-1-macro;
+    if (mode==Projection::Triplanar) projected+=weather*glm::vec3(.38f,.17f,.09f)*macro;
+    variation-=macro*(.5f+glm::dot(weather,glm::vec3(.23f,.19f,.08f)));
+  } else variation-=macro*(.5f+.5f*std::sin(glm::dot(pos,glm::vec3(.71f,.39f,.58f))));
   glm::vec3 weights=glm::abs(n);
+  if (mode==Projection::Triplanar && m.variation.y<0)
+    weights=glm::max(weights-.2f,glm::vec3(0));
   weights*=weights; weights*=weights;
   if (mode==Projection::Triplanar) weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
   else {
@@ -266,10 +395,11 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
     weights=glm::vec3(0); weights[axis]=1;
   }
   float alpha=0;
-  glm::vec3 base(0),emit(0),orm(0);
+  glm::vec3 base(0),emit(0);
+  glm::vec4 orm(0);
   const float c=std::cos(m.uv.y),s=std::sin(m.uv.y);
   for (int i=0;i<3;++i) if (weights[i]>0) {
-    auto uv=i==0 ? glm::vec2(pos.z,pos.y) : i==1 ? glm::vec2(pos.x,pos.z) : glm::vec2(pos.x,pos.y);
+    auto uv=i==0 ? glm::vec2(projected.z,projected.y) : i==1 ? glm::vec2(projected.x,projected.z) : glm::vec2(projected.x,projected.y);
     if (mode==Projection::Authored) uv=authoredUV;
     if (mode==Projection::Primitive)
       uv=PrimitiveUV(glm::vec3(inverseModel*glm::vec4(pos,1)),glm::normalize(glm::transpose(glm::inverse(glm::mat3(inverseModel)))*n),int(m.emission.w));
@@ -277,14 +407,18 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
     auto rgba=pages.SampleRGBA(m.layers.x,uv);
     base+=weights[i]*glm::vec3(rgba);
     alpha+=weights[i]*rgba.a;
-    orm+=weights[i]*pages.Sample(m.layers.z,uv);
+    orm+=weights[i]*pages.SampleRGBA(m.layers.z,uv);
     emit+=weights[i]*pages.Sample(m.layers.w,uv);
   }
   base*=glm::vec3(m.tint);
   base*=glm::mix(glm::vec3(1),glm::vec3(m.floorTint),glm::smoothstep(m.floorTint.w,1.f,n.y));
   base*=glm::mix(glm::vec3(m.dampTint),glm::vec3(1),glm::smoothstep(0.f,m.variation.x,pos.y-m.dampTint.w));
-  base*=1.f-m.variation.y*(.5f+.5f*std::sin(glm::dot(pos,glm::vec3(.71f,.39f,.58f))));
-  return {base*glm::mix(orm.x,1.f,m.variation.z)*(1.f-m.pbr.y*orm.z),emit*glm::vec3(m.emission),
+  base*=variation;
+  const bool height=m.variation.z<0 && m.layers.z>=0;
+  const float aoBias=m.variation.z<0 ? -1.f-m.variation.z : m.variation.z;
+  const float ao=glm::mix(orm.x,1.f,aoBias), metal=m.pbr.y*orm.z;
+  if (terms) *terms={base,ao,metal,height ? orm.a : .5f};
+  return {base*ao*(1.f-metal),emit*glm::vec3(m.emission),
           m.variation.w<1 || alpha*m.tint.a>=m.variation.w-1};
 }
 } // namespace cave

@@ -3,6 +3,7 @@
 
 #include <engine/reflect/Reflect.h>
 #include <engine/scene/Bevel.h>
+#include <engine/scene/BrushProfile.h>
 
 #include <glm/glm.hpp>
 
@@ -62,6 +63,10 @@ struct Object {
   bool autoClip = true;
   Bevels bevels;
   CutBevels cutBevels;
+  // Zero is the original world stack. Separate scopes never cut one another.
+  uint32_t booleanScope = 0;
+  BrushProfile profile;
+  bool affectsGI=true, visibleInReflectionProbes=true;
 
   bool Baked() const { return brushType != BrushType::Standalone || mobility != Mobility::Movable; }
   const std::string& SlotName(const std::string& key,const std::string& fallback) const {
@@ -73,6 +78,6 @@ struct Object {
     if (overrides.size()<64) overrides.push_back({key,value});
   }
 };
-BOOST_DESCRIBE_STRUCT(Object, (), (id, name, brushType, shape, transform, albedo, collides, material, faceMaterials, model, modelId, overrides, mobility, castShadows, playback, autoClip, bevels, cutBevels))
+BOOST_DESCRIBE_STRUCT(Object, (), (id, name, brushType, shape, transform, albedo, collides, material, faceMaterials, model, modelId, overrides, mobility, castShadows, playback, autoClip, bevels, cutBevels, booleanScope, profile, affectsGI, visibleInReflectionProbes))
 
 }  // namespace cave

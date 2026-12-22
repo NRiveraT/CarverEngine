@@ -1,6 +1,7 @@
 #pragma once
 #include "LevelHierarchy.h"
 #include <carver/PrimitiveResize.h>
+#include <carver/PassageGeometry.h>
 #include <carver/Terrain.h>
 #include <engine/scene/ModelUse.h>
 #include <engine/scene/FogFloor.h>
@@ -45,6 +46,10 @@ struct LevelCommands {
       if (!foundSource || !foundTarget) return false;
       order.insert(order.begin() + insert, picked.begin(), picked.end());
       if (std::is_sorted(order.begin(), order.end())) return false;
+      if constexpr (requires { list[0].Editable(); }) {
+        for (size_t i=0;i<order.size();++i)
+          if (order[i]!=i && !list[slots[i]].Editable()) return false;
+      }
       if (kind == K::Shape) layout.EnableShapeOrder();
 
       // Apply the permutation in cycles. Only one shape's storage is in
@@ -78,9 +83,25 @@ struct LevelCommands {
     return i==ids.end()?from.id:i->second.id;
   }
   // Stage copies only. The originals are left untouched on budget rejection.
-  bool Duplicate(LevelSelection& selection) {
+  bool Duplicate(LevelSelection& selection,Mapping* mapping=nullptr) {
     if (selection.keys.empty()) return false;
     const auto copies=LevelHierarchy{scene}.Descendants(selection);
+    size_t layers=0,primitives=0;
+    for (const auto& shape:layout.shapes) if (copies.Has({K::Shape,shape.id})) {
+      if (!shape.Editable()) return false;
+      ++layers;
+      primitives+=shape.primitives.size();
+    }
+    if (layers && !layout.CanAddBrushes(layers,primitives)) return false;
+    size_t blocks=layout.SculptBlockCount();
+    auto countCopies=[&](const auto& list,K kind) {
+      for (const auto& item:list)
+        if (copies.Has({kind,item.id})) blocks+=item.sculpt.blocks.size();
+    };
+    countCopies(layout.shapes,K::Shape);
+    countCopies(layout.chambers,K::Chamber);
+    countCopies(layout.passages,K::Passage);
+    if (blocks>carver::SculptLayer::limit) return false;
     Scene next=scene;
     auto cave=layout;
     Mapping ids;
@@ -95,6 +116,19 @@ struct LevelCommands {
     std::sort(objectIds.begin(),objectIds.end());
     size_t objectIndex = 0;
     for (auto& [old,key] : ids) if (old.kind == K::Object) key.id = objectIds[objectIndex++];
+    // A complete copy of a local CSG stack must own its cuts independently.
+    // A single copied cutter within a larger stack stays with its host.
+    std::set<uint32_t> used,partial;
+    for (const auto& o:scene.objects) if (o.booleanScope && LevelItems::IsBrush(o)) {
+      used.insert(o.booleanScope);
+      if (!ids.contains({K::Object,o.id})) partial.insert(o.booleanScope);
+    }
+    std::map<uint32_t,uint32_t> scopes;
+    uint32_t freeScope=1;
+    for (auto id:used) if (!partial.contains(id)) {
+      while (used.contains(freeScope)) ++freeScope;
+      scopes[id]=freeScope++;
+    }
     auto clone=[&](auto& list,K kind) {
       const size_t count=list.size();
       for (size_t i=0;i<count;i++) {
@@ -106,6 +140,7 @@ struct LevelCommands {
         if constexpr (requires {copy.bindings;})
           for (auto& binding:copy.bindings) binding.instance=Remap(ids,{K::Actor,binding.instance});
         if constexpr (requires {copy.cutBevels;}) {
+          if (scopes.contains(copy.booleanScope)) copy.booleanScope=scopes.at(copy.booleanScope);
           std::erase_if(copy.cutBevels.entries, [&](auto& cut) {
             auto peer = ids.find({K::Object,cut.other});
             if (peer == ids.end()) return true;
@@ -113,7 +148,10 @@ struct LevelCommands {
             return false;
           });
         }
-        if constexpr (requires {copy.attach;}) copy.attach.id=Remap(ids,Attached(copy.attach));
+        if constexpr (requires {copy.attach;}) {
+          copy.attach.id=Remap(ids,Attached(copy.attach));
+          copy.layer.support=Remap(ids,{K::Shape,copy.layer.support});
+        }
         if constexpr (requires {copy.wallPaths;}) for (auto& wall:copy.wallPaths) wall.id=cave.NewId();
         if constexpr (requires {copy.fromAttach;}) {
           copy.from=Remap(ids,{K::Chamber,copy.from});
@@ -135,7 +173,9 @@ struct LevelCommands {
           shape.name.size()>1024) return false;
     }
     LevelHierarchy{next}.CloneLinks(ids);
+    if (next.organization.size()>4096) return false;
     for (auto& k:selection.keys) k=ids.at(k);
+    if (mapping) *mapping=std::move(ids);
     scene=std::move(next);
     layout=std::move(cave);
     return true;
@@ -154,6 +194,8 @@ struct LevelCommands {
         changed=true;
       }
     } while (changed);
+    for (const auto& s:layout.shapes) if (!s.Editable() &&
+        (removing({K::Shape,s.id}) || removing(Attached(s.attach)))) return;
     for (auto& s:layout.shapes) if (removing(Attached(s.attach))) {
       carver::ShapeFrame frame;
       if (ShapeFrameOf(layout,s,frame)) SetShapeWorldFrame(s,{},frame);
@@ -202,6 +244,7 @@ struct LevelCommands {
     auto resize=[&](glm::vec3 v){return axes*(scale*(glm::transpose(axes)*v));};
     LevelItems{scene,layout}.Visit([&](LevelKey k,auto& v){
       if (k==alreadyEdited || !moving.Has(k)) return;
+      if constexpr (requires { v.Editable(); }) if (!v.Editable()) return;
       auto center=individual?Anchor(k).position:pivot;
       auto move=[&](glm::vec3 p){return !scaling && !rotate ? p+delta : center+delta+turn*resize(p-center);};
       if constexpr (requires {v.transform;}) {
@@ -218,19 +261,49 @@ struct LevelCommands {
       } else if constexpr (requires {v.attach;}) {
         carver::ShapeFrame f,attach;
         if (!ShapeFrameOf(layout,v,f) || !ShapeAttachFrame(layout,v,attach)) return;
+        const bool path=v.IsTerrain() || !v.pathPoints.empty();
+        if (scaling && path && !v.sculpt.Scale(scale)) return;
+        if (scaling || (!v.sculpt.blocks.empty() && (rotate || delta!=glm::vec3(0))))
+          v.terrain.LockDomain(v.pos,v.rotationDeg);
         // The host supplies translation and rotation to attached shapes.
         if (!moving.Has(Attached(v.attach))) {
           f.origin=move(f.origin);f.rot=turn*f.rot;
           SetShapeWorldFrame(v,attach,f);
         } else v.pos*=scale;
         if (!scaling) return;
-        carver::ResizeCompound(v,scale);
+        if (!path) carver::ResizeCompound(v,scale);
         for (auto& p:v.pathPoints) p*=scale;
-        v.pathRadius*=scale.x;v.terrain.depth*=scale.y;
-        auto width=[&](auto& profile){profile.width*=scale.x;profile.left*=scale.x;profile.right*=scale.x;};
-        width(v.terrain.profile);
-        for (auto& o:v.terrain.overrides) width(o.profile);
+        const bool terrain=v.IsTerrain();
+        if (terrain) {
+          v.terrain.depth=glm::clamp(v.terrain.depth*scale.y,.25f,256.f);
+          v.terrain.reach=glm::clamp(v.terrain.reach*scale.y,.1f,64.f);
+        } else if (!v.pathPoints.empty()) v.pathRadius=glm::clamp(v.pathRadius*scale.x,.1f,50.f);
+        if (v.terrain.kind==carver::TerrainKind::Landmass) {
+          v.terrain.domainScale*=scale;
+        } else if (v.terrain.relief.enabled) {
+          auto& r=v.terrain.relief;
+          r.height=glm::clamp(r.height*scale.y,.1f,256.f);
+          r.strata=glm::clamp(r.strata*scale.y,0.f,16.f);
+          r.scale=glm::clamp(r.scale*std::sqrt(scale.x*scale.z),1.f,512.f);
+        }
+        auto width=[&](auto& profile) {
+          profile.width=glm::clamp(profile.width*scale.x,.2f,terrain?64.f:100.f);
+          if (terrain) {
+            profile.left=glm::clamp(profile.left*scale.x,0.f,32.f);
+            profile.right=glm::clamp(profile.right*scale.x,0.f,32.f);
+          }
+        };
+        if (terrain) width(v.terrain.profile);
+        for (auto& o:v.terrain.overrides) {
+          // Tangents are local offsets, so apply the point scale once.
+          // An enabled Bezier handle need not override its cross-section.
+          o.incoming=glm::clamp(o.incoming*scale,glm::vec3(-512.f),glm::vec3(512.f));
+          o.outgoing=glm::clamp(o.outgoing*scale,glm::vec3(-512.f),glm::vec3(512.f));
+          width(o.profile);
+          if (!terrain) o.height=glm::clamp(o.height*scale.y,.2f,100.f);
+        }
       } else if constexpr (requires {v.footprint;}) {
+        if (scaling && !v.sculpt.Scale(scale)) return;
         glm::vec3 x,z;ChamberBasis(v,x,z);
         v.pos=move(v.pos);v.up=glm::normalize(turn*v.up);
         glm::vec3 a,b;carver::ChamberBasis(v.up,0.f,a,b);
@@ -243,6 +316,17 @@ struct LevelCommands {
           for (auto& p:path.profile) p*=glm::vec2(scale.y,scale.x);
         }
       } else {
+        if (scaling && !v.sculpt.blocks.empty()) {
+          // The passage's local Z follows its centreline. Its run can be
+          // aligned with any of the level gizmo axes.
+          const auto points=carver::PassagePath(layout,v);
+          auto factors=scale;
+          if (points.size()>=2) {
+            auto run=points[1].pos-points[0].pos;
+            if (glm::length(run)>1.e-5f) factors.z=glm::length(resize(glm::normalize(run)));
+          }
+          if (!v.sculpt.Scale(factors)) return;
+        }
         for (auto& p:v.points) {p.pos=move(p.pos);p.width*=scale.x;p.height*=scale.y;}
         v.width*=scale.x;v.height*=scale.y;
       }

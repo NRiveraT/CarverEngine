@@ -130,7 +130,7 @@ float UniformVisibility(Receiver r, float4 p, float e, float slope)
   return -1;
 }
 
-float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
+float LocalVisibility(GpuLight light, float3 p, float3 normal, float3 offsetNormal, float ndotl)
 {
   if (light.extra.y < 1) return 1;
   Receiver r;
@@ -146,7 +146,9 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float ndotl)
   float texelAngle = face.tile.w;
   float grazing = sqrt(saturate(1 - ndotl * ndotl));
   float offset = min(0.05, texelAngle * axial * grazing);
-  relative += normal * offset;
+  // Offset along the stable receiver normal. Tap corrections use the
+  // actual displaced triangle plane, even when the material normal bends.
+  relative += offsetNormal * offset;
   r.distanceToLight = max(length(relative), 1e-5);
   r.direction = relative / r.distanceToLight;
   r.normal = normal;

@@ -43,8 +43,11 @@ bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3
 bool RayHitsSphere(const glm::vec3& center, float radius, const glm::vec3& ro, const glm::vec3& rd, float& tHit)
 {
   const glm::vec3 oc = ro - center;
-  const float b = glm::dot(oc, rd), c = glm::dot(oc, oc) - radius * radius;
-  const float disc = b * b - c;
+  // Orthographic rays can start kilometres away. Subtracting two squared
+  // distances there loses the entire pick radius of a small light.
+  const float b = glm::dot(oc, rd);
+  const auto radial = oc - b * rd;
+  const float disc = radius * radius - glm::dot(radial, radial);
   if (disc < 0.0f) return false;
   tHit = -b - std::sqrt(disc);
   return tHit > 0.0f;

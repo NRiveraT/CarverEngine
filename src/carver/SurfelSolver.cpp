@@ -322,7 +322,8 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
         throw std::runtime_error("200,000 receiver limit. Try at least "+std::to_string(int(cm))+" cm spacing.");
       }
     }
-    if (!geometry || !geometry->count || stopped()) return stopped() ? nullptr : geometry;
+    const bool manualOnly=env.standalone && !reflectionOnly_.empty() && !env.captures.empty();
+    if (!geometry || (!geometry->count && !manualOnly) || stopped()) return stopped() ? nullptr : geometry;
     result=std::make_shared<SurfelSet>(*geometry);
   }
   if(!refresh) result->adaptive = adaptive;
@@ -340,7 +341,7 @@ std::shared_ptr<const SurfelSet> WorldLighting::SolveSurfels(
   if (stopped()) return {};
   const Lookup index(samples,*result);
   const auto lights = Emitters(env);
-  const float farDistance = glm::length(bounds_.max-bounds_.min)+1.f;
+  const float farDistance = bounds_.Valid() ? glm::length(bounds_.max-bounds_.min)+1.f : 1.f;
   // Probe GI stores indirect light only. Use the standalone capture's
   // direct and visible sky terms once, at the same hit as the GI gather.
   const auto* captureGI=env.standalone ? env.reflectionGI.get() : nullptr;

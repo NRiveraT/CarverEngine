@@ -53,6 +53,7 @@ void SetActionChoices(const std::vector<std::string>* actions) { gActions = acti
 }  // namespace cave
 
 #include <live/Inspector.h>  // after Inspect(ActionRef) so the inspector's templates see it
+#include <live/LightEditor.h>
 
 namespace cave {
 
@@ -106,20 +107,7 @@ void LightDetails(PlayerLight& l)
   Field("offset", l.offset, def.offset);
   Field("rotationDeg", l.rotationDeg, def.rotationDeg);
   ImGui::SeparatorText("Light");
-  Field("lightType", l.lightType, def.lightType);
-  Field("color", l.color, def.color);
-  Field("intensity", l.intensity, def.intensity);
-  Field("range", l.range, def.range);
-  if (l.lightType == LightType::Spot) {
-    Field("spotAngleDeg", l.spotAngleDeg, def.spotAngleDeg);
-    Field("spotSoftness", l.spotSoftness, def.spotSoftness);
-  }
-  ImGui::SeparatorText("Shadows");
-  Field("castShadows", l.castShadows, def.castShadows);
-  Field("emitterRadius", l.emitterRadius, def.emitterRadius);
-  ImGui::SeparatorText("Volumetric fog");
-  Field("lightsFog", l.lightsFog, def.lightsFog);
-  if (l.lightsFog) Field("fogScattering", l.fogScattering, def.fogScattering);
+  inspect::LightDetails(l,l.lightType,def,def.lightType);
   ImGui::SeparatorText("Behaviour");
   Field("startEnabled", l.startEnabled, def.startEnabled);
   Field("toggleAction", l.toggleAction, def.toggleAction);
@@ -177,6 +165,7 @@ void MeshDetails(MeshPart& m,App& app)
   ImGui::SeparatorText("Rendering");
   Field("visible",m.visible,def.visible);
   Field("castShadows",m.castShadows,def.castShadows);
+  inspect::BakeVisibility(m);
 }
 
 // The settings of any component: lights and meshes grouped, the rest as declared.
@@ -1277,7 +1266,7 @@ void PlayerEditor::CommitIfSettled(App& app)
 {
   if (ImGui::IsAnyItemActive() || (draggingCard_ && ImGui::IsMouseDown(0)) ||
       capturing_ >= 0 || renaming_ >= 0) return;
-  if (history_.Commit(Document(app))) app.undo.Record(this, "Actor edit");
+  if (history_.Commit(Document(app))) app.undo.Record(this, "Actor edit", history_.UndoCount());
 }
 
 void PlayerEditor::ApplyState(App& app, const json& state)

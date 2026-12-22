@@ -1,5 +1,6 @@
 #include <game/Fragments.h>
 #include "App.h"
+#include "FrameMeter.h"
 #include <engine/gpu/ClusterLod.h>
 #include <numeric>
 #include <functional>
@@ -13,6 +14,7 @@
 #include <SDL3/SDL.h>
 #include <engine/GizmoInput.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 
@@ -31,7 +33,19 @@ bool FrameInput::KeyDown(SDL_Scancode sc) const
   return (sc < count && state[sc]) || forced[sc];
 }
 
-bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
+bool LoadPlayerAsset(const std::string& path, ActorAsset& player, std::string& error)
+{
+  if (!LoadActor(path, player, &error)) return false;
+  if (player.kind!=ActorKind::Player) {
+    error="Expected a player asset";
+    return false;
+  }
+  if (const int added=AddMissingBindings(player)) SDL_Log("Player: %d new actions given their default keys", added);
+  return true;
+}
+
+bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&& initialScene,
+               std::unique_ptr<RuntimeTerrain> terrain)
 {
   options = opts;
   tools_ = std::move(tools);
@@ -86,35 +100,24 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
 
   SDL_Log("Scene: %s", options.scenePath.c_str());
   std::string error;
-  if (std::filesystem::exists(options.scenePath)) {
-    if (!LoadScene(options.scenePath, scene, &error)) {
-      SDL_Log("Failed to load %s: %s. Using the default scene.", options.scenePath.c_str(), error.c_str());
-      scene = MakeDefaultScene();
-    }
-  } else {
-    scene = MakeDefaultScene();
-  }
+  scene = std::move(initialScene);
   options.ApplyProbeOverrides(scene.render);
   SDL_Log("Player: %s", options.playerPath.c_str());
   if (std::filesystem::exists(options.playerPath)) {
-    playerAssetLoaded = LoadActor(options.playerPath, playerAsset, &error);
-    if (playerAssetLoaded && playerAsset.kind!=ActorKind::Player) {
-      playerAssetLoaded=false;
-      error="Expected a player asset";
-    }
+    playerAssetLoaded = LoadPlayerAsset(options.playerPath, playerAsset, error);
     if (!playerAssetLoaded) {
       playerLoadFailure=error;
       SDL_Log("Save blocked for unreadable player file. Repair the original and reopen the editor.");
     }
     if (!playerAssetLoaded) SDL_Log("Failed to load %s: %s. Using the default player.", options.playerPath.c_str(), error.c_str());
-    else if (const int added = AddMissingBindings(playerAsset)) SDL_Log("Player: %d new actions given their default keys", added);
   }
   if (!playerAssetLoaded) {
     playerAsset = MakeDefaultPlayer(scene.legacyPlayer);
     SDL_Log("Player: %s; it is written on the next save.",
             scene.legacyPlayer.is_object() ? "made from this level's old player settings" : "default player");
   }
-  LoadActorAssets();
+  for (const auto& issue:LoadObjectActors(options.playerPath,scene,playerAsset,actorAssets,&actorPaths))
+    SDL_Log("%s",issue.c_str());
   ResolveModels(true);
   camera.position = scene.playerStart + glm::vec3(0, Dims().eyeHeight, 0);
   // Keys held for automated Play runs: "W,Left Shift".
@@ -133,6 +136,8 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools)
     camera.pitchDeg = options.cameraYawPitch.y;
   }
 
+  terrain_=std::move(terrain);
+  if (terrain_ && !terrain_->Start(*this)) return false;
   if (tools_ && !options.startInPlay) EnterEdit();
   else EnterPlay();
   return true;
@@ -146,6 +151,7 @@ void App::Shutdown()
     actorWorld.End();
   }
   if (gpu.Device()) SDL_WaitForGPUIdle(gpu.Device());
+  terrain_.reset();
   tools_.reset();
   gpu.DestroyMesh(collisionWire_);
   physics.Shutdown();
@@ -178,11 +184,13 @@ std::string App::ActorPath(const std::string& actorName) const
 
 // Every object actor next to the player's file. The player's own file, files
 // that fail to load and a second actor with a name already taken are skipped.
-void App::LoadActorAssets()
+std::vector<std::string> LoadObjectActors(const std::string& playerPath, const Scene& scene,
+    ActorAsset& playerAsset, std::vector<ActorAsset>& actorAssets,
+    std::map<std::string,std::string>* actorPaths)
 {
   constexpr size_t kMaxAssets = 256;
   const std::string suffix = ".actor.json";
-  const std::filesystem::path player(options.playerPath);
+  const std::filesystem::path player(playerPath);
   std::error_code ec;
   std::vector<std::filesystem::path> files;
   for (std::filesystem::directory_iterator it(player.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
@@ -204,16 +212,25 @@ void App::LoadActorAssets()
       continue;
     }
     AddMissingBindings(asset);
-    actorPaths[asset.name] = file.string();
+    if (actorPaths) (*actorPaths)[asset.name] = file.string();
     actorAssets.push_back(std::move(asset));
   }
-  auto refresh=[](ActorAsset& a) {
-    if (auto issue=RefreshFragments(a,Fragments());!issue.empty()) SDL_Log("Fragments: %s",issue.c_str());
+  // Keep unrelated library diagnostics out of the level's error count.
+  std::vector<std::string> issues;
+  if (ec) issues.push_back("Cannot list actor assets. "+ec.message());
+  auto refresh=[&](ActorAsset& a) {
+    auto issue=RefreshFragments(a,Fragments());
+    if (issue.empty()) return;
+    if (&a==&playerAsset || std::any_of(scene.actors.begin(),scene.actors.end(),
+        [&](const auto& placed){return placed.enabled && placed.asset==a.name;}))
+      issues.push_back("Fragments: "+issue);
+    else SDL_Log("Fragments: %s",issue.c_str());
   };
   refresh(playerAsset);
   for (auto& a:actorAssets) refresh(a);
   SDL_Log("Actors: %d object actor asset(s), %d placed in this level", static_cast<int>(actorAssets.size()),
           static_cast<int>(scene.actors.size()));
+  return issues;
 }
 
 void App::AddActorDrawItems(std::vector<DrawItem>& items)
@@ -225,8 +242,10 @@ void App::AddActorDrawItems(std::vector<DrawItem>& items)
     actorWorld.Collect(actorDraws_);  // Play: where the movers and rules have put them
   } else {
     for (const ActorInstance& placed : scene.actors) {  // Edit: as authored
+      if (EditorHidden({LevelKind::Actor,placed.id})) continue;
       const ActorAsset* asset = placed.enabled ? FindActorAsset(actorAssets, placed.asset) : nullptr;
-      if (asset) AppendActorDraws(*asset, ToMatrix(placed.transform), placed.id, actorDraws_, placed.mobility, placed.castShadows);
+      if (asset) AppendActorDraws(*asset, ToMatrix(placed.transform), placed.id, actorDraws_, placed.mobility, placed.castShadows,
+                                  nullptr,placed.affectsGI,placed.visibleInReflectionProbes);
     }
   }
   for (const ActorDraw& draw : actorDraws_) {
@@ -239,7 +258,7 @@ void App::AddActorDrawItems(std::vector<DrawItem>& items)
     item.grid = false;
     // Moving receivers sample irradiance at their current world position.
     item.castShadows = draw.castShadows;
-    item.staticSurface = draw.mobility == Mobility::Static && draw.castShadows;
+    item.staticSurface = draw.mobility == Mobility::Static && draw.affectsGI;
     item.surfaceOwner = item.staticSurface ? draw.instance : 0;
     item.staticImport = !draw.modelAsset.empty() && draw.mobility==Mobility::Static;
     if (!draw.modelAsset.empty()) ModelDraws(items,item,draw.modelAsset,nullptr,&draw.pose);
@@ -493,6 +512,7 @@ void App::CollectStaticMeshes(std::vector<StaticMesh>& meshes, bool reuse)
     sm.indices = data.indices;
     meshes.push_back(std::move(sm));
   }
+  if (terrain_) terrain_->AddStaticMeshes(*this,meshes,reuse);
   if (tools_) tools_->AddStaticMeshes(*this, meshes, reuse);
 }
 
@@ -580,6 +600,9 @@ void App::ApplyView(std::vector<DrawItem>& items, RenderDebug& debug)
 
 void App::EnterPlay()
 {
+  camera.projectionMode=CameraView::Perspective;
+  camera.sectionEnabled=false;
+  orthoPanning_=false;
   animationTime_=0;
   // Resume where the player was if the editor camera didn't move; otherwise
   // play from the camera ("play from here"). The character is recreated so
@@ -621,10 +644,65 @@ void App::EnterEdit()
 
 glm::vec2 App::ViewportPixels() const { return {std::max(viewRect.z, 1.0f), std::max(viewRect.w, 1.0f)}; }
 
+void App::SetCameraView(CameraView projection)
+{
+  if(mode_!=Mode::Edit || projection==camera.projectionMode) return;
+  if(!camera.Orthographic()) {
+    // Start at the current line of sight, then keep the same world pivot
+    // and zoom when switching between elevations and the plan view.
+    camera.orthoCenter=camera.position+camera.Forward()*6.f;
+  }
+  camera.projectionMode=projection;
+  camera.sectionEnabled=false;
+  camera.sectionOffset=0;
+  orthoPanning_=false;
+  SyncGizmoCamera();
+}
+
+void App::FrameOrtho(glm::vec3 lo,glm::vec3 hi)
+{
+  if(!camera.Orthographic()) return;
+  const auto size=hi-lo;
+  const auto vp=ViewportPixels();
+  const float width=glm::dot(glm::abs(camera.Right()),size);
+  const float height=glm::dot(glm::abs(camera.Up()),size);
+  camera.orthoCenter=(lo+hi)*.5f;
+  camera.orthoHeight=std::clamp(1.2f*std::max(height,width*vp.y/vp.x),.25f,camera.farZ);
+  camera.sectionOffset=0;
+  SyncGizmoCamera();
+}
+
+void App::NavigateOrtho(bool overViewport)
+{
+  if(!camera.Orthographic()) return;
+  const auto buttons=SDL_GetMouseState(nullptr,nullptr);
+  const bool pan=(buttons & SDL_BUTTON_RMASK)!=0;
+  const auto vp=ViewportPixels();
+  const auto cursor=input.mousePixels;
+  const auto screenDelta=[&](glm::vec2 delta) {
+    return (camera.Right()*delta.x-camera.Up()*delta.y)/vp.y;
+  };
+  if(!overViewport || (buttons & SDL_BUTTON_LMASK)) orthoPanning_=false;
+  else {
+    if(pan && orthoPanning_)
+      camera.orthoCenter-=screenDelta(cursor-orthoPanStart_)*camera.orthoHeight;
+    orthoPanStart_=cursor;
+    orthoPanning_=pan && (orthoPanning_ || input.mousePressed.test(SDL_BUTTON_RIGHT));
+    if(input.wheel!=0) {
+      const float old=camera.orthoHeight;
+      camera.orthoHeight=std::clamp(old*std::pow(1.2f,-input.wheel),.25f,camera.farZ);
+      // Keep the point under the cursor fixed even in a docked viewport.
+      camera.orthoCenter+=screenDelta(cursor-glm::vec2(viewRect)-.5f*vp)*(old-camera.orthoHeight);
+    }
+  }
+  // The toolbar, viewport bounds and camera can change after BeginIm3dFrame.
+  SyncGizmoCamera();
+}
+
 bool App::WorldToPixels(const glm::vec3& p, glm::vec2& out) const
 {
   const glm::vec4 clip = ViewProjection() * glm::vec4(p, 1.0f);
-  if (clip.w <= 0.0f) return false;
+  if (clip.w <= 0.0f || (camera.Orthographic() && (clip.z<0 || clip.z>clip.w))) return false;
   const glm::vec2 ndc = glm::vec2(clip) / clip.w;
   const glm::vec2 vp = ViewportPixels();
   out = glm::vec2(viewRect.x + (ndc.x * 0.5f + 0.5f) * vp.x, viewRect.y + (0.5f - ndc.y * 0.5f) * vp.y);
@@ -656,43 +734,81 @@ void App::RayAtPixels(const glm::vec2& pixels, glm::vec3& origin, glm::vec3& dir
   const glm::vec2 m = pixels - glm::vec2(viewRect.x, viewRect.y);
   const glm::vec2 ndc = glm::vec2(m.x / vp.x * 2.0f - 1.0f, 1.0f - m.y / vp.y * 2.0f);
   const glm::mat4 proj = camera.Projection(vp.x / vp.y);
+  if(camera.Orthographic()) {
+    origin=camera.Eye()+camera.Right()*(ndc.x/proj[0][0])+camera.Up()*(ndc.y/proj[1][1]);
+    dir=camera.Forward();
+    return;
+  }
   glm::vec3 d(ndc.x / proj[0][0], ndc.y / proj[1][1], -1.0f);
   const glm::mat4 world = glm::inverse(camera.View());
   origin = camera.position;
   dir = glm::normalize(glm::vec3(world * glm::vec4(glm::normalize(d), 0.0f)));
 }
 
-void App::BeginIm3dFrame(float dt)
+void App::SyncGizmoCamera()
 {
   Im3d::AppData& ad = Im3d::GetAppData();
   const glm::vec2 vp = ViewportPixels();
-  ad.m_deltaTime = dt;
+  // Im3d uses the eye to orient a free rotation handle. Keep it behind the
+  // visible volume even if that handle lies exactly on the section plane.
+  const auto eye=camera.Orthographic() ? camera.Eye()-camera.Forward()*(.5f*camera.farZ) : camera.position;
   ad.m_viewportSize = Im3d::Vec2(vp.x, vp.y);
-  ad.m_viewOrigin = Im3d::Vec3(camera.position.x, camera.position.y, camera.position.z);
+  ad.m_viewOrigin = Im3d::Vec3(eye.x, eye.y, eye.z);
   const glm::vec3 f = camera.Forward();
   ad.m_viewDirection = Im3d::Vec3(f.x, f.y, f.z);
   ad.m_worldUp = Im3d::Vec3(0, 1, 0);
-  ad.m_projOrtho = false;
-  ad.m_projScaleY = std::tan(glm::radians(camera.fovDeg) * 0.5f) * 2.0f;
+  ad.m_projOrtho = camera.Orthographic();
+  ad.m_projScaleY = ad.m_projOrtho ? camera.orthoHeight : std::tan(glm::radians(camera.fovDeg) * 0.5f) * 2.0f;
   glm::vec3 ro, rd;
   CursorRay(ro, rd);
   ad.m_cursorRayOrigin = Im3d::Vec3(ro.x, ro.y, ro.z);
   ad.m_cursorRayDirection = Im3d::Vec3(rd.x, rd.y, rd.z);
+}
+
+// ImGui keyboard navigation captures keys even on an idle dock. Route by
+// the focused panel instead. A child list inherits its owning panel, and
+// docking a separate asset/logic editor alongside it grants no level keys.
+bool App::LevelShortcuts() const
+{
+  if (mode_!=Mode::Edit || actorEditorFocused || ImGui::GetIO().WantTextInput ||
+      ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)) return false;
+  auto* focused=ImGui::GetCurrentContext()->NavWindow;
+  if (!focused) return true; // empty 3D viewport
+  const auto* root=focused->RootWindow;
+  if (!root || root->Viewport!=ImGui::GetMainViewport()) return false;
+  if (root->IsFallbackWindow || (root->DockNodeAsHost && root->DockNodeAsHost->IsDockSpace())) return true;
+  static const ImGuiID primary[]={
+    ImHashStr("Place"),ImHashStr("Outliner"),ImHashStr("Details"),ImHashStr("World Settings"),
+    ImHashStr("Output Log"),ImHashStr("Content Browser"),ImHashStr("Checks"),ImHashStr("Cave Stats"),
+    ImHashStr("Performance"),ImHashStr("Terrain Layers"),ImHashStr("Sculpt terrain"),
+    ImHashStr("##Toolbar"),ImHashStr("##StatusBar"),ImHashStr("##MainMenuBar"),
+    ImHashStr("##viewtools_left"),ImHashStr("##viewtools_right"),ImHashStr("##toolpalette")
+  };
+  for (auto id:primary) if (root->ID==id) return true;
+  return false;
+}
+
+void App::BeginIm3dFrame(float dt)
+{
+  SyncGizmoCamera();
+  Im3d::AppData& ad=Im3d::GetAppData();
+  ad.m_deltaTime=dt;
 
   const bool editing = mode_ == Mode::Edit;
   const ImGuiIO& io = ImGui::GetIO();
   const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
   SetGizmoButton(Im3d::GetContext(), editing && !gameView && (buttons & SDL_BUTTON_LMASK) && !io.WantCaptureMouse);
-  const bool keys = editing && !actorEditorFocused && !io.WantCaptureKeyboard && !(buttons & SDL_BUTTON_RMASK);
-  if (keys && !io.KeyCtrl && !io.KeyAlt) {
-    if (input.KeyDown(SDL_SCANCODE_Q)) pointerMode = true;
-    if (input.KeyDown(SDL_SCANCODE_W) || input.KeyDown(SDL_SCANCODE_E) || input.KeyDown(SDL_SCANCODE_R))
-      pointerMode = false;
-  }
-  ad.m_keyDown[Im3d::Key_T] = keys && input.KeyDown(SDL_SCANCODE_W);  // translate
-  ad.m_keyDown[Im3d::Key_R] = keys && input.KeyDown(SDL_SCANCODE_E);  // rotate
-  ad.m_keyDown[Im3d::Key_S] = keys && input.KeyDown(SDL_SCANCODE_R);  // scale
-  ad.m_keyDown[Im3d::Key_L] = keys && input.KeyDown(SDL_SCANCODE_L);  // local/world
+  const bool keys = !gameView && !viewportCovered && !(buttons & SDL_BUTTON_RMASK) &&
+                    !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && LevelShortcuts();
+  // Only the press can switch tools. Holding a key as a field loses focus
+  // or the fly camera exits must not trigger a second action.
+  auto tool=[&](SDL_Scancode code){ return keys && input.Pressed(code); };
+  if (tool(SDL_SCANCODE_Q)) pointerMode=true;
+  if (tool(SDL_SCANCODE_W) || tool(SDL_SCANCODE_E) || tool(SDL_SCANCODE_R)) pointerMode=false;
+  ad.m_keyDown[Im3d::Key_T] = tool(SDL_SCANCODE_W);
+  ad.m_keyDown[Im3d::Key_R] = tool(SDL_SCANCODE_E);
+  ad.m_keyDown[Im3d::Key_S] = tool(SDL_SCANCODE_R);
+  ad.m_keyDown[Im3d::Key_L] = tool(SDL_SCANCODE_L);
   const bool ctrl = input.KeyDown(SDL_SCANCODE_LCTRL) || input.KeyDown(SDL_SCANCODE_RCTRL);
   const bool snap = view.snap != ctrl;  // Ctrl inverts the toolbar's snap toggle
   ad.m_snapTranslation = snap ? view.snapMove : 0.0f;
@@ -780,8 +896,17 @@ void App::CollectLights(std::vector<Light>& lights,RenderDebug& debug)
   debug.sceneLightEnd=sceneEnd;
 }
 
+#include "PerformanceOverlay.inl"
+
 void App::Run()
 {
+  FrameMeter meter;
+  FrameMeter::Times previous{};
+  Mode measuredMode=mode_;
+  glm::vec2 measuredSize{};
+  std::string measuredScene;
+  int measuredLimit=-1;
+  bool measuredSync=false, sampling=false;
   uint64_t last = SDL_GetPerformanceCounter();
   int frame = 0;
   double measuredMs = 0.0;
@@ -839,11 +964,16 @@ void App::Run()
         while (undo.NextRedo() && !undo.PopRedo().owner->Redo(*this)) {}
     }
 
+    float limiterMs=0;
     const int limit = options.exitAfterFrames ? AppOptions::MaxAutomationFps : fpsLimit;
     if (limit > 0) {
       const double elapsed = double(SDL_GetPerformanceCounter() - last) / SDL_GetPerformanceFrequency();
       const double remaining = 1.0 / limit - elapsed;
-      if (remaining > 0) SDL_DelayPrecise(uint64_t(remaining * 1e9));
+      if (remaining > 0) {
+        const auto begin=SDL_GetPerformanceCounter();
+        SDL_DelayPrecise(uint64_t(remaining * 1e9));
+        limiterMs=float(1000.0*(SDL_GetPerformanceCounter()-begin)/SDL_GetPerformanceFrequency());
+      }
     }
     const uint64_t now = SDL_GetPerformanceCounter();
     const float rawDt = static_cast<float>(now - last) / static_cast<float>(SDL_GetPerformanceFrequency());
@@ -851,7 +981,7 @@ void App::Run()
     last = now;
     frameHistory[historyIndex] = rawDt * 1000;
     historyIndex = (historyIndex + 1) % int(frameHistory.size());
-    frameMs = frameMs * 0.9f + dt * 1000.0f * 0.1f;
+    frameMs = frameMs * 0.9f + rawDt * 1000.0f * 0.1f;
     if (frame >= 30) {  // skip start-up frames
       measuredMs += rawDt * 1000.0;
       ++measuredFrames;
@@ -870,10 +1000,15 @@ void App::Run()
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    const auto& io=ImGui::GetIO();
+    const bool meterKey=input.Pressed(SDL_SCANCODE_F4) && (mode_==Mode::Play || LevelShortcuts()) && !io.WantTextInput && !io.KeyAlt && !io.KeyCtrl && !io.KeySuper;
+    if (meterKey && !io.KeyShift) view.performanceOverlay=!view.performanceOverlay;
+    const auto gameStart=SDL_GetPerformanceCounter();
     BeginIm3dFrame(dt);
 
     camera.fovDeg = scene.render.fovDeg;
     if (mode_ == Mode::Play) {
+      if (terrain_) terrain_->Update(*this);
       UpdatePlay(dt);
       player_.DrawHud(*this);
     }
@@ -887,6 +1022,27 @@ void App::Run()
     const double tickMs = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
     toolsMs = static_cast<float>((SDL_GetPerformanceCounter() - toolsStart) * tickMs);
 
+    const bool showMeter=view.performanceOverlay && !options.hideUi && (mode_==Mode::Play || !viewportCovered);
+    if (showMeter) {
+      // The interval ending at "now" belongs to the previous submitted frame.
+      // Discard transitions rather than combining two levels or resolutions.
+      const auto size=ViewportPixels();
+      if(!sampling || measuredMode!=mode_ || size!=measuredSize || measuredScene!=options.scenePath ||
+         measuredLimit!=limit || measuredSync!=options.noVsync || (meterKey && io.KeyShift)) {
+        meter={};
+        measuredMode=mode_;
+        measuredSize=size;
+        measuredScene=options.scenePath;
+        measuredLimit=limit;
+        measuredSync=options.noVsync;
+      } else {
+        previous.frame=rawDt*1000.f;
+        previous.limiter=limiterMs;
+        meter.Record(previous);
+      }
+      DrawPerformanceOverlay(*this,meter);
+    }
+    sampling=showMeter;
     Im3d::EndFrame();
     ImGui::Render();
 
@@ -897,6 +1053,7 @@ void App::Run()
     brushMs = float((SDL_GetPerformanceCounter() - brushStart) * tickMs);
     items.reserve(scene.objects.size() + 64);
     for (const Object& o : scene.objects) {
+      if (EditorHidden({LevelKind::Object,o.id})) continue;
       DrawItem item;
       if (o.brushType == BrushType::Standalone) {
         item.mesh = &PrimitiveMesh(o.shape);
@@ -909,7 +1066,7 @@ void App::Run()
         item.model = glm::mat4(1);
       }
       item.castShadows = o.castShadows;
-      item.staticSurface = o.castShadows && (o.brushType != BrushType::Standalone || o.mobility == Mobility::Static);
+      item.staticSurface = o.affectsGI && (o.brushType != BrushType::Standalone || o.mobility == Mobility::Static);
       item.surfaceOwner = item.staticSurface ? o.id : 0;
       item.albedo = o.albedo.rgb;
       item.materialName = o.material;
@@ -982,6 +1139,7 @@ void App::Run()
       }
     }
     AddActorDrawItems(items);
+    if (terrain_) terrain_->AddDrawItems(*this,items);
     if (tools_) tools_->AddDrawItems(*this, items);
     if (!options.screenshotPath.empty() && options.exitAfterFrames > 0 && frame + 1 == options.exitAfterFrames)
       renderer.RequestCapture(options.screenshotPath);
@@ -998,12 +1156,20 @@ void App::Run()
     // is hidden. Force full render coverage for finite comparisons.
     if(options.tileCheck>=0) viewRect=glm::vec4(0,0,1920,1080);
     renderer.SetViewRect(viewRect);
-    CollectLights(lights,debug);
-    const auto* inspection=mode_==Mode::Edit && tools_ && !gameView ? DiagnosticFor(view.mode) : nullptr;
+    // Draft views are unlit. Perspective-only effects use the authored
+    // settings again as soon as the editor or player returns to perspective.
+    const bool drafting=camera.Orthographic();
+    if(drafting) {
+      const bool grid=debug.grid;
+      debug={};
+      debug.grid=grid;
+    } else CollectLights(lights,debug);
+    const auto* inspection=!drafting && mode_==Mode::Edit && tools_ && !gameView ? DiagnosticFor(view.mode) : nullptr;
     renderer.fogView=inspection ? inspection->fog : 0;
     renderer.reflectionView=inspection ? inspection->reflection : 0;
     renderer.driven.options.lightView=inspection ? inspection->light : 0;
-    renderer.driven.options.clusterView=inspection && inspection->geometry;
+    renderer.driven.options.clusterView=inspection && inspection->mode==ViewMode::ClusterLod;
+    renderer.adaptiveView=inspection && inspection->mode==ViewMode::AdaptiveDisplacement;
     if (!renderer.driven.options.clusterView) renderer.driven.options.freezeClusters=false;
     renderer.SetSkyVolume(skyVolume);
     renderer.SetMaterials(scene.materials);
@@ -1026,7 +1192,15 @@ void App::Run()
     }
     const RenderSettings* settings=&scene.render;
     std::optional<RenderSettings> movingFog;
-    if (actorWorld.Running() && !scene.render.fogZones.empty()) {
+    if(drafting) {
+      auto& draft=movingFog.emplace();
+      draft.sunShadows=draft.sunContainment=draft.skyOcclusion=false;
+      draft.sun.sunIntensity=0;
+      draft.exposure=scene.render.exposure;
+      draft.grade.bloom=false;
+      draft.sun.skyTop.rgb=draft.sun.skyHorizon.rgb=draft.sun.ground.rgb=glm::vec3(.055f,.066f,.082f);
+      settings=&draft;
+    } else if (actorWorld.Running() && !scene.render.fogZones.empty()) {
       movingFog=scene.render;
       Motion().ApplyFog(*movingFog);
       settings=&*movingFog;
@@ -1048,6 +1222,10 @@ void App::Run()
     renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
+    if(sampling) {
+      const float acquire=renderer.Stats().acquireMs;
+      previous={0,float((toolsStart-gameStart)*tickMs),toolsMs,brushMs,std::max(0.f,renderMs-acquire),acquire,0};
+    }
     if(omitFeature) renderer.driven.options=savedOptions;
     if (renderer.SubmissionFailed()) {
       if(options.tileCheck>=0) tileCheckFailed=true;

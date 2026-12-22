@@ -2,8 +2,10 @@
 #include "SunLayout.h"
 #include "Reflections.h"
 #include "ShadowChanges.h"
+#include "RockShell.h"
 #include "RenderQuality.h"
 #include "DrivenScene.h"
+#include <array>
 #include <unordered_map>
 // Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
 // overlay pass for im3d (gizmos, debug lines) and ImGui. One function records
@@ -81,6 +83,8 @@ struct GpuLight {
   glm::vec4 extra;
 };
 
+enum class CameraView { Perspective, Top, Front, Side };
+
 struct Camera {
   glm::vec3 position{0.0f, 1.65f, 5.0f};
   float yawDeg = 0.0f;    // 0 looks down -Z
@@ -89,13 +93,24 @@ struct Camera {
   float nearZ = 0.05f;
   float farZ = 3000.0f;
 
+  // Draft views keep their own pivot. The perspective eye remains a valid
+  // play location even when the editor looks down from far above the world.
+  CameraView projectionMode=CameraView::Perspective;
+  glm::vec3 orthoCenter{0};
+  float orthoHeight=24.f;
+  bool sectionEnabled=false;
+  float sectionOffset=0.f;
+  bool Orthographic() const { return projectionMode!=CameraView::Perspective; }
+  glm::vec3 Eye() const;
   glm::vec3 Forward() const;
   glm::vec3 Right() const;
+  glm::vec3 Up() const;
   glm::mat4 View() const;
   // Reverse-Z (near = 1, far = 0), depth range [0, 1].
   glm::mat4 Projection(float aspect) const;
 };
 
+struct TerrainDetail;
 struct DrawItem {
   const GpuMesh* mesh = nullptr;
   glm::mat4 model{1.0f};
@@ -135,6 +150,9 @@ struct DrawItem {
   uint32_t terrainFirst=0,terrainCount=0;
   bool terrainLod=false;
   bool mappedBrush=false;
+  bool terrainBase=false; // automatic rock, cliff and snow stack
+  const std::array<std::string,2>* terrainCoats=nullptr; // owned by the chunk for this frame
+  const MeshData* terrainSource=nullptr; // borrowed only for this frame, before cluster suffixes
 };
 
 struct BatchStats {
@@ -145,6 +163,7 @@ struct BatchStats {
 struct ActiveFogZones;
 
 struct RenderStats {
+  float acquireMs=0; // CPU time acquiring a frame, including fence and swapchain waits.
   std::array<unsigned char,LocalShadows::Capacity> tileState{};
   std::array<unsigned char,4096> fogCounts{};
   uint32_t droppedFogLights=0;  // rejected light-cell pairs, not unique lights
@@ -154,7 +173,10 @@ struct RenderStats {
   uint32_t triangles = 0;
   uint32_t culled = 0;  // draw items outside the view frustum
   uint32_t shadowDrawCalls = 0;
+  unsigned displacedShadowDraws=0,refinedShadowDraws=0;
   unsigned texturePreviews=0,textureDetails=0,detailCapacity=0,detailAllocated=0;
+  unsigned detailSide=0,refinedChunks=0,extraTriangles=0;
+  const char* refinementHint=nullptr;
   unsigned occluded=0,blockers=0,detailWanted=0;
   glm::ivec2 screenRays{},paneCells{};
   int reusedViews=0;
@@ -176,7 +198,12 @@ public:
   float fogCheckDistance=12.f;
   bool SurfaceReady() const { return surfaceUploaded_ && surfaceUploaded_==surfaceVolume_; }
   int fogLampCount=0, fogZoneCount=0;
+  const char* cloudStatus="Off";
   bool FogUnsupported() const { return fogUnsupported_; }
+  // Inspector settings never change the camera cut or the saved material.
+  bool adaptiveView=false,adaptiveEdges=true,adaptiveHeat=true;
+  float adaptiveRangeMm=5.f;
+  bool TerrainWireAvailable() const {return wirePipeline_!=nullptr;}
   int reflectionView=0;
   const char* ssrStatus="Waiting for first frame";
   bool ProbesResident() const {return reflections_ && uploadedReflections_==reflections_;}
@@ -248,10 +275,12 @@ private:
   std::shared_ptr<const TexturePages> uploadedPages_;
   DetailPool detailPool_;
   int allocatedPages_=0;
+  unsigned detailSide_=0;
+  std::shared_ptr<TerrainDetail> terrainDetail_;
   std::future<TextureDetail> detailRead_;
   int pendingDetail_=-1;
   bool detailUnsupported_=false;
-  SDL_GPUTexture* detailTexture_=nullptr;
+  SDL_GPUTexture *detailTexture_=nullptr,*detailColor_=nullptr;
   bool StreamDetail(SDL_GPUCommandBuffer*,const TextureDemand&);
   SDL_GPUTexture* materialTexture_ = nullptr;
   SDL_GPUSampler* materialSampler_ = nullptr;
@@ -272,6 +301,14 @@ private:
   SDL_GPUTexture* screenRaw_=nullptr;
   SDL_GPUTexture* screenHistory_[2]{};
   SDL_GPUTexture* fogResult_=nullptr; // borrowed for this frame
+  // This small block follows the local shadow matrices in the mesh pass.
+  // The 4 KiB frame block remains unchanged.
+  struct CloudView { glm::vec4 layer{},grid{},footprint{}; };
+  CloudView CloudPass(SDL_GPUCommandBuffer*,const FrameUniforms&,const CloudLayer&,bool litView);
+  void ReleaseClouds();
+  SDL_GPUComputePipeline *cloudNoisePipeline_=nullptr, *cloudLightPipeline_=nullptr;
+  SDL_GPUTexture *cloudNoise_=nullptr, *cloudField_=nullptr, *cloudSun_=nullptr;
+  bool cloudNoiseReady_=false, cloudUnsupported_=false;
   SDL_GPUComputePipeline* fogPipeline_=nullptr;
   SDL_GPUTexture* fogTexture_=nullptr;
   SDL_GPUComputePipeline* fogIntegrate_=nullptr;
@@ -296,8 +333,12 @@ private:
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
   void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
   enum class Casters { All, Static, Dynamic };
+  RockShadowState rockFrame_{};
+  ShadowChanges rockBounds_{};
+  uint64_t cachedRockFaces_=0;
+  bool RockCaster(const DrawItem&) const;
   void DrawCasters(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<DrawItem>&,
-                   const glm::mat4&,float,bool,bool,bool&,int,Casters=Casters::All);
+                   const glm::mat4&,float,bool,bool,bool&,int,bool,Casters=Casters::All);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
@@ -318,6 +359,7 @@ private:
   std::unordered_map<const DrawItem*,MaterialInstance> frameMaterials_;
   MaterialInstance FrameMaterial(const DrawItem&);
   SDL_GPUGraphicsPipeline* shadowPipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* rockShadowPipeline_ = nullptr;
   static constexpr uint32_t kShadowSize = sun::farSize;
   static constexpr uint32_t nearSize=sun::tile;
   struct ShadowKey {
@@ -334,6 +376,7 @@ private:
     glm::mat4 projection{0};
     glm::vec4 middle{};
     bool valid=false;
+    RockShadowState rock{};
   } farCache_,detailCache_,localCache_;
   LocalShadows cachedLocalViews_{};
   DynamicShadowBounds cachedDynamicBounds_{};

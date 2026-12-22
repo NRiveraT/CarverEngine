@@ -908,7 +908,7 @@ TEST_CASE("35R curved imports bind whole original meshes by placement without te
     auto o=MakeSurface(s,{float(i*2),0,0},{i==1?-.5f:1.f,.7f,.9f});
     o.model=model.name;
     if(i==2) o.mobility=Mobility::Movable;
-    if(i==3) o.castShadows=false;
+    if(i==3) o.affectsGI=false;
     if(i==4) o.material=masked.name;
     if(i==5) o.transform.scale.x=6;
     s.objects.push_back(o);

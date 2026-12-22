@@ -38,23 +38,23 @@ void Insert(Shape& s, int at, glm::vec3 local)
   s.pathPoints.insert(s.pathPoints.begin() + at, local);
 }
 
-float Reference(const TerrainField* land, glm::vec3 pos)
+float Reference(const TerrainField* land, glm::vec3 pos, uint32_t support)
 {
   pos.y = 0;
-  return land ? land->ReferenceHeight(pos) : 0;
+  return land ? land->ReferenceHeight(pos, support) : 0;
 }
 } // namespace
 
 glm::vec3 CarverEditor::PointWorld(const Shape& s, const ShapeFrame& frame, int i) const
 {
   auto p = frame.ToWorld(s.pathPoints[i]);
-  if (s.terrain.kind == TerrainKind::SurfacePath && s.terrain.relative && shapeSdf_) p.y += Reference(shapeSdf_->Land(), p);
+  if (s.terrain.kind == TerrainKind::SurfacePath && s.terrain.relative && shapeSdf_) p.y += Reference(shapeSdf_->Land(), p, s.layer.support);
   return p;
 }
 
 glm::vec3 CarverEditor::PointLocal(const Shape& s, const ShapeFrame& frame, glm::vec3 p) const
 {
-  if (s.terrain.kind == TerrainKind::SurfacePath && s.terrain.relative && shapeSdf_) p.y -= Reference(shapeSdf_->Land(), p);
+  if (s.terrain.kind == TerrainKind::SurfacePath && s.terrain.relative && shapeSdf_) p.y -= Reference(shapeSdf_->Land(), p, s.layer.support);
   return frame.ToLocal(p);
 }
 
@@ -65,7 +65,7 @@ bool OnPointPlane(App& app, float y, glm::vec3& hit)
   app.CursorRay(ro, rd);
   if (std::abs(rd.y) < .0001f) return false;
   const float t = (y - ro.y) / rd.y;
-  if (t < 0 || t > 500) return false;
+  if (t < 0 || t > (app.camera.Orthographic()?app.camera.farZ:500.f)) return false;
   hit = ro + t * rd;
   return true;
 }
@@ -125,7 +125,9 @@ void CarverEditor::UpdatePointDrag(App& app)
   const auto view = shapeView_.find(s->id);
   if (view == shapeView_.end() || !view->second.valid) return;
   const auto& frame = view->second.frame;
-  pathPoint_ = g.drag.Move(*s, frame, PointLocal(*s, frame, g.origin + delta));
+  auto q=g.origin+delta;
+  if (precisionEditor_) precisionEditor_->PrecisionSnap(app,q);
+  pathPoint_ = g.drag.Move(*s, frame, PointLocal(*s, frame, q));
 }
 
 void CarverEditor::RemoveTerrainPoint(Shape& s)
@@ -148,12 +150,19 @@ void CarverEditor::InsertTerrainPoint(App& app, Shape& s)
   app.CursorRay(origin, dir);
   float t;
   const bool boundary = s.terrain.kind == TerrainKind::Landmass;
-  if (boundary || !shapeSdf_ || !shapeSdf_->Raycast(origin, dir, 500, t)) {
-    if (std::abs(dir.y) < .0001f) return;
-    t = (frame.origin.y - origin.y) / dir.y;
-    if (t < 0 || t > 500) return;
+  const float reach=app.camera.Orthographic()?app.camera.farZ:500.f;
+  if (boundary || !shapeSdf_ || !shapeSdf_->Raycast(origin, dir, reach, t)) {
+    if (std::abs(dir.y)>.0001f) t = (frame.origin.y - origin.y) / dir.y;
+    else if (app.camera.Orthographic() && !boundary) {
+      // In an elevation, extend a path in the plane of the selected point.
+      const int at=pathPoint_>=0 && pathPoint_<int(s.pathPoints.size()) ? pathPoint_ : int(s.pathPoints.size())-1;
+      t=glm::dot(PointWorld(s,frame,at)-origin,dir);
+    } else return;
+    if (t < 0 || t > reach) return;
   }
-  auto q = PointLocal(s, frame, origin + t * dir);
+  auto hit=origin+t*dir;
+  if (precisionEditor_) precisionEditor_->PrecisionSnap(app,hit);
+  auto q = PointLocal(s, frame, hit);
   int at = pathPoint_==0 ? 0 : int(s.pathPoints.size());
   if (boundary || s.closedPath) {
     float best = 1e30f;
@@ -173,21 +182,201 @@ void CarverEditor::InsertTerrainPoint(App& app, Shape& s)
   pathPoint_ = at;
 }
 
+
+std::vector<SplineSample> CarverEditor::SplineSamples(const Shape& shape) const
+{
+  std::vector<SplineSample> line;
+  const int n=int(shape.pathPoints.size());
+  if (n<2 || shape.pathPoints.size()>TerrainField::maxPoints) return line;
+  ShapeFrame frame;
+  if (!ShapeFrameOf(layout_,shape,frame)) return line;
+  auto add=[&](glm::vec3 pos,float bank,int span) {
+    if (!line.empty() && glm::distance(pos,line.back().p)<.0001f) return;
+    auto& sample=line.emplace_back();
+    sample.p=pos;
+    sample.bankDeg=bank;
+    sample.span=span;
+  };
+  const bool land=shape.terrain.kind==TerrainKind::Landmass;
+  const bool closed=land || (shape.closedPath && n>2);
+  // Use the same compiled spans as grading and collision. This also
+  // includes trimmed corners and the resolved heights of dependent paths.
+  const auto form=shape.IsTerrain() && shapeSdf_ && shapeSdf_->Land()?shapeSdf_->Land()->Find(shape.id):nullptr;
+  if (form && !form->spans.empty()) {
+    const auto& start=form->spans.front();
+    add(start.a,start.start.bankDeg,0);
+    int index=0;
+    for (const auto& span:form->spans) add(span.b,span.end.bankDeg,index++);
+  } else if (land) {
+    for (int i=0;i<=n;++i) add(PointWorld(shape,frame,i%n),0,i%n);
+  } else {
+    const auto& cfg=shape.terrain;
+    std::vector<glm::vec3> points;
+    points.reserve(n);
+    for (int i=0;i<n;++i) points.push_back(PointWorld(shape,frame,i));
+    const int steps=SplineSteps(cfg,n);
+    auto bank=[&](int j) {
+      if (!shape.IsTerrain()) return SplineDimensions(shape,j).z;
+      const auto c=SplineControl(cfg,j);
+      return c.enabled ? c.profile.bankDeg : cfg.profile.bankDeg;
+    };
+    add(points[0],bank(0),0);
+    for (int i=0;i<(closed?n:n-1);++i) {
+      const float a=bank(i), b=bank((i+1)%n);
+      for (int j=1;j<=steps;++j) {
+        const float u=float(j)/steps;
+        add(SplinePosition(points,cfg,closed,i,u,frame.rot),glm::mix(a,b,u),i);
+      }
+    }
+  }
+  for (const auto& sample:line)
+    if (!glm::all(glm::lessThan(glm::abs(sample.p),glm::vec3(100000.f))) || !std::isfinite(sample.bankDeg)) return {};
+  BankSpline(line);
+  return line;
+}
+
+void CarverEditor::SplineSection(Shape& s)
+{
+  const auto line=SplineSamples(s);
+  if (line.size()<2) {
+    ImGui::TextWrapped("Move at least two points apart to measure the path.");
+    return;
+  }
+  float steepest=0, at=0, curvature=0;
+  for (size_t i=1;i<line.size();++i) {
+    const auto delta=line[i].p-line[i-1].p;
+    const float run=glm::length(glm::vec2(delta.x,delta.z));
+    const float slope=glm::degrees(std::atan2(std::abs(delta.y),run));
+    if (slope>steepest) {steepest=slope; at=line[i-1].dist;}
+    if (i>1) {
+      const auto previous=line[i-1].p-line[i-2].p;
+      const float turn=std::atan2(glm::length(glm::cross(previous,delta)),glm::dot(previous,delta));
+      curvature=std::max(curvature,turn/std::max(.0001f,.5f*(line[i].dist-line[i-2].dist)));
+    }
+  }
+  ImGui::Text("Length %.2f m    Rise %+.2f m",line.back().dist,line.back().p.y-line.front().p.y);
+  ImGui::Text("Steepest %.1f deg    Curvature %.3f /m",steepest,curvature);
+  ImGui::SetItemTooltip("Largest direction change per metre of sampled path.");
+  ImGui::DragFloat("Slope warning",&s.terrain.slopeLimit,.25f,0,90,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+  ImGui::SetItemTooltip("Warn above this slope. Zero turns the warning off.");
+  if (s.terrain.slopeLimit>0 && steepest>s.terrain.slopeLimit)
+    ImGui::TextColored({1.f,.58f,.18f,1.f},"Exceeds slope at %.2f m",at);
+  if (s.IsTerrain() && mesher_.Busy()) ImGui::TextDisabled("Showing the previous build.");
+}
+
+void CarverEditor::SplineControlSection(Shape& s,int i)
+{
+  if (s.pathPoints.size()>TerrainField::maxPoints) return;
+  auto& cfg=s.terrain;
+  auto control=SplineControl(cfg,i);
+  const bool surface=s.terrain.kind==TerrainKind::SurfacePath;
+  const int n=int(s.pathPoints.size());
+  auto store=[&]() {
+    cfg.overrides.resize(s.pathPoints.size());
+    cfg.overrides[i]=control;
+  };
+  if (ImGui::Checkbox("Bezier handles",&control.bezier)) {
+    if (control.bezier) {
+      const auto prev=s.pathPoints[i==0?(s.closedPath?n-1:0):i-1];
+      const auto next=s.pathPoints[i+1==n?(s.closedPath?0:n-1):i+1];
+      const auto tangent=(next-prev)/(s.closedPath || (i>0 && i+1<n)?6.f:3.f);
+      control.incoming=-tangent;
+      control.outgoing=tangent;
+    }
+    store();
+  }
+  ImGui::SetItemTooltip("Adjust the curve at this point. Turn off to restore the automatic tangent.");
+  if (control.bezier) {
+    if ((i>0 || s.closedPath) && ImGui::DragFloat3("Incoming (m)",&control.incoming.x,.02f,-512.f,512.f,
+                                                  "%.3f",ImGuiSliderFlags_AlwaysClamp)) store();
+    if ((i+1<n || s.closedPath) && ImGui::DragFloat3("Outgoing (m)",&control.outgoing.x,.02f,-512.f,512.f,
+                                                    "%.3f",ImGuiSliderFlags_AlwaysClamp)) store();
+    ImGui::TextDisabled("Use W to drag the tangent handles.");
+  }
+  if (ImGui::Checkbox("Override cross-section",&control.enabled)) {
+    if (control.enabled) {
+      control.profile=cfg.profile;
+      if (!surface) {
+        control.profile.width=control.height=2.f*s.pathRadius;
+        control.profile.bankDeg=0;
+      }
+    }
+    store();
+  }
+  if (control.enabled) {
+    if (surface) Profile(control.profile);
+    else {
+      Distance("Width",control.profile.width,.2f,100.f);
+      Distance("Height",control.height,.2f,100.f);
+      ImGui::DragFloat("Roll",&control.profile.bankDeg,.25f,-180,180,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+    }
+    const auto& old=cfg.overrides[i];
+    if (old.height!=control.height || old.profile.width!=control.profile.width || old.profile.left!=control.profile.left ||
+        old.profile.right!=control.profile.right || old.profile.bankDeg!=control.profile.bankDeg) store();
+  }
+  if (ImGui::SmallButton("Copy profile")) {
+    copiedSection_=control;
+    if (!control.enabled) {
+      copiedSection_.profile=cfg.profile;
+      if (!surface) copiedSection_.profile.width=copiedSection_.height=2.f*s.pathRadius;
+    }
+    hasSection_=true;
+    copiedSurface_=surface;
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!hasSection_ || surface!=copiedSurface_);
+  if (ImGui::SmallButton("Paste profile")) {
+    control.enabled=true;
+    control.profile=copiedSection_.profile;
+    control.height=copiedSection_.height;
+    store();
+  }
+  ImGui::EndDisabled();
+}
+
 void CarverEditor::TerrainSection(App& app, Shape& s)
 {
   auto& cfg = s.terrain;
   auto& points = s.pathPoints;
   const bool land = cfg.kind == TerrainKind::Landmass;
+  const auto initialPosition=s.pos,initialRotation=s.rotationDeg;
   inspect::Inspect("position", s.pos);
   inspect::Inspect("rotation (deg)", s.rotationDeg);
+  if (!s.sculpt.blocks.empty() && (initialPosition!=s.pos || initialRotation!=s.rotationDeg))
+    cfg.LockDomain(initialPosition,initialRotation);
   ImGui::SeparatorText(land ? "Landmass" : "Surface Path");
+  ImGui::Checkbox("Fine detail (half voxel)", &cfg.refine);
+  ImGui::SetItemTooltip("Sample this area at half the usual spacing. This costs more memory and build time.");
+  if (cfg.refine) ImGui::TextDisabled("Requested spacing  %.3f m",layout_.params.voxelSize*.5f);
   if (!mesher_.Error().empty()) ImGui::TextWrapped("%s", mesher_.Error().c_str());
   if (land) {
     Distance("Depth below origin", cfg.depth, .25f, 256);
     Distance("Base expansion", cfg.skirt, -64, 64);
     ImGui::SetItemTooltip("Positive values widen the base. Negative values create an overhang.");
     Distance("Rim rounding", s.blend, 0, 16);
-    Distance("Surface noise", cfg.noise, 0, 16);
+    // Edit displayed metres, keeping the erosion input in source units.
+    auto dimension=[](const char* label,float& source,float lo,float hi,float factor) {
+      float metres=source*factor;
+      if (ImGui::DragFloat(label,&metres,.05f,lo*factor,hi*factor,"%.2f m",ImGuiSliderFlags_AlwaysClamp))
+        source=std::clamp(metres/factor,lo,hi);
+    };
+    const auto scale=cfg.domainScale;
+    auto& r=cfg.relief;
+    ImGui::Checkbox("Mountain relief",&r.enabled);
+    ImGui::SetItemTooltip("Raise a ridge inside this landmass. Paths and cave cuts use the same terrain.");
+    if (r.enabled) {
+      dimension("Peak height",r.height,.1f,256.f,scale.y);
+      dimension("Rock scale",r.scale,1.f,512.f,std::sqrt(scale.x*scale.z));
+      ImGui::SliderFloat("Ridge direction",&r.azimuth,-180.f,180.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SliderFloat("Ridge width",&r.ridge,.1f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SliderFloat("Fractures",&r.fracture,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SliderFloat("Drainage erosion",&r.erosion,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Cut channels along drainage routes and move loose rock downhill on steep slopes.");
+      dimension("Rock layer spacing",r.strata,0,16,scale.y);
+      ImGui::SetItemTooltip("Set to zero for a continuous slope. Layers finer than the voxel size may disappear.");
+      ImGui::DragInt("Mountain seed",&r.seed,1.f,0,1000000,"%d",ImGuiSliderFlags_AlwaysClamp);
+    }
+    dimension("Surface noise",cfg.noise,0,16,scale.y);
     if (cfg.noise > 0)
       ImGui::DragFloat("Noise frequency", &cfg.frequency, .005f, .001f, 4.f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
   } else {
@@ -216,12 +405,30 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
       const auto frame = shapeView_[s.id].frame;
       for (size_t i = 0; i < points.size(); ++i) {
         auto q = frame.ToWorld(points[i]);
-        q.y += (relative ? -1.f : 1.f) * Reference(shapeSdf_ ? shapeSdf_->Land() : nullptr, q);
+        q.y += (relative ? -1.f : 1.f) * Reference(shapeSdf_ ? shapeSdf_->Land() : nullptr, q, s.layer.support);
         points[i] = frame.ToLocal(q);
       }
       cfg.relative = relative;
     }
     ImGui::EndDisabled();
+    if (cfg.relative) {
+      auto& id = s.layer.support;
+      const auto* current = layout_.FindShape(id);
+      if (current && current->terrain.kind != TerrainKind::Landmass) current = nullptr;
+      const char* label = !id ? "Highest landmass" : current ? current->name.c_str() : "Missing landmass";
+      if (ImGui::BeginCombo("Follow", label)) {
+        if (ImGui::Selectable("Highest landmass", !id)) id = 0;
+        for (const auto& candidate : layout_.shapes) {
+          if (candidate.terrain.kind != TerrainKind::Landmass) continue;
+          ImGui::PushID(int(candidate.id));
+          if (ImGui::Selectable(candidate.name.c_str(), id == candidate.id)) id = candidate.id;
+          ImGui::PopID();
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::SetItemTooltip("Use point heights as offsets from this landmass. Muting the landmass pauses the path.");
+      if (id && (!current || !current->Active())) ImGui::TextWrapped("Path paused. Select an enabled landmass.");
+    }
     if (points.size() >= 3) ImGui::Checkbox("Closed loop", &s.closedPath);
     if (!s.closedPath && points.size() > 2 && ImGui::Button("Even grade between ends")) {
       const auto frame = shapeView_[s.id].frame;
@@ -239,9 +446,13 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
         }
     }
     Profile(cfg.profile);
+    ImGui::BeginDisabled(!hasSection_ || !copiedSurface_);
+    if (ImGui::SmallButton("Use copied trail profile")) cfg.profile=copiedSection_.profile;
+    ImGui::EndDisabled();
   }
   MaterialPicker(land ? "Surface material" : "Trail material", cfg.material, app.scene.materials, true);
   ImGui::SeparatorText(land ? "Boundary" : "Centerline");
+  SplineSection(s);
   ImGui::TextWrapped(land ? "Drag a point or use W for axes. Alt-drag copies it. Shift-click near an edge to insert."
                           : "Drag a point or use W for axes. Alt-drag copies it. Shift-click with an end selected to extend it.");
   if (ImGui::Button("Whole shape")) pathPoint_ = -1;
@@ -264,15 +475,7 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
     }
     if (pathPoint_ == i) {
       inspect::Inspect("local position", points[i]);
-      if (!land) {
-        bool enabled = i < int(cfg.overrides.size()) && cfg.overrides[i].enabled;
-        if (ImGui::Checkbox("Override cross-section", &enabled)) {
-          cfg.overrides.resize(points.size());
-          cfg.overrides[i].enabled = enabled;
-          cfg.overrides[i].profile = cfg.profile;
-        }
-        if (enabled) Profile(cfg.overrides[i].profile);
-      }
+      if (!land) SplineControlSection(s,i);
       if (points.size() > ((land || s.closedPath) ? 3u : 2u) && ImGui::SmallButton("Remove point")) RemoveTerrainPoint(s);
     }
     ImGui::PopID();

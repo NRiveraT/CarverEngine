@@ -1,6 +1,10 @@
 #include "LiveEditor.h"
 #include <carver/LightTiles.h>
+#include <carver/RegionCook.h>
 #include "LevelCommands.h"
+#include "ArrangeLevel.h"
+#include "LinkedMembers.h"
+#include <carver/SculptProjection.h>
 #include <game/Fragments.h>
 #include "RootMotion.h"
 #include <fstream>
@@ -16,6 +20,7 @@
 #include <live/EditorUi.h>
 #include <live/Icons.h>
 #include <live/Inspector.h>
+#include <live/LightEditor.h>
 
 #include <SDL3/SDL.h>
 #include <im3d.h>
@@ -286,9 +291,11 @@ void LiveEditor::BeginFrame(App& app)
   Toolbar(app);
   StatusBar(app);
   DockSpace(app);
-  carver_.viewportCovered_ = viewCovered_;
+  carver_.precisionEditor_ = this;
+  // Carver handles run before this editor's Update. Reserve the click here.
+  carver_.viewportCovered_ = viewCovered_ || precision_.tool != PrecisionState::None;
   const auto& io = ImGui::GetIO();
-  if (!io.WantTextInput && !io.WantCaptureKeyboard && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift &&
+  if (app.LevelShortcuts() && !io.KeySuper && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift &&
       !ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(0) && fileAction_ == FileAction::None &&
       ImGui::IsKeyPressed(ImGuiKey_G, false))
     app.gameView = !app.gameView;
@@ -300,13 +307,13 @@ void LiveEditor::BeginFrame(App& app)
     Arm(app, {});
     return;
   }
-  if (!flying_ && !ImGui::GetIO().WantCaptureKeyboard && !ImGui::IsMouseDown(1) &&
+  if (!flying_ && app.LevelShortcuts() && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && !ImGui::IsMouseDown(1) &&
       (ImGui::IsKeyPressed(ImGuiKey_Q) || ImGui::IsKeyPressed(ImGuiKey_W) ||
        ImGui::IsKeyPressed(ImGuiKey_E) || ImGui::IsKeyPressed(ImGuiKey_R))) {
     carver_.bevelMode_ = false;
     Arm(app, {});
   }
-  if (!app.pointerMode || carver_.bevelMode_ || !app.placing.empty()) {
+  if (carver_.scatterPaint_>=0 || carver_.painting || carver_.sculpt_.active || precision_.tool != PrecisionState::None || !app.pointerMode || carver_.bevelMode_ || !app.placing.empty()) {
     drag_ = {};
 
   } else if (!flying_ && fileAction_ == FileAction::None) {
@@ -381,6 +388,13 @@ void LiveEditor::Update(App& app, float dt)
     CommitIfSettled(app);
     return;
   }
+  if (PrecisionInput(app)) {
+    marquee_=false;
+    pickDirty_=true;
+    CommitIfSettled(app);
+    return;
+  }
+  SelectionDimensions(app);
   ToolPalette(app);
   if(const auto* d=DiagnosticFor(app.view.mode)) {
     const bool faces=d->mode==ViewMode::CapturedFaces;
@@ -425,7 +439,29 @@ void LiveEditor::Update(App& app, float dt)
         guide({1,.25f,1,1},"Magenta  No matching sample");
         ImGui::TextDisabled("Gray     No baked surface");
       }
-      if(d->geometry) {
+      if(d->mode==ViewMode::AdaptiveDisplacement) {
+        const auto& stats=renderer.Stats();
+        ImGui::Separator();
+        ImGui::Checkbox("Color by displacement",&renderer.adaptiveHeat);
+        if(renderer.adaptiveHeat) {
+          ImGui::TextColored({.26f,.73f,1,1},"Blue   Inward");
+          ImGui::TextColored({1,.63f,.23f,1},"Orange   Outward");
+          ImGui::TextDisabled("Gray   No displacement");
+          ImGui::SliderFloat("Color range",&renderer.adaptiveRangeMm,.25f,30.f,"%.2f mm",ImGuiSliderFlags_Logarithmic);
+          ImGui::SetItemTooltip("Full color at this distance in either direction. Only the display changes.");
+        }
+        if(renderer.TerrainWireAvailable()) {
+          ImGui::Checkbox("Triangle edges",&renderer.adaptiveEdges);
+          if(renderer.adaptiveEdges) {
+            ImGui::TextColored({.63f,1,.82f,1},"Mint   Edges using new vertices");
+            ImGui::TextDisabled("Dark   Original edges");
+          }
+        } else ImGui::TextWrapped("Wireframe unavailable on this device.");
+        ImGui::Separator();
+        ImGui::Text("%u refined chunks   +%u triangles",stats.refinedChunks,stats.extraTriangles);
+        ImGui::SetItemTooltip("Counts the camera mesh before GPU culling.");
+        if(stats.refinementHint) ImGui::TextWrapped("%s",stats.refinementHint);
+      } else if(d->mode==ViewMode::ClusterLod) {
         auto& options=renderer.driven.options;
         const auto& stats=renderer.driven.stats;
         ImGui::Text("Camera ranges %u   Scene ranges %u",stats.drawnRanges,stats.clusters);
@@ -456,7 +492,11 @@ void LiveEditor::Update(App& app, float dt)
         ImGui::TextWrapped("Green = lit, red = blocked, amber = clear depth, blue = outside map or sun disabled.");
       }
       if(d->mode==ViewMode::ReflectionHits) ImGui::TextWrapped("%s",renderer.ssrStatus);
-      else if(d->reflection && d->mode!=ViewMode::MaterialResponse) {
+      else if(d->mode==ViewMode::CliffCoverage && !app.scene.materials.cliff.enabled)
+        ImGui::TextWrapped("Enable Cliff faces in World Settings under Terrain materials.");
+      else if(d->mode==ViewMode::SnowCoverage && !app.scene.materials.snow.enabled)
+        ImGui::TextWrapped("Enable Snow cover in World Settings under Terrain materials.");
+      else if(d->reflection && d->reflection<=6 && d->mode!=ViewMode::MaterialResponse) {
         ImGui::TextWrapped("%s",carver_.BakeStatus().c_str());
         if(auto* f=renderer.Captures()) {
           ImGui::Text("%u / %u captures, %.2f MiB %s",f->count,ReflectionField::limit,
@@ -489,12 +529,12 @@ void LiveEditor::Update(App& app, float dt)
     else DrawSurfels(app);
   }
   if (app.view.mode == ViewMode::LightingProbes) LightingProbes(app);
-  if (app.view.show.stats) ViewportOverlay(app);
+  if (app.view.show.stats && !app.view.performanceOverlay) ViewportOverlay(app);
   if (showDemo_) ImGui::ShowDemoWindow(&showDemo_);
   AddMenu(app);
   PlacementInput(app);
   SunGizmo(app);
-  if (!carver_.painting || !app.placing.empty()) Viewport(app);
+  if ((!carver_.painting && !carver_.sculpt_.active && carver_.scatterPaint_<0) || !app.placing.empty()) Viewport(app);
   Shortcuts(app);
   CommitIfSettled(app);
 }
@@ -506,6 +546,14 @@ void LiveEditor::FlyCamera(App& app, float dt)
 {
   const bool rmb = SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK;
   const bool overUi = ImGui::GetIO().WantCaptureMouse;
+  if (app.camera.Orthographic()) {
+    if (flying_) {
+      flying_=false;
+      SDL_SetWindowRelativeMouseMode(app.window,false);
+    }
+    app.NavigateOrtho(!overUi && !viewCovered_ && app.CursorInView());
+    return;
+  }
   if (rmb && !flying_ && !overUi && !viewCovered_) {
     flying_ = true;
     SDL_SetWindowRelativeMouseMode(app.window, true);
@@ -543,6 +591,23 @@ void LiveEditor::MenuBar(App& app)
     if (ImGui::MenuItem("Open scene...", "Ctrl+O")) fileAction_ = FileAction::Open;
     if (ImGui::MenuItem("Save scene as...", "Ctrl+Shift+S")) fileAction_ = FileAction::SaveAs;
     if (ImGui::MenuItem(ICON_LC_SAVE "  Save all", "Ctrl+S")) app.Request(App::kCmdSave);
+    if (ImGui::MenuItem("Cook terrain regions")) {
+      const auto& mesher=carver_.mesher_;
+      if (carver_.Unsaved() || !inspect::Same(app.scene,savedScene_) || !carver_.levelMessage_.empty())
+        status_="Save the level before cooking terrain.";
+      else if (mesher.Busy() || !mesher.LastSdf() || !mesher.Error().empty() ||
+               carver_.requestedRevision_!=carver_.layoutRevision_ || carver_.observedPaint_!=app.scene.rockPaint ||
+               !inspect::Same(carver_.observedLayout_,carver_.layout_))
+        status_="Wait for a successful terrain build before cooking.";
+      else {
+        std::string report;
+        const bool ok=carver::RegionCook::Cook(app.options.scenePath+".regions",carver_.layout_,
+                                               app.scene.rockPaint,report,&app.scene,&mesher.Chunks());
+        status_=ok?"Terrain regions saved.":("Terrain cook failed. "+report);
+        SDL_Log("%s",report.c_str());
+      }
+    }
+    ImGui::SetItemTooltip("Save coarse terrain and nearby detail for standalone Play with --stream-regions.");
     ImGui::Separator();
     app.Tools()->FileMenuItems(app);  // the cave file (Carver)
     ImGui::Separator();
@@ -580,7 +645,10 @@ void LiveEditor::MenuBar(App& app)
     app.Tools()->WindowMenuItems(app);  // the Player window
     ImGui::MenuItem("Content Browser", nullptr, &app.view.contentOpen);
     ImGui::MenuItem("Materials", nullptr, &Surfaces().visible);
+    ImGui::MenuItem("Terrain Layers", nullptr, &carver_.showLayers_);
+    ImGui::MenuItem("Sculpt terrain", nullptr, &carver_.sculpt_.open);
     ImGui::MenuItem("Performance", nullptr, &showPerformance_);
+    ImGui::MenuItem("Performance overlay", "F4", &app.view.performanceOverlay);
     ImGui::MenuItem("Output Log", nullptr, &showLog_);
     ImGui::EndMenu();
   }
@@ -718,6 +786,7 @@ void LiveEditor::DockSpace(App& app)
   // The 3D view goes in the central (empty) node.
   const ImGuiDockNode* central = ImGui::DockBuilderGetCentralNode(id);
   viewCovered_ = central && !central->Windows.empty();
+  app.viewportCovered=viewCovered_;
   if (!central || central->Size.x < 8.0f || central->Size.y < 8.0f) {
     app.SetViewRect(glm::vec4(0.0f));  // the whole window
     viewRectPoints_ = glm::vec4(0.0f, 0.0f, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
@@ -761,6 +830,8 @@ void LiveEditor::PerformancePanel(App& app)
 {
   ImGui::SetNextWindowSize({460, 530}, ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Performance", &showPerformance_)) {
+    ImGui::Checkbox("Performance overlay (F4)",&app.view.performanceOverlay);
+    ImGui::SetItemTooltip("Show measurements in Edit and Play. Shift+F4 resets the graph.");
     bool sync = !app.options.noVsync;
     if (ImGui::Checkbox("VSync", &sync) && app.gpu.SetVSync(sync)) app.options.noVsync = !sync;
     ImGui::SliderInt("FPS limit", &app.fpsLimit, 0, 240, app.fpsLimit ? "%d" : "Unlimited", ImGuiSliderFlags_AlwaysClamp);
@@ -869,10 +940,16 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::SetItemTooltip("Turn off to use lower resolution textures.");
       if (q.detail) {
         ImGui::SliderInt("Detail page budget",&q.detailPages,1,22,"%d",ImGuiSliderFlags_AlwaysClamp);
-        ImGui::TextDisabled("Requested BC3 payload %.2f MiB",q.detailPages*TextureDetail::bytes/1048576.0);
-        const auto allocated=app.renderer.Stats().detailAllocated;
-        if (allocated && allocated!=unsigned(q.detailPages))
-          ImGui::TextWrapped("Save and restart to resize the allocated array. Lower limits apply immediately.");
+        ImGui::SetItemTooltip("At 22, small sets of terrain textures can use 1024 px maps when memory allows.");
+        const auto& pool=app.renderer.Stats();
+        if (pool.detailAllocated) {
+          ImGui::TextDisabled("%u pages at %u px   %.2f MiB",pool.detailAllocated,pool.detailSide,
+                              (pool.detailSide==TextureDetail::fineSide ? TextureDetail::finePoolBytes :
+                               pool.detailAllocated*TextureDetail::bytes)/1048576.0);
+          const unsigned budget=pool.detailSide==TextureDetail::fineSide ? TextureDetail::slots : pool.detailAllocated;
+          if (budget!=unsigned(q.detailPages))
+            ImGui::TextWrapped("Save and restart to resize texture storage. Lower page limits apply immediately.");
+        }
       }
       static const char* saveStatus="";
       if (ImGui::Button("Save on this device"))
@@ -908,6 +985,11 @@ void LiveEditor::PerformancePanel(App& app)
                 r.Stats().culled,r.Stats().occluded,r.Stats().blockers);
     ImGui::Text("Texture residency   %u previews   %u / %u details   %u requested",
                 r.Stats().texturePreviews,r.Stats().textureDetails,r.Stats().detailCapacity,r.Stats().detailWanted);
+    ImGui::Text("Terrain detail   %u refined chunks   %u extra triangles",
+                r.Stats().refinedChunks,r.Stats().extraTriangles);
+    ImGui::Text("Terrain shadows   %u displaced draws   %u refined",
+                r.Stats().displacedShadowDraws,r.Stats().refinedShadowDraws);
+    ImGui::SetItemTooltip("Shadow draws submitted this frame. Refined draws use extra triangles. Cached shadows need no new draw.");
     ImGui::Text("Unused faces %d   Static restores %d   Cache fills %d",
                 r.Stats().unusedFaces,r.Stats().staticHits,r.Stats().staticFills);
     ImGui::Text("Local shadow views %d   Reused %d   Lights over budget %d", r.Stats().localViews,r.Stats().reusedViews, r.Stats().skippedShadows);
@@ -970,6 +1052,8 @@ void LiveEditor::LogPanel()
 }
 
 #include "LevelViewport.inl"
+#include "ArrangePanel.inl"
+#include "CsgProfiles.inl"
 #include "BevelTool.inl"
 
 void LiveEditor::ScenePanel(App& app)
@@ -982,6 +1066,8 @@ void LiveEditor::ScenePanel(App& app)
   const char* pivots[]={"Pivot - Selection center","Pivot - Active origin","Pivot - Individual origins","Pivot - Custom"};
   ImGui::Combo("##worldPivot",&pivotMode_,pivots,4);
   if (pivotMode_==3) ImGui::DragFloat3("Pivot",&customPivot_.x,.05f);
+  ArrangePanel(app);
+  ImGui::SameLine();
   ImGui::TextDisabled("%d selected",int(selected_.keys.size()));
   if (ImGui::SmallButton("Group")) LevelHierarchy{app.scene}.Group(selected_,false);
   ImGui::SameLine();
@@ -1224,6 +1310,8 @@ static bool RenameLevelMaterial(Scene& scene,SurfaceMaterial& m,const std::strin
       [&](auto& e){return &m!=&e && e.name==name;})) return false;
   auto rename=[&](std::string& ref){if(ref==m.name) ref=name;};
   rename(scene.materials.rock);
+  rename(scene.materials.snow.material);
+  rename(scene.materials.cliff.material);
   for(auto& asset:scene.models) for(auto& slot:asset.slots) rename(slot.material);
   for(auto& o:scene.objects) {
     rename(o.material);
@@ -1708,6 +1796,7 @@ bool LiveEditor::DetailsPanel(App& app)
     inspect::Inspect("enabled",actor->enabled);
     ImGui::SeparatorText("Rendering");
     inspect::Inspect("castShadows",actor->castShadows,true);
+    inspect::BakeVisibility(*actor);
     actor->transform.scale=glm::max(actor->transform.scale,glm::vec3(kMinBrushSize));
     return true;
   }
@@ -1737,6 +1826,12 @@ bool LiveEditor::DetailsPanel(App& app)
         app.MarkCollisionDirty();
       }
     }
+    if (o->brushType==BrushType::Standalone || o->shape!=PrimitiveShape::Box || !o->model.empty()) {
+      o->profile={};
+      if (o->brushType==BrushType::Standalone) o->booleanScope=0;
+    }
+    if (o->brushType!=BrushType::Standalone && o->model.empty() && CsgProfiles(*o,status_))
+      app.MarkCollisionDirty();
     if (IsSkinned(app.scene,o->model)) {
       const auto& rig=*FindModel(app.scene,o->model)->Geometry()->skin;
       ImGui::SeparatorText("Animation");
@@ -1786,6 +1881,7 @@ bool LiveEditor::DetailsPanel(App& app)
     inspect::Inspect("collides",o->collides);
     ImGui::SeparatorText("Rendering");
     inspect::Inspect("castShadows",o->castShadows,true);
+    inspect::BakeVisibility(*o);
     return true;
   }
   if (Light* l = SelectedLight(app)) {
@@ -1800,19 +1896,7 @@ bool LiveEditor::DetailsPanel(App& app)
     ImGui::SeparatorText("Light");
     const Light defaults;
     inspect::Inspect("enabled",l->enabled,defaults.enabled);
-    inspect::Inspect("type",l->type,defaults.type);
-    inspect::Inspect("color",l->color,defaults.color);
-    inspect::Inspect("intensity",l->intensity,defaults.intensity);
-    inspect::Inspect("range",l->range,defaults.range);
-    if (l->type==LightType::Spot) {
-      inspect::Inspect("spotAngleDeg",l->spotAngleDeg,defaults.spotAngleDeg);
-      inspect::Inspect("spotSoftness",l->spotSoftness,defaults.spotSoftness);
-    }
-    ImGui::SeparatorText("Rendering");
-    inspect::Inspect("castShadows",l->castShadows,true);
-    inspect::Inspect("emitterRadius",l->emitterRadius,defaults.emitterRadius);
-    inspect::Inspect("lightsFog",l->lightsFog,true);
-    inspect::Inspect("fogScattering",l->fogScattering,defaults.fogScattering);
+    inspect::LightDetails(*l,l->type,defaults,defaults.type);
     return true;
   }
   return false;
@@ -1834,10 +1918,11 @@ void LiveEditor::SettingsPanel(App& app)
   if (carver_.painting) {
     auto& brush=carver_.brush;
     MaterialPicker("Brush material",brush.materialId,app.scene.materials);
-    ImGui::SliderFloat("Brush radius",&brush.radius,.1f,4.f,"%.2f m");
+    ImGui::SliderFloat("Brush radius",&brush.radius,.1f,4.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("Paint strength",&brush.strength,.01f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
     ImGui::Checkbox("Erase selected material",&brush.erase);
-    ImGui::TextWrapped("Choose a material and click rock to stamp. Esc exits. Larger brushes cover more triangle centers.");
-    ImGui::Text("%zu stamps / %zu painted triangles",app.scene.rockPaint.size(),carver_.paintedTriangles);
+    ImGui::TextWrapped("Drag to paint. Press [ or ] to resize. Escape cancels the stroke or exits.");
+    ImGui::Text("%zu paint stamps",app.scene.rockPaint.size());
     if (!app.scene.rockPaint.empty() && ImGui::Button("Remove last stamp")) app.scene.rockPaint.pop_back();
   }
   if (ImGui::Button("Content Browser")) app.view.contentOpen=true;
@@ -1855,6 +1940,31 @@ void LiveEditor::SettingsPanel(App& app)
     inspect::Inspect("skyTop", r.sun.skyTop, d.sun.skyTop);
     inspect::Inspect("skyHorizon", r.sun.skyHorizon, d.sun.skyHorizon);
     inspect::Inspect("ground", r.sun.ground, d.sun.ground);
+    auto& clouds=r.clouds;
+    ImGui::PushID("clouds");
+    ImGui::Separator();
+    ImGui::Checkbox(ui::Label("Atmospheric clouds"),&clouds.enabled);
+    ImGui::SetItemTooltip("Add a sunlit cloud layer. Mountains can rise above it.");
+    if (clouds.enabled) {
+      ImGui::DragFloat(ui::Label("Cloud base"),&clouds.base,.1f,-100000.f,100000.f,"%.1f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Height of the bottom of the layer above world zero.");
+      ImGui::DragFloat(ui::Label("Thickness"),&clouds.thickness,.1f,.5f,5000.f,"%.1f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::DragFloat(ui::Label("Cloud size"),&clouds.size,.1f,1.f,5000.f,"%.1f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SliderFloat(ui::Label("Coverage"),&clouds.coverage,0.f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Higher values fill more of the sky.");
+      ImGui::SliderFloat(ui::Label("Density"),&clouds.density,0.f,2.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Higher values let less light through.");
+      ImGui::DragFloat(ui::Label("View distance"),&clouds.reach,1.f,5.f,50000.f,"%.1f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Clouds fade out before this distance from the camera.");
+      ImGui::DragFloat2(ui::Label("Wind X / Z"),&clouds.wind.x,.02f,-100.f,100.f,"%.2f m/s",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("Set both speeds to zero to keep clouds still.");
+      ImGui::DragInt(ui::Label("Pattern seed"),&clouds.seed,1,0,1000000,"%d",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::Combo(ui::Label("Cloud quality"),&clouds.quality,"Low\0Balanced\0Fine\0");
+      ImGui::SetItemTooltip("Adjusts the cloud grid and samples along each ray.");
+      ImGui::TextDisabled("%s",app.renderer.cloudStatus);
+      if (ImGui::Button("Reset clouds")) { clouds=d.clouds; clouds.enabled=true; }
+    }
+    ImGui::PopID();
     ImGui::PopID();
   }
   if (ImGui::CollapsingHeader(ICON_LC_CLOUD_SUN "  Indirect Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -2170,7 +2280,7 @@ void LiveEditor::Viewport(App& app)
       }
     Im3d::End();
   };
-  for(auto& z:app.scene.render.fogZones) drawVolume(FogTransform(z.transform),SelectedFog(app)==&z,false);
+  for(auto& z:app.scene.render.fogZones) if (!app.EditorHidden({Kind::Fog,z.id})) drawVolume(FogTransform(z.transform),SelectedFog(app)==&z,false);
   if(app.view.mode==ViewMode::ReflectionPlacement) {
     using Space=ReflectionField::Space;
     if(const auto* f=app.renderer.Captures(); f && f->Valid()) for(unsigned i=0;i<f->count;++i) {
@@ -2208,7 +2318,7 @@ void LiveEditor::Viewport(App& app)
       }
       Im3d::End();
     }
-  } else for(auto& z:app.scene.render.reflectionProbes) drawVolume(z.transform,SelectedReflection(app)==&z,true);
+  } else for(auto& z:app.scene.render.reflectionProbes) if (!app.EditorHidden({Kind::Reflection,z.id})) drawVolume(z.transform,SelectedReflection(app)==&z,true);
   if(app.view.mode==ViewMode::ReflectionCoverage || app.view.mode==ViewMode::CapturedFaces) {
     if(auto* f=app.renderer.Captures()) {
       Im3d::BeginPoints();
@@ -2223,6 +2333,7 @@ void LiveEditor::Viewport(App& app)
 
   const ViewportShow& show = app.view.show;
   for (const Light& l : app.scene.lights) {
+    if (app.EditorHidden({Kind::Light,l.id})) continue;
     const bool selected = selection_.kind == Kind::Light && selection_.id == l.id;
     const glm::vec3 c = glm::clamp(l.color.rgb, 0.0f, 1.0f);
     if (show.lightIcons || selected) {
@@ -2236,7 +2347,7 @@ void LiveEditor::Viewport(App& app)
       if (l.type == LightType::Spot) {
         const glm::vec3 dir = RotationMatrix(l.rotationDeg) * glm::vec3(0, 0, -1);
         const float len = std::min(l.range, 4.0f);
-        const float radius = len * std::tan(glm::radians(l.spotAngleDeg * 0.5f));
+        const float radius = len * std::tan(glm::radians(std::clamp(l.spotAngleDeg,1.f,LightSettings::maxSpotAngle) * 0.5f));
         Im3d::DrawArrow(I3(l.position), I3(l.position + dir * len));
         Im3d::DrawCircle(I3(l.position + dir * len), I3(-dir), radius);
       } else {
@@ -2267,6 +2378,7 @@ void LiveEditor::Viewport(App& app)
   }
 
   for (const auto& p:app.scene.actors) {
+    if (app.EditorHidden({Kind::Actor,p.id})) continue;
     const bool selected=ActiveActor(app)==p.id;
     if (!selected && !p.enabled) continue;
     const auto* asset=FindActorAsset(app.actorAssets,p.asset);
@@ -2302,8 +2414,7 @@ void LiveEditor::Shortcuts(App& app)
   if (app.Requested(App::kCmdSave)) Save(app);
 
   const ImGuiIO& io = ImGui::GetIO();
-  if (io.WantTextInput || flying_ || carver_.pointGesture_.Active()) return;
-  if (app.actorEditorFocused) return;
+  if (!app.LevelShortcuts() || io.KeySuper || io.KeyAlt || flying_ || carver_.pointGesture_.Active()) return;
   const bool bevelKey = (app.view.bevelShortcut == 0 && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_B,false)) ||
                         (app.view.bevelShortcut == 1 && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V,false));
   if (bevelKey && !io.KeyShift && !io.KeyAlt && !ImGui::IsAnyItemActive() &&
@@ -2322,12 +2433,12 @@ void LiveEditor::Shortcuts(App& app)
   if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
     if (io.KeyShift) fileAction_ = FileAction::SaveAs;
     else app.Request(App::kCmdSave);
-  }  // every tool saves its file
+  }
   // Undo/redo: the most recent step in any tool (App::undo), whatever has the focus.
   if (ctrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, true)) app.Request(App::kCmdUndo);
   if (ctrl && (ImGui::IsKeyPressed(ImGuiKey_Y, true) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, true))))
     app.Request(App::kCmdRedo);
-  if (app.gameView || carver_.painting || io.WantTextInput) return;
+  if (app.gameView || carver_.scatterPaint_>=0 || carver_.painting || carver_.sculpt_.active || io.WantTextInput) return;
   // The rest acts on this editor's selection: only while it has the focus.
   if (carver_.bevelMode_) {
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
@@ -2342,8 +2453,8 @@ void LiveEditor::Shortcuts(App& app)
     return;
   }
   if (levelDrag_.cancelled || levelDrag_.active) return;
-  if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_Escape)) SelectLevel(app,{});
-  if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F,false)) FocusSelection(app);
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape)) SelectLevel(app,{});
+  if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F,false)) FocusSelection(app);
   if (ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) ||
       !app.placing.empty() || drag_.axis>=0 || carver_.face_.axis>=0 || Im3d::GetActiveId()!=Im3d::Id_Invalid) return;
   if (ctrl && ImGui::IsKeyPressed(ImGuiKey_G,false)) LevelHierarchy{app.scene}.Group(selected_,io.KeyShift);
@@ -2357,6 +2468,13 @@ void LiveEditor::ResetLevelHistory(App& app)
 {
   app.undo.Forget(this);
   levelDrag_={};
+  app.editorHidden.clear();
+  app.editorLocked.clear();
+  carver_.CancelSculpt();
+  carver_.paintGesture_={};
+  carver_.sculpt_={};
+  carver_.scatterPaint_=-1;
+  precision_={};
   carver_.reloaded_=false;
   pickDirty_=true;
   LevelHierarchy{app.scene}.Validate(carver_.layout_);
@@ -2365,11 +2483,25 @@ void LiveEditor::ResetLevelHistory(App& app)
   history_.Reset(LevelSnapshot(app.scene,recordedLayout_));
 }
 
-void LiveEditor::CommitIfSettled(App& app)
+bool LiveEditor::EditingLevel() const
 {
-  if (carver_.pointGesture_.Active() || drag_.axis>=0 || carver_.face_.axis>=0 || levelDrag_.active ||
-      ImGui::IsAnyItemActive() || Im3d::GetActiveId()!=Im3d::Id_Invalid) return;
+  return carver_.paintGesture_.field || carver_.pointGesture_.Active() || drag_.axis>=0 || carver_.face_.axis>=0 || levelDrag_.active ||
+         (carver_.scatterPaint_>=0 && ImGui::IsMouseDown(0)) || carver_.sculpt_.dragging ||
+         Im3d::GetActiveId()!=Im3d::Id_Invalid;
+}
+
+void LiveEditor::CommitIfSettled(App& app,bool saving)
+{
+  if (EditingLevel() || (!saving && ImGui::IsAnyItemActive())) return;
   if (!inspect::Same(app.scene,recordedScene_) || !inspect::Same(carver_.layout_,recordedLayout_)) {
+    if (LinkedMembers::Refresh(recordedScene_,recordedLayout_,app.scene,carver_.layout_))
+      status_="Some linked items have a missing source, conflicting edit or limit. Check the Outliner.";
+    const auto projection=carver::ReprojectSculpts(recordedLayout_,carver_.layout_);
+    if (projection.skipped) {
+      const auto* owner=carver_.layout_.FindShape(projection.firstSkipped);
+      status_="Could not safely move sculpt detail on "+(owner?owner->name:std::to_string(projection.firstSkipped))+
+              ". Original strokes kept. Undo to restore the surface.";
+    }
     // Resolve newly placed actors before taking the snapshot so dependency
     // admission cannot become a second undo step.
     app.ResolveModels();
@@ -2382,18 +2514,22 @@ void LiveEditor::CommitIfSettled(App& app)
 void LiveEditor::Record(App& app,const json& state)
 {
   if (history_.Commit(json{{"scene",state},{"layout",carver_.layout_}}))
-    app.undo.Record(this,"Level edit");
+    app.undo.Record(this, "Level edit", history_.UndoCount());
+  const bool decorationsChanged=!(app.scene.scatter==recordedScene_.scatter);
+  if (!decorationsChanged || !inspect::Same(recordedScene_.objects,app.scene.objects) ||
+      !inspect::Same(recordedScene_.models,app.scene.models) || !inspect::Same(recordedScene_.actors,app.scene.actors) ||
+      !inspect::Same(recordedLayout_,carver_.layout_)) app.MarkCollisionDirty();
   recordedScene_=app.scene;
   recordedLayout_=carver_.layout_;
-  app.MarkCollisionDirty();
 }
 
 void LiveEditor::ApplyState(App& app,const json& state)
 {
+  CommitIfSettled(app,true);
   app.scene=state.get<Scene>();
   LevelHierarchy{app.scene}.Validate(carver_.layout_);
   SelectLevel(app,{});
-  Record(app,state);
+  Record(app,json(app.scene));
 }
 
 void LiveEditor::RestoreLevel(App& app,const json& state)
@@ -2424,8 +2560,10 @@ bool LiveEditor::Redo(App& app)
 
 void LiveEditor::Save(App& app)
 {
+  if (EditingLevel()) {status_="Finish the active edit before saving.";return;}
+  CommitIfSettled(app,true);
   std::string error;
-  if (SaveScene(app.options.scenePath, app.scene, &error)) {
+  if (carver_.SaveLevel(app, error)) {
     savedScene_ = app.scene;
     savedState_ = json(app.scene).dump();
     status_ = "Saved";
@@ -2436,7 +2574,7 @@ void LiveEditor::Save(App& app)
 
 glm::vec3 LiveEditor::SpawnPoint(const App& app) const
 {
-  return app.camera.position + app.camera.Forward() * 4.0f;
+  return app.camera.Orthographic() ? app.camera.orthoCenter : app.camera.position + app.camera.Forward() * 4.0f;
 }
 
 void LiveEditor::AddLight(App& app, LightType type)
@@ -2497,6 +2635,7 @@ void LiveEditor::LevelGizmo(App& app)
     return;
   }
   if (drag.active && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (pivotMode_==3) customPivot_=drag.startPivot;
     RestoreLevel(app,drag.before);
     RestoreSelection(app,drag.start);
     drag={};drag.cancelled=true;
@@ -2529,6 +2668,7 @@ void LiveEditor::LevelGizmo(App& app)
     if (!ImGui::IsMouseDragging(0,1.f)) return;
     drag.before=LevelSnapshot(app.scene,carver_.layout_);
     drag.start=selected_;
+    drag.startPivot=before;
     if (ImGui::GetIO().KeyAlt) {
       if (!commands.Duplicate(selected_)) {
         status_="Duplicate rejected by level or geometry limits";
@@ -2538,6 +2678,16 @@ void LiveEditor::LevelGizmo(App& app)
       RestoreSelection(app,selected_);
     }
     drag.active=true;
+  }
+  if (Im3d::GetContext().m_gizmoMode==Im3d::GizmoMode_Translation) {
+    auto travel=drag.pivot-before;
+    // Keep the original constraint even when snapping altered the last pivot.
+    if (glm::length(travel)>1e-6f && glm::length(drag.axis)<.5f) {
+      const auto dirs=app.view.gizmoLocal ? axes : glm::mat3(1.f);
+      for (int i=0;i<3;++i)
+        if (std::abs(glm::dot(glm::normalize(travel),dirs[i]))>.999999f) drag.axis=dirs[i];
+    }
+    PrecisionSnap(app,drag.pivot,drag.axis);
   }
   commands.TransformSet(selected_,before,drag.pivot-before,drag.axes==axes?glm::mat3(1):drag.axes*glm::transpose(axes),
                         drag.scale/scale,pivotMode_==2,axes);
@@ -2552,6 +2702,10 @@ void LiveEditor::FocusSelection(App& app)
   for (auto k:selected_.keys) {
     auto b=items.Bounds(k,app.actorAssets);
     if (b.Valid()) bounds.Expand(b);
+  }
+  if (bounds.Valid() && app.camera.Orthographic()) {
+    app.FrameOrtho(bounds.min,bounds.max);
+    return;
   }
   if (bounds.Valid()) app.camera.position=(bounds.min+bounds.max)*.5f-app.camera.Forward()*
       std::max(2.f,glm::length(bounds.max-bounds.min)*1.25f);

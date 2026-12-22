@@ -4,6 +4,7 @@
 // made each step, so Ctrl+Z undoes the most recent edit wherever it was made,
 // whatever panel has the focus.
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -19,10 +20,22 @@ public:
   };
 
   // A new step by `owner`: what could be redone is gone (in every tool).
-  void Record(ToolLayer* owner, std::string label)
+  void Record(ToolLayer* owner, std::string label, size_t retained = kLimit)
   {
     undo_.push_back({owner, std::move(label)});
     redo_.clear();
+    // A tool may have discarded edits to stay within its byte budget.
+    // Remove only that owner's oldest entries, preserving mixed tool order.
+    size_t count=0;
+    for (const auto& step:undo_) if (step.owner==owner) ++count;
+    if (count>retained) {
+      auto excess=count-retained;
+      std::erase_if(undo_,[&](const Step& step) {
+        if (step.owner!=owner || !excess) return false;
+        --excess;
+        return true;
+      });
+    }
     if (undo_.size() > kLimit) undo_.erase(undo_.begin());
   }
   // The owner's history was reset (reload): its steps can't be undone.

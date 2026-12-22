@@ -7,7 +7,7 @@ namespace cave {
 // Slot 15 is CPU diagnostic metadata. Slot zero alpha is authoritative
 // for occupancy, exactly as it is for the GPU. Never use sky-grid addressing.
 struct StaticProbeDebug {
-  enum State : uint8_t { Unknown, Skipped, Rock, Solid, TooClose, Active, Error };
+  enum State : uint8_t { Unknown, Skipped, Solid, TooClose, Active, Error };
   glm::vec3 position{};
   std::array<glm::vec3,6> lobes{};
   State state=Unknown;

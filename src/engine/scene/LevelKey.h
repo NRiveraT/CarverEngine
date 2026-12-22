@@ -19,6 +19,7 @@ struct LevelLink {
   LevelKey key,parent;
   uint32_t group=0;
   std::string folder;
+  LevelKey prototype{};  // editor-only link. Missing sources retain the last instance.
 };
-BOOST_DESCRIBE_STRUCT(LevelLink,(),(key,parent,group,folder))
+BOOST_DESCRIBE_STRUCT(LevelLink,(),(key,parent,group,folder,prototype))
 }

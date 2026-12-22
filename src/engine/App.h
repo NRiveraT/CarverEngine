@@ -16,6 +16,7 @@
 #include <SDL3/SDL_events.h>
 
 #include <map>
+#include <set>
 #include <array>
 #include <bitset>
 #include <memory>
@@ -25,6 +26,12 @@
 namespace cave {
 
 class App;
+
+// Shared CPU startup for the editor and the headless world check.
+bool LoadPlayerAsset(const std::string& path, ActorAsset& player, std::string& error);
+std::vector<std::string> LoadObjectActors(const std::string& playerPath, const Scene& scene,
+    ActorAsset& playerAsset, std::vector<ActorAsset>& actorAssets,
+    std::map<std::string,std::string>* actorPaths=nullptr);
 
 enum class Mode { Edit, Play };
 
@@ -182,6 +189,17 @@ private:
   std::vector<std::unique_ptr<ToolLayer>> layers_;
 };
 
+// Standalone world services run even in builds without editor tools.
+// Start publishes terrain and collision before the character is created.
+class RuntimeTerrain {
+public:
+  virtual ~RuntimeTerrain()=default;
+  virtual bool Start(App&)=0;
+  virtual void Update(App&)=0;
+  virtual void AddStaticMeshes(App&,std::vector<StaticMesh>&,bool)=0;
+  virtual void AddDrawItems(App&,std::vector<DrawItem>&)=0;
+};
+
 struct AppOptions {
 
   std::string scenePath = "levels/main.scene.json";  // absolute after main(): see engine/Paths.h
@@ -220,7 +238,8 @@ struct AppOptions {
 
 class App {
 public:
-  bool Init(const AppOptions& options, std::unique_ptr<ToolLayer> tools);
+  bool Init(const AppOptions& options, std::unique_ptr<ToolLayer> tools, Scene&& initialScene,
+            std::unique_ptr<RuntimeTerrain> terrain = {});
   void Run();
   void Shutdown();
 
@@ -237,11 +256,21 @@ public:
 
   const GpuMesh& PrimitiveMesh(PrimitiveShape shape) const { return primitives_[static_cast<size_t>(shape)]; }
   MeshData PrimitiveMeshData(PrimitiveShape shape) const;
+  // Emit shared GPU ranges only. Decorative meshes never become bake owners.
+  void DecorationDraws(std::vector<DrawItem>& items,DrawItem item,const std::string& model) {
+    item.staticImport=true;
+    item.staticSurface=false;
+    item.castShadows=false;
+    ModelDraws(items,item,model);
+  }
 
   // The 3D view: a rectangle of the window in pixels (x, y, w, h). The whole
   // window in Play mode; in Edit mode the editor's central dock area.
   glm::vec4 viewRect{0.0f};
   void SetViewRect(const glm::vec4& rect) { viewRect = rect; }
+  void SetCameraView(CameraView projection);
+  void FrameOrtho(glm::vec3 lo, glm::vec3 hi);
+  void NavigateOrtho(bool overViewport);
   // Cursor ray in world space from the current camera.
   void CursorRay(glm::vec3& origin, glm::vec3& dir) const;
   void RayAtPixels(const glm::vec2& pixels, glm::vec3& origin, glm::vec3& dir) const;
@@ -264,6 +293,16 @@ public:
   Renderer renderer;
   Physics physics;
   Scene scene;
+  // Session-only display filter. Never alter the authored scene, lighting
+  // inputs, collision state or the in-game visibility of hidden objects.
+  std::set<LevelKey> editorHidden, editorLocked;
+  bool EditorRockHidden() const {
+    if (mode_!=Mode::Edit || gameView || editorHidden.empty()) return false;
+    return editorHidden.lower_bound({LevelKind::Shape,0})!=editorHidden.end();
+  }
+  bool EditorHidden(LevelKey k) const {
+    return mode_==Mode::Edit && !gameView && editorHidden.contains(k);
+  }
   std::string dependencyIssue, previewAsset;
   size_t dependencyKey=0;
   void ResolveModels(bool reload=false);
@@ -305,9 +344,11 @@ public:
   bool clickConsumed = false;
   const void* focusOwner = nullptr;
   bool actorEditorFocused=false;
+  bool LevelShortcuts() const;
   // Viewport toolbar state: view mode, Show flags, snapping (Edit mode).
   bool pointerMode = true;
   ViewportSettings view;
+  bool viewportCovered = false; // No performance overlay over a docked editor tab.
   bool gameView = false;  // temporary edit-mode overlay mask, never serialized
   // Placing (Place panel, Shift+A, palette): the armed PlaceItem id, or empty.
   // The owning layer places it on the next click in the view; placeNow
@@ -337,16 +378,19 @@ public:
 
 private:
   void BeginIm3dFrame(float dt);
+  void SyncGizmoCamera();
+  glm::vec2 orthoPanStart_{0};
+  bool orthoPanning_=false;
   void RebuildPhysics();
   void CollectStaticMeshes(std::vector<StaticMesh>& meshes, bool reuse=false);
   // Edit-mode view mode and Show flags applied to this frame's draw list and render settings.
   void ApplyView(std::vector<DrawItem>& items, RenderDebug& debug);
-  void LoadActorAssets();
   // Placed actors as runtime draw items: probe-lit, outside the static surface cache.
   void AddActorDrawItems(std::vector<DrawItem>& items);
 
   std::vector<ActorDraw> actorDraws_;  // reused each frame
   std::unique_ptr<ToolLayer> tools_;
+  std::unique_ptr<RuntimeTerrain> terrain_;
   Mode mode_ = Mode::Play;
   LevelMotion editMotion_;
   bool motionDirty_=true;

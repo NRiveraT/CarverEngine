@@ -118,6 +118,59 @@ void LiveEditor::RegisterViewSettings(App& app)
   ImGui::AddSettingsHandler(&h);
 }
 
+void LiveEditor::PrecisionMenu(App& app)
+{
+  auto& p=precision_;
+  auto start=[&](PrecisionState::Tool tool) {
+    Arm(app,{});
+    carver_.bevelMode_=false;
+    carver_.painting=false;
+    carver_.sculpt_.active=false;
+    carver_.scatterPaint_=-1;
+    p.tool=tool;
+    p.count=0;
+  };
+  ImGui::SeparatorText("Workplane");
+  if (ImGui::MenuItem("Automatic",nullptr,p.plane==0)) {
+    p.plane=0;
+    p.origin={};
+    p.axes=glm::mat3(1);
+    p.tool=PrecisionState::None;
+    p.count=0;
+  }
+  ImGui::SetItemTooltip("Place on surfaces in perspective or draw in the current orthographic view.");
+  const char* labels[]={"XZ   Floor","XY   Front","YZ   Side"};
+  for (int i=0;i<3;++i) {
+    if (i) ImGui::SameLine();
+    if (ImGui::SmallButton(labels[i])) {
+      p.plane=i+1;
+      p.tool=PrecisionState::None;
+      p.count=0;
+      const glm::vec3 x(1,0,0), y(0,1,0), z(0,0,1);
+      p.axes=i==0 ? glm::mat3(1) : i==1 ? glm::mat3(x,z,-y) : glm::mat3(-z,x,-y);
+    }
+  }
+  if (ImGui::MenuItem("Pick a face",nullptr,p.tool==PrecisionState::PickPlane)) start(PrecisionState::PickPlane);
+  ImGui::SetItemTooltip("Click a face to set the origin and direction for new shapes.");
+  if (p.plane) {
+    ImGui::TextDisabled("%s", p.plane==4?"Picked face":labels[p.plane-1]);
+    ImGui::SetNextItemWidth(236.f);
+    auto origin=p.origin;
+    if (ImGui::DragFloat3("Origin (m)",&origin.x,.01f,-100000.f,100000.f,"%.3f",ImGuiSliderFlags_AlwaysClamp)
+        && glm::all(glm::lessThanEqual(glm::abs(origin),glm::vec3(100000.f)))) p.origin=origin;
+    if (ImGui::SmallButton("Reset origin")) p.origin={};
+  }
+  ImGui::Checkbox("Show workplane grid",&p.showGrid);
+  ImGui::SeparatorText("Measure");
+  if (ImGui::MenuItem("Distance, height and slope")) start(PrecisionState::Distance);
+  if (ImGui::MenuItem("Angle through three points")) start(PrecisionState::Angle);
+  if (ImGui::MenuItem("Clear measurement",nullptr,false,p.count>0 || p.tool!=PrecisionState::None)) {
+    p.tool=PrecisionState::None;
+    p.count=0;
+  }
+  ImGui::TextDisabled("Use the magnet menu to snap to geometry.");
+}
+
 void LiveEditor::ViewportToolbar(App& app)
 {
   // Changed settings go to imgui.ini with the panel layout.
@@ -171,6 +224,39 @@ void LiveEditor::ViewportToolbar(App& app)
     }
     ImGui::SameLine();
 
+    const char* views[]={"Perspective","Top","Front","Side"};
+    auto& camera=app.camera;
+    char viewButton[72];
+    std::snprintf(viewButton,sizeof(viewButton),"%s " ICON_LC_CHEVRON_DOWN "##projection",
+      compact && !camera.Orthographic() ? "3D" : views[int(camera.projectionMode)]);
+    if (ui::IconButton(viewButton, "Change view or cut a section", camera.Orthographic())) ImGui::OpenPopup("##projection");
+    if (BeginToolbarPopup("##projection")) {
+      int projection=int(camera.projectionMode);
+      ImGui::SetNextItemWidth(155.f);
+      if (ImGui::Combo("View",&projection,views,4)) app.SetCameraView(CameraView(projection));
+      if (camera.Orthographic()) {
+        ImGui::TextDisabled("Right-drag to pan. Scroll to zoom.");
+        ImGui::Checkbox("Section",&camera.sectionEnabled);
+        ImGui::SetItemTooltip("Hide surfaces in front of the cut plane.");
+        if (camera.sectionEnabled) {
+          const float limit=camera.farZ*.5f;
+          ImGui::SetNextItemWidth(155.f);
+          ImGui::DragFloat("Cut depth (m)",&camera.sectionOffset,.05f,-limit,limit,"%.3f",ImGuiSliderFlags_AlwaysClamp);
+          ImGui::SetItemTooltip("Positive values move the cut farther into the scene.");
+          if (ImGui::SmallButton("Center cut")) camera.sectionOffset=0;
+        }
+      }
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (ui::IconButton(compact ? ICON_LC_GRID_3X3 "##precisionButton" : ICON_LC_GRID_3X3 " Precision##precisionButton",
+                       "Workplanes and measurement", precision_.plane!=0 || precision_.tool!=PrecisionState::None))
+      ImGui::OpenPopup("##precision");
+    if (BeginToolbarPopup("##precision")) {
+      PrecisionMenu(app);
+      ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     auto viewTitle=[&](ViewMode m) {
       if(app.scene.render.StaticProbes() && m==ViewMode::Surfels) return "Static Probe Placement";
       if(app.scene.render.StaticProbes() && m==ViewMode::LightingProbes) return "Sky Probe Placement";
@@ -217,6 +303,7 @@ void LiveEditor::ViewportToolbar(App& app)
       category("Geometry",{ViewMode::ChunkColors,ViewMode::FaceSides});
       category("Shadows",{ViewMode::SunVisibility,ViewMode::RawSunShadow,ViewMode::SunContact,ViewMode::SunDepthGap,ViewMode::BakedSun});
       category("Indirect Lighting",{ViewMode::SkyVisibility,ViewMode::LightingProbes,ViewMode::ProbeLighting,ViewMode::Surfels,ViewMode::SurfelLighting});
+      category("Materials",{});
       category("Reflections",{});
       category("Local Lights",{});
       category("Fog",{});
@@ -293,10 +380,19 @@ void LiveEditor::ViewportToolbar(App& app)
     ui::IconToggle(ICON_LC_MAGNET, "Snap (Ctrl inverts while held)", &v.snap);
     ImGui::SameLine(0.0f, 1.0f);
     char label[64];
-    std::snprintf(label, sizeof(label), compact ? ICON_LC_CHEVRON_DOWN "##snapb" : "%g " ICON_LC_CHEVRON_DOWN "##snapb", v.snapMove);
-    if (ui::IconButton(label, "Snap steps")) ImGui::OpenPopup("##snap");
+    const char* targets[]={"Grid","Vertex","Edge","Midpoint","Face center","Surface"};
+    if (compact) std::snprintf(label,sizeof(label),ICON_LC_CHEVRON_DOWN "##snapb");
+    else if (precision_.target==PrecisionState::Grid)
+      std::snprintf(label,sizeof(label),"%g " ICON_LC_CHEVRON_DOWN "##snapb",v.snapMove);
+    else std::snprintf(label,sizeof(label),"%s " ICON_LC_CHEVRON_DOWN "##snapb",targets[precision_.target]);
+    if (ui::IconButton(label, "Snap target and steps")) ImGui::OpenPopup("##snap");
     debugOpen("snap");
     if (BeginToolbarPopup("##snap")) {
+      ImGui::SetNextItemWidth(150.f);
+      if (ImGui::Combo("Snap to",&precision_.target,targets,int(std::size(targets)))) v.snap=true;
+      ImGui::SetItemTooltip("Snap to the visible face under the cursor. Hold Ctrl to invert snapping.");
+      ImGui::TextDisabled("Geometry takes priority over the workplane.");
+      ImGui::SeparatorText("Steps");
       ImGui::SetNextItemWidth(120.0f);
       ImGui::DragFloat("Move (m)", &v.snapMove, 0.01f, 0.01f, 10.0f, "%.2f");
       ImGui::SetNextItemWidth(120.0f);

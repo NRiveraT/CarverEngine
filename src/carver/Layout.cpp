@@ -3,11 +3,14 @@
 #include <carver/Exterior.h>
 #include <carver/PassageGeometry.h>
 #include <carver/Shapes.h>
+#include <carver/SculptField.h>
 #include <carver/Surface.h>
 #include <engine/core/Files.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 
 namespace cave::carver {
 
@@ -217,6 +220,90 @@ void MigrateHoles(const json& j, Layout& l)
 
 }  // namespace
 
+// Keep unchanged layouts byte-compatible with existing region source keys.
+void to_json(json& j, const SculptLayer& layer)
+{
+  cave::to_json(j,layer);
+  if (layer.lifts.empty()) j.erase("lifts");
+}
+
+// Validate the sparse payload before narrowing JSON numbers or allocating
+// the block vectors. Editor history and level files share this decoder.
+void from_json(const json& j, SculptLayer& layer)
+{
+  if (!j.is_object()) throw std::invalid_argument("Invalid sculpt layer");
+  auto grids=j.find("grids");
+  const auto count=grids==j.end()?size_t(0):grids->size();
+  if (grids!=j.end() && (!grids->is_array() || count>SculptLayer::limit ||
+                        (count && (!j.contains("blocks") || count>j.at("blocks").size()))))
+    throw std::invalid_argument("Invalid sculpt grid count");
+  if (grids!=j.end()) for (const auto& grid:*grids) {
+    for (const char* name:{"x","y","z","offset"}) {
+      if (!grid.contains(name) || !grid.at(name).is_array() || grid.at(name).size()!=3)
+        throw std::invalid_argument("Incomplete sculpt transform");
+      for (const auto& v:grid.at(name))
+        if (!v.is_number()) throw std::invalid_argument("Invalid sculpt transform");
+    }
+  }
+  auto lifts=j.find("lifts");
+  if (lifts!=j.end() && (!lifts->is_array() || lifts->size()>SculptLayer::limit ||
+                        (!lifts->empty() && (!j.contains("blocks") || lifts->size()>j.at("blocks").size()))))
+    throw std::invalid_argument("Invalid sculpt projection count");
+  if (auto blocks=j.find("blocks"); blocks!=j.end()) {
+    if (!blocks->is_array() || blocks->size()>SculptLayer::limit)
+      throw std::invalid_argument("Invalid sculpt block count");
+    auto check=[](const json& n,int lo,int hi) {
+      if (!n.is_number_integer() || n.get<double>()<lo || n.get<double>()>hi)
+        throw std::invalid_argument("Invalid sculpt sample or coordinate");
+    };
+    if (lifts!=j.end()) for (const auto& lift:*lifts) {
+      for (const char* name:{"x","z","level"})
+        check(lift.at(name),std::numeric_limits<int>::min(),std::numeric_limits<int>::max());
+      check(lift.at("grid"),1,int(count));
+      const auto& values=lift.at("values");
+      if (!values.is_array() || values.size()!=16)
+        throw std::invalid_argument("Incomplete sculpt projection");
+      for (const auto& v:values)
+        if (!v.is_number() || !(std::abs(v.get<double>())<=1.e6))
+          throw std::invalid_argument("Invalid sculpt lift");
+    }
+    for (const auto& block:*blocks) {
+      for (const char* name:{"x","y","z","level"})
+        check(block.at(name),std::numeric_limits<int>::min(),std::numeric_limits<int>::max());
+      if (block.contains("grid")) check(block.at("grid"),0,int(count));
+      const auto& values=block.at("values");
+      if (!values.is_array() || values.size()!=64)
+        throw std::invalid_argument("Invalid sculpt block sample count");
+      for (const auto& v:values)
+        check(v,std::numeric_limits<int16_t>::min(),std::numeric_limits<int16_t>::max());
+    }
+  }
+  SculptLayer candidate;
+  cave::from_json(j,candidate);
+  if (!candidate.blocks.empty() || candidate.spacing!=0)
+    (void)SculptField(candidate); // validates pitch, coordinates and duplicate keys, even when muted
+  layer=std::move(candidate);
+}
+
+void from_json(const json& j, Layout& layout)
+{
+  size_t remaining=SculptLayer::limit;
+  auto account=[&](const json& owner) {
+    auto layer=owner.find("sculpt");
+    if (layer==owner.end()) return;
+    auto blocks=layer->find("blocks");
+    if (blocks==layer->end()) return;
+    if (blocks->size()>remaining) throw std::length_error("Level exceeds the sculpt memory budget");
+    remaining-=blocks->size();
+  };
+  account(j);
+  for (const char* name:{"chambers","passages","shapes"}) {
+    auto items=j.find(name);
+    if (items!=j.end()) for (const auto& item:*items) account(item);
+  }
+  cave::from_json(j,layout);
+}
+
 bool LoadLayout(const std::string& path, Layout& out, std::string* error)
 {
   auto text = ReadTextFile(path);
@@ -227,6 +314,7 @@ bool LoadLayout(const std::string& path, Layout& out, std::string* error)
   try {
     Layout l;
     const json j = json::parse(*text);
+    if (!j.is_object()) throw std::runtime_error("Invalid Carver document");
     j.get_to(l);
     MigrateLayout(l);  // files from before attach points
     if (j.value("version", 1) < 2) MigrateHoles(j, l);
@@ -248,6 +336,10 @@ bool LoadLayout(const std::string& path, Layout& out, std::string* error)
 
 bool SaveLayout(const std::string& path, const Layout& layout, std::string* error)
 {
+  if (layout.SculptBlockCount()>SculptLayer::limit) {
+    if (error) *error="Level exceeds the sculpt memory budget";
+    return false;
+  }
   json data=layout;
   data["version"]=4;
   if (!WriteFileAtomic(path, data.dump(2))) {

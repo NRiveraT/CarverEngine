@@ -107,12 +107,12 @@ bool DrivenScene::Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame) {
 }
 
 void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-                       const SDL_GPUViewport& viewport,float scale,bool useDepth) {
+                       const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell) {
   static_assert(sizeof(SDL_GPUIndexedIndirectDrawCommand)==20);
   if(!active || !table.used || view>=views || failed) return;
   struct Parameters {glm::mat4 vp;glm::uvec4 control;glm::vec4 screen;};
   useDepth=useDepth && !view && stats.hiz && DrivenSettings::FitsPyramid(viewport.w,viewport.h);
-  Parameters p{vp,{table.used,view,unsigned(useDepth),unsigned(options.lod)},
+  Parameters p{vp,{table.used,view,unsigned(useDepth),unsigned(view ? shell : options.lod)},
                   {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)}};
   SDL_GPUStorageBufferReadWriteBinding outputs[2]{};
   outputs[0].buffer=commands;
@@ -127,10 +127,10 @@ void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned vi
   SDL_EndGPUComputePass(pass);
 }
 
-int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp) {
+int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell) {
   if(!active || !options.shadows || !table.used || nextView>=views || failed) return -1;
   unsigned view=nextView++;
-  Cull(cmd,vp,view,{},0,false);
+  Cull(cmd,vp,view,{},0,false,shell);
   return failed ? -1 : int(view);
 }
 

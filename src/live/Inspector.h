@@ -108,6 +108,21 @@ bool Reset(T& v, const T& def)
   return clicked;
 }
 
+// Shared checkboxes for placed objects, actor instances and mesh components.
+template<class T>
+void BakeVisibility(T& v)
+{
+  auto toggle=[](const char* name,bool& value,const char* help) {
+    ImGui::PushID(name);
+    ImGui::Checkbox(ui::Label(name),&value);
+    ImGui::SetItemTooltip("%s",help);
+    Reset(value,true);
+    ImGui::PopID();
+  };
+  toggle("Affects GI",v.affectsGI,"Include this surface in baked lighting. It can emit, bounce and block light.");
+  toggle("Visible in Reflection Probes",v.visibleInReflectionProbes,"Show this surface in baked reflections. Rebuild reflection probes after changing it.");
+}
+
 inline bool Resettable(std::string_view name) { return name != "pos" && name != "position"; }
 
 // Leaf widgets (declared before the templates that call them).

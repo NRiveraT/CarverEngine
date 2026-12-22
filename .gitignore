@@ -16,3 +16,4 @@ assets/catalog/*.asset
 *.probegi.partial
 *.probegi.reflections
 *.probegi.reflections.partial
+*.scene.json.regions

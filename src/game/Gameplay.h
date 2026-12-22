@@ -171,6 +171,7 @@ struct ActorState {
   uint32_t instance = 0;
   Mobility mobility = Mobility::Movable;
   bool castShadows = true;
+  bool affectsGI=true, visibleInReflectionProbes=true;
   std::string name;
   ActorAsset asset;   // a copy: editing the asset mid-Play changes nothing here
   Transform base;     // where it was placed; Teleport / Translate move this
@@ -235,7 +236,8 @@ const ActorAsset* FindActorAsset(const std::vector<ActorAsset>& assets, const st
 
 // The visible mesh parts of an actor at `root` (edit view, previews and Play).
 void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t instance, std::vector<ActorDraw>& out,
-                      Mobility mobility=Mobility::Movable, bool castShadows=true,const Transform* body=nullptr);
+                      Mobility mobility=Mobility::Movable, bool castShadows=true,const Transform* body=nullptr,
+                      bool affectsGI=true,bool visibleInReflectionProbes=true);
 void AppendBakeDraws(const std::vector<ActorInstance>& placed, const std::vector<ActorAsset>& assets,
                      std::vector<ActorDraw>& out);
 

@@ -68,6 +68,17 @@ private:
   void Highlight(App&,LevelKey,bool);
   void LevelTree(App&);
   void LevelGizmo(App&);
+  bool CanSelectLevel(const App&,LevelKey) const;
+  void ArrangePanel(App&);
+  void SelectionDimensions(App&);
+  struct ArrangeSettings {
+    int axis=0, side=1, copies=3, steps=10, stairKind=0;
+    float degrees=0, rise=.18f, tread=.32f, width=1.6f, radius=3.f, sweep=90.f;
+    glm::vec3 step{1,0,0};
+    uint32_t path=0;
+    bool follow=true;
+    glm::vec2 offset{};
+  } arrange_;
   bool CanBevel(App& app);
   void ToggleBevel(App& app);
   void BevelTool(App& app, bool viewport);
@@ -85,7 +96,7 @@ private:
   glm::vec3 customPivot_{};
   struct DragState {
     bool active=false, cancelled=false;
-    glm::vec3 pivot{}, scale{1.f};
+    glm::vec3 pivot{}, startPivot{}, axis{}, scale{1.f};
     glm::mat3 axes{1.f};
     LevelSelection start;
     json before;
@@ -104,11 +115,36 @@ private:
   bool ChangeScene(App& app);
 
 
+  friend class CarverEditor;
+  struct PrecisionState {
+    enum Tool { None, PickPlane, Distance, Angle } tool = None;
+    enum Target { Grid, VertexPoint, Edge, Midpoint, Face, Surface };
+    int target = Grid;
+    int plane = 0;  // auto, XZ, XY, YZ, picked face
+    glm::vec3 origin{};
+    glm::mat3 axes{1.f};
+    bool showGrid = true;
+    int count = 0;
+    glm::vec3 points[3]{}, pinned[4]{};
+    int pinCount=0;
+    glm::vec3 position{}, dimensions{1.f};
+    std::string numericItem;
+    bool numeric = false;
+  } precision_;
+  bool PrecisionInput(App&);
+  void PrecisionMenu(App&);
+  void PlacementNumbers(App&);
+  bool PrecisionSnap(App&, glm::vec3& world, glm::vec3 axis = {});
+  bool PrecisionTarget(App&, glm::vec3 ro, glm::vec3 rd, glm::vec3& point, glm::vec3& normal, bool skipEdited);
+  bool PrecisionPlacement(App&, glm::vec3 ro, glm::vec3 rd, glm::vec3& at);
+  glm::mat3 WorkAxes(const App&) const;
+  bool WorkPoint(const App&, glm::vec3 ro, glm::vec3 rd, glm::vec3& point) const;
+
   bool layingFootprint_ = false;
   glm::vec3 footprint_{}, footprintEnd_{};
   std::vector<std::string> sceneList_;
   bool discardWarning_ = false;
-  bool DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin);
+  bool DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin, bool precise);
 
   uint32_t handleObjectId_ = 0;
   void BlockTool(App& app);
@@ -166,7 +202,8 @@ private:
   void SunGizmo(App& app);
   void Viewport(App& app);
   void Shortcuts(App& app);
-  void CommitIfSettled(App& app);
+  bool EditingLevel() const;
+  void CommitIfSettled(App& app,bool saving=false);
   void ApplyState(App& app, const nlohmann::json& state);
   void Record(App& app, const nlohmann::json& state);
 

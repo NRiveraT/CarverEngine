@@ -290,7 +290,7 @@ void LiveEditor::BevelTool(App& app, bool viewport)
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("Set a width first. More segments round the edge.");
     if (terrain) ImGui::TextWrapped("Short bends and dense outlines may use fewer segments.");
-    if (ImGui::Button("Clear selected") || (!ImGui::GetIO().WantCaptureKeyboard && !app.actorEditorFocused &&
+    if (ImGui::Button("Clear selected") || (app.LevelShortcuts() &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)))) {
       editWidth = true;
       value = 0;

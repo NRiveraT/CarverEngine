@@ -22,7 +22,7 @@ int LocalShadows::Add(const Light& light)
 
   // Two guard texels protect the filter across cube seams and cone edges.
   const int pixels = large ? 512 : 256;
-  const float halfAngle = spot ? glm::radians(std::clamp(light.spotAngleDeg, 1.f, 175.f) * .5f)
+  const float halfAngle = spot ? glm::radians(std::clamp(light.spotAngleDeg, 1.f, LightSettings::maxSpotAngle) * .5f)
                                : glm::radians(45.f);
   const float slope = std::tan(halfAngle) * pixels / (pixels - 4);
   const float range = std::max(light.range, .01f);

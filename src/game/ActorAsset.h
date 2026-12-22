@@ -149,7 +149,7 @@ struct PlayerCamera {
 BOOST_DESCRIBE_STRUCT(PlayerCamera, (), (name, eyeHeight, fovDeg, mouseSensitivity, invertY, offsetX, offsetZ))
 
 // Every component type.
-struct LightComponent {
+struct LightComponent : LightSettings {
   static constexpr const char* kType = "PlayerLight";
   static constexpr const char* kLabel = "Light";
   static constexpr bool kUnique = false;
@@ -162,19 +162,18 @@ struct LightComponent {
   uint64_t parentId = 0;
   glm::vec3 offset{.12f, -.12f, -.1f};
   glm::vec3 rotationDeg{0};
-  Color3 color{{1.f, .93f, .8f}};
-  float intensity = 65.f;
-  float range = 18.f;
-  float spotAngleDeg = 26.f;
-  bool castShadows = true;
-  bool lightsFog = true;
-  float fogScattering = 1.f;
-  float emitterRadius = 0.05f;  // metres, for contact-hardening local shadows
-  float spotSoftness = .45f;
+  // Preserve the defaults of components saved before shared light settings.
+  LightComponent() {
+    color.rgb={1.f,.93f,.8f};
+    intensity=65.f;
+    range=18.f;
+    spotAngleDeg=26.f;
+    spotSoftness=.45f;
+  }
 };
 using PlayerLight = LightComponent; // Compatibility with existing player code and saved type names.
 BOOST_DESCRIBE_STRUCT(LightComponent, (), (name, lightType, startEnabled, toggleAction, offset, rotationDeg,
-                                        color, intensity, range, spotAngleDeg, spotSoftness, castShadows, emitterRadius, lightsFog, fogScattering))
+                                        color, intensity, range, spotAngleDeg, spotSoftness, castShadows, emitterRadius, lightsFog, fogScattering, heightFieldShadows))
 
 // --- Object actors -------------------------------------------------------------
 // A visible primitive, relative to the actor. Drawn as a runtime mesh: lit from
@@ -210,8 +209,9 @@ struct MeshPart {
   glm::vec3 rootDelta{};
   Mobility mobility = Mobility::Static;
   bool castShadows = true;
+  bool affectsGI=true, visibleInReflectionProbes=true;
 };
-BOOST_DESCRIBE_STRUCT(MeshPart, (), (name, shape, offset, rotationDeg, scale, albedo, visible, material, model, modelId, triggerBox, collisionBox, overlapBox, mobility, castShadows, pose,stateSignal,animSpeed,aimPitch,layerWeight,ikWeight,ikTarget,playRate,paused,simulatePhysics,fixedRotation,lockX,lockY,lockZ,lockPitch,lockYaw,lockRoll,massKg,friction,restitution,gravityFactor,linearDamping,angularDamping))
+BOOST_DESCRIBE_STRUCT(MeshPart, (), (name, shape, offset, rotationDeg, scale, albedo, visible, material, model, modelId, triggerBox, collisionBox, overlapBox, mobility, castShadows, pose,stateSignal,animSpeed,aimPitch,layerWeight,ikWeight,ikTarget,playRate,paused,simulatePhysics,fixedRotation,lockX,lockY,lockZ,lockPitch,lockYaw,lockRoll,massKg,friction,restitution,gravityFactor,linearDamping,angularDamping,affectsGI,visibleInReflectionProbes))
 
 enum class MoverMode { PingPong, Loop };
 BOOST_DESCRIBE_ENUM(MoverMode, PingPong, Loop)

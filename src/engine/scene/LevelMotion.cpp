@@ -31,7 +31,7 @@ void ValidateLevelLinks(std::vector<LevelLink>& links,const std::set<LevelKey>& 
       if (++depth>128) {r.parent={};parents[r.key]={};break;}
     if (groups[r.group]<2) r.group=0;
   }
-  std::erase_if(links,[](auto& l){return !l.group && !l.parent && l.folder.empty();});
+  std::erase_if(links,[](auto& l){return !l.group && !l.parent && !l.prototype && l.folder.empty();});
 }
 
 void LevelMotion::Sort()

@@ -123,12 +123,23 @@ public:
   // First surface along the ray (rd normalised), seen from the open side:
   // starting in rock, the ray passes through it into the cave first (rock
   // faces are not drawn). False if nothing within maxT.
-  bool Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, float& tHit) const;
+  bool Raycast(const glm::vec3& ro, const glm::vec3& rd, float maxT, float& tHit, const SculptDraft* draft = nullptr) const;
+  bool HasSculpt() const { return !sculpt_.Empty(); }
+  const std::vector<Aabb>& SculptBoxes() const { return sculpt_.Boxes(); }
+  const std::vector<Aabb>& FineSculptBoxes() const { return sculpt_.FineBoxes(); }
+  bool SculptOverlaps(const Aabb& box) const { return sculpt_.Overlaps(box); }
+  void SculptDirty(const CaveSdf* previous,std::vector<Aabb>& dirty,float pad) const {
+    sculpt_.Dirty(previous?&previous->sculpt_:nullptr,dirty,pad);
+  }
+  bool SculptFrame(uint32_t id,ShapeFrame& frame) const;
+  float EvalDraft(glm::vec3 p,const SculptDraft* draft,uint32_t* owner = nullptr) const;
+  // Read the chosen operand before its neighbours affect the brush filter.
+  float SculptValue(glm::vec3 local,const SculptDraft& draft) const;
   // The chamber, passage or shape whose own shape (before the union and the
   // floor cut) reaches deepest around p, or a fill shape whose surface is
   // there; 0 if none is near. For picking. fills = false: only the elements
   // that carve (which one made this open space).
-  uint32_t ElementAt(const glm::vec3& p, bool fills = true) const;
+  uint32_t ElementAt(const glm::vec3& p, bool fills = true, const SculptDraft* draft = nullptr) const;
   // Central differences; points from rock towards open space is -Gradient.
   glm::vec3 Gradient(const glm::vec3& p, float step) const;
 
@@ -137,6 +148,7 @@ public:
   // Extra brick-culling margin needed in this region: the largest cullMargin
   // of the elements overlapping it.
   float ExtraCullMargin(const Aabb& region) const;
+  void ExpandSmoothDirty(std::vector<Aabb>& dirty) const;
 
   // For the editor: a chamber's profile setup as built (inradius, dome start).
   struct ChamberInfo {
@@ -183,6 +195,7 @@ public:
   bool OnExteriorCutoff(const glm::vec3& p, float tolerance) const;
 
 private:
+  SculptStack sculpt_;
   SunCover cover_{};
   void BuildSunCover(float thickness);
   std::vector<Aabb> sunRegions_;
@@ -223,6 +236,24 @@ private:
     size_t element = 0;
   };
 
+  struct SmoothStroke {
+    struct Dab { glm::vec3 center,axis; glm::mat3 toLocal; };
+    static constexpr size_t group=8;
+    ShapeFrame frame;
+    uint32_t id=0;
+    size_t element=0;
+    float strength=1,reach=0;
+    std::vector<Aabb> boxes;
+    std::vector<Dab> dabs;
+    std::vector<uint32_t> samples;
+  };
+  std::vector<SmoothStroke> smooth_;
+  size_t smoothDabs_=0;
+  void CompileSmooth(const Layout& layout,const Shape& shape);
+  glm::vec3 SmoothPoint(glm::vec3 p) const;
+
+  friend struct SculptRead;
+  float SculptGain(uint32_t id,const ShapeFrame& frame,glm::vec3 p,const glm::mat3& a,float delta) const;
   struct CompiledShape {
     uint32_t id = 0;
     ShapeMode mode = ShapeMode::Carve;
@@ -244,11 +275,11 @@ private:
   bool hybrid_ = false;
   bool standalone_ = false;
   bool orderedShapes_ = false;
-  float Evaluate(const glm::vec3& p, uint32_t* owner) const;
-  float ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner) const;
-  float StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner = nullptr) const;
+  float Evaluate(const glm::vec3& p, uint32_t* owner, SculptRead edits) const;
+  float ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner, SculptRead edits) const;
+  float StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner, SculptRead edits) const;
   std::shared_ptr<const TerrainField> land_;
-  float ShellAir(const glm::vec3& p, uint32_t* owner = nullptr, bool includeFills = true) const;
+  float ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills, SculptRead edits) const;
   CarverParams params_;
   std::vector<SdfElement> elements_;
   std::vector<CompiledChamber> chambers_;

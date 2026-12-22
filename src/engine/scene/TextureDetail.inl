@@ -48,11 +48,11 @@ void CompressBlock(const uint8_t* data,int width,bool normal,uint8_t* dst) {
   std::memcpy(dst+12,&selectors,4);
 }
 
-TextureDetail EncodeDetail(std::vector<uint8_t> pixels,bool normal) {
+TextureDetail EncodeDetail(std::vector<uint8_t> pixels,bool normal,unsigned width) {
   TextureDetail result;
-  result.blocks.resize(TextureDetail::bytes);
+  result.blocks.resize(TextureDetail::Bytes(width));
   size_t cursor=0;
-  for(unsigned w=TextureDetail::side;w>=4;w/=2) {
+  for(unsigned w=width;w>=4;w/=2) {
     for(unsigned y=0;y<w;y+=4) for(unsigned x=0;x<w;x+=4) {
       CompressBlock(pixels.data()+4*(y*w+x),w,normal,result.blocks.data()+cursor);
       cursor+=16;
@@ -80,10 +80,29 @@ std::filesystem::path DetailPath(const std::string& key,bool normal) {
   return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(normal?".normal":key[0]=='s'?".color":".linear")+".v1.bc3");
 }
 }
+bool TextureDetail::FineEligible(const MaterialLibrary& materials,const TexturePages& pages,int requested) {
+  if (requested!=int(slots) || pages.names.empty() || pages.names.size()>fineSlots ||
+      pages.overflow || !pages.errors.empty()) return false;
+  // Generated geology and imported mip caches are 512-only. Do not promote
+  // an entire mixed set or sacrifice the regular pool's eviction capacity.
+  size_t colors=0;
+  for (const auto& key:pages.names) {
+    if (key.size()<=2 || key.compare(2,8,"builtin/")==0 || key.compare(2,9,"imported/")==0) return false;
+    if (key.starts_with("s:")) ++colors;
+  }
+  if (colors>fineSlots-linearSlots || pages.names.size()-colors>linearSlots) return false;
+  return materials.TerrainCoat(materials.rock,pages).params.emission.w<0 ||
+         materials.ResolveCliff(pages).surface.params.emission.w<0;
+}
+
 TextureDetail TextureDetail::Read(const std::string& key,bool normal) {
+  return ReadSized(key,normal,side);
+}
+TextureDetail TextureDetail::ReadSized(const std::string& key,bool normal,unsigned width) {
+  if (!Bytes(width) || key.size()<=2) return {};
   try {
-    auto path=DetailPath(key,normal);
-    if (!path.empty()) {
+    // Version 1 import caches always contain a 512 chain.
+    if (auto path=DetailPath(key,normal); width==side && !path.empty()) {
       std::ifstream file(path,std::ios::binary|std::ios::ate);
       if (file && file.tellg()==std::streamoff(bytes)) {
         TextureDetail result;
@@ -92,8 +111,7 @@ TextureDetail TextureDetail::Read(const std::string& key,bool normal) {
       }
     }
     TexturePages single;
-    if (!LoadPage(single,key,side)) return {};
-    auto detail=EncodeDetail(std::move(single.pixels),normal);
-    return detail;
+    if (!LoadPage(single,key,int(width)) || single.pixels.size()!=size_t(width)*width*4) return {};
+    return EncodeDetail(std::move(single.pixels),normal,width);
   } catch (const std::exception&) {return {};}
 }

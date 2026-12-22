@@ -1,9 +1,4 @@
-int MajorAxis(float3 a) {
-  return a.y>=a.x && a.y>=a.z ? 1 : (a.x>=a.z ? 0 : 2);
-}
-float2 PlaneUV(float3 p,int axis) {
-  return axis==0 ? p.zy : (axis==1 ? p.xz : p.xy);
-}
+#include "rock_projection.hlsli"
 float2 LocalUV(float3 p,float3 n)
 {
   if (matEmit.w==1 || (matEmit.w==2 && abs(n.y)<.7)) {

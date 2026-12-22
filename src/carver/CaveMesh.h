@@ -15,6 +15,8 @@
 //   Surface Nets     average of the cell's edge crossings
 //   Dual Contouring  QEF minimiser of the crossing planes, biased toward the
 //                    mass point ((AtA + lambda*I) x = Atb + lambda*m), clamped to the cell
+// Terrain detail and sculpt edits subdivide cells in place. Coarse/fine faces share
+// one constrained sample field and are connected by the same dual edge pass.
 // Then meshoptimizer: simplify (borders locked, absolute error), vertex cache
 // and vertex fetch optimisation. Chunks are processed in parallel (enkiTS).
 
@@ -37,6 +39,8 @@ class TaskScheduler;
 
 namespace cave::carver {
 
+constexpr size_t kTerrainChunks = 4096;
+constexpr size_t kTerrainBytes = 96u * 1024u * 1024u;
 constexpr int kChunkCells = 32;
 constexpr int kBrick = 8;
 
@@ -52,6 +56,7 @@ struct ChunkKeyHash {
 };
 
 struct ChunkMesh {
+  TerrainPalette palette;
   std::vector<PaintRun> terrainSlots;
   MeshData mesh;  // normals point into open space; front faces face open space
   // Collision shares render positions. Empty means use the validated render
@@ -80,15 +85,19 @@ struct RegenStats {
   int chunksRebuilt = 0;
   int chunksTotal = 0;
   uint64_t samplesEvaluated = 0;
+  uint64_t refinedCells = 0;   // base and half-size cells subdivided during this update
+  bool detailFallback = false; // the complete layout was rebuilt at base spacing
   uint64_t rawTriangles = 0;    // in rebuilt chunks, before simplification
   uint64_t finalTriangles = 0;  // in rebuilt chunks, after
 };
 
 using ChunkMap = std::unordered_map<ChunkKey, ChunkMesh, ChunkKeyHash>;
+uint64_t CollisionFingerprint(const ChunkMesh&);
 
 // Meshes one chunk (exposed for tests).
 ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const ChunkKey& key, RegenStats* stats = nullptr,
-                     bool keepDebug = false, bool cullBricks = true);
+                     bool keepDebug = false, bool cullBricks = true, bool allowRefinement = true, const PaintField* paint=nullptr,
+                     bool buildCollision=true);
 
 // World-space bounds of a chunk's cells.
 Aabb ChunkBounds(const ChunkKey& key, float voxelSize);
@@ -101,13 +110,23 @@ public:
   // Synchronous: brings the chunks up to date with the layout, rebuilding the
   // chunks under the old and new bounds of every element that changed (all of
   // them if the parameters changed). Returns what it did.
-  RegenStats Update(const Layout& layout);
+  RegenStats Update(const Layout& layout,const std::vector<PaintStamp>& paint={});
 
   // Asynchronous, for the editor: Begin starts that work on the worker
   // threads and returns at once (false if a build is still running). Poll
   // applies a finished build and returns true; until then Chunks() keeps the
   // previous result.
-  bool Begin(const Layout& layout);
+  // A preview uses the same workers but never replaces the published field,
+  // chunk map, cache, collision, or change list. Empty meshes hide old chunks.
+  struct Preview {
+    std::vector<ChunkKey> keys;
+    std::vector<ChunkMesh> meshes;
+    bool full=false;
+    std::string error;
+  };
+  bool Begin(const Layout& layout,bool preview=false,const std::vector<PaintStamp>& paint={});
+  bool PollPreview(Preview& output);
+  bool Previewing() const;
   bool Busy() const { return job_ != nullptr; }
   bool Poll();
   const RegenStats& LastStats() const { return lastStats_; }
@@ -121,9 +140,12 @@ public:
   // Keep raw meshes, locked vertices and brick boxes (for the debug view).
   // Takes effect from the next build.
   void SetKeepDebug(bool keep);
+  // Offline region cook also bounds legacy chamber-only layouts.
+  void RequireTerrainBudget() { boundAll_ = true; }
   bool KeepDebug() const { return keepDebug_; }
 
   const ChunkMap& Chunks() const { return chunks_; }
+  const std::vector<PaintStamp>& PublishedPaint() const { return previousPaint_; }
   // Chunks rebuilt or removed by the last applied build (for re-upload).
   const std::vector<ChunkKey>& Changed() const { return changed_; }
 
@@ -142,13 +164,18 @@ private:
   ChunkMap chunks_;
   std::vector<ChunkKey> changed_;
   std::unordered_map<uint32_t, ElementState> elements_;
+  // Base candidate shell only. An interactive sculpt update can keep
+  // this bounded schedule without remeasuring every mountain column.
+  std::vector<ChunkKey> sourceCandidates_;
   std::string paramsJson_;
+  std::vector<PaintStamp> previousPaint_;
   std::string error_;
   RegenStats lastStats_;
   std::vector<Aabb> dirtyBounds_;
   bool fullBuild_ = true;
   std::shared_ptr<const CaveSdf> lastSdf_;
   bool keepDebug_ = false;
+  bool boundAll_ = false;
 };
 
 }  // namespace cave::carver

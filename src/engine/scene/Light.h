@@ -15,13 +15,10 @@ namespace cave {
 enum class LightType { Point, Spot };
 BOOST_DESCRIBE_ENUM(LightType, Point, Spot)
 
-struct Light {
-  uint32_t id = 0;
-  std::string name = "Light";
-  bool enabled = true;
-  LightType type = LightType::Point;
-  glm::vec3 position{0.0f, 2.0f, 0.0f};
-  glm::vec3 rotationDeg{-90.0f, 0.0f, 0.0f};  // spot direction = rotation * -Z
+// Shared by level lights and attached lights. Only placement, activation
+// and the saved names of the type and transform differ between owners.
+struct LightSettings {
+  static constexpr float maxSpotAngle=175.f;
   Color3 color{{1.0f, 0.85f, 0.6f}};
   float intensity = 20.0f;   // luminous intensity, roughly candela
   float range = 12.0f;       // metres; light fades to zero here
@@ -31,7 +28,17 @@ struct Light {
   float fogScattering = 1.f;
   float emitterRadius = 0.05f;  // metres, for contact-hardening local shadows
   float spotSoftness = 0.3f;  // 0 hard edge .. 1 fully soft
+  bool heightFieldShadows = false;  // Fine surface relief, independent of shadow maps.
 };
-BOOST_DESCRIBE_STRUCT(Light, (), (id, name, enabled, type, position, rotationDeg, color, intensity, range, spotAngleDeg, spotSoftness, castShadows, emitterRadius, lightsFog, fogScattering))
+
+struct Light : LightSettings {
+  uint32_t id = 0;
+  std::string name = "Light";
+  bool enabled = true;
+  LightType type = LightType::Point;
+  glm::vec3 position{0.0f, 2.0f, 0.0f};
+  glm::vec3 rotationDeg{-90.0f, 0.0f, 0.0f};  // spot direction = rotation * -Z
+};
+BOOST_DESCRIBE_STRUCT(Light, (), (id, name, enabled, type, position, rotationDeg, color, intensity, range, spotAngleDeg, spotSoftness, castShadows, emitterRadius, lightsFog, fogScattering, heightFieldShadows))
 
 }  // namespace cave

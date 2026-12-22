@@ -1,6 +1,8 @@
 #pragma once
 
 #include <carver/Shapes.h>
+#include <carver/SculptStack.h>
+#include <carver/MountainField.h>
 #include <FastNoiseLite.h>
 
 namespace cave::carver {
@@ -20,6 +22,7 @@ public:
     ShapeFrame frame;
     TerrainSettings settings;
     Aabb bounds;
+    // Land XZ and rim cuts use Domain coordinates. Path points are world-space.
     std::vector<glm::vec3> points;
     std::vector<glm::vec2> outline;
     struct RimCut {
@@ -31,8 +34,15 @@ public:
     std::vector<Span> spans;
     std::vector<Aabb> groups;
     FastNoiseLite noise;
+    MountainField mountain;
+    glm::mat2 toDomain{1};
+    glm::vec2 planOrigin{0},sourceOrigin{0};
+    glm::vec2 Domain(glm::vec2 p) const {
+      return settings.domainLocked ? sourceOrigin+toDomain*(p-planOrigin) : p;
+    }
     bool flat = true;
     float rim = 0;
+    float strength = 1.f;
     float Top(glm::vec2 q) const;
     float Rock(glm::vec3 p) const;
     float Tread(glm::vec3 p) const;
@@ -41,13 +51,14 @@ public:
   explicit TerrainField(const Layout& layout);
   const std::vector<Form>& Forms() const { return forms_; }
   const Form* Find(uint32_t id) const;
-  float Land(glm::vec3 p, uint32_t* owner = nullptr) const;
-  float SolidPaths(glm::vec3 p, uint32_t* owner = nullptr) const;
+  float Land(glm::vec3 p, uint32_t* owner = nullptr, SculptRead edits = {}) const;
+  float SolidPaths(glm::vec3 p, uint32_t* owner = nullptr, SculptRead edits = {}) const;
   bool HasLandmass() const { return lands_ != 0; }
   bool HasSolidPaths() const { return solids_; }
-  float Grade(glm::vec3 p, float rock, uint32_t* owner = nullptr) const;
-  float ReferenceHeight(glm::vec3 p) const;
+  float Grade(glm::vec3 p, float rock, uint32_t* owner = nullptr, SculptRead edits = {}) const;
+  float ReferenceHeight(glm::vec3 p, uint32_t support = 0) const;
   bool HasMaterials() const { return materials_; }
+  static constexpr size_t spanGroupSize=12;
   static constexpr size_t maxPoints = 128;
   static constexpr size_t maxTotalPoints = 1024;
   static constexpr size_t maxForms = 64;

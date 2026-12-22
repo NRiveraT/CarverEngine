@@ -5,6 +5,14 @@
 //            [--hide-ui] [--offscreen] [--camera x,y,z,yawDeg,pitchDeg]
 //            [--carver-drag-bench N] [--carver-debug bounds,tint,wire,raw,locked,bricks]
 #include <engine/App.h>
+#include <carver/LevelFiles.h>
+#include <carver/WorldCheck.h>
+#include <carver/CaveMesh.h>
+#include <game/Gameplay.h>
+#include <game/ModelDependencies.h>
+#include <carver/RegionCook.h>
+#include <runtime/RegionPlayer.h>
+#include <carver/Layout.h>
 #include <engine/Paths.h>
 
 #ifdef CAVE_TOOLS
@@ -17,6 +25,7 @@
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_messagebox.h>
 
 #include "AutomationGuard.h"
 #include <charconv>
@@ -52,9 +61,11 @@ static void SaveRecovery(const std::filesystem::path& root, const cave::App& app
 int main(int argc, char** argv)
 {
   cave::AppOptions options;
+  bool cookRegions=false, checkWorld=false, streamRegions=false;
   bool checkLaptop=false, checkLocalFog=false;
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--play")) options.startInPlay = true;
+    else if (!std::strcmp(argv[i], "--check-world")) checkWorld=true;
     else if (!std::strcmp(argv[i], "--gpu-debug")) options.gpuDebug = true;
     else if (!std::strcmp(argv[i], "--no-vsync")) options.noVsync = true;
     else if (!std::strcmp(argv[i], "--hide-ui")) options.hideUi = true;
@@ -72,6 +83,8 @@ int main(int argc, char** argv)
         options.cameraYawPitch = {c[3], c[4]};
       }
     }
+    else if (!std::strcmp(argv[i], "--cook-regions")) cookRegions=true;
+    else if (!std::strcmp(argv[i], "--stream-regions")) streamRegions=true;
     else if (!std::strcmp(argv[i], "--check-laptop")) checkLaptop=true;
     else if (!std::strcmp(argv[i], "--check-local-fog")) checkLocalFog=true;
     else if (!std::strcmp(argv[i], "--static-probe-gi")) options.staticProbeGI=true;
@@ -131,6 +144,13 @@ int main(int argc, char** argv)
     else options.scenePath = argv[i];
   }
 
+  if (cookRegions && checkWorld) return 2;
+  if (streamRegions) {
+    if (cookRegions || checkWorld || options.tileCheck>=0 || options.staticProbeGI) return 2;
+    options.startInPlay=true;
+  }
+  if ((cookRegions || checkWorld) && (options.offscreen || options.startInPlay || options.exitAfterFrames ||
+      options.tileCheck>=0 || !options.screenshotPath.empty())) return 2;
   if(options.probeCache && (!options.staticProbeGI || options.tileCheck<0)) return 2;
   if(!options.compareCost.empty() && (!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters)) return 2;
   if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
@@ -164,17 +184,120 @@ int main(int argc, char** argv)
     options.carverPath.resize(options.carverPath.size() - sceneSuffix.size());
   options.carverPath += ".carver.json";
 
+  // Read the two documents under one recovery guard. A bad authored level
+  // must never silently turn into a default scene that Ctrl+S can overwrite.
+  cave::Scene initialScene;
+  cave::carver::Layout initialLayout;
+  std::string levelMessage;
+  if (checkWorld) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(options.scenePath,ec) || !std::filesystem::is_regular_file(options.carverPath,ec)) {
+      std::fprintf(stderr,"World check needs a saved scene and matching Carver layout.\n");
+      return 2;
+    }
+  }
+  const cave::carver::LevelFiles levelFiles{options.scenePath, options.carverPath};
+  if (!levelFiles.Load(initialScene, initialLayout, levelMessage, true)) {
+    std::fprintf(stderr, "Cannot open level: %s\n", levelMessage.c_str());
+    if (!options.offscreen && !options.exitAfterFrames && !checkWorld && !cookRegions)
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot open level", levelMessage.c_str(), nullptr);
+    return 1;
+  }
+  if (!levelMessage.empty()) SDL_Log("%s", levelMessage.c_str());
+  if (cookRegions) {
+    std::error_code ec;
+    if (!levelMessage.empty() || !std::filesystem::is_regular_file(options.scenePath,ec) ||
+        !std::filesystem::is_regular_file(options.carverPath,ec)) {
+      std::fprintf(stderr, "Save a complete scene and Carver layout before cooking regions.\n");
+      return 6;
+    }
+    std::string report;
+    const bool cooked = cave::carver::RegionCook::Cook(options.scenePath+".regions",
+                                                      initialLayout,initialScene.rockPaint,report,&initialScene);
+    std::fprintf(cooked ? stdout : stderr, "%s\n", report.c_str());
+    return cooked ? 0 : 6;
+  }
+
+  if (checkWorld) {
+    try {
+      if (!levelMessage.empty()) {
+        std::fprintf(stderr,"Save a complete level before checking it.\n");
+        return 5;
+      }
+      cave::ActorAsset player;
+      std::string error;
+      if (!cave::LoadPlayerAsset(options.playerPath,player,error)) {
+        std::fprintf(stderr,"Cannot read the player asset. %s\n",error.c_str());
+        return 5;
+      }
+      if (initialScene.actors.size()>cave::ActorWorld::kMaxActors) {
+        std::fprintf(stderr,"Actor placement limit exceeded.\n");
+        return 5;
+      }
+      int errors=0, warnings=0;
+      auto actorError=[&](const std::string& message) {
+        ++errors;
+        std::fprintf(stderr,"Error %s\n",message.c_str());
+      };
+      std::vector<cave::ActorAsset> actors;
+      for (const auto& issue:cave::LoadObjectActors(options.playerPath,initialScene,player,actors))
+        actorError(issue);
+      const auto dependency=cave::ModelDependencies::Resolve(initialScene,player,actors,{},true);
+      if (!dependency.empty()) actorError(dependency);
+      for (const auto& issue:cave::ValidateActors(initialScene,actors,&player)) actorError(issue.Text());
+      const auto dims=cave::PlayerDimsOf(player);
+      cave::carver::CaveMesher mesher;
+      mesher.RequireTerrainBudget();
+      mesher.Update(initialLayout,initialScene.rockPaint);
+      const auto sdf=mesher.LastSdf();
+      if (!mesher.Error().empty() || !sdf) {
+        std::fprintf(stderr,"Cannot check terrain. %s\n",mesher.Error().c_str());
+        return 5;
+      }
+      auto show=[&](const auto& issues) {
+        for (const auto& i:issues) {
+          using S=cave::carver::Severity;
+          if (i.severity==S::Info) continue;
+          if (i.severity==S::Error) ++errors; else ++warnings;
+          std::fprintf(stderr,"%s (%.2f, %.2f, %.2f) %s\n",i.severity==S::Error?"Error":"Warning",
+                       i.pos.x,i.pos.y,i.pos.z,i.text.c_str());
+        }
+      };
+      show(cave::carver::CheckWorld(initialScene,initialLayout,sdf.get(),dims,&mesher.Chunks()));
+      if (!initialLayout.chambers.empty() || !initialLayout.passages.empty())
+        show(cave::carver::RunChecks({initialLayout,sdf,dims,initialScene.playerStart,{}}).issues);
+      std::fprintf(stdout,"World check completed with %d errors and %d warnings across %zu terrain chunks.\n",
+                   errors,warnings,mesher.Chunks().size());
+      return errors?5:0;
+    } catch (const std::exception& e) {
+      std::fprintf(stderr,"World check failed. %s\n",e.what());
+      return 5;
+    }
+  }
+
   std::unique_ptr<cave::ToolLayer> tools;
+  std::unique_ptr<cave::RuntimeTerrain> terrain;
+  if (streamRegions) {
+    if (!levelMessage.empty()) {
+      std::fprintf(stderr,"Save the recovered level and cook its terrain before streaming.\n");
+      return 6;
+    }
+    terrain=cave::MakeRegionPlayer(std::move(initialLayout));
+  }
 #ifdef CAVE_TOOLS
-  auto stack = std::make_unique<cave::ToolStack>();
-  auto carver = std::make_unique<cave::CarverEditor>();
-  auto live = std::make_unique<cave::LiveEditor>(*carver);
-  const auto* recoverySource = carver.get();
-  stack->Add(std::move(carver));  // first: its handles get clicks first
-  auto actors=std::make_unique<cave::PlayerEditor>(*live);
-  stack->Add(std::move(live));
-  stack->Add(std::move(actors));  // the Player window
-  tools = std::move(stack);
+  const cave::CarverEditor* recoverySource=nullptr;
+  if (!streamRegions) {
+    auto stack = std::make_unique<cave::ToolStack>();
+    auto carver = std::make_unique<cave::CarverEditor>();
+    carver->InitialLayout(std::move(initialLayout), std::move(levelMessage));
+    auto live = std::make_unique<cave::LiveEditor>(*carver);
+    recoverySource = carver.get();
+    stack->Add(std::move(carver));  // first: its handles get clicks first
+    auto actors=std::make_unique<cave::PlayerEditor>(*live);
+    stack->Add(std::move(live));
+    stack->Add(std::move(actors));  // the Player window
+    tools = std::move(stack);
+  }
 #endif
 
   cave::App app;
@@ -190,7 +313,7 @@ int main(int argc, char** argv)
     SDL_Log("Warning: %s holds levels saved by a run from the build folder. They are not loaded; "
             "Cave uses %s.", app.strayLevels.c_str(), (root / "levels").string().c_str());
   }
-  if (!app.Init(options, std::move(tools))) {
+  if (!app.Init(options, std::move(tools), std::move(initialScene), std::move(terrain))) {
     app.Shutdown();
     return 1;
   }
@@ -207,7 +330,7 @@ int main(int argc, char** argv)
     const std::string reason = guardError.empty() ? SDL_GetError() : guardError;
     SDL_Log("Rendering stopped: %s", reason.c_str());
 #ifdef CAVE_TOOLS
-    if (!options.exitAfterFrames) SaveRecovery(root, app, *recoverySource, reason);
+    if (recoverySource && !options.exitAfterFrames) SaveRecovery(root, app, *recoverySource, reason);
 #endif
   }
   app.Shutdown();

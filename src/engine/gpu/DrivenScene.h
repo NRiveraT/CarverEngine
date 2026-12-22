@@ -138,10 +138,10 @@ struct DrivenScene {
   bool Init(Gpu& gpu);
   bool Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame);
   void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-            const SDL_GPUViewport& viewport,float scale,bool useDepth);
+            const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell=false);
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);
   void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count);
   SceneSpan Span(const DrawItem& item) const;
-  int ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp);
+  int ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell);
 };
 } // namespace cave

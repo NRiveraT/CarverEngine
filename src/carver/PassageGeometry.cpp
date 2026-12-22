@@ -44,48 +44,7 @@ std::vector<CenterlineSample> SampleCenterline(const std::vector<PassagePoint>& 
       S.push_back(smp);
     }
   }
-  // Distances, tangents, then rotation-minimising frames by double reflection
-  // (Wang et al. 2008), starting with the up vector level across the passage.
-  for (size_t k = 1; k < S.size(); ++k) S[k].dist = S[k - 1].dist + glm::distance(S[k - 1].p, S[k].p);
-  for (size_t k = 0; k < S.size(); ++k) {
-    const glm::vec3 a = S[k > 0 ? k - 1 : 0].p, b = S[std::min(k + 1, S.size() - 1)].p;
-    const glm::vec3 d = b - a;
-    S[k].t = glm::length(d) > 1e-6f ? glm::normalize(d) : glm::vec3(1, 0, 0);
-  }
-  glm::vec3 up0 = glm::vec3(0, 1, 0) - S[0].t * glm::dot(glm::vec3(0, 1, 0), S[0].t);
-  if (glm::length(up0) < 1e-3f) up0 = glm::vec3(1, 0, 0) - S[0].t * S[0].t.x;
-  S[0].n = glm::normalize(up0);
-  for (size_t k = 0; k + 1 < S.size(); ++k) {
-    const glm::vec3 v1 = S[k + 1].p - S[k].p;
-    const float c1 = glm::dot(v1, v1);
-    if (c1 < 1e-10f) {
-      S[k + 1].n = S[k].n;
-      continue;
-    }
-    const glm::vec3 rL = S[k].n - (2.0f / c1) * glm::dot(v1, S[k].n) * v1;
-    const glm::vec3 tL = S[k].t - (2.0f / c1) * glm::dot(v1, S[k].t) * v1;
-    const glm::vec3 v2 = S[k + 1].t - tL;
-    const float c2 = glm::dot(v2, v2);
-    S[k + 1].n = glm::normalize(c2 < 1e-10f ? rL : rL - (2.0f / c2) * glm::dot(v2, rL) * v2);
-  }
-  // Keep the floor level across the passage: up follows the path's pitch but
-  // never rolls. A rotation-minimising frame alone accumulates roll on a path
-  // that both turns and climbs (measured: about 10 degrees by the far end,
-  // tilting the floor 13 cm into the chamber floor). Only where the path is
-  // close to vertical (a shaft), where "level across" means nothing, the
-  // rotation-minimising frame is kept.
-  const glm::vec3 worldUp(0, 1, 0);
-  for (CenterlineSample& smp : S) {
-    const glm::vec3 side = glm::cross(smp.t, worldUp);
-    const float w = glm::smoothstep(0.1f, 0.3f, glm::length(side));
-    if (w > 0.0f) {
-      const glm::vec3 level = glm::normalize(glm::cross(glm::normalize(side), smp.t));  // up, pitched with the path
-      glm::vec3 n = glm::mix(smp.n, level, w);
-      n -= smp.t * glm::dot(n, smp.t);
-      smp.n = glm::normalize(n);
-    }
-    smp.b = glm::normalize(glm::cross(smp.t, smp.n));
-  }
+  SplineFrames(S);
   return S;
 }
 
