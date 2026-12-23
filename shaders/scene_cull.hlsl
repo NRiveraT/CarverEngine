@@ -12,10 +12,14 @@ struct Record {
 [[vk::binding(1,1)]] RWStructuredBuffer<uint> ids : register(u1,space1);
 // One command per record, never grouped, with first_instance = slot. Whole
 // ranges of these go to a single indirect call for depth and shadows.
+// After the views: the camera's late commands, then one visibility word per
+// slot kept from the last frame. Stale words only move a draw between the two
+// depth passes, so slots may change owner freely.
+static const uint lateView=9,seenAt=(lateView+1)*4096*5;
 [[vk::binding(2,1)]] RWStructuredBuffer<uint> multi : register(u2,space1);
 [[vk::binding(0,2)]] cbuffer Camera : register(b0,space2) {
   float4x4 vp;
-  uint4 control; // count, view, use depth, camera LOD or shadow shell
+  uint4 control; // count, view, 1 use depth or 2 draw last frame's survivors first, camera LOD or shadow shell
   float4 screen; // dimensions, projection scale, pixel threshold
 };
 
@@ -35,7 +39,7 @@ bool acceptParent(uint index) {
 bool visible(uint index,out bool coarse) {
   float3 a=scene[index].lo.xyz,b=scene[index].hi.xyz;
   coarse=false;
-  if(!control.z && scene[index].hi.w>0) {
+  if(control.z!=1 && scene[index].hi.w>0) {
     bool parent=scene[index].hi.w>1;
     // Unmapped baked surfaces still need the original projection planes.
     // The entire hierarchy shares this decision, including in the prepass.
@@ -67,7 +71,7 @@ bool visible(uint index,out bool coarse) {
   if(crossing) return true;
   if(any(low>1.0001)||any(high< -1.0001)) return false;
   if(control.y!=0) return true;
-  if(!control.z) return true;
+  if(control.z!=1) return true;
   float2 l=(float2(low.x,-high.y)*.5+.5)*screen.xy-2;
   float2 h=(float2(high.x,-low.y)*.5+.5)*screen.xy+2;
   if(any(l<0)||any(h>=screen.xy)) return true;
@@ -89,16 +93,34 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint at=(control.y*4096+slot)*5;
   // Current-frame depth was produced by these exact commands. Keep the
   // selected index range and remap. HiZ can only suppress a live cluster.
-  if(control.z && scene[slot].hi.w>0) {
+  uint late=(lateView*4096+slot)*5;
+  if(control.z==1 && scene[slot].hi.w>0) {
     bool unused;
-    if((args[at+1]|multi[at+1])!=0 && !visible(slot,unused)) args[at+1]=multi[at+1]=0;
+    bool keep=(args[at+1]|multi[at+1]|multi[late+1])!=0 && visible(slot,unused);
+    if(!keep) args[at+1]=0;
+    multi[at+1]=keep?1:0;
+    if(!keep) multi[late+1]=0;
+    multi[seenAt+slot]=keep?1:0;
     return;
   }
   bool low;
   bool shown=visible(slot,low);
   uint4 span=scene[slot].draw;
   multi[at]=low?span.w:span.y;
-  multi[at+1]=shown?1:0;
+  if(control.y) multi[at+1]=shown?1:0;
+  else if(control.z==1) {
+    multi[at+1]=shown?1:0;
+    if(!shown) multi[late+1]=0;
+    multi[seenAt+slot]=shown?1:0;
+  } else {
+    bool wait=control.z==2 && shown && multi[seenAt+slot]!=1;
+    multi[at+1]=shown && !wait?1:0;
+    multi[late]=low?span.w:span.y;
+    multi[late+1]=wait?1:0;
+    multi[late+2]=low?span.z:span.x;
+    multi[late+3]=0;
+    multi[late+4]=slot;
+  }
   multi[at+2]=low?span.z:span.x;
   multi[at+3]=0;
   multi[at+4]=slot;

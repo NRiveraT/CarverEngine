@@ -100,6 +100,40 @@ int main(int argc, char** argv)
       }
       options.vulkan=name=="vulkan";
     }
+    else if (!std::strcmp(argv[i], "--aa") && i + 1 < argc) {
+      const std::string name=argv[++i];
+      const char* modes[]={"off","1x","t2x","filmic"};
+      options.antialias=int(std::find(modes,modes+4,name)-modes);
+      if (options.antialias>3) {
+        std::fprintf(stderr,"--aa is off, 1x, t2x or filmic\n");
+        return 2;
+      }
+    }
+    else if (!std::strcmp(argv[i], "--auto-exposure")) options.autoExposure = true;
+    else if (!std::strcmp(argv[i], "--contact") && i + 1 < argc) {
+      const std::string text=argv[++i];
+      if (text!="on" && text!="off") {
+        std::fprintf(stderr,"--contact is on or off\n");
+        return 2;
+      }
+      options.contactShadows=text=="on";
+    }
+    else if (!std::strcmp(argv[i], "--ao") && i + 1 < argc) {
+      const char* text=argv[++i];
+      if (text[0]<'0' || text[0]>'2' || text[1]) {
+        std::fprintf(stderr,"--ao is 0 (off), 1 (half resolution) or 2 (full)\n");
+        return 2;
+      }
+      options.ambientOcclusion=text[0]-'0';
+    }
+    else if (!std::strcmp(argv[i], "--anisotropy") && i + 1 < argc) {
+      const char* text=argv[++i];
+      const auto r=std::from_chars(text,text+std::strlen(text),options.anisotropy);
+      if (r.ec!=std::errc{} || *r.ptr || options.anisotropy<1 || options.anisotropy>16) {
+        std::fprintf(stderr,"--anisotropy is 1 to 16\n");
+        return 2;
+      }
+    }
     else if (!std::strcmp(argv[i], "--no-vsync")) options.noVsync = true;
     else if (!std::strcmp(argv[i], "--hide-ui")) options.hideUi = true;
     else if (!std::strcmp(argv[i], "--offscreen")) options.offscreen = true;
@@ -138,7 +172,7 @@ int main(int argc, char** argv)
       const auto& feature=options.compareCost;
       if(feature!="gather" && feature!="local" && feature!="fog" && feature!="hiz" &&
          feature!="lod" && feature!="surface-lights" && feature!="fog-lights" &&
-         feature!="shadow-filter" && feature!="height-shadows" && feature!="ssr" && feature!="probe-shader" && feature!="lit-shader" && feature!="multidraw") return 2;
+         feature!="shadow-filter" && feature!="height-shadows" && feature!="ssr" && feature!="probe-shader" && feature!="lit-shader" && feature!="multidraw" && feature!="two-phase" && feature!="anisotropy" && feature!="occlusion" && feature!="contact") return 2;
     }
     else if (!std::strcmp(argv[i],"--probe-rays") || !std::strcmp(argv[i],"--probe-bounces") ||
              !std::strcmp(argv[i],"--probe-spacing-cm")) {
@@ -209,7 +243,7 @@ int main(int argc, char** argv)
       if(options.compareCost=="probe-shader" && !options.ReadOnlyProbes()) return 2;
     } else if(!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters ||
               options.compareCost=="shadow-filter" || options.compareCost=="height-shadows" ||
-              options.compareCost=="ssr" || options.compareCost=="probe-shader" || options.compareCost=="lit-shader" || options.compareCost=="multidraw") return 2;
+              options.compareCost=="ssr" || options.compareCost=="probe-shader" || options.compareCost=="lit-shader" || options.compareCost=="multidraw" || options.compareCost=="two-phase" || options.compareCost=="anisotropy" || options.compareCost=="occlusion" || options.compareCost=="contact") return 2;
   }
   if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
      options.tileCheck!=7 && options.tileCheck!=8 && options.tileCheck!=9 && options.tileCheck!=12 && options.tileCheck!=17) return 2;
@@ -386,6 +420,7 @@ int main(int argc, char** argv)
   // Use the same preset and Lit inspection as the editor. Only available
   // to finite, supervised offscreen checks. Probe cache writes are opt-in.
   if(checkLaptop) app.renderer.quality=cave::RenderQuality::Laptop();
+  if(options.tileCheck>=0) app.renderer.quality.antialias=0,app.renderer.quality.anisotropy=1,app.renderer.quality.ambientOcclusion=0,app.renderer.quality.contactShadows=false; // these checks compare exact pixels
   if(checkLocalFog) app.view.mode=cave::ViewMode::FogLocal;
   app.Run();
   if(checkLocalFog && (!app.renderer.fogDispatched || app.renderer.fogView!=3))
@@ -400,7 +435,7 @@ int main(int argc, char** argv)
     const auto& path=app.renderer.driven.stats;
     SDL_Log("Draws %u, triangles %llu, clusters %u, GPU visibility %d, GPU light grid %d, %s",
             s.drawCalls,static_cast<unsigned long long>(s.triangles),path.clusters,int(path.cameraActive),int(path.lights),path.status);
-    SDL_Log("Multidraw calls %u for %u records, shadow draws %u",path.multidraws,path.multidrawSlots,s.shadowDrawCalls);
+    SDL_Log("Multidraw calls %u for %u records, shadow draws %u, two-phase depth %d",path.multidraws,path.multidrawSlots,s.shadowDrawCalls,int(path.twoPhase));
     SDL_Log("Resident GI %d, reflection probes %d, sky %d, specialized batches %u",
             int(app.renderer.SurfaceReady()),int(app.renderer.ProbesResident()),int(bool(app.skyVolume)),s.probeLitBatches);
     if (options.compareCost=="probe-shader" && !s.probeLitBatches) {
@@ -421,6 +456,8 @@ int main(int argc, char** argv)
         app.tileCheckFailed=true;
       }
     }
+    SDL_Log("SMAA mode %d, %u moving draws, %u deforming",s.antialias,s.movers,s.deforming);
+    if (s.antialiasWarning) SDL_Log("%s",s.antialiasWarning);
     if (s.upscaleWarning) SDL_Log("%s",s.upscaleWarning);
     if (s.screenFogWarning) SDL_Log("%s",s.screenFogWarning);
     const auto& report=app.renderer.gpuTimers.Latest();

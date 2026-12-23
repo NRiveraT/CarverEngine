@@ -112,7 +112,7 @@ static void FsrDraw(SDL_GPUCommandBuffer* cmd,SDL_GPURenderPass* pass,SDL_GPUGra
   SDL_DrawGPUPrimitives(pass,3,1,0,0);
 }
 
-bool Renderer::Upscale(SDL_GPUCommandBuffer* cmd,PostParams params,const SDL_GPUViewport& display)
+bool Renderer::Upscale(SDL_GPUCommandBuffer* cmd,PostParams params,const SDL_GPUViewport& display,SDL_GPUTexture* antialiased)
 {
   auto begin=[&](SDL_GPUTexture* texture,glm::ivec2 size) {
     SDL_GPUColorTargetInfo color{};
@@ -126,15 +126,18 @@ bool Renderer::Upscale(SDL_GPUCommandBuffer* cmd,PostParams params,const SDL_GPU
     }
     return pass;
   };
-  auto* pass=begin(fsr_.input,stats_.renderSize);
-  if (!pass) return false;
-  params.settings.z=-1; // defer the final dither until after sharpening
-  DrawPost(cmd,pass,fsr_.tone,sceneColor_,params.grade.w>0 ? bloom_[0] : sceneColor_,skySampler_,params);
-  SDL_EndGPURenderPass(pass);
-  gpuTimers.EndPass("Display");
+  SDL_GPURenderPass* pass=nullptr;
+  if (!antialiased) {
+    pass=begin(fsr_.input,stats_.renderSize);
+    if (!pass) return false;
+    params.settings.z=-1; // defer the final dither until after sharpening
+    DrawPost(cmd,pass,fsr_.tone,sceneColor_,params.grade.w>0 ? bloom_[0] : sceneColor_,skySampler_,params);
+    SDL_EndGPURenderPass(pass);
+    gpuTimers.EndPass("Display");
+  }
   pass=begin(fsr_.output,stats_.displaySize);
   if (!pass) return false;
-  FsrDraw(cmd,pass,fsr_.easu,fsr_.input,skySampler_,stats_.renderSize,fsr_.inputSize,display,0,false);
+  FsrDraw(cmd,pass,fsr_.easu,antialiased ? antialiased : fsr_.input,skySampler_,stats_.renderSize,fsr_.inputSize,display,0,false);
   SDL_EndGPURenderPass(pass);
   gpuTimers.EndPass("FSR 1 EASU");
   return true;

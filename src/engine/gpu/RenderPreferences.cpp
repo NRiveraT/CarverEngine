@@ -8,7 +8,7 @@
 
 namespace cave {
 BOOST_DESCRIBE_STRUCT(RenderQuality,(),(divisor,maxSteps,croppedGlass,nearSun,coloredSun,detail,detailPages,
-    occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA))
+    occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA,antialias,anisotropy,ambientOcclusion,contactShadows))
 BOOST_DESCRIBE_STRUCT(RenderPathQuality,(),(camera,hiz,lod,shadows,lights,error,fastPCSS,useBounds,importedClusters))
 BOOST_DESCRIBE_STRUCT(LocalLightDistances,(),(lightEnd,shadowEnd,fade))
 BOOST_DESCRIBE_STRUCT(RenderScale,(),(mode,percent,sharpness))
@@ -42,6 +42,7 @@ std::string RenderPreferences::Serialize() const {
 
 RenderPreferences RenderPreferences::Parse(std::string_view text) {
   RenderPreferences result;
+  bool choseAntialias=false,choseAnisotropy=false,choseOcclusion=false,choseContact=false;
   const auto first=text.find_first_not_of(" \t\r\n");
   if (first==text.npos || text.size()>maxPreferenceBytes) return {};
   if (text[first]=='{') {
@@ -49,6 +50,12 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
       auto doc=json::parse(text);
       if (doc.value("version",0)!=1) return {};
       doc.get_to(result);
+      if (doc.contains("quality")) {
+        choseAntialias=doc["quality"].contains("antialias");
+        choseAnisotropy=doc["quality"].contains("anisotropy");
+        choseOcclusion=doc["quality"].contains("ambientOcclusion");
+        choseContact=doc["quality"].contains("contactShadows");
+      }
     } catch (const json::exception&) {return {};}
   } else {
     // Import the old space-separated quality file without changing it.
@@ -66,6 +73,14 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
         if (version>=27 && !(input>>p.importedClusters)) return {};
       }
     }
+  }
+  // Settings saved before these choices existed. Short, coarse fog marks the
+  // Laptop preset, which must not wake up with the heaviest modes.
+  if (const auto laptop=RenderQuality::Laptop(); result.quality.divisor>=laptop.divisor && result.quality.maxSteps<=laptop.maxSteps) {
+    if (!choseAntialias) result.quality.antialias=laptop.antialias;
+    if (!choseAnisotropy) result.quality.anisotropy=laptop.anisotropy;
+    if (!choseOcclusion) result.quality.ambientOcclusion=laptop.ambientOcclusion;
+    if (!choseContact) result.quality.contactShadows=laptop.contactShadows;
   }
   result.Sanitize();
   return result;

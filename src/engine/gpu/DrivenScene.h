@@ -15,6 +15,10 @@ struct DrivenSettings : RenderPathQuality {
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
   bool showTiles=false;
   bool multidraw=true;
+  // Depth for what the last frame saw, then a depth hierarchy, then depth for
+  // only what that uncovers. Off: the whole depth pass costs 0.05 ms on an RTX
+  // 4070 SUPER, so there was nothing to win in BobOmb or Sponza.
+  bool twoPhase=false;
   // Camera and world-space grids have fixed record budgets. Only the
   // screen-depth hierarchy indexes a viewport-sized set of cells.
   static bool FitsPyramid(float w,float h) {return w>0 && h>0 && w<=3840 && h<=2160;}
@@ -29,6 +33,7 @@ struct DrivenStats {
   unsigned terrainSplits=0, drawnRanges=0, partial=0, noClusters=0, transformed=0, excluded=0, batched=0;
   unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,parents=0;
   unsigned multidraws=0,multidrawSlots=0;
+  bool twoPhase=false;
   unsigned lamps=0,points=0,spots=0,distanceCulled=0,shadowsCulled=0;
   const char* status="CPU reference";
 };
@@ -98,7 +103,8 @@ struct SceneTable {
   static constexpr unsigned linked=1, keepLeaves=2;
   // Both indirect and direct draws use vertex_offset=0. Packed pages
   // rebase their indices at upload, including for local vertex zero.
-  static constexpr unsigned vertexBias=16385;
+  // terrain_vertex.hlsli uses the same bias.
+  static constexpr unsigned vertexBias=MeshPoolVertices+1;
   static constexpr unsigned TerrainCode(unsigned base,unsigned pageFirst) {
     return base+vertexBias-pageFirst;
   }
@@ -123,10 +129,10 @@ struct SceneTable {
 struct DrivenScene {
   static constexpr unsigned slots=SceneTable::limit, views=9;
   static constexpr unsigned recordBytes=slots*sizeof(SceneRecord);
-  static constexpr unsigned commandBytes=slots*views*20, idBytes=slots*16*4;
+  static constexpr unsigned commandBytes=slots*views*20, multiBytes=slots*((views+1)*20+4), idBytes=slots*16*4;
   static constexpr unsigned pyramidBytes=(480*272+120*68)*4;
   static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid);
-  static constexpr unsigned total=3*recordBytes+2*commandBytes+idBytes+pyramidBytes+gridBytes;
+  static constexpr unsigned total=3*recordBytes+commandBytes+multiBytes+idBytes+pyramidBytes+gridBytes;
   static_assert(total+ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
   DrivenSettings options;
   // Freeze visibility and LOD only. Rasterization still uses the live camera.
@@ -153,6 +159,9 @@ struct DrivenScene {
     unsigned order=0,members=0; // range in the sorted item list
     unsigned indices=0;
   };
+  // Shared buffers would otherwise put most of a level in one run. A light
+  // face skips whole runs by their bounds, so keep them small enough to miss.
+  static constexpr unsigned runLimit=512;
   std::vector<Run> runs;
   enum : uint8_t {InRun=1,Shell=2,Refined=4};
   std::vector<uint8_t> member; // per draw item
@@ -164,12 +173,13 @@ struct DrivenScene {
   struct Segment {unsigned run,item,first,count;};
   std::vector<Segment> segments;
   unsigned nextView=1;
+  enum Phase : unsigned {Whole,Recull,Early}; // control.z in scene_cull.hlsl
   void Release(Gpu& gpu);
   bool Init(Gpu& gpu);
   bool Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame);
   void Split(); // rebuild segments from the runs and shading
   void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-            const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell=false);
+            const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell=false);
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);
   void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,
               const DistantLightDomain& domain);

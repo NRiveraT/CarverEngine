@@ -2,6 +2,7 @@
 #include <engine/scene/Skeleton.h>
 #include <engine/scene/Model.h>
 #include "StaticLayout.h"
+#include "RangeHeap.h"
 #include "ClusterLod.h"
 
 #include <engine/core/Files.h>
@@ -143,6 +144,7 @@ struct MeshPage {
   size_t* live;
   uint32_t bytes;
   SDL_GPUBuffer *vertices=nullptr,*indices=nullptr;
+  RangeHeap freeVertices,freeIndices; // pool blocks only
   MeshPage(Gpu& owner,size_t& counter,uint32_t size)
     :gpu(&owner),live(&counter),bytes(size) {counter+=size;}
   ~MeshPage() {
@@ -152,8 +154,54 @@ struct MeshPage {
   }
 };
 
+struct MeshSlice {
+  std::shared_ptr<MeshPage> page;
+  uint32_t vertex=0,vertices=0,index=0,indices=0;
+  ~MeshSlice() {
+    page->freeVertices.Give(vertex,vertices);
+    page->freeIndices.Give(index,indices);
+  }
+};
+
+// A freed range can be written again at once. Uploads run on the graphics
+// queue behind a barrier, after every earlier frame has read the old data.
+std::shared_ptr<MeshSlice> Gpu::TakeSlice(uint32_t vertices,uint32_t indices,uint32_t batchVertices,uint32_t batchIndices)
+{
+  const auto take=[&](const std::shared_ptr<MeshPage>& page)->std::shared_ptr<MeshSlice> {
+    const auto v=page->freeVertices.Take(vertices);
+    if (!v) return nullptr;
+    const auto i=page->freeIndices.Take(indices);
+    if (!i) {page->freeVertices.Give(*v,vertices); return nullptr;}
+    auto slice=std::make_shared<MeshSlice>();
+    slice->page=page;
+    slice->vertex=*v; slice->vertices=vertices;
+    slice->index=*i; slice->indices=indices;
+    return slice;
+  };
+  std::erase_if(pool_,[](auto& block) {return block.expired();});
+  for (const auto& block:pool_) if (auto slice=take(block.lock())) return slice;
+  // One block for the rest of this batch, or a small one for later edits.
+  constexpr uint32_t vertexBlock=32*1024,indexBlock=128*1024;
+  for (bool batch:{true,false}) {
+    const uint64_t v=std::max(batch ? batchVertices : vertices,vertexBlock);
+    const uint64_t t=std::max(batch ? batchIndices : indices,indexBlock);
+    const uint64_t bytes=v*sizeof(Vertex)+t*sizeof(uint32_t);
+    // Vertex addresses must stay below the bias in SceneTable::TerrainCode.
+    if (v>MeshPoolVertices || !memory.FitsOptional(bytes+8*MemoryBudget::MiB)) continue;
+    auto page=std::make_shared<MeshPage>(*this,poolBytes_,uint32_t(bytes));
+    page->vertices=CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX,uint32_t(v*sizeof(Vertex)));
+    page->indices=CreateBuffer(SDL_GPU_BUFFERUSAGE_INDEX,uint32_t(t*sizeof(uint32_t)));
+    if (!page->vertices || !page->indices) return nullptr;
+    page->freeVertices=RangeHeap(uint32_t(v));
+    page->freeIndices=RangeHeap(uint32_t(t));
+    pool_.push_back(page);
+    return take(page);
+  }
+  return nullptr;
+}
+
 std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic,const std::vector<uint8_t>& privateIndices,
-                                       std::span<const ClusterLod> imports, std::span<const Object* const> brushes)
+                                       std::span<const ClusterLod> imports, std::span<const Object* const> brushes,bool pooled)
 {
   std::vector<GpuMesh> out(meshes.size());
   if (uploadFailed_) return out;
@@ -175,7 +223,7 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
   }
   if (total == 0) return out;
 
-  StaticLayout layout(meshes,packStatic,packedBytes_,privateIndices);
+  StaticLayout layout(meshes,packStatic && !pooled,packedBytes_,privateIndices);
   SDL_GPUTransferBufferCreateInfo tinfo{};
   tinfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
   tinfo.size = total;
@@ -191,6 +239,23 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     return std::move(out);
   };
   if (!transfer) return fail();
+  if (pooled) {
+    // Anything the pool cannot hold falls back to private buffers.
+    const auto fits=[&](size_t i) {
+      return !meshes[i]->vertices.empty() && !meshes[i]->indices.empty() && (meshes[i]->indices.size()+suffix(i))%3==0;
+    };
+    uint32_t vertices=0,indices=0;
+    for (size_t i=0;i<meshes.size();++i) if (fits(i)) {
+      vertices+=uint32_t(meshes[i]->vertices.size());
+      indices+=uint32_t(meshes[i]->indices.size()+suffix(i));
+    }
+    for (size_t i=0;i<meshes.size();++i) if (fits(i)) {
+      const auto v=uint32_t(meshes[i]->vertices.size()),t=uint32_t(meshes[i]->indices.size()+suffix(i));
+      out[i].slice=TakeSlice(v,t,vertices,indices);
+      vertices-=v;
+      indices-=t;
+    }
+  }
   // Copy every mesh into the transfer buffer, then record the uploads.
   auto* mapped = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device_, transfer, false));
   if (!mapped) return fail();
@@ -205,13 +270,27 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
       CopyBrushVertices(mapped+offset, mesh, *brushes[i]);
     else std::memcpy(mapped + offset, mesh.vertices.data(), vbytes);
     auto* dst=reinterpret_cast<uint32_t*>(mapped+offset+vbytes);
-    if (!layout.parts[i].vSize) std::memcpy(dst,mesh.indices.data(),ibytes);
+    if (const auto& slice=out[i].slice) {
+      const auto rebase=[&](std::span<const uint32_t> from) {
+        for (auto index:from) {
+          if (index>=mesh.vertices.size()) return false;
+          *dst++=index+slice->vertex;
+        }
+        return true;
+      };
+      if (!rebase(mesh.indices) || (suffix(i) && !rebase(imports[i].extra))) {
+        SDL_UnmapGPUTransferBuffer(device_,transfer);
+        SDL_SetError("Pooled index exceeds source mesh bounds");
+        return fail();
+      }
+    }
+    else if (!layout.parts[i].vSize) std::memcpy(dst,mesh.indices.data(),ibytes);
     else if (!layout.Rebase(i,mesh,dst)) {
       SDL_UnmapGPUTransferBuffer(device_,transfer);
       SDL_SetError("Static index exceeds source mesh bounds");
       return fail();
     }
-    if(suffix(i)) std::memcpy(dst+mesh.indices.size(),imports[i].extra.data(),suffix(i)*4);
+    if(suffix(i) && !out[i].slice) std::memcpy(dst+mesh.indices.size(),imports[i].extra.data(),suffix(i)*4);
     offsets[i] = offset;
     offset += vbytes + ibytes + uint32_t(suffix(i)*4);
   }
@@ -231,10 +310,19 @@ std::vector<GpuMesh> Gpu::CreateMeshes(const std::vector<const MeshData*>& meshe
     GpuMesh& m = out[i];
     const uint32_t vbytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
     const uint32_t ibytes = static_cast<uint32_t>((mesh.indices.size()+suffix(i))*sizeof(uint32_t));
-    const auto& part=layout.parts[i];
+    auto part=layout.parts[i];
+    if (m.slice) {
+      part.vStart=m.slice->vertex*uint32_t(sizeof(Vertex));
+      part.iStart=m.slice->index*uint32_t(sizeof(uint32_t));
+    }
     m.pageVertexFirst=part.vStart/sizeof(Vertex);
     m.vertexCount=uint32_t(mesh.vertices.size());
-    if (part.vSize) {
+    if (m.slice) {
+      m.page=m.slice->page;
+      m.vertexBuffer=m.page->vertices;
+      m.indexBuffer=m.page->indices;
+      m.pageFirst=m.slice->index;
+    } else if (part.vSize) {
       if (!part.vStart) {
         m.page=std::make_shared<MeshPage>(*this,packedBytes_,part.vSize+part.iSize);
         m.page->vertices=CreateBuffer(SDL_GPU_BUFFERUSAGE_VERTEX,part.vSize);
@@ -322,6 +410,8 @@ void Gpu::DestroyMesh(GpuMesh& mesh)
   if (mesh.page) {mesh={}; return;}
   if (mesh.skinSource) ReleaseBuffer(mesh.skinSource);
   if (mesh.skinPalette) ReleaseBuffer(mesh.skinPalette);
+  if (mesh.skinPrevious) ReleaseBuffer(mesh.skinPrevious);
+  if (mesh.skinPreviousPalette) ReleaseBuffer(mesh.skinPreviousPalette);
   skinBytes_-=mesh.skinBytes;
   if (mesh.vertexBuffer) ReleaseBuffer(mesh.vertexBuffer);
   if (mesh.indexBuffer) ReleaseBuffer(mesh.indexBuffer);

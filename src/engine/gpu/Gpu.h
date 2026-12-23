@@ -19,12 +19,16 @@ struct SDL_Window;
 namespace cave {
 
 struct ModelAsset;
+// Largest vertex address in a shared mesh buffer.
+constexpr uint32_t MeshPoolVertices=1u<<24;
 struct MeshPage;
+struct MeshSlice;
 struct ClusterRange;
 struct ClusterLod;
 struct GpuMesh {
   // Offsets are in indices. Bounds and face samples stay mesh-local.
   std::shared_ptr<MeshPage> page;
+  std::shared_ptr<MeshSlice> slice; // returns pooled space with the last copy
   uint32_t pageFirst=0;
   uint32_t pageVertexFirst=0,vertexCount=0;
   std::shared_ptr<const std::vector<ClusterRange>> clusters;
@@ -32,6 +36,10 @@ struct GpuMesh {
   SDL_GPUBuffer* indexBuffer = nullptr;
   uint32_t indexCount = 0;
   SDL_GPUBuffer *skinSource=nullptr,*skinPalette=nullptr;
+  // Last frame's vertices, valid when skinFrame is the current frame.
+  SDL_GPUBuffer *skinPrevious=nullptr,*skinPreviousPalette=nullptr;
+  uint64_t skinFrame=UINT64_MAX;
+  std::vector<glm::mat4> skinPose;
   uint32_t skinBytes=0,skinCount=0,skinBones=0;
   float skinRadius=0;
   uint64_t shadowRevision=0;
@@ -50,6 +58,8 @@ struct ShaderResources {
 class Gpu {
 public:
   MemoryBudget memory;
+  uint64_t frame=0;     // rendered frames
+  bool keepPoses=false; // the renderer wants last frame's vertices for motion
   void ReleaseBuffer(SDL_GPUBuffer* buffer);
   bool SetVSync(bool vsync);
   bool VSync() const {return vsync_;}
@@ -72,12 +82,17 @@ public:
   bool DispatchSkin(GpuMesh&,const Skeleton&,const std::vector<glm::mat4>&);
   bool UpdateSkin(GpuMesh& mesh,const std::vector<Vertex>& vertices);
   GpuMesh CreateMesh(const MeshData& mesh);
+  // Pooled meshes share a few large buffers, so one indirect call can draw many
+  // of them. Never pool a mesh whose vertices change after upload.
   // Many meshes in one transfer buffer, one copy pass and one submit.
   std::vector<GpuMesh> CreateMeshes(const std::vector<const MeshData*>& meshes,bool packStatic=false,const std::vector<uint8_t>& privateIndices={},
-                                    std::span<const ClusterLod> imports={}, std::span<const Object* const> brushes={});
+                                    std::span<const ClusterLod> imports={}, std::span<const Object* const> brushes={},bool pooled=false);
   void DestroyMesh(GpuMesh& mesh);
 
 private:
+  std::shared_ptr<MeshSlice> TakeSlice(uint32_t vertices,uint32_t indices,uint32_t batchVertices,uint32_t batchIndices);
+  std::vector<std::weak_ptr<MeshPage>> pool_;
+  size_t poolBytes_=0;
   SDL_GPUGraphicsPipeline* previewPipeline_=nullptr;
   SDL_GPUTexture *previewColor_=nullptr,*previewDepth_=nullptr;
   GpuMesh previewMesh_;

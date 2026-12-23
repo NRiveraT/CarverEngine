@@ -227,6 +227,11 @@ struct AppOptions {
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
   bool startInPlay = false;
   bool gpuDebug = false;
+  bool autoExposure = false; // --auto-exposure, for this run only
+  int contactShadows = -1;   // --contact on|off, -1 keeps the saved setting
+  int ambientOcclusion = -1; // --ao 0..2, -1 keeps the saved setting
+  int anisotropy = 0;   // --anisotropy, 0 keeps the saved setting
+  int antialias = -1;   // --aa, -1 keeps the saved setting
   bool vulkan = false; // --renderer vulkan: Carver's own backend instead of SDL's
   std::string screenshotPath;  // with exitAfterFrames: save the last frame here (.bmp)
   std::string selectName;      // tools: select the object or light with this name at start

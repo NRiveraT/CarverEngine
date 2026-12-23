@@ -68,8 +68,12 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(11,2)]] SamplerState cloudSunSampler : register(s11,space2);
 [[vk::combinedImageSampler]][[vk::binding(12,2)]] Texture2DArray<float4> detailColor : register(t12,space2);
 [[vk::combinedImageSampler]][[vk::binding(12,2)]] SamplerState detailColorSampler : register(s12,space2);
-[[vk::binding(14, 2)]] StructuredBuffer<float2> localRanges : register(t14, space2);
-[[vk::binding(13, 2)]] StructuredBuffer<uint4> lightData : register(t13, space2);
+[[vk::combinedImageSampler]][[vk::binding(13,2)]] Texture2D<float2> occlusionMap : register(t13,space2);
+[[vk::combinedImageSampler]][[vk::binding(13,2)]] SamplerState occlusionSampler : register(s13,space2);
+[[vk::combinedImageSampler]][[vk::binding(14,2)]] Texture2D<float> contactMap : register(t14,space2);
+[[vk::combinedImageSampler]][[vk::binding(14,2)]] SamplerState contactSampler : register(s14,space2);
+[[vk::binding(16, 2)]] StructuredBuffer<float2> localRanges : register(t16, space2);
+[[vk::binding(15, 2)]] StructuredBuffer<uint4> lightData : register(t15, space2);
 GpuLight ReadLamp(uint i, out bool heightFieldShadows) {
   GpuLight l;
   l.positionRange=asfloat(lightData[4*i]);
@@ -91,7 +95,36 @@ struct LocalFace {
   float4x4 reflectionVP;
   float4 cloudLayer,cloudGrid,cloudFootprint;
   float4 distantOrigin,distantScale;
+  float4 occlusionRect; // first and last texel of the view
+  float4 occlusionView; // pixels per texel (0 off), near, far, contact shadows on
 };
+
+// Visibility of the pixel from occlusion_blur.hlsl.
+float ScreenOcclusion(float4 pixel) {
+  if (occlusionView.x<=0) return 1;
+  const float d=occlusionView.y*occlusionView.z/lerp(occlusionView.y,occlusionView.z,pixel.z);
+  const float2 at=floor(pixel.xy)/occlusionView.x;
+  const int2 base=int2(at);
+  const float2 f=at-base;
+  float sum=0,total=0,nearest=.1,closest=1;
+  [unroll] for (int k=0;k<4;++k) {
+    const int2 o=int2(k&1,k>>1);
+    const float2 tap=occlusionMap.Load(int3(clamp(base+o,int2(occlusionRect.xy),int2(occlusionRect.zw)),0));
+    const float error=abs(tap.y-d)/d;
+    const float2 side=lerp(1-f,f,o);
+    const float w=side.x*side.y*saturate(1-10*error);
+    sum+=w*tap.x;
+    total+=w;
+    if (error<nearest) {nearest=error; closest=tap.x;}
+  }
+  return total>1e-3 ? sum/total : closest;
+}
+// Light that bounces inside a crevice (Jimenez et al. 2016), so pale surfaces
+// do not turn grey.
+float3 BouncedOcclusion(float visibility,float3 albedo) {
+  const float3 a=2.0404*albedo-.3324,b=-4.7951*albedo+.6417,c=2.7552*albedo+.6903;
+  return max(visibility,((visibility*a+b)*visibility+c)*visibility);
+}
 
 // 8192 camera cells, followed by a packed triplet of distant bins.
 // Intersect their masks before visiting any lamp. Donors and receivers
@@ -1103,6 +1136,7 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
   float3 spec=saturate(f0*ab.x+ab.y);
   float visibility=saturate(pow(nv+m.ao,exp2(-16*rough-1))-1+m.ao);
   float3 diffuse=(1-spec)*m.base*(1-m.metal)*m.ao;
+  if (occlusionView.x>0) diffuse=(1-spec)*m.base*(1-m.metal)*BouncedOcclusion(m.ao,m.base);
   return diffuse*(lerp(frame.ground.rgb,frame.skyTop.rgb,m.normal.y*.5+.5)*frame.params.y*skyVisibility+bounce)
          +spec*visibility*radiance;
 }
@@ -1237,6 +1271,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     if (w.w>0) color=lerp(color,DetailPageColor(coat1.layers),w.w);
     return float4(color,1);
   }
+  if (audit==-12) return float4(ScreenOcclusion(i.pos).xxx,1);
   if (audit==-8) return float4(.5+.5*surface.normal,1);
   if (audit==-9) return float4(surface.roughness.xxx,1);
   // Keep draft views on the regular culling, depth and material paths.
@@ -1420,6 +1455,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     sun *= lerp(1.0,smoothstep(0,.2,facing),curved);
     [branch] if (sun>0 && frame.sunDir.w>0 && frame.shadow.x>0 && relief.weight>0 && audit==0)
       sun*=ReliefVisibility(relief,vertexNormal,frame.sunDir.xyz,1e6,reliefStart,false);
+    [branch] if (occlusionView.w>0 && sun>0) sun*=contactMap.Load(int3(i.pos.xy,0));
     if (sunView > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
     direct = CloudSunlight(shadowPosition) * SunTint(shadowPosition) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   }
@@ -1520,8 +1556,12 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // Raw reflection inspection also shades unassigned surfaces. Share this
   // call so the compiler emits one reflection and SSR traversal.
   bool legacy=matPbr.w==0 && materialFlags.z==0;
+  // Material maps hold the detail and the depth image the shape. Both see the
+  // same creases, so take the darker one instead of the product.
+  float opening=ScreenOcclusion(i.pos);
+  if (occlusionView.x>0) surface.ao=min(surface.ao,opening);
   float3 ambient;
-  [branch] if (legacy && audit>-4) ambient=base*(sky*frame.params.y*skyVisibility+bounce);
+  [branch] if (legacy && audit>-4) ambient=base*(sky*frame.params.y*skyVisibility+bounce)*BouncedOcclusion(opening,base);
   else ambient=IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage,audit);
   if(audit<=-4) return float4(clamp(ambient,0,60000),1);
   if(audit==-3) return float4(surface.roughness,surface.metal,legacy?1:0,1);

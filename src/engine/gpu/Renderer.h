@@ -4,6 +4,7 @@
 #include "ShadowChanges.h"
 #include "RockShell.h"
 #include "RenderPreferences.h"
+#include "AutoExposure.h"
 #include "DrivenScene.h"
 #include "GpuTimers.h"
 #include <array>
@@ -194,6 +195,11 @@ struct RenderStats {
   glm::ivec2 screenRays{},paneCells{};
   glm::ivec2 renderSize{},displaySize{};
   bool fsr=false;
+  int antialias=0; // the mode in use, RenderQuality::Antialias
+  unsigned movers=0,deforming=0;
+    float exposureStops=0; // auto exposure's gain
+    int occlusionScale=0; // scene pixels per ambient occlusion texel, 0 is off
+  const char* antialiasWarning=nullptr;
   const char* upscaleWarning=nullptr;
   const char* screenFogWarning=nullptr;
   int reusedViews=0;
@@ -203,6 +209,7 @@ struct RenderStats {
 glm::vec3 SunDirection(const SunSky& sun);
 
 struct PostParams;
+struct SurfaceBuilds;
 class Renderer {
 public:
   GpuTimers gpuTimers;
@@ -234,6 +241,11 @@ public:
   bool Init(Gpu& gpu);
   void Shutdown();
   float cpuPassMs[3]{};
+  // False while the first launch on this PC compiles the surface shader. The
+  // window draws the sky and interface until then.
+  bool SurfacesReady() const;
+  void WaitForShaders();
+  glm::ivec2 ShaderProgress() const; // finished, total. Zero once all are in use
   bool SubmissionFailed() const { return submissionFailed_; }
 
   // Records and submits one frame. Pass drawIm3d after Im3d::EndFrame().
@@ -271,6 +283,7 @@ public:
   void SetSkyVolume(std::shared_ptr<const SkyVolume> volume) { skyVolume_ = std::move(volume); }
 
 private:
+  std::shared_ptr<SurfaceBuilds> builds_;
   void SaveCapture(SDL_GPUTransferBuffer* download, uint32_t w, uint32_t h);
   std::shared_ptr<const ReflectionField> reflections_,uploadedReflections_;
   SDL_GPUBuffer* probeBuffer_=nullptr;
@@ -303,8 +316,65 @@ private:
   } fsr_;
   bool PrepareFsr(glm::ivec2 input,glm::ivec2 output);
   void ReleaseFsr(bool pipelines);
-  bool Upscale(SDL_GPUCommandBuffer*,PostParams,const SDL_GPUViewport&);
+  // The antialiased image replaces the display transform when there is one.
+  bool Upscale(SDL_GPUCommandBuffer*,PostParams,const SDL_GPUViewport&,SDL_GPUTexture* antialiased);
   void PresentUpscale(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const SDL_GPUViewport&,bool);
+  struct Smaa {
+    struct Past {const GpuMesh* mesh; uint32_t first; glm::mat4 model;};
+    struct Mover {const DrawItem* item; glm::mat4 model; SDL_GPUBuffer* last;};
+    SDL_GPUTextureFormat format{};
+    SDL_GPUGraphicsPipeline *tone=nullptr,*edgePipe=nullptr,*weightPipe=nullptr,*blendPipe=nullptr,
+        *resolve=nullptr,*accumulate=nullptr,*motionPipe=nullptr,*present=nullptr;
+    SDL_GPUTexture *area=nullptr,*search=nullptr;
+    SDL_GPUTexture *color=nullptr,*edges=nullptr,*weights=nullptr,*blended[2]{},*history[2]{},*motion=nullptr;
+    SDL_GPUTexture* result=nullptr; // this frame's image
+    glm::ivec2 size{};
+    int allocated=0; // the mode the targets are for
+    bool attempted=false,valid=false;
+    unsigned frame=0;
+    glm::dmat4 vp{1},lastVP{1}; // without jitter
+    glm::vec4 rect{};
+    glm::vec3 eye{},forward{};
+    std::vector<Past> past,current;
+    std::vector<Mover> movers;
+  } smaa_;
+  bool InitSmaa();
+  struct Occlusion {
+    SDL_GPUGraphicsPipeline *trace=nullptr,*blur=nullptr,*march=nullptr;
+    SDL_GPUTexture *targets[2]{},*contact=nullptr;
+    glm::ivec2 size{},contactSize{};
+    bool attempted=false;
+  } occlusion_;
+  void ReleaseOcclusion(bool all);
+  struct Exposure {
+    SDL_GPUComputePipeline* pipeline=nullptr;
+    SDL_GPUBuffer* bins=nullptr;
+    std::array<SDL_GPUTransferBuffer*,2> readback{}; // one per frame in flight
+    std::array<bool,2> pending{};
+    AutoExposure adapted;
+    float target=0;
+    uint64_t last=0;
+    bool attempted=false,measured=false;
+  } exposure_;
+  void ReleaseExposure();
+  bool InitExposure();
+  void ReadExposure(int slot);
+  float ExposureGain(const RenderSettings&,bool live);
+  bool MeasureExposure(SDL_GPUCommandBuffer*,const SDL_GPUViewport&,int slot);
+  void PrepareOcclusion(int& scale,bool& contact,glm::ivec2 scene);
+  bool RunOcclusion(SDL_GPUCommandBuffer*,int scale,bool contact,const RenderSettings&,const Camera&,const glm::mat4& raster,const SDL_GPUViewport&);
+  // Material textures in the camera view: anisotropic, and a finer mip level
+  // when averaging jittered frames would soften them.
+  SDL_GPUSampler* SurfaceSampler();
+  SDL_GPUSampler* surfaceSampler_=nullptr;
+  float surfaceBias_=0;
+  int surfaceAnisotropy_=1;
+  bool UploadSmaaTables(SDL_GPUCommandBuffer*);
+  int PrepareSmaa(SDL_GPUCommandBuffer*,int wanted,glm::ivec2 size);
+  void ReleaseSmaa(bool all);
+  void FindMovers(const std::vector<DrawItem>& items,bool usable);
+  bool RunSmaa(SDL_GPUCommandBuffer*,PostParams,const SDL_GPUViewport&,const Camera&,
+               const std::vector<DrawItem>& items,const glm::mat4& raster);
   void ReleasePostTargets();
   void EnsureDepth(uint32_t w, uint32_t h);
   SDL_GPUTexture* EnsureTarget(uint32_t w, uint32_t h);
@@ -368,7 +438,7 @@ private:
   bool fogUnsupported_=false;
   Gpu* gpu_ = nullptr;
   static constexpr int kFramesInFlight = 2;
-  static_assert(kFramesInFlight==GpuTimers::slots);
+  static_assert(kFramesInFlight==GpuTimers::slots && kFramesInFlight==2);
   SDL_GPUFence* inFlight_[kFramesInFlight]{};
   bool submissionFailed_ = false;
   SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;

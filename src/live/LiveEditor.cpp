@@ -961,11 +961,17 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::SliderFloat("Sharpness",&resolution.sharpness,0,1,"%.2f",ImGuiSliderFlags_AlwaysClamp);
       ImGui::SetItemTooltip("Sharpen the upscaled image. Set to zero to turn sharpening off.");
     }
+    ImGui::Combo("Antialiasing",&q.antialias,"Off\0SMAA 1x\0SMAA T2x\0Filmic SMAA\0");
+    ImGui::SetItemTooltip("Smooth jagged edges before upscaling. Filmic and T2x also reduce shimmer by reusing earlier frames.");
+    int aniso=q.anisotropy>=16 ? 4 : q.anisotropy>=8 ? 3 : q.anisotropy>=4 ? 2 : q.anisotropy>=2 ? 1 : 0;
+    if (ImGui::Combo("Texture filtering",&aniso,"Trilinear\0Anisotropic 2x\0Anisotropic 4x\0Anisotropic 8x\0Anisotropic 16x\0")) q.anisotropy=1<<aniso;
+    ImGui::SetItemTooltip("Keep textures sharp on floors and walls seen at an angle.");
     const auto& frame=app.renderer.Stats();
     if (frame.displaySize.x)
       ImGui::TextDisabled("Scene %d x %d    Display %d x %d",frame.renderSize.x,frame.renderSize.y,frame.displaySize.x,frame.displaySize.y);
-    if (frame.upscaleWarning || frame.screenFogWarning) {
+    if (frame.antialiasWarning || frame.upscaleWarning || frame.screenFogWarning) {
       ImGui::PushStyleColor(ImGuiCol_Text,ui::kWarning);
+      if (frame.antialiasWarning) ImGui::TextWrapped("%s",frame.antialiasWarning);
       if (frame.upscaleWarning) ImGui::TextWrapped("%s",frame.upscaleWarning);
       if (frame.screenFogWarning) ImGui::TextWrapped("%s",frame.screenFogWarning);
       ImGui::PopStyleColor();
@@ -1026,6 +1032,10 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::TextWrapped("These switches allow effects enabled by the level.");
       ImGui::Checkbox("Bloom",&q.bloom);
       ImGui::Checkbox("Specular antialiasing",&q.specularAA);
+      ImGui::Combo("Ambient occlusion",&q.ambientOcclusion,"Off\0Half resolution\0Full resolution\0");
+      ImGui::SetItemTooltip("Darken creases and contacts. Full resolution costs about four times as much.");
+      ImGui::Checkbox("Contact shadows",&q.contactShadows);
+      ImGui::SetItemTooltip("Close the gap between small objects and their sun shadow.");
       ImGui::Checkbox("Screen-space reflections",&q.screenReflections);
       ImGui::Checkbox("Volumetric fog",&q.volumetricFog);
       ImGui::BeginDisabled(!q.volumetricFog);
@@ -1055,6 +1065,8 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::Checkbox("GPU visibility and indirect draws",&options.camera);
       ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
       ImGui::SetItemTooltip("Use depth to skip hidden objects at up to 1080p.");
+      ImGui::Checkbox("Two-phase depth",&options.twoPhase);
+      ImGui::SetItemTooltip("Draw depth only for geometry that can be seen. Resets on the next launch.");
       ImGui::Checkbox("Static mesh clusters",&options.importedClusters);
       ImGui::SetItemTooltip("Cull parts of imported static meshes. Turn off to draw the original material slots.");
       ImGui::Checkbox("Cluster LOD",&options.lod);
@@ -2371,6 +2383,12 @@ void LiveEditor::SettingsPanel(App& app)
     ImGui::PushID("ambient");
     inspect::Inspect("ambient",r.ambient,d.ambient);
     ImGui::SetItemTooltip("Brightness of light from the sky and ground.");
+    ImGui::Checkbox("Ambient occlusion",&r.ambientOcclusion);
+    ImGui::SetItemTooltip("Darken creases and contacts. Only ambient and baked light, never direct light.");
+    if (r.ambientOcclusion) {
+      ImGui::SliderFloat("Occlusion radius",&r.occlusionRadius,.1f,5.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SliderFloat("Occlusion strength",&r.occlusionStrength,0.f,4.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+    }
     ImGui::Checkbox("Sky occlusion",&r.skyOcclusion);
     ImGui::SetItemTooltip("Darken surfaces hidden from the sky.");
     if(r.skyOcclusion) {
@@ -2413,6 +2431,13 @@ void LiveEditor::SettingsPanel(App& app)
     ImGui::PushID("exposure");
     ImGui::TextDisabled("%s scene color / SDR display",app.renderer.SceneFormat());
     ImGui::SliderFloat("Exposure multiplier",&r.exposure,0.f,8.f,"%.3f");
+    ImGui::Checkbox("Auto exposure",&r.autoExposure);
+    ImGui::SetItemTooltip("Adjust to bright and dark places like an eye. The exposure multiplier still applies.");
+    if (r.autoExposure) {
+      ImGui::SliderFloat("Exposure range",&r.autoExposureRange,.5f,8.f,"%.1f stops",ImGuiSliderFlags_AlwaysClamp);
+      ImGui::SetItemTooltip("The most that auto exposure may brighten or darken the image. One stop doubles or halves it.");
+      ImGui::TextDisabled("Now %+.1f stops",app.renderer.Stats().exposureStops);
+    }
     auto& grade=r.grade;
     ImGui::SliderFloat("Contrast",&grade.contrast,.5f,2.f);
     ImGui::SliderFloat("Saturation",&grade.saturation,0.f,2.f);
@@ -2450,6 +2475,9 @@ void LiveEditor::SettingsPanel(App& app)
     inspect::Inspect("sunAngularDiameter", r.sunAngularDiameter, d.sunAngularDiameter);
     ImGui::SetItemTooltip("Larger values soften distant shadows.");
     if (ImGui::TreeNode("Advanced")) {
+      ImGui::Checkbox("Contact shadows",&r.contactShadows);
+      ImGui::SetItemTooltip("Close the gap between small objects and their sun shadow.");
+      if (r.contactShadows) ImGui::SliderFloat("Contact length",&r.contactShadowLength,.02f,2.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
       inspect::Inspect("shadowBias", r.shadowBias, d.shadowBias);
       ImGui::SetItemTooltip("Increase to reduce shadow speckles. Too much can cause leaks.");
       inspect::Inspect("shadowNormalBias", r.shadowNormalBias, d.shadowNormalBias);

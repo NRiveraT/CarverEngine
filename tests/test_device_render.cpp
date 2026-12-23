@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <engine/gpu/AutoExposure.h>
 #include <engine/gpu/ForwardGrid.h>
 #include <engine/gpu/RenderPreferences.h>
 #include <engine/gpu/RockShell.h>
@@ -28,6 +29,16 @@ TEST_CASE("Device render settings round-trip independently of a level and import
   expected.path.fastPCSS=true;
   expected.path.camera=expected.path.lod=expected.path.lights=expected.path.importedClusters=false;
   CHECK(old==expected);
+
+  // Settings from before antialiasing keep a Laptop profile light.
+  auto antialias=[](const char* text) {return RenderPreferences::Parse(text).quality.antialias;};
+  CHECK(antialias(R"({"version":1,"quality":{"divisor":4,"maxSteps":8}})")==RenderQuality::Smaa1x);
+  CHECK(RenderPreferences::Parse(R"({"version":1,"quality":{"divisor":4,"maxSteps":8}})").quality.anisotropy==4);
+  // A desktop with coarse fog keeps the full set.
+  CHECK(RenderPreferences::Parse(R"({"version":1,"quality":{"divisor":4,"maxSteps":64}})").quality.ambientOcclusion==RenderQuality::HalfOcclusion);
+  CHECK(RenderPreferences::Parse(R"({"version":1,"quality":{"divisor":4,"maxSteps":8}})").quality.ambientOcclusion==RenderQuality::NoOcclusion);
+  CHECK(antialias(R"({"version":1,"quality":{"divisor":4,"maxSteps":8,"antialias":3}})")==RenderQuality::Filmic);
+  CHECK(antialias(R"({"version":1,"quality":{"divisor":2}})")==RenderQuality::Filmic);
 }
 
 TEST_CASE("Invalid device settings fall back safely and cannot raise resource ceilings")
@@ -36,7 +47,7 @@ TEST_CASE("Invalid device settings fall back safely and cannot raise resource ce
                          "4 8 1 1 0 1 6 1 1 0 27 0 1 1"})
     CHECK(RenderPreferences::Parse(text)==RenderPreferences{});
   CHECK(RenderPreferences::Parse(std::string(16384,' ')+R"({"version":1,"vsync":false})")==RenderPreferences{});
-  auto p=RenderPreferences::Parse(R"({"version":1,"fpsLimit":999,"quality":{"divisor":0,"maxSteps":100,"detailPages":90},
+  auto p=RenderPreferences::Parse(R"({"version":1,"fpsLimit":999,"quality":{"divisor":0,"maxSteps":100,"detailPages":90,"antialias":7,"anisotropy":99,"ambientOcclusion":9},
     "scale":{"mode":9,"percent":10,"sharpness":6},"path":{"error":-1},"distances":{"lightEnd":-3,"shadowEnd":90000,"fade":0}})");
   CHECK(p.fpsLimit==240);
   CHECK(p.scale.mode==RenderScale::Native);
@@ -44,6 +55,9 @@ TEST_CASE("Invalid device settings fall back safely and cannot raise resource ce
   CHECK(p.scale.sharpness==1);
   CHECK(p.quality.divisor==2);
   CHECK(p.quality.maxSteps==64);
+  CHECK(p.quality.antialias==RenderQuality::Filmic);
+  CHECK(p.quality.anisotropy==16);
+  CHECK(p.quality.ambientOcclusion==RenderQuality::FullOcclusion);
   CHECK(p.quality.detailPages==22);
   CHECK(p.path.error==.25f);
   CHECK(p.distances.lightEnd==0);
@@ -237,4 +251,46 @@ TEST_CASE("Tessellation can stop while displacement stays enabled")
   q.detail=false;
   CHECK_FALSE(q.ReliefActive());
   CHECK_FALSE(q.SubdivisionActive());
+}
+
+TEST_CASE("Auto exposure brings the scene to middle grey and ignores glints and black")
+{
+  const auto bin=[](float luminance) {
+    return size_t((std::log2(luminance)-AutoExposure::lowest)*AutoExposure::binsPerStop)+1;
+  };
+  AutoExposure::Bins bins{};
+  float gain=7;
+  CHECK_FALSE(AutoExposure::Measure(bins,gain));
+  bins[0]=1000; // black alone says nothing
+  CHECK_FALSE(AutoExposure::Measure(bins,gain));
+  CHECK(gain==7);
+  bins[bin(.18f)]=1000;
+  REQUIRE(AutoExposure::Measure(bins,gain));
+  CHECK(std::abs(gain)<.1f);
+  bins={};
+  bins[bin(.045f)]=1000;
+  bins[bin(8000.f)]=40; // a glint within the brightest twentieth
+  REQUIRE(AutoExposure::Measure(bins,gain));
+  CHECK(std::abs(gain-2)<.1f);
+
+  AutoExposure eye;
+  CHECK(eye.Gain()==1);
+  eye.Adapt(9,3,.016f); // the first image starts adapted, within the limit
+  CHECK(eye.stops==3);
+  eye.Adapt(-9,3,.016f);
+  const float down=3-eye.stops;
+  CHECK(down>0);
+  CHECK(eye.stops>-3);
+  AutoExposure dark;
+  dark.Adapt(-3,3,.016f);
+  dark.Adapt(9,3,.016f);
+  CHECK(dark.stops+3<down); // slower toward darkness
+  // Two half steps land where one whole step does.
+  AutoExposure one,two;
+  one.Adapt(0,3,0);
+  two.Adapt(0,3,0);
+  one.Adapt(2,3,.1f);
+  two.Adapt(2,3,.05f);
+  two.Adapt(2,3,.05f);
+  CHECK(std::abs(one.stops-two.stops)<1e-4f);
 }

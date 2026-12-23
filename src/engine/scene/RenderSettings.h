@@ -89,6 +89,11 @@ struct RenderSettings {
   CloudLayer clouds;
   float ambient = 0.3f;      // hemisphere ambient strength
   float exposure = 0.8f;
+  bool autoExposure = false;        // follow the scene's brightness, on top of exposure
+  float autoExposureRange = 3.f;    // the most it may change, in stops
+  bool ambientOcclusion = true;     // darken creases seen on screen, ambient light only
+  float occlusionRadius = 1.f;      // metres
+  float occlusionStrength = 1.2f;
   Color3 fogColor{{0.05f, 0.06f, 0.07f}};
   float fogDensity = 0.0f;   // per metre, exponential
   float fogBaseHeight = 0.f;
@@ -106,6 +111,8 @@ struct RenderSettings {
   float fovDeg = 75.0f;
   // Sun shadow map (one orthographic map fitted to everything drawn).
   bool sunShadows = true;
+  bool contactShadows = true;        // march the depth image where the map's offsets leave a gap
+  float contactShadowLength = 0.3f;  // metres
   float sunAngularDiameter = 0.53f;  // degrees, zero for fixed contact filtering
   float shadowBias = 0.01f;        // metres along the sun ray
   float shadowNormalBias = 0.5f;   // shadow-map texels along the surface normal (receivers)
@@ -133,7 +140,7 @@ struct RenderSettings {
   float secondBounce = 1.f;
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
-BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, grade, specularAA, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, autoExposure, autoExposureRange, contactShadows, contactShadowLength, ambientOcclusion, occlusionRadius, occlusionStrength, grade, specularAA, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
                                            shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake, probeRays, probeBounces, probeSpacingCm, autoBakeProbes, probeFireflyClamp))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and

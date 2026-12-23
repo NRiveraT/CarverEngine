@@ -23,9 +23,9 @@ enum class ViewMode {
   BakedSun,
   SunContact, SunDepthGap, FaceSides,
   ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement,
-  SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows,
+  SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows, AmbientOcclusion,
 };
-BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows)
+BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows, AmbientOcclusion)
 
 // Viewport selection is the only source of diagnostic shader switches.
 struct DiagnosticView {
@@ -58,6 +58,7 @@ inline constexpr DiagnosticView diagnosticViews[] = {
   {ViewMode::WorldNormals, "Materials", "World Normals", "Show the surface direction after normal maps and material blending.", 8, 0, 0},
   {ViewMode::Roughness, "Materials", "Roughness", "Black is smooth. White is rough.", 9, 0, 0},
   {ViewMode::DetailPages, "Materials", "Detail Pages", "Green uses streamed maps. Amber uses base pages. Gray has no maps.", 10, 0, 0},
+  {ViewMode::AmbientOcclusion, "Indirect Lighting", "Ambient Occlusion", "Dark areas receive less ambient light. Needs Ambient occlusion in Render Settings and in the level.", 12, 0, 0},
   {ViewMode::LightOverlap, "Local Lights", "Range Overlap", "Black = 0, green = 4, red = 8+.", 0, 1, 0},
   {ViewMode::LightContributors, "Local Lights", "Direct Contributors", "Black = 0, green = 4, red = 8+.", 0, 2, 0},
   {ViewMode::LightShadows, "Local Lights", "Shadow Evaluations", "Black = 0, green = 4, red = 8+.", 0, 3, 0},

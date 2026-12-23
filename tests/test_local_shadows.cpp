@@ -3,6 +3,7 @@
 #include <engine/gpu/Renderer.h>
 #include <engine/gpu/DrawBatch.h>
 #include <engine/gpu/StaticLayout.h>
+#include <engine/gpu/RangeHeap.h>
 
 TEST_CASE("Instance batches preserve visible identities and split at the shader limit") {
   using namespace cave;
@@ -77,6 +78,37 @@ TEST_CASE("Virtual surface pages prevent adjacent CSG owners sharing one draw") 
     CHECK(draws.size()==(virtualPages ? 2 : 1));
     CHECK(stats.state==unsigned(virtualPages));
   }
+}
+
+TEST_CASE("Mesh pool ranges never overlap and merge again when freed") {
+  using namespace cave;
+  RangeHeap heap(1000);
+  CHECK_FALSE(heap.Take(0));
+  CHECK_FALSE(heap.Take(1001));
+  std::vector<int> owner(1000,0);
+  std::vector<std::pair<uint32_t,uint32_t>> live;
+  uint32_t seed=7;
+  const auto next=[&] {return (seed=seed*1664525u+1013904223u)>>16;};
+  for(int step=0;step<5000;++step) {
+    if(next()%3) {
+      const uint32_t count=1+next()%90;
+      if(auto first=heap.Take(count)) {
+        REQUIRE(*first+count<=owner.size());
+        for(uint32_t i=0;i<count;++i) REQUIRE(owner[*first+i]++==0);
+        live.push_back({*first,count});
+      }
+    } else if(!live.empty()) {
+      std::swap(live[next()%live.size()],live.back());
+      const auto [first,count]=live.back();
+      live.pop_back();
+      for(uint32_t i=0;i<count;++i) --owner[first+i];
+      heap.Give(first,count);
+    }
+    REQUIRE(heap.Free()==uint32_t(std::count(owner.begin(),owner.end(),0)));
+  }
+  for(auto [first,count]:live) heap.Give(first,count);
+  CHECK(heap.Holes()==1);
+  CHECK(heap.Take(1000)==0u);
 }
 
 TEST_CASE("Spatial upload pages preserve source offsets and respect hard limits") {

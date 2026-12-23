@@ -17,6 +17,14 @@ struct RenderQuality {
   bool occlusion=true;
   bool displacement=true,tessellation=true;
   bool bloom=true,screenReflections=true,volumetricFog=true,specularAA=true;
+  // Filmic keeps a history of the image, T2x blends two frames, 1x has no history.
+  enum Antialias { NoAntialias, Smaa1x, SmaaT2x, Filmic };
+  int antialias=Filmic;
+  int anisotropy=8; // texture samples along a surface seen at an angle, 1 is off
+  // Ambient occlusion traces one ray set per 2x2 pixels, or per pixel.
+  enum Occlusion { NoOcclusion, HalfOcclusion, FullOcclusion };
+  int ambientOcclusion=HalfOcclusion;
+  bool contactShadows=true;
   bool ReliefActive() const {return detail && displacement;}
   bool SubdivisionActive() const {return ReliefActive() && tessellation;}
   bool operator==(const RenderQuality&) const = default;
@@ -25,12 +33,19 @@ struct RenderQuality {
   static RenderQuality Laptop() {
     RenderQuality q{4,8,true,true,false,true,6};
     q.tessellation=false;
+    q.antialias=Smaa1x;
+    q.anisotropy=4;
+    q.ambientOcclusion=NoOcclusion;
+    q.contactShadows=false;
     return q;
   }
   void Sanitize() {
     detailPages=std::clamp(detailPages,1,22);
     divisor=std::clamp(divisor,2,4);
     maxSteps=std::clamp(maxSteps,4,64);
+    antialias=std::clamp(antialias,int(NoAntialias),int(Filmic));
+    anisotropy=std::clamp(anisotropy,1,16);
+    ambientOcclusion=std::clamp(ambientOcclusion,int(NoOcclusion),int(FullOcclusion));
   }
   // Fixed ratio to the chosen render resolution in both Edit and Play.
   // Account for padding per 3D texture, including the two history images.

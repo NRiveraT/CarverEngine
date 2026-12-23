@@ -62,6 +62,10 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
     options.noVsync|=!preferredVSync;
   }
   renderer.quality=prefs.quality;
+  if (options.ambientOcclusion>=0) renderer.quality.ambientOcclusion=options.ambientOcclusion;
+  if (options.contactShadows>=0) renderer.quality.contactShadows=options.contactShadows!=0;
+  if (options.anisotropy>0) renderer.quality.anisotropy=options.anisotropy;
+  if (options.antialias>=0) renderer.quality.antialias=options.antialias;
   static_cast<RenderPathQuality&>(renderer.driven.options)=prefs.path;
   // Reference comparisons must cover identical geometry at native 1080p.
   if (options.tileCheck<0) {
@@ -95,6 +99,9 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
     if(w!=size.x || h!=size.y) return false;
   }
   if (!gpu.memory.Init(name, options.exitAfterFrames > 0) || !renderer.Init(gpu)) return false;
+  // Automated runs measure and capture the final shaders. Building them before
+  // the level loads also keeps the peak memory of both apart.
+  if (options.offscreen || options.exitAfterFrames) renderer.WaitForShaders();
   renderer.SetOffscreen(options.offscreen,options.tileClusters && options.tileCheck>=0,options.offscreenSize.x!=0);
 
   // ImGui with the SDL3 platform and SDL GPU renderer backends.
@@ -121,8 +128,14 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
   ii.ColorTargetFormat = gpu.SwapchainFormat();
   if (!ImGui_ImplSDLGPU3_Init(&ii)) return false;
 
-  for (size_t i = 0; i < primitives_.size(); ++i)
-    primitives_[i] = gpu.CreateMesh(MakePrimitive(static_cast<PrimitiveShape>(i)));
+  {
+    std::vector<MeshData> shapes;
+    std::vector<const MeshData*> sources;
+    for (size_t i=0;i<primitives_.size();++i) shapes.push_back(MakePrimitive(static_cast<PrimitiveShape>(i)));
+    for (const auto& shape:shapes) sources.push_back(&shape);
+    auto meshes=gpu.CreateMeshes(sources,false,{},{},{},true);
+    std::move(meshes.begin(),meshes.end(),primitives_.begin());
+  }
 
   if (gpu.UploadFailed() || !physics.Init()) return false;
 
@@ -361,7 +374,7 @@ void App::SyncModels()
       slots-=unsigned(lod.ranges.size());
     }
   }
-  auto uploaded=gpu.CreateMeshes(pending,false,{},lods);
+  auto uploaded=gpu.CreateMeshes(pending,false,{},lods,{},true);
   for(size_t i=0;i<assets.size();++i) {
     auto& m=uploaded[i];
     if(!m.indexCount) continue;
@@ -507,7 +520,7 @@ void App::SyncBrushMeshes()
     ids.push_back(o.id);
   }
   if (!data.empty()) {
-    const auto meshes = gpu.CreateMeshes(data,true,{},{},brushes);
+    const auto meshes = gpu.CreateMeshes(data,true,{},{},brushes,true);
     for (size_t i = 0; i < ids.size(); ++i) brushMeshes_[ids[i]] = meshes[i];
   }
   uploadedGeometry_ = geometry;
@@ -1101,6 +1114,16 @@ void App::Run()
       DrawPerformanceOverlay(*this,meter,gpuMeter.report);
     }
     sampling=showMeter;
+    if (!renderer.SurfacesReady()) {
+      const auto progress=renderer.ShaderProgress();
+      char text[96];
+      std::snprintf(text,sizeof(text),"Preparing shaders for this graphics card. First launch only (%d of %d)",progress.x,progress.y);
+      const auto size=ImGui::CalcTextSize(text);
+      const ImVec2 at(viewRect.x+(viewRect.z-size.x)*.5f,viewRect.y+(viewRect.w-size.y)*.5f);
+      auto* draw=ImGui::GetForegroundDrawList();
+      draw->AddRectFilled({at.x-16,at.y-10},{at.x+size.x+16,at.y+size.y+10},IM_COL32(20,20,24,230),6);
+      draw->AddText(at,IM_COL32(240,240,240,255),text);
+    }
     Im3d::EndFrame();
     ImGui::Render();
 
@@ -1270,6 +1293,8 @@ void App::Run()
       settings=&*movingFog;
     }
     const auto savedOptions=renderer.driven.options;
+    const auto savedQuality=renderer.quality;
+    if(compare=="two-phase") renderer.driven.options.twoPhase=true;
     if(omitFeature) {
       debug.comparisonFrame=true;
       if(compare=="lit-shader") debug.generalProbeShader=true;
@@ -1282,6 +1307,10 @@ void App::Run()
       else if(compare=="surface-lights") renderer.driven.options.skipDirect=true;
       else if(compare=="fog-lights") renderer.driven.options.isolateFog=true;
       else if(compare=="multidraw") renderer.driven.options.multidraw=false;
+      else if(compare=="two-phase") renderer.driven.options.twoPhase=false;
+      else if(compare=="anisotropy") renderer.quality.anisotropy=1;
+      else if(compare=="occlusion") renderer.quality.ambientOcclusion=0;
+      else if(compare=="contact") renderer.quality.contactShadows=false;
       else if(compare=="hiz") renderer.driven.options.hiz=false;
       else if(compare=="lod") renderer.driven.options.lod=false;
       else {
@@ -1292,6 +1321,11 @@ void App::Run()
         settings=&*movingFog;
       }
     }
+    if (options.autoExposure) {
+      if (!movingFog) movingFog=*settings;
+      movingFog->autoExposure=true;
+      settings=&*movingFog;
+    }
     renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
@@ -1299,7 +1333,10 @@ void App::Run()
       const float acquire=renderer.Stats().acquireMs;
       previous={0,float((toolsStart-gameStart)*tickMs),toolsMs,brushMs,std::max(0.f,renderMs-acquire),acquire,0};
     }
-    if(omitFeature) renderer.driven.options=savedOptions;
+    if(omitFeature) {
+      renderer.driven.options=savedOptions;
+      renderer.quality=savedQuality;
+    }
     if (renderer.SubmissionFailed()) {
       if(options.tileCheck>=0) tileCheckFailed=true;
       SDL_Log("Stopping after GPU failure: %s", SDL_GetError());

@@ -128,6 +128,7 @@ bool CarverEditor::Load(App& app)
     if (has("view:wireonly")) app.view.mode = ViewMode::Wireframe;
     if (has("view:sun")) app.view.mode = ViewMode::SunVisibility;
     if (has("view:sky")) app.view.mode = ViewMode::SkyVisibility;
+    if (has("view:ao")) app.view.mode = ViewMode::AmbientOcclusion;
     if (has("view:candidates")) app.view.mode = ViewMode::LightCandidates;
     if (has("view:contributors")) app.view.mode = ViewMode::LightContributors;
     if (has("collision")) show.collision = true;
@@ -464,7 +465,7 @@ void CarverEditor::ApplyBuild(App& app)
     expanded[i]=std::move(copy);
     privateIndices[i]=1;
   }
-  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true,privateIndices);
+  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true,privateIndices,{},{},true);
   for (size_t i=0;i<present.size();++i) {
     auto& m=meshes[i];
     if(m.indexCount && clusters[i]) {

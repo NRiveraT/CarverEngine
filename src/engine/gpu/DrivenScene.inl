@@ -59,7 +59,7 @@ bool DrivenScene::Init(Gpu& gpu) {
   scene=gpu.CreateBuffer(read|vertex,recordBytes);
   ids=gpu.CreateBuffer(write|vertex,idBytes);
   commands=gpu.CreateBuffer(read|write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
-  multi=gpu.CreateBuffer(write|SDL_GPU_BUFFERUSAGE_INDIRECT,commandBytes);
+  multi=gpu.CreateBuffer(write|SDL_GPU_BUFFERUSAGE_INDIRECT,multiBytes);
   depth=gpu.CreateBuffer(write|read,pyramidBytes);
   if(!scene || !ids || !commands || !multi || !depth) return false;
   SDL_GPUTransferBufferCreateInfo t{};
@@ -127,12 +127,12 @@ void DrivenScene::Split() {
 }
 
 void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-                       const SDL_GPUViewport& viewport,float scale,bool useDepth,bool shell) {
+                       const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell) {
   static_assert(sizeof(SDL_GPUIndexedIndirectDrawCommand)==20);
   if(!active || !table.used || view>=views || failed) return;
   struct Parameters {glm::mat4 vp;glm::uvec4 control;glm::vec4 screen;};
-  useDepth=useDepth && !view && stats.hiz && DrivenSettings::FitsPyramid(viewport.w,viewport.h);
-  Parameters p{vp,{table.used,view,unsigned(useDepth),unsigned(view ? shell : options.lod)},
+  if(view || (phase==Recull && (!stats.hiz || !DrivenSettings::FitsPyramid(viewport.w,viewport.h)))) phase=Whole;
+  Parameters p{vp,{table.used,view,unsigned(phase),unsigned(view ? shell : options.lod)},
                   {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)}};
   SDL_GPUStorageBufferReadWriteBinding outputs[3]{};
   outputs[0].buffer=commands;
@@ -151,7 +151,7 @@ void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned vi
 int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell) {
   if(!active || !options.shadows || !table.used || nextView>=views || failed) return -1;
   unsigned view=nextView++;
-  Cull(cmd,vp,view,{},0,false,shell);
+  Cull(cmd,vp,view,{},0,Whole,shell);
   return failed ? -1 : int(view);
 }
 
