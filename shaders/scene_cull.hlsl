@@ -15,13 +15,23 @@ struct Record {
 // After the views: the camera's late commands, then one visibility word per
 // slot kept from the last frame. Stale words only move a draw between the two
 // depth passes, so slots may change owner freely.
-static const uint lateView=9,seenAt=(lateView+1)*4096*5;
+static const uint lateView=9,countBlocks=lateView+2;
+// Draw counts: one block of runs per view, then the camera's segments. The map
+// gives each slot its run and segment as index<<16 | place, or all ones.
+// Offsets follow the slot count, as in DrivenScene::Layout.
 [[vk::binding(2,1)]] RWStructuredBuffer<uint> multi : register(u2,space1);
 [[vk::binding(0,2)]] cbuffer Camera : register(b0,space2) {
   float4x4 vp;
-  uint4 control; // count, view, 1 use depth or 2 draw last frame's survivors first, camera LOD or shadow shell
+  // count, view, phase, camera LOD or shadow shell. Phase 1 uses depth, 2 draws
+  // last frame's survivors first, 3 and 4 zero the camera's or all draw counts.
+  uint4 control;
   float4 screen; // dimensions, projection scale, pixel threshold
+  uint4 counting; // write draw counts, slots in the table
 };
+uint slots() {return counting.y;}
+uint seenAt() {return (lateView+1)*slots()*5;}
+uint countAt() {return seenAt()+slots();}
+uint mapAt() {return countAt()+countBlocks*slots();}
 
 // Identical parent inputs on both sides of a cut. Visibility never selects
 // the cut: a rejected parent must not resurrect its hidden children.
@@ -86,21 +96,39 @@ bool visible(uint index,out bool coarse) {
     }
   return false;
 }
+// A range ends after its last visible record. Hidden ones before that keep
+// zero instances, so equal depths still resolve in the original order.
+void tally(uint view,uint slot) {
+  if(!counting.x || !multi[(view*slots()+slot)*5+1]) return;
+  uint run=multi[mapAt()+slot*2];
+  if(run!=0xffffffff) InterlockedMax(multi[countAt()+view*slots()+(run>>16)],(run&0xffff)+1);
+  if(view) return;
+  uint segment=multi[mapAt()+slot*2+1];
+  if(segment!=0xffffffff) InterlockedMax(multi[countAt()+(countBlocks-1)*slots()+(segment>>16)],(segment&0xffff)+1);
+}
+
 [numthreads(64,1,1)]
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint slot=tid.x;
+  if(control.z>=3) {
+    [loop] for(uint block=0;block<countBlocks;++block)
+      if(control.z==4 || block==0 || block>=lateView) multi[countAt()+block*slots()+slot]=0;
+    return;
+  }
   if(slot>=control.x) return;
-  uint at=(control.y*4096+slot)*5;
+  uint at=(control.y*slots()+slot)*5;
   // Current-frame depth was produced by these exact commands. Keep the
   // selected index range and remap. HiZ can only suppress a live cluster.
-  uint late=(lateView*4096+slot)*5;
+  uint late=(lateView*slots()+slot)*5;
   if(control.z==1 && scene[slot].hi.w>0) {
     bool unused;
     bool keep=(args[at+1]|multi[at+1]|multi[late+1])!=0 && visible(slot,unused);
     if(!keep) args[at+1]=0;
     multi[at+1]=keep?1:0;
     if(!keep) multi[late+1]=0;
-    multi[seenAt+slot]=keep?1:0;
+    multi[seenAt()+slot]=keep?1:0;
+    tally(0,slot);
+    tally(lateView,slot);
     return;
   }
   bool low;
@@ -111,9 +139,9 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   else if(control.z==1) {
     multi[at+1]=shown?1:0;
     if(!shown) multi[late+1]=0;
-    multi[seenAt+slot]=shown?1:0;
+    multi[seenAt()+slot]=shown?1:0;
   } else {
-    bool wait=control.z==2 && shown && multi[seenAt+slot]!=1;
+    bool wait=control.z==2 && shown && multi[seenAt()+slot]!=1;
     multi[at+1]=shown && !wait?1:0;
     multi[late]=low?span.w:span.y;
     multi[late+1]=wait?1:0;
@@ -124,6 +152,8 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   multi[at+2]=low?span.z:span.x;
   multi[at+3]=0;
   multi[at+4]=slot;
+  tally(control.y,slot);
+  if(!control.y && control.z) tally(lateView,slot);
   uint count=control.y?1:((scene[slot].group.w&1u)?scene[slot].group.x:0);
   uint live=0,index=slot;
   bool coarse=false;
@@ -142,7 +172,7 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   // A distant sun map still binds the source. Shadow clusters stay at LOD0.
   bool refined=(!control.y || control.w!=0) && scene[slot].hi.w==0 && range.w!=0;
   bool lod=(coarse || refined) && count==1 && range.w!=0;
-  // A scene slot is below 4096. Use spare bits to report the actual
+  // A scene slot fits 16 bits. Use the rest to report the actual
   // camera draw. Shadow commands never change the remap. Batches bypass LOD.
   if(!control.y && count==1 && live==1) {
     uint detail=0;

@@ -15,6 +15,10 @@ struct DrivenSettings : RenderPathQuality {
   bool skipDirect=false,skipBounce=false,skipMaps=false,skipFilter=false;
   bool showTiles=false;
   bool multidraw=true;
+  bool drawCounts=true; // the GPU also says where each run's visible draws end
+  bool viewSlices=true; // direct light looks lamps up per slice of the view
+  bool lampMask=true; // lamps filter their shadow maps before the opaque draws
+  bool halfLamps=true; // that pass starts at half resolution and refines shadow edges
   // Depth for what the last frame saw, then a depth hierarchy, then depth for
   // only what that uncovers. Off: the whole depth pass costs 0.05 ms on an RTX
   // 4070 SUPER, so there was nothing to win in BobOmb or Sponza.
@@ -28,13 +32,14 @@ struct DrivenSettings : RenderPathQuality {
 };
 struct DrivenStats {
   unsigned records=0,clusters=0,alternates=0,changed=0,commands=0,shadowCommands=0,groups=0;
-  bool hiz=false,lights=false,overflow=false;
+  bool hiz=false,lights=false;
   bool cameraActive=false,largeView=false;
   unsigned terrainSplits=0, drawnRanges=0, partial=0, noClusters=0, transformed=0, excluded=0, batched=0;
-  unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,parents=0;
+  unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,unplaced=0,parents=0;
   unsigned multidraws=0,multidrawSlots=0;
   bool twoPhase=false;
   unsigned lamps=0,points=0,spots=0,distanceCulled=0,shadowsCulled=0;
+  unsigned overBudget=0; // lamps left out because the frame has no room for more
   const char* status="CPU reference";
 };
 
@@ -63,7 +68,15 @@ struct SceneSpan {
   SceneSpan Range(unsigned j) const {return j<count ? SceneSpan{first+j,1} : SceneSpan{};}
 };
 struct SceneTable {
-  static constexpr unsigned limit=4096;
+  // Slots grow by doubling with the level. The maps in DrivenScene::multi and
+  // the remap in ids pack a slot into 16 bits.
+  static constexpr unsigned minimum=4096, maximum=65536;
+  static constexpr unsigned Fit(size_t wanted) {
+    unsigned n=minimum;
+    while(n<wanted && n<maximum) n*=2;
+    return n;
+  }
+  unsigned capacity=minimum;
   std::vector<SceneRecord> records;
   std::vector<SceneSpan> spans;
   unsigned used=0;
@@ -72,15 +85,15 @@ struct SceneTable {
     spans.assign(items,{});
   }
   bool Reserve(unsigned item,unsigned count) {
-    if(item>=spans.size() || !count || count>limit-used) return false;
+    if(item>=spans.size() || !count || count>capacity-used) return false;
     spans[item]={used,count};
     used+=count;
     return true;
   }
   // Keep headroom for later items. Never reserve half a cluster hierarchy.
   unsigned ReserveDraw(unsigned item,unsigned requested,unsigned following) {
-    if(!requested || following>=limit-used) return 0;
-    const auto n=requested<=limit-used-following ? requested : 1u;
+    if(!requested || following>=capacity-used) return 0;
+    const auto n=requested<=capacity-used-following ? requested : 1u;
     return Reserve(item,n) ? n : 0;
   }
   // Every remapped group must start from a nonempty singleton slot.
@@ -127,13 +140,25 @@ struct SceneTable {
   }
 };
 struct DrivenScene {
-  static constexpr unsigned slots=SceneTable::limit, views=9;
-  static constexpr unsigned recordBytes=slots*sizeof(SceneRecord);
-  static constexpr unsigned commandBytes=slots*views*20, multiBytes=slots*((views+1)*20+4), idBytes=slots*16*4;
+  static constexpr unsigned views=9;
+  // Buffer sizes for a slot count. Word offsets in multi: commands per view,
+  // last frame's visibility, draw counts (a block of runs per view, then the
+  // camera's segments), and the run and segment of each slot. scene_cull.hlsl
+  // derives the same offsets from the slot count it is given.
+  struct Layout {
+    unsigned slots;
+    constexpr unsigned RecordBytes() const {return slots*unsigned(sizeof(SceneRecord));}
+    constexpr unsigned ViewBytes() const {return slots*20;}
+    constexpr unsigned CommandBytes() const {return views*ViewBytes();}
+    constexpr unsigned IdBytes() const {return slots*16*4;}
+    constexpr unsigned CountAt() const {return slots*((views+1)*5+1);}
+    constexpr unsigned MapAt() const {return CountAt()+slots*(views+2);}
+    constexpr unsigned MultiBytes() const {return (MapAt()+2*slots)*4;}
+    constexpr unsigned StagingBytes() const {return RecordBytes()+2*slots*4;}
+    constexpr unsigned Total() const {return RecordBytes()+CommandBytes()+MultiBytes()+IdBytes()+2*StagingBytes();}
+  };
   static constexpr unsigned pyramidBytes=(480*272+120*68)*4;
-  static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid);
-  static constexpr unsigned total=3*recordBytes+commandBytes+multiBytes+idBytes+pyramidBytes+gridBytes;
-  static_assert(total+ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
+  static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid)+ViewSlices::cells*32;
   DrivenSettings options;
   // Freeze visibility and LOD only. Rasterization still uses the live camera.
   glm::mat4 frozenVP{1};
@@ -143,12 +168,9 @@ struct DrivenScene {
   SceneTable table;
   const DrawItem* base=nullptr;
   bool ready=false,failed=false,active=false,shadowPath=false;
-  SDL_GPUBuffer *scene=nullptr,*commands=nullptr,*multi=nullptr,*ids=nullptr,*depth=nullptr,*grid=nullptr;
-  SDL_GPUTransferBuffer* staging[2]{};
+  SDL_GPUBuffer *depth=nullptr,*grid=nullptr;
   SDL_GPUComputePipeline *cull=nullptr,*reduce=nullptr,*cluster=nullptr;
-  SDL_GPUGraphicsPipeline *mesh=nullptr,*prepass=nullptr,*depthMulti=nullptr,*shadowMulti=nullptr;
-  // Colour over the prepass: general, lit and probe-lit pixel shaders.
-  SDL_GPUGraphicsPipeline *color=nullptr,*colorLit=nullptr,*colorProbe=nullptr;
+  SDL_GPUGraphicsPipeline *prepass=nullptr,*depthMulti=nullptr,*shadowMulti=nullptr;
   // Consecutive slots that share buffers and every per-pass decision. One
   // indirect call draws a run, and the GPU zeroes the hidden records.
   struct Run {
@@ -173,17 +195,40 @@ struct DrivenScene {
   struct Segment {unsigned run,item,first,count;};
   std::vector<Segment> segments;
   unsigned nextView=1;
-  enum Phase : unsigned {Whole,Recull,Early}; // control.z in scene_cull.hlsl
+  enum Phase : unsigned {Whole,Recull,Early,ZeroCamera,ZeroAll}; // control.z in scene_cull.hlsl
+  struct Parameters {glm::mat4 vp;glm::uvec4 control;glm::vec4 screen;glm::uvec4 counting;};
   void Release(Gpu& gpu);
+  // Buffers whose size follows the slot count, as one set.
+  struct Storage {
+    SDL_GPUBuffer *scene=nullptr,*commands=nullptr,*multi=nullptr,*ids=nullptr;
+    SDL_GPUTransferBuffer* staging[2]{};
+  };
+  static bool Create(Gpu& gpu,Layout size,Storage& out);
+  static void Destroy(Gpu& gpu,Storage& storage);
+  Storage storage;
   bool Init(Gpu& gpu);
+  Layout Size() const {return {table.capacity};}
+  unsigned Slots() const {return table.capacity;}
+  // Make room for a rebuilt table. Call before this frame's Upload. Without the
+  // memory the table keeps its size and only the surplus draws go one by one.
+  void Grow(Gpu& gpu,size_t wanted);
   bool Upload(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame);
   void Split(); // rebuild segments from the runs and shading
+  std::vector<uint32_t> places; // the slot map on the GPU
+  bool counting=false; // this frame's culls write draw counts
+  // Slot map, zeroed counts. Call after Upload and Split, before any Cull.
+  bool PrepareCounts(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame);
+  void Dispatch(SDL_GPUCommandBuffer* cmd,const void* parameters,unsigned size,unsigned groups);
+  // Draws up to count commands of a view. Block and index name its counter.
+  void DrawRange(SDL_GPURenderPass* pass,unsigned firstCommand,unsigned count,unsigned block,unsigned index) const;
   void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
             const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell=false);
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);
   void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,
-              const DistantLightDomain& domain);
+              const DistantLightDomain& domain,const ViewSlices&);
   SceneSpan Span(const DrawItem& item) const;
   int ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell);
 };
+static_assert(DrivenScene::Layout{SceneTable::minimum}.Total()+DrivenScene::pyramidBytes+DrivenScene::gridBytes+
+              ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
 } // namespace cave

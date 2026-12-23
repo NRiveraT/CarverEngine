@@ -83,7 +83,19 @@ struct GpuApi {
 #define X(name) decltype(&::name) name##_;
   CARVER_GPU_CALLS(X)
 #undef X
+  // Not in SDL: an indirect draw whose number of commands also comes from a
+  // buffer. Null on SDL's backend, so callers need a plain indirect draw too.
+  void (SDLCALL* DrawIndirectCount)(SDL_GPURenderPass* pass,SDL_GPUBuffer* commands,Uint32 offset,
+                                    SDL_GPUBuffer* counts,Uint32 countOffset,Uint32 most);
+  // Also not in SDL: a table of 1024 2D textures that a fragment shader
+  // indexes freely, at set 4. Shaders that use it carry the property below.
+  // Null, or false for the device, means there is none. Never change an entry
+  // that a frame in flight may read.
+  bool (SDLCALL* HasTextureTable)(SDL_GPUDevice* device);
+  void (SDLCALL* SetTableTexture)(SDL_GPUDevice* device,Uint32 slot,SDL_GPUTexture* texture);
 };
+
+constexpr const char* textureTableProperty="carver.shader.texture_table";
 
 enum class GpuBackend {SDL,Vulkan};
 

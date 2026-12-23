@@ -22,10 +22,10 @@ enum class ViewMode {
   RawSunShadow,
   BakedSun,
   SunContact, SunDepthGap, FaceSides,
-  ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement,
+  ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement,
   SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows, AmbientOcclusion,
 };
-BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, LightBounds, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows, AmbientOcclusion)
+BOOST_DESCRIBE_ENUM(ViewMode, Lit, Unlit, Wireframe, LitWireframe, ChunkColors, RawSunShadow, BakedSun, SunVisibility, SkyVisibility, LightingProbes, Surfels, SurfelLighting, ProbeLighting, SunContact, SunDepthGap, FaceSides, ReflectionEnvironment, ReflectionOnly, MaterialEnvironment, ReflectionCoverage, ReflectionHits, MaterialResponse, CapturedFaces, LightOverlap, LightContributors, LightShadows, LightSamples, LightCandidates, FogOpacity, FogSun, FogLocal, FogVisibility, FogCompare, FogDepth, ClusterLod, BakeReconstruction, BakePrecision, BakeLoss, ReflectionPlacement, SnowCoverage, WorldNormals, Roughness, DetailPages, CliffCoverage, AdaptiveDisplacement, HeightFieldShadows, AmbientOcclusion)
 
 // Viewport selection is the only source of diagnostic shader switches.
 struct DiagnosticView {
@@ -65,7 +65,6 @@ inline constexpr DiagnosticView diagnosticViews[] = {
   {ViewMode::LightSamples, "Local Lights", "Atlas Depth Samples", "Black = 0, green = 64, red = 128+.", 0, 4, 0},
   {ViewMode::LightCandidates, "Local Lights", "Cluster Candidates", "Black = 0, green = 4, red = 8+.", 0, 5, 0},
   {ViewMode::HeightFieldShadows, "Local Lights", "Height-field Shadows", "Show the strongest shadow cast by surface detail from an enabled local light.", 0, 10, 0},
-  {ViewMode::LightBounds, "Local Lights", "Uniform PCSS Exits", "Black = 0, green = 4, red = 8+.", 0, 6, 0},
   {ViewMode::FogOpacity, "Fog", "Fog Opacity", "Requires volumetric fog.", 0, 0, 1},
   {ViewMode::FogSun, "Fog", "Sun Scattering", "Requires volumetric fog.", 0, 0, 2},
   {ViewMode::FogLocal, "Fog", "Local Scattering", "Requires volumetric fog.", 0, 0, 3},

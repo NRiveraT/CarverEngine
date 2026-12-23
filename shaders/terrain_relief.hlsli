@@ -8,9 +8,9 @@ struct ReliefTrace {
 };
 float ReliefDepthAt(ReliefTrace r,float t)
 {
-  float h=detailPages.SampleLevel(detailSampler,float3(r.uv0+t*r.step0,r.layer),r.lod).a;
+  float h=DetailLevel(r.uv0+t*r.step0,int(r.layer),r.lod).a;
   [branch] if (r.second>0)
-    h=lerp(h,detailPages.SampleLevel(detailSampler,float3(r.uv1+t*r.step1,r.layer),r.lod).a,r.second);
+    h=lerp(h,DetailLevel(r.uv1+t*r.step1,int(r.layer),r.lod).a,r.second);
   return 1-h;
 }
 // Retain the actual camera hit and projection choices. UV scale, rotation,
@@ -71,12 +71,10 @@ float3 RockIntersection(float3 p,float3 n,float3 eye,float3 weather,RockDetail w
   r.step1=mul(rot,PlaneUV(ray,b));
   // Project a pixel onto the smooth tangent plane, independent of which
   // triangle owns the pixel. Match the active cache at any page size.
-  uint width,height,layers;
-  detailPages.GetDimensions(width,height,layers);
   float footprint=sqrt(distance2)/max(1,pixelScale*max(.25,facing));
   float3 stretch=abs(warp.slope);
   if (info.y<0) footprint*=1+max(stretch.x,max(stretch.y,stretch.z));
-  r.lod=log2(max(1,footprint*abs(uv.x)*max(width,height)));
+  r.lod=log2(max(1,footprint*abs(uv.x)*DetailSide(int(info.z)-256)));
   r.layer=info.z-256;
   // A runner-up that trades places with the third axis fades to zero
   // first. At a tie for first both axes contribute exactly half.

@@ -134,7 +134,7 @@ foreach(src IN LISTS SHADER_SOURCES)
   set(stages vert frag)
   set(shader_dependencies)
   set(shader_options)
-  if(name MATCHES "^(cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose|exposure)$")
+  if(name MATCHES "^(cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|scene_grid|skin_pose|exposure)$")
     set(stages comp)
   elseif(name MATCHES "^fsr_(easu|rcas)$")
     set(stages frag)
@@ -143,13 +143,13 @@ foreach(src IN LISTS SHADER_SOURCES)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_a.h ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_fsr1.h)
   elseif(name MATCHES "^occlusion")
     set(stages frag)
-    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/occlusion.hlsli)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/occlusion.hlsli ${CMAKE_SOURCE_DIR}/shaders/occlusion_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/occlusion_lamps.hlsl)
   elseif(name MATCHES "^smaa_")
     if(NOT name STREQUAL "smaa_motion")
       set(stages frag)
     endif()
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/smaa.hlsli ${CMAKE_SOURCE_DIR}/third_party/smaa/SMAA.hlsl)
-  elseif(name MATCHES "^mesh_((probe_)?lit|((probe_)?lit_)?opaque)$")
+  elseif(name MATCHES "^mesh_((probe_)?lit|((probe_)?lit_)?opaque|lit_cutout)$")
     set(stages frag)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl)
   elseif(name MATCHES "^(scene_(mesh|multi|shadow)|rock_shadow)$")
@@ -178,11 +178,21 @@ foreach(src IN LISTS SHADER_SOURCES)
               ${CMAKE_SOURCE_DIR}/shaders/cloud_interval.hlsli ${CMAKE_SOURCE_DIR}/shaders/cloud_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/static_probes.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_relief.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_shell.hlsli
+              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/local_light.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_relief.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_shell.hlsli
               ${CMAKE_SOURCE_DIR}/shaders/rock_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_detail.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
       COMMENT "dxc ${name}.${stage}"
       VERBATIM)
     list(APPEND SHADER_OUTPUTS ${out})
+    # The surface shaders once more, for a backend with a texture table.
+    if(stage STREQUAL "frag" AND name MATCHES "^mesh(_|$)")
+      set(table "${SHADER_OUT}/${name}_table.${stage}.spv")
+      add_custom_command(OUTPUT ${table}
+        COMMAND ${DXC} -spirv -fspv-target-env=vulkan1.2 -D CARVER_TABLE=1 -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${table} ${src}
+        DEPENDS ${out}
+        COMMENT "dxc ${name}_table.${stage}"
+        VERBATIM)
+      list(APPEND SHADER_OUTPUTS ${table})
+    endif()
   endforeach()
 endforeach()
 add_custom_target(shaders ALL DEPENDS ${SHADER_OUTPUTS})

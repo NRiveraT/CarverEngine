@@ -25,6 +25,8 @@ struct RenderQuality {
   enum Occlusion { NoOcclusion, HalfOcclusion, FullOcclusion };
   int ambientOcclusion=HalfOcclusion;
   bool contactShadows=true;
+  int contactLamps=3; // lamps that also cast them, 0 to 3
+  int textureMemory=256; // MiB of detailed maps, where the backend has a texture table
   bool ReliefActive() const {return detail && displacement;}
   bool SubdivisionActive() const {return ReliefActive() && tessellation;}
   bool operator==(const RenderQuality&) const = default;
@@ -37,6 +39,8 @@ struct RenderQuality {
     q.anisotropy=4;
     q.ambientOcclusion=NoOcclusion;
     q.contactShadows=false;
+    q.contactLamps=1;
+    q.textureMemory=96;
     return q;
   }
   void Sanitize() {
@@ -45,6 +49,8 @@ struct RenderQuality {
     maxSteps=std::clamp(maxSteps,4,64);
     antialias=std::clamp(antialias,int(NoAntialias),int(Filmic));
     anisotropy=std::clamp(anisotropy,1,16);
+    contactLamps=std::clamp(contactLamps,0,3);
+    textureMemory=std::clamp(textureMemory,16,1024);
     ambientOcclusion=std::clamp(ambientOcclusion,int(NoOcclusion),int(FullOcclusion));
   }
   // Fixed ratio to the chosen render resolution in both Edit and Play.
@@ -111,7 +117,7 @@ struct RenderScale {
 struct RenderPathQuality {
   bool camera=true,hiz=true,lod=true,shadows=true,lights=true;
   float error=1.f;
-  bool fastPCSS=false,useBounds=true,importedClusters=true;
+  bool fastPCSS=false,importedClusters=true;
   bool operator==(const RenderPathQuality&) const = default;
 };
 

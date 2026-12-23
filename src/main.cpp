@@ -118,6 +118,22 @@ int main(int argc, char** argv)
       }
       options.contactShadows=text=="on";
     }
+    else if (!std::strcmp(argv[i], "--texture-memory") && i + 1 < argc) {
+      options.textureMemory=std::atoi(argv[++i]);
+      if (options.textureMemory<16 || options.textureMemory>1024) {
+        std::fprintf(stderr,"--texture-memory is 16 to 1024 MiB\n");
+        return 2;
+      }
+    }
+    else if (!std::strcmp(argv[i], "--no-texture-table")) options.textureTable = false;
+    else if (!std::strcmp(argv[i], "--contact-lamps") && i + 1 < argc) {
+      const char* text=argv[++i];
+      if (text[0]<'0' || text[0]>'3' || text[1]) {
+        std::fprintf(stderr,"--contact-lamps is 0 to 3\n");
+        return 2;
+      }
+      options.contactLamps=text[0]-'0';
+    }
     else if (!std::strcmp(argv[i], "--ao") && i + 1 < argc) {
       const char* text=argv[++i];
       if (text[0]<'0' || text[0]>'2' || text[1]) {
@@ -172,7 +188,7 @@ int main(int argc, char** argv)
       const auto& feature=options.compareCost;
       if(feature!="gather" && feature!="local" && feature!="fog" && feature!="hiz" &&
          feature!="lod" && feature!="surface-lights" && feature!="fog-lights" &&
-         feature!="shadow-filter" && feature!="height-shadows" && feature!="ssr" && feature!="probe-shader" && feature!="lit-shader" && feature!="multidraw" && feature!="two-phase" && feature!="anisotropy" && feature!="occlusion" && feature!="contact") return 2;
+         feature!="shadow-filter" && feature!="height-shadows" && feature!="ssr" && feature!="probe-shader" && feature!="lit-shader" && feature!="multidraw" && feature!="two-phase" && feature!="anisotropy" && feature!="occlusion" && feature!="contact" && feature!="view-slices" && feature!="draw-counts" && feature!="lamp-contact" && feature!="lamp-mask" && feature!="lamp-shadows" && feature!="lamp-half") return 2;
     }
     else if (!std::strcmp(argv[i],"--probe-rays") || !std::strcmp(argv[i],"--probe-bounces") ||
              !std::strcmp(argv[i],"--probe-spacing-cm")) {
@@ -243,7 +259,7 @@ int main(int argc, char** argv)
       if(options.compareCost=="probe-shader" && !options.ReadOnlyProbes()) return 2;
     } else if(!options.staticProbeGI || options.tileCheck!=1 || !options.tileClusters ||
               options.compareCost=="shadow-filter" || options.compareCost=="height-shadows" ||
-              options.compareCost=="ssr" || options.compareCost=="probe-shader" || options.compareCost=="lit-shader" || options.compareCost=="multidraw" || options.compareCost=="two-phase" || options.compareCost=="anisotropy" || options.compareCost=="occlusion" || options.compareCost=="contact") return 2;
+              options.compareCost=="ssr" || options.compareCost=="probe-shader" || options.compareCost=="lit-shader" || options.compareCost=="multidraw" || options.compareCost=="two-phase" || options.compareCost=="anisotropy" || options.compareCost=="occlusion" || options.compareCost=="contact" || options.compareCost=="view-slices" || options.compareCost=="draw-counts" || options.compareCost=="lamp-contact" || options.compareCost=="lamp-mask" || options.compareCost=="lamp-half") return 2;
   }
   if(options.staticProbeGI && options.tileCheck>=0 && options.tileCheck!=1 &&
      options.tileCheck!=7 && options.tileCheck!=8 && options.tileCheck!=9 && options.tileCheck!=12 && options.tileCheck!=17) return 2;
@@ -435,9 +451,22 @@ int main(int argc, char** argv)
     const auto& path=app.renderer.driven.stats;
     SDL_Log("Draws %u, triangles %llu, clusters %u, GPU visibility %d, GPU light grid %d, %s",
             s.drawCalls,static_cast<unsigned long long>(s.triangles),path.clusters,int(path.cameraActive),int(path.lights),path.status);
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS memory{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(),&memory,sizeof(memory)))
+      SDL_Log("Process memory %llu MiB, peak %llu MiB, streamed textures %u at %u px, %llu MiB",(unsigned long long)memory.PagefileUsage>>20,
+              (unsigned long long)memory.PeakPagefileUsage>>20,s.textureDetails,s.detailSide,(unsigned long long)s.textureBytes>>20);
+#endif
     SDL_Log("Multidraw calls %u for %u records, shadow draws %u, two-phase depth %d",path.multidraws,path.multidrawSlots,s.shadowDrawCalls,int(path.twoPhase));
     SDL_Log("Resident GI %d, reflection probes %d, sky %d, specialized batches %u",
             int(app.renderer.SurfaceReady()),int(app.renderer.ProbesResident()),int(bool(app.skyVolume)),s.probeLitBatches);
+    // Solid surfaces must read the lamp shadow image, and every draw must go
+    // through the scene table on this backend.
+    if (options.vulkan && options.compareCost.empty() && app.renderer.driven.options.lampMask && !app.renderer.SurfacesPending()) {
+      SDL_Log("Solid draws that filter lamp shadows themselves: %u",s.filteredDraws);
+      SDL_Log("Draws without a slot in the scene table: %u",path.unplaced);
+      if (s.filteredDraws || path.unplaced) app.tileCheckFailed=true;
+    }
     if (options.compareCost=="probe-shader" && !s.probeLitBatches) {
       SDL_Log("Comparison incomplete. No opaque static probe shader draws.");
       app.tileCheckFailed=true;

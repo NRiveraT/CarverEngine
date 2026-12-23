@@ -115,6 +115,9 @@ void DrawPerformanceOverlay(App& app,const FrameMeter& meter,const GpuPassMeter:
       const auto& lighting=app.renderer.driven.stats;
       ImGui::Text("Lights %u    Refined chunks %u%s",lighting.lamps,stats.refinedChunks,
                   stats.probeLitBatches ? "    Probe Lit" : "");
+      if (stats.filteredDraws && app.renderer.driven.stats.cameraActive)
+        ImGui::TextColored(slow,"%u draws filter lamp shadows again",stats.filteredDraws);
+      if (lighting.overBudget) ImGui::TextColored(slow,"Too many lights. %u weaker ones are off.",lighting.overBudget);
       if (app.renderer.lightDistances.lightEnd>0 || app.renderer.lightDistances.shadowEnd>0)
         ImGui::Text("Culled %u lights   %u shadows only",lighting.distanceCulled,lighting.shadowsCulled);
       if (!app.renderer.fogDispatched) ImGui::TextDisabled("Volumetric fog off");

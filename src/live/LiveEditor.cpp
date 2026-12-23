@@ -1014,7 +1014,12 @@ void LiveEditor::RenderSettingsPanel(App& app)
       else if (!q.displacement && q.tessellation) ImGui::TextWrapped("Tessellation is idle while displacement is off.");
       ImGui::Checkbox("Stream detailed textures",&q.detail);
       ImGui::SetItemTooltip("Turn off to use lower resolution textures.");
-      if (q.detail) {
+      if (q.detail && app.renderer.Stats().textureTable) {
+        const auto& stats=app.renderer.Stats();
+        ImGui::SliderInt("Texture memory",&q.textureMemory,16,1024,"%d MiB",ImGuiSliderFlags_AlwaysClamp|ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Room for detailed textures. With more of it a level keeps up to 2048 px per texture.");
+        ImGui::TextDisabled("%u textures, up to %u px   %.0f MiB",stats.textureDetails,stats.detailSide,stats.textureBytes/1048576.0);
+      } else if (q.detail) {
         ImGui::SliderInt("Detail page budget",&q.detailPages,1,22,"%d",ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("At 22, small sets of terrain textures can use 1024 px maps when memory allows.");
         const auto& pool=app.renderer.Stats();
@@ -1035,7 +1040,11 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::Combo("Ambient occlusion",&q.ambientOcclusion,"Off\0Half resolution\0Full resolution\0");
       ImGui::SetItemTooltip("Darken creases and contacts. Full resolution costs about four times as much.");
       ImGui::Checkbox("Contact shadows",&q.contactShadows);
-      ImGui::SetItemTooltip("Close the gap between small objects and their sun shadow.");
+      ImGui::SetItemTooltip("Close the gap between small objects and their shadow.");
+      if (q.contactShadows) {
+        ImGui::SliderInt("Lamps with contact shadows",&q.contactLamps,0,3,"%d",ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("The strongest shadow-casting lamps in view. Each costs about as much as the sun's.");
+      }
       ImGui::Checkbox("Screen-space reflections",&q.screenReflections);
       ImGui::Checkbox("Volumetric fog",&q.volumetricFog);
       ImGui::BeginDisabled(!q.volumetricFog);
@@ -1054,8 +1063,6 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::EndDisabled();
       ImGui::Checkbox("Near sun cascades",&q.nearSun);
       ImGui::Checkbox("Colored sunlight through glass",&q.coloredSun);
-      ImGui::Checkbox("Conservative PCSS depth bounds",&options.useBounds);
-      ImGui::SetItemTooltip("Skip extra shadow checks in fully lit or shaded areas.");
       ImGui::Checkbox("Faster local shadows",&options.fastPCSS);
       ImGui::SetItemTooltip("Uses fewer samples. Small shadows may lose detail.");
     }
@@ -1105,8 +1112,15 @@ void LiveEditor::PerformancePanel(App& app)
         ImGui::TextColored(ui::kWarning,"Fog cells full. %u light entries skipped.",lights.droppedFogLights);
         ImGui::SetItemTooltip("Each fog cell holds 12 lights. Reduce light range or overlap. A light can be skipped in several cells.");
       }
+      if (metrics.overBudget) {
+        ImGui::TextColored(ui::kWarning,"Too many lights. %u weaker ones are off.",metrics.overBudget);
+        ImGui::SetItemTooltip("One frame holds 256 lights. The brightest near the camera stay on.");
+      }
       ImGui::Text("Culled   %u lights   %u shadows only",metrics.distanceCulled,metrics.shadowsCulled);
-      if(options.useBounds && !lights.boundsActive) ImGui::TextDisabled("Depth bounds inactive");
+      ImGui::Checkbox("Group lights by view slice",&options.viewSlices);
+      ImGui::SetItemTooltip("Test fewer lights on distant surfaces. The picture is the same. Resets on the next launch.");
+      ImGui::Checkbox("Filter lamp shadows in their own pass",&options.lampMask);
+      ImGui::SetItemTooltip("Works out the shadows of up to 12 lamps before the surfaces are drawn, which is faster. Resets on the next launch.");
       options.showTiles=ImGui::TreeNode("Shadow atlas and fog cells");
       if(options.showTiles) {
         auto* draw=ImGui::GetWindowDrawList();
@@ -2476,7 +2490,7 @@ void LiveEditor::SettingsPanel(App& app)
     ImGui::SetItemTooltip("Larger values soften distant shadows.");
     if (ImGui::TreeNode("Advanced")) {
       ImGui::Checkbox("Contact shadows",&r.contactShadows);
-      ImGui::SetItemTooltip("Close the gap between small objects and their sun shadow.");
+      ImGui::SetItemTooltip("Close the gap between small objects and their shadow.");
       if (r.contactShadows) ImGui::SliderFloat("Contact length",&r.contactShadowLength,.02f,2.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
       inspect::Inspect("shadowBias", r.shadowBias, d.shadowBias);
       ImGui::SetItemTooltip("Increase to reduce shadow speckles. Too much can cause leaks.");

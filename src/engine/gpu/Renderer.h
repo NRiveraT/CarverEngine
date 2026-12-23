@@ -6,6 +6,8 @@
 #include "RenderPreferences.h"
 #include "AutoExposure.h"
 #include "DrivenScene.h"
+#include "LightBudget.h"
+#include "TextureSet.h"
 #include "GpuTimers.h"
 #include <array>
 #include <unordered_map>
@@ -167,6 +169,7 @@ struct DrawItem {
 
 }
 #include "SceneMemory.h"
+#include "SurfaceSet.h"
 namespace cave {
 struct BatchStats {
   unsigned visible=0,merged=0,instances=0,groups=0,shadowSaved=0;
@@ -180,8 +183,8 @@ struct RenderStats {
   std::array<unsigned char,LocalShadows::Capacity> tileState{};
   std::array<unsigned char,4096> fogCounts{};
   uint32_t droppedFogLights=0;  // rejected light-cell pairs, not unique lights
-  bool boundsActive=false;
   unsigned probeLitBatches=0;
+  unsigned filteredDraws=0; // solid draws that repeat the lamp shadow filter in their own shader
   BatchStats batches;
   uint32_t drawCalls = 0;
   uint32_t triangles = 0;
@@ -189,6 +192,8 @@ struct RenderStats {
   uint32_t shadowDrawCalls = 0;
   unsigned displacedShadowDraws=0,refinedShadowDraws=0;
   unsigned texturePreviews=0,textureDetails=0,detailCapacity=0,detailAllocated=0;
+  bool textureTable=false;
+  size_t textureBytes=0;
   unsigned detailSide=0,refinedChunks=0,extraTriangles=0;
   const char* refinementHint=nullptr;
   unsigned occluded=0,blockers=0,detailWanted=0;
@@ -238,12 +243,14 @@ public:
   const char* ssrStatus="Waiting for first frame";
   bool ProbesResident() const {return reflections_ && uploadedReflections_==reflections_;}
   const char* SceneFormat() const {return hdrFormat_==SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT?"R11G11B10F":"RGBA16F";}
+  bool useTextureTable=true; // set before Init
   bool Init(Gpu& gpu);
   void Shutdown();
   float cpuPassMs[3]{};
   // False while the first launch on this PC compiles the surface shader. The
   // window draws the sky and interface until then.
   bool SurfacesReady() const;
+  bool SurfacesPending() const {return builds_!=nullptr;}
   void WaitForShaders();
   glm::ivec2 ShaderProgress() const; // finished, total. Zero once all are in use
   bool SubmissionFailed() const { return submissionFailed_; }
@@ -340,9 +347,10 @@ private:
   } smaa_;
   bool InitSmaa();
   struct Occlusion {
-    SDL_GPUGraphicsPipeline *trace=nullptr,*blur=nullptr,*march=nullptr;
-    SDL_GPUTexture *targets[2]{},*contact=nullptr;
-    glm::ivec2 size{},contactSize{};
+    SDL_GPUGraphicsPipeline *trace=nullptr,*blur=nullptr,*march=nullptr,*filter=nullptr,*filterHalf=nullptr;
+    SDL_GPUTexture *targets[2]{},*contact=nullptr,*lamps=nullptr,*lampsHalf=nullptr;
+    glm::ivec2 size{},contactSize{},lampSize{};
+    int lampLayers=0;
     bool attempted=false;
   } occlusion_;
   void ReleaseOcclusion(bool all);
@@ -361,8 +369,11 @@ private:
   void ReadExposure(int slot);
   float ExposureGain(const RenderSettings&,bool live);
   bool MeasureExposure(SDL_GPUCommandBuffer*,const SDL_GPUViewport&,int slot);
-  void PrepareOcclusion(int& scale,bool& contact,glm::ivec2 scene);
-  bool RunOcclusion(SDL_GPUCommandBuffer*,int scale,bool contact,const RenderSettings&,const Camera&,const glm::mat4& raster,const SDL_GPUViewport&);
+  void PrepareOcclusion(int& scale,bool& contact,int& lamps,glm::ivec2 scene);
+  bool RunLampMask(SDL_GPUCommandBuffer*,const LightBudget::Masked&,std::span<const GpuLight>,const LocalShadows&,const Camera&,
+                   const glm::mat4& raster,const SDL_GPUViewport&);
+  bool RunOcclusion(SDL_GPUCommandBuffer*,int scale,bool contact,bool sunContact,const LightBudget::Contacts&,std::span<const GpuLight>,
+                    const RenderSettings&,const Camera&,const glm::mat4& raster,const SDL_GPUViewport&);
   // Material textures in the camera view: anisotropic, and a finer mip level
   // when averaging jittered frames would soften them.
   SDL_GPUSampler* SurfaceSampler();
@@ -392,6 +403,8 @@ private:
   bool detailUnsupported_=false;
   SDL_GPUTexture *detailTexture_=nullptr,*detailColor_=nullptr;
   bool StreamDetail(SDL_GPUCommandBuffer*,const TextureDemand&);
+  TextureSet textures_;
+  bool StreamTextures(SDL_GPUCommandBuffer*,const TextureDemand&);
   SDL_GPUTexture* materialTexture_ = nullptr;
   SDL_GPUSampler* materialSampler_ = nullptr;
   bool UploadMaterials(SDL_GPUCommandBuffer* cmd);
@@ -443,7 +456,7 @@ private:
   bool submissionFailed_ = false;
   SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;
   std::unordered_map<const DrawItem*,glm::vec4> glassItems_;
-  SDL_GPUGraphicsPipeline *cutout_=nullptr,*cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
+  SDL_GPUGraphicsPipeline *cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
   void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
   enum class Casters { All, Static, Dynamic };
@@ -458,10 +471,7 @@ private:
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
   SDL_GPUTexture *transmission_=nullptr,*transmissionDepth_=nullptr;
   SDL_GPUGraphicsPipeline* transmissionPipeline_=nullptr;
-  SDL_GPUGraphicsPipeline* glassPipeline_=nullptr;
-  SDL_GPUGraphicsPipeline* meshPipeline_ = nullptr;
-  SDL_GPUGraphicsPipeline *probeLit_=nullptr, *probeLitDriven_=nullptr;
-  SDL_GPUGraphicsPipeline *lit_=nullptr, *litDriven_=nullptr;
+  SurfaceSet surfaces_;
   SDL_GPUGraphicsPipeline* wirePipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dStripPipeline_ = nullptr;
   SDL_GPUGraphicsPipeline* im3dListPipeline_ = nullptr;
@@ -502,9 +512,6 @@ private:
   SDL_GPUTexture* nearMap_=nullptr;
   SDL_GPUBuffer* fogLightsBuffer_=nullptr;
   SDL_GPUTexture* shadowMap_ = nullptr;
-  SDL_GPUComputePipeline* reduceLocal_=nullptr;
-  SDL_GPUBuffer* localBounds_=nullptr;
-  bool buildingBounds_=false;
   SDL_GPUTexture* localAtlas_ = nullptr;
   float depthUnit_ = 0;
   SDL_GPUSampler* depthSampler_ = nullptr;

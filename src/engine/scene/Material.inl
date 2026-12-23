@@ -386,7 +386,13 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
   if (mode==Projection::Triplanar && m.variation.y<0)
     weights=glm::max(weights-.2f,glm::vec3(0));
   weights*=weights; weights*=weights;
-  if (mode==Projection::Triplanar) weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+  if (mode==Projection::Triplanar) {
+    weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+    if (m.variation.y<0) { // as in RockWeights
+      weights=glm::max(weights-.02f,glm::vec3(0));
+      weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+    }
+  }
   else {
     int axis=weights.y>=weights.x && weights.y>=weights.z ? 1 : weights.x>=weights.z ? 0 : 2;
     if (mode==Projection::XY) axis=2;

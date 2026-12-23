@@ -53,6 +53,7 @@ struct ShaderResources {
   uint32_t storageTextures = 0;
   uint32_t storageBuffers = 0;
   uint32_t uniformBuffers = 0;
+  bool textureTable = false; // GpuApi::SetTableTexture
 };
 
 class Gpu {

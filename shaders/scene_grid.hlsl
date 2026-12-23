@@ -3,11 +3,58 @@
 [[vk::binding(0,1)]] RWStructuredBuffer<uint4> outputGrid : register(u0,space1);
 [[vk::binding(0,2)]] cbuffer Grid : register(b0,space2) {
   float4 eyeCount, distantOrigin, distantScale;
+  // Mirrors ViewSlices in ForwardGrid.h.
+  float4 viewRight,viewUp,viewForward,lens,slices;
 };
+static const uint3 ViewCells=uint3(16,9,24);
+static const uint ViewStart=8192+192;
+
+// A slice is a frustum piece. A lamp must reach its box and pass its four side
+// planes. The bounds are a little loose, so a pixel on a border finds its lamp.
+void SliceMask(uint i,uint count,out uint bits[8]) {
+  bits=(uint[8])0;
+  const uint3 cell=uint3(i%ViewCells.x,i/ViewCells.x%ViewCells.y,i/(ViewCells.x*ViewCells.y));
+  const float z0=cell.z ? slices.y*exp2(cell.z/slices.z)*.999 : 0;
+  const float z1=cell.z+1<ViewCells.z ? slices.y*exp2((cell.z+1)/slices.z)*1.001 : 1e9;
+  const float2 a=((cell.xy-.01)/ViewCells.xy*2-1+lens.zw)/lens.xy;
+  const float2 b=((cell.xy+1.01)/ViewCells.xy*2-1+lens.zw)/lens.xy;
+  const float2 lo=min(a*z0,a*z1),hi=max(b*z0,b*z1);
+  const float2 na=rsqrt(1+a*a),nb=rsqrt(1+b*b);
+  const float3 centre=float3((lo+hi)*.5,(z0+z1)*.5);
+  const float ball=length(float3(hi-lo,z1-z0))*.5+.001;
+  for(uint light=0;light<count;++light) {
+    const float4 s=asfloat(lamps[light*4]);
+    if(s.w<=0 || asfloat(lamps[light*4+1].w)<=0) continue;
+    const float4 p=float4(s.xyz,1);
+    const float3 c=float3(dot(viewRight,p),dot(viewUp,p),dot(viewForward,p));
+    const float r=s.w*1.001+.001;
+    const float3 d=c-clamp(c,float3(lo,z0),float3(hi,z1));
+    if(dot(d,d)>r*r) continue;
+    if(any((c.xy-a*c.z)*na<-r) || any((b*c.z-c.xy)*nb<-r)) continue;
+    const float4 cone=asfloat(lamps[light*4+2]);
+    // The last slice has no far end, so no useful ball.
+    if(cone.w>0 && z1<1e8) {
+      const float3 dir=float3(dot(viewRight.xyz,cone.xyz),dot(viewUp.xyz,cone.xyz),dot(viewForward.xyz,cone.xyz));
+      const float3 offset=centre-c;
+      const float axis=dot(offset,dir);
+      const float lateral=sqrt(max(0,dot(offset,offset)-axis*axis));
+      if(axis<-ball || lateral*cone.w-axis*sqrt(saturate(1-cone.w*cone.w))>ball) continue;
+    }
+    bits[light/32]|=1u<<(light%32);
+  }
+}
+
 [numthreads(64,1,1)]
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint i=tid.x,count=uint(eyeCount.w);
   if(i<count*4) outputGrid[i]=lamps[i];
+  if(i>=ViewStart) {
+    uint mask[8];
+    SliceMask(i-ViewStart,count,mask);
+    outputGrid[4*count+2*i]=uint4(mask[0],mask[1],mask[2],mask[3]);
+    outputGrid[4*count+2*i+1]=uint4(mask[4],mask[5],mask[6],mask[7]);
+    return;
+  }
   // Three extra groups cover the entire light domain, 64 bins per
   // axis. Each lane owns one 256-bit mask, just like the near grids.
   if(i>=8192) {

@@ -107,7 +107,12 @@ SDL_GPUShader* Gpu::LoadShader(const std::string& name, SDL_GPUShaderStage stage
   info.num_storage_textures = res.storageTextures;
   info.num_storage_buffers = res.storageBuffers;
   info.num_uniform_buffers = res.uniformBuffers;
+  if (res.textureTable) {
+    info.props = SDL_CreateProperties();
+    SDL_SetBooleanProperty(info.props, textureTableProperty, true);
+  }
   SDL_GPUShader* shader = SDL_CreateGPUShader(device_, &info);
+  if (info.props) SDL_DestroyProperties(info.props);
   if (!shader) SDL_Log("SDL_CreateGPUShader(%s) failed: %s", path.c_str(), SDL_GetError());
   return shader;
 }

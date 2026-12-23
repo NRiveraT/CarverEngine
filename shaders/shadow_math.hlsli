@@ -28,12 +28,15 @@ float ReceiverDistance(float facing, float denom, float distanceToLight, float a
   return clamp(t, low, high);
 }
 
-// ReceiverDistance clamps every usable ray to these limits, including
-// the silhouette fallback at the uncorrected receiver distance.
-float ReferenceBound(float d,float axis,float error,float signValue,float texel,float nearZ,float farZ)
+// One over the axial receiver distance, for taps that work in map pixels.
+// "plane" and "sphere" are the inverse axial distances of the receiver plane
+// and of a point as far from the light as the receiver, along the same ray.
+// Same limits as ReceiverDistance without a division. Negative means omit.
+float PlaneInverse(float plane, float sphere, float angle)
 {
-  float radial=d*max(0.5f,1.0f+signValue*4.0f*error);
-  return ShadowDepth(radial*(axis+signValue*error)*(1.0f-0.5f*texel),nearZ,farZ);
+  float a = 4.0f * angle;
+  if (sphere < plane * max(1.0f - a, 0.5f) * 0.999f) return -1.0f;
+  return max(plane, sphere * (1.0f - a + a * a));
 }
 
 static const float LocalDiscReach = 1.2247f;

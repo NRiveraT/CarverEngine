@@ -25,6 +25,8 @@ struct TextureDetail {
   static constexpr size_t Bytes(unsigned width) {
     return width==side ? bytes : width==fineSide ? fineBytes : 0;
   }
+  // Any power of two from 8 up, mips down to 4x4.
+  static constexpr size_t ChainBytes(unsigned width) {return (size_t(width)*width*4-16)/3;}
   // A 1K top mip is four whole-block stripes. The final transfer is the
   // unchanged 512..4 chain. No single staging buffer grows with the tier.
   struct Band {
@@ -40,9 +42,12 @@ struct TextureDetail {
   }
 
   std::vector<uint8_t> blocks;
+  unsigned width=0;
   static bool FineEligible(const MaterialLibrary&,const TexturePages&,int requested);
   static TextureDetail Read(const std::string& key,bool normal);
   static TextureDetail ReadSized(const std::string& key,bool normal,unsigned width);
+  // At the picture's own size, rounded down to a power of two and at most limit.
+  static TextureDetail ReadNative(const std::string& key,bool normal,unsigned limit);
 };
 // The original preview and detail ceilings apply independently.
 static constexpr size_t previewMipBytes=TexturePages::side*TexturePages::side*4ull*4/3;

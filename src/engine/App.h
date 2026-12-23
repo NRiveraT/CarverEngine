@@ -228,6 +228,9 @@ struct AppOptions {
   bool startInPlay = false;
   bool gpuDebug = false;
   bool autoExposure = false; // --auto-exposure, for this run only
+  bool textureTable = true;  // --no-texture-table keeps the texture arrays on Vulkan
+  int textureMemory = 0;     // --texture-memory MiB, 0 keeps the saved setting (48 in automated runs)
+  int contactLamps = -1;     // --contact-lamps 0..3, -1 keeps the saved setting
   int contactShadows = -1;   // --contact on|off, -1 keeps the saved setting
   int ambientOcclusion = -1; // --ao 0..2, -1 keeps the saved setting
   int anisotropy = 0;   // --anisotropy, 0 keeps the saved setting

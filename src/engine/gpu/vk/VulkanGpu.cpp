@@ -108,6 +108,7 @@ struct Buffer {
 struct LayoutKey {
   VkShaderStageFlags stages=0;
   uint32_t samplers=0,reads=0,writeTextures=0,writeBuffers=0,uniforms=0;
+  bool table=false; // also reads the texture table
   auto operator<=>(const LayoutKey&) const=default;
 };
 
@@ -138,7 +139,7 @@ struct UniformSet {
 struct Pipeline {
   VkPipeline pipeline=VK_NULL_HANDLE;
   VkPipelineLayout layout=VK_NULL_HANDLE;
-  std::array<VkDescriptorSetLayout,4> sets{};
+  std::array<VkDescriptorSetLayout,5> sets{}; // the last is the texture table or null
   // Per stage: graphics has vertex then fragment, compute only the first.
   std::array<LayoutKey,2> stages{};
 };
@@ -242,10 +243,16 @@ struct SDL_GPUDevice {
   uint64_t serial=0,copyPass=0;
   unsigned errors=0,warnings=0;
   bool debug=false,loader=false;
+  bool drawCounts=false; // drawIndirectCount
   SDL_PropertiesID props=0;
 
   std::map<LayoutKey,VkDescriptorSetLayout> setLayouts;
-  std::map<std::array<VkDescriptorSetLayout,4>,VkPipelineLayout> layouts;
+  std::map<std::array<VkDescriptorSetLayout,5>,VkPipelineLayout> layouts;
+  // One set for every texture a shader may index. Entries change while the set
+  // is bound, and unused ones stay empty.
+  VkDescriptorPool tablePool=VK_NULL_HANDLE;
+  VkDescriptorSetLayout tableLayout=VK_NULL_HANDLE;
+  VkDescriptorSet table=VK_NULL_HANDLE;
 
   std::vector<std::unique_ptr<SDL_GPUCommandBuffer>> commands;
   std::vector<SDL_GPUCommandBuffer*> idle;
@@ -480,7 +487,7 @@ VkDescriptorSetLayout SetLayout(SDL_GPUDevice& d,const LayoutKey& key)
   return layout;
 }
 
-VkPipelineLayout PipelineLayout(SDL_GPUDevice& d,const std::array<VkDescriptorSetLayout,4>& sets,uint32_t count)
+VkPipelineLayout PipelineLayout(SDL_GPUDevice& d,const std::array<VkDescriptorSetLayout,5>& sets,uint32_t count)
 {
   std::scoped_lock lock(d.layoutLock);
   auto& layout=d.layouts[sets];
@@ -490,6 +497,36 @@ VkPipelineLayout PipelineLayout(SDL_GPUDevice& d,const std::array<VkDescriptorSe
   info.pSetLayouts=sets.data();
   Check(vkCreatePipelineLayout(d.device,&info,nullptr,&layout),"pipeline layout");
   return layout;
+}
+
+constexpr uint32_t tableSize=1024;
+
+// Without a table the renderer keeps to texture arrays.
+void MakeTable(SDL_GPUDevice& d)
+{
+  const VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,tableSize,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+  const VkDescriptorBindingFlags flags=VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT|VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT|
+                                       VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT;
+  VkDescriptorSetLayoutBindingFlagsCreateInfo each{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO};
+  each.bindingCount=1;
+  each.pBindingFlags=&flags;
+  VkDescriptorSetLayoutCreateInfo layout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,&each};
+  layout.flags=VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+  layout.bindingCount=1;
+  layout.pBindings=&binding;
+  const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,tableSize};
+  VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+  pool.flags=VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+  pool.maxSets=1;
+  pool.poolSizeCount=1;
+  pool.pPoolSizes=&size;
+  if (!Check(vkCreateDescriptorSetLayout(d.device,&layout,nullptr,&d.tableLayout),"texture table layout") ||
+      !Check(vkCreateDescriptorPool(d.device,&pool,nullptr,&d.tablePool),"texture table pool")) return;
+  VkDescriptorSetAllocateInfo set{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+  set.descriptorPool=d.tablePool;
+  set.descriptorSetCount=1;
+  set.pSetLayouts=&d.tableLayout;
+  Check(vkAllocateDescriptorSets(d.device,&set,&d.table),"texture table");
 }
 
 VkDescriptorSet NewSet(SDL_GPUCommandBuffer& c,VkDescriptorSetLayout layout)
@@ -603,7 +640,7 @@ VkDescriptorSet UniformBuffers(SDL_GPUCommandBuffer& c,uint32_t count,VkDescript
 }
 
 // Sets an incompatible layout disturbs must be bound again, though not rebuilt.
-void UseLayout(SDL_GPUCommandBuffer& c,const Pipeline& p,std::array<bool,4>& bind)
+void UseLayout(SDL_GPUCommandBuffer& c,const Pipeline& p,std::array<bool,5>& bind)
 {
   if (c.boundLayout!=p.layout) bind.fill(true);
   c.boundLayout=p.layout;
@@ -630,8 +667,10 @@ bool PrepareDraw(SDL_GPUCommandBuffer& c)
 {
   if (!c.graphics || c.lost) return false;
   const auto& p=*c.graphics;
-  std::array<bool,4> bind{};
+  std::array<bool,5> bind{};
   UseLayout(c,p,bind);
+  if (p.sets[4] && bind[4])
+    vkCmdBindDescriptorSets(c.cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.layout,4,1,&c.device->table,0,nullptr);
   for (uint32_t stage=0;stage<2;++stage) {
     const auto& key=p.stages[stage];
     auto& s=c.stages[stage];
@@ -657,7 +696,7 @@ bool PrepareDispatch(SDL_GPUCommandBuffer& c)
   const auto& p=*c.compute;
   const auto& key=p.stages[0];
   auto& s=c.stages[2];
-  std::array<bool,4> bind{};
+  std::array<bool,5> bind{};
   UseLayout(c,p,bind);
   const auto set=[&](uint32_t index,bool dirty,auto make) {
     if (dirty || c.setLayouts[index]!=p.sets[index]) {
@@ -883,8 +922,17 @@ bool CacheMatches(const VkPhysicalDeviceProperties& p,const std::vector<char>& b
 
 void LoadCache(SDL_GPUDevice& d)
 {
-  std::ifstream file(CachePath(),std::ios::binary);
-  std::vector<char> bytes((std::istreambuf_iterator<char>(file)),{});
+  // A cache only ever gains entries, also for shaders that have changed since,
+  // and the driver keeps all of it in memory. Every pipeline together takes
+  // about 8 MiB. Far beyond that, start again with the ones still in use.
+  constexpr uintmax_t limit=32ull<<20;
+  const auto path=CachePath();
+  std::error_code error;
+  std::vector<char> bytes;
+  if (const auto size=std::filesystem::file_size(path,error);!error && size<=limit) {
+    std::ifstream file(path,std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(file),{});
+  }
   if (!CacheMatches(d.properties,bytes)) bytes.clear();
   VkPipelineCacheCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
   info.initialDataSize=bytes.size();
@@ -930,6 +978,8 @@ void SDLCALL DestroyDevice(SDL_GPUDevice* d)
     }
     for (auto& [key,layout]:d->layouts) vkDestroyPipelineLayout(d->device,layout,nullptr);
     for (auto& [key,layout]:d->setLayouts) vkDestroyDescriptorSetLayout(d->device,layout,nullptr);
+    if (d->tablePool) vkDestroyDescriptorPool(d->device,d->tablePool,nullptr);
+    if (d->tableLayout) vkDestroyDescriptorSetLayout(d->device,d->tableLayout,nullptr);
     SaveCache(*d);
     if (d->cache) vkDestroyPipelineCache(d->device,d->cache,nullptr);
     if (d->timeline) vkDestroySemaphore(d->device,d->timeline,nullptr);
@@ -982,6 +1032,15 @@ bool Start(SDL_GPUDevice& d)
   f.shaderStorageImageExtendedFormats=best->features.shaderStorageImageExtendedFormats;
   VkPhysicalDeviceVulkan12Features features12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
   features12.timelineSemaphore=VK_TRUE;
+  features12.drawIndirectCount=best->features12.drawIndirectCount;
+  d.drawCounts=best->features12.drawIndirectCount;
+  const auto& have=best->features12;
+  const bool table=have.runtimeDescriptorArray && have.shaderSampledImageArrayNonUniformIndexing &&
+    have.descriptorBindingSampledImageUpdateAfterBind && have.descriptorBindingPartiallyBound &&
+    have.descriptorBindingUpdateUnusedWhilePending && best->properties.limits.maxBoundDescriptorSets>=5;
+  features12.runtimeDescriptorArray=features12.shaderSampledImageArrayNonUniformIndexing=
+    features12.descriptorBindingSampledImageUpdateAfterBind=features12.descriptorBindingPartiallyBound=
+    features12.descriptorBindingUpdateUnusedWhilePending=table;
   VkPhysicalDeviceVulkan13Features features13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   features13.dynamicRendering=features13.synchronization2=VK_TRUE;
   features13.shaderDemoteToHelperInvocation=best->features13.shaderDemoteToHelperInvocation;
@@ -1022,6 +1081,7 @@ bool Start(SDL_GPUDevice& d)
   VkSemaphoreCreateInfo timeline{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,&type};
   if (!Check(vkCreateSemaphore(d.device,&timeline,nullptr,&d.timeline),"timeline semaphore")) return false;
   LoadCache(d);
+  if (table) MakeTable(d);
 
   d.props=SDL_CreateProperties();
   SDL_SetStringProperty(d.props,SDL_PROP_GPU_DEVICE_NAME_STRING,d.properties.deviceName);
@@ -1176,6 +1236,21 @@ void SDLCALL ReleaseTexture(SDL_GPUDevice* d,SDL_GPUTexture* t)
   });
 }
 
+bool SDLCALL HasTextureTable(SDL_GPUDevice* d) { return d->table!=VK_NULL_HANDLE; }
+
+void SDLCALL SetTableTexture(SDL_GPUDevice* d,Uint32 slot,SDL_GPUTexture* t)
+{
+  if (!d->table || !t || !t->sampled || slot>=tableSize) return;
+  const VkDescriptorImageInfo image{VK_NULL_HANDLE,t->sampled,t->home.layout};
+  VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+  write.dstSet=d->table;
+  write.dstArrayElement=slot;
+  write.descriptorCount=1;
+  write.descriptorType=VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+  write.pImageInfo=&image;
+  vkUpdateDescriptorSets(d->device,1,&write,0,nullptr);
+}
+
 SDL_GPUSampler* SDLCALL CreateSampler(SDL_GPUDevice* d,const SDL_GPUSamplerCreateInfo* info)
 {
   VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -1229,6 +1304,12 @@ SDL_GPUShader* SDLCALL CreateShader(SDL_GPUDevice* d,const SDL_GPUShaderCreateIn
   key.samplers=info->num_samplers;
   key.reads=info->num_storage_buffers;
   key.uniforms=info->num_uniform_buffers;
+  key.table=info->props && SDL_GetBooleanProperty(info->props,textureTableProperty,false);
+  if (key.table && !d->table) {
+    vkDestroyShaderModule(d->device,module,nullptr);
+    SDL_SetError("This GPU has no texture table");
+    return nullptr;
+  }
   return new SDL_GPUShader{module,info->entrypoint,key};
 }
 
@@ -1258,7 +1339,8 @@ SDL_GPUGraphicsPipeline* SDLCALL CreateGraphicsPipeline(SDL_GPUDevice* d,const S
     p->sets[i*2]=SetLayout(*d,ResourcesOf(p->stages[i]));
     p->sets[i*2+1]=SetLayout(*d,UniformsOf(p->stages[i]));
   }
-  p->layout=PipelineLayout(*d,p->sets,4);
+  if (p->stages[1].table) p->sets[4]=d->tableLayout;
+  p->layout=PipelineLayout(*d,p->sets,p->sets[4] ? 5 : 4);
 
   VkPipelineShaderStageCreateInfo stages[2]{};
   const SDL_GPUShader* shaders[]={info->vertex_shader,info->fragment_shader};
@@ -1756,6 +1838,16 @@ void SDLCALL DrawIndexedIndirect(SDL_GPURenderPass* pass,SDL_GPUBuffer* buffer,U
     vkCmdDrawIndexedIndirect(c.cmd,Touch(c,*buffer),offset,count,sizeof(SDL_GPUIndexedIndirectDrawCommand));
 }
 
+void SDLCALL DrawIndexedIndirectCount(SDL_GPURenderPass* pass,SDL_GPUBuffer* buffer,Uint32 offset,
+                                      SDL_GPUBuffer* counts,Uint32 countOffset,Uint32 most)
+{
+  auto& c=Of(pass);
+  if (!c.device->drawCounts) return DrawIndexedIndirect(pass,buffer,offset,most);
+  if (most && PrepareDraw(c))
+    vkCmdDrawIndexedIndirectCount(c.cmd,Touch(c,*buffer),offset,Touch(c,*counts),countOffset,most,
+                                  sizeof(SDL_GPUIndexedIndirectDrawCommand));
+}
+
 // ---------------------------------------------------------------------------
 // Compute
 
@@ -2207,6 +2299,9 @@ GpuApi Api()
   a.SDL_DrawGPUIndexedPrimitives_=DrawIndexed;
   a.SDL_DrawGPUPrimitives_=Draw;
   a.SDL_DrawGPUIndexedPrimitivesIndirect_=DrawIndexedIndirect;
+  a.DrawIndirectCount=DrawIndexedIndirectCount;
+  a.HasTextureTable=HasTextureTable;
+  a.SetTableTexture=SetTableTexture;
   a.SDL_EndGPURenderPass_=EndRenderPass;
   a.SDL_BeginGPUComputePass_=BeginComputePass;
   a.SDL_BindGPUComputePipeline_=BindComputePipeline;

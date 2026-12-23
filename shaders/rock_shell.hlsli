@@ -29,7 +29,11 @@ float3 RockWeights(float3 n,bool geological)
   float3 w=abs(n);
   if (geological) w=max(w-.2,0);
   w*=w; w*=w;
-  return w/max(dot(w,float3(1,1,1)),1e-8);
+  w/=max(dot(w,float3(1,1,1)),1e-8);
+  // A projection below two percent does not show, but costs a full set of
+  // reads. The weights still reach zero without a step.
+  if (geological) { w=max(w-.02,0); w/=max(dot(w,float3(1,1,1)),1e-8); }
+  return w;
 }
 float3 RockOrigin(float3 p,float3 weather,float variation)
 {

@@ -3,6 +3,7 @@
 #include <engine/Paths.h>
 #include <filesystem>
 #include <engine/gpu/RenderQuality.h>
+#include <engine/gpu/TextureSet.h>
 
 using namespace cave;
 
@@ -101,4 +102,55 @@ TEST_CASE("The 1K BC3 encoder preserves detail in its independent alpha channel"
   for (unsigned offset=0;offset<1024*1024;offset+=16)
     varied+=chain.blocks[offset]!=chain.blocks[offset+1];
   CHECK(varied>0);
+}
+
+TEST_CASE("Separate detail textures stay within their memory and survive material edits") {
+  CHECK(TextureDetail::ChainBytes(512)==TextureDetail::bytes);
+  CHECK(TextureDetail::ChainBytes(1024)==TextureDetail::fineBytes);
+  const size_t MiB=1024*1024;
+  CHECK(TextureSet::SideFor(4,256*MiB)==2048);
+  CHECK(TextureSet::SideFor(69,256*MiB)==1024);
+  CHECK(TextureSet::SideFor(96,16*MiB)==512);
+
+  const auto fake=[](int i) {return reinterpret_cast<SDL_GPUTexture*>(uintptr_t(16*(i+1)));};
+  TexturePages pages;
+  pages.names={"s:a","l:b","s:c"};
+  pages.hashes={1,2,3};
+  TextureDemand demand;
+  demand.score[0]=5; // colour a
+  demand.score[3]=9; // normal b
+  demand.score[4]=2; // colour c
+  TextureSet set;
+  CHECK(set.Wanted(demand,pages,10,100)==3);
+  set.maps[3]={fake(3),10,set.TakeSlot(),false};
+  set.bytes=10;
+  set.reads.push_back({"s:a",1,false,10,{}});
+  CHECK(set.Wanted(demand,pages,10,100)==4); // a is on its way
+  CHECK(set.Wanted(demand,pages,10,25)==-1); // and there is no room for a third
+  set.reads.clear();
+  set.maps[4]={fake(4),10,set.TakeSlot(),false};
+  set.bytes=20;
+  CHECK(set.Slot(3)==0);
+  CHECK(set.Slot(4)==1);
+  CHECK(set.Slot(0)==-1);
+  CHECK(set.Wanted(demand,pages,10,20)==0);
+  CHECK(set.Victim(demand,5)==4);
+  CHECK(set.Victim(demand,2.1f)==-1); // too close to be worth a swap
+
+  // C went, b moved, and a has new contents.
+  TexturePages edited;
+  edited.names={"l:b","s:a"};
+  edited.hashes={2,7};
+  std::vector<SDL_GPUTexture*> gone;
+  const auto version=set.version;
+  set.Remap(&pages,&edited,[&](SDL_GPUTexture* t) {gone.push_back(t);});
+  CHECK(gone==std::vector{fake(4)});
+  CHECK(set.Slot(1)==0);
+  CHECK(set.Slot(3)==-1);
+  CHECK(set.bytes==10);
+  CHECK(set.version!=version);
+  // Slot 0 is in use, so going round the table skips it.
+  set.next=TextureSet::slots-1;
+  CHECK(set.TakeSlot()==TextureSet::slots-1);
+  CHECK(set.TakeSlot()==1);
 }

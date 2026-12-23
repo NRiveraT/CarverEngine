@@ -1,3 +1,10 @@
+// Unrolled, a filter's reads overlap. The surface shaders keep the loops, or
+// the driver needs several times the memory to compile them.
+#ifdef FAST_SHADOWS
+#define SHADOW_LOOP [unroll]
+#else
+#define SHADOW_LOOP [loop]
+#endif
 // First two Poisson tiers from GameEngine/shaders/localshadow.glsl.
 #include "shadow_math.hlsli"
 static const float3 disc[32] = {
@@ -57,23 +64,15 @@ struct Receiver {
   bool crossesFace;
 };
 
-// Zero is clear, negative is unusable. Only the search needs the radial
-// blocker distance. Filtering still uses the exact same receiver test.
-static uint shadowSamples=0, boundsHits=0;
-// faceSpace is a compile-time choice at each call site. Only a point
-// light whose entire disc stays on one face can skip face selection.
-float BlockerAt(Receiver r, float3 direction, bool measure, bool faceSpace = false, float scale = 0)
+// Zero is clear, negative is unusable. The exact test of one texel.
+static uint shadowSamples=0;
+float BlockerAt(Receiver r, float3 direction)
 {
   LocalFace face = r.centerFace;
-  float2 projected;
-  [branch] if (faceSpace) {
-    projected = direction.xy * scale / direction.z;
-  } else {
-    [branch] if (r.crossesFace) face = ReadFace(r.first + PointFace(direction));
-    float4 clip = mul(face.projection, float4(direction, 0));
-    if (clip.w <= 0 || any(abs(clip.xy) > clip.w)) return -1;
-    projected = clip.xy / clip.w;
-  }
+  [branch] if (r.crossesFace) face = ReadFace(r.first + PointFace(direction));
+  float4 clip = mul(face.projection, float4(direction, 0));
+  if (clip.w <= 0 || any(abs(clip.xy) > clip.w)) return -1;
+  float2 projected = clip.xy / clip.w;
   float4 tile = face.tile;
   float2 uv = projected * float2(0.5, -0.5) + 0.5;
   float2 pixel = clamp(floor(uv * tile.z), 0.0, tile.z - 1.0);
@@ -84,22 +83,51 @@ float BlockerAt(Receiver r, float3 direction, bool measure, bool faceSpace = fal
   // Projection rows 0/1 are right/up divided by tan(halfFov), row 3 is forward.
   float2 ndc = (center / tile.z - 0.5) * float2(2, -2);
   float slope = tile.w * tile.z * 0.5;
-  float3 ray;
-  float axis;
-  [branch] if (faceSpace) {
-    ray = normalize(float3(slope * slope * (scale * ndc), 1.0));
-    axis = ray.z;
-  } else {
-    ray = normalize(face.projection[3].xyz + slope * slope *
-                    (face.projection[0].xyz * ndc.x + face.projection[1].xyz * ndc.y));
-    axis = dot(ray, face.projection[3].xyz);
-  }
+  float3 ray = normalize(face.projection[3].xyz + slope * slope *
+                         (face.projection[0].xyz * ndc.x + face.projection[1].xyz * ndc.y));
+  float axis = dot(ray, face.projection[3].xyz);
   float angle = length(ray - r.direction);
   float t = ReceiverDistance(r.facing, dot(ray, r.normal), r.distanceToLight, angle);
   float axial = t * axis;
   float reference = ShadowDepth(axial * (1.0 - 0.5 * tile.w), r.nearZ, r.farZ);
-  float blocker = measure ? ShadowDistance(stored, r.nearZ, r.farZ) / max(axis, 1e-5) : 1;
-  return t < 0 ? -1 : (stored + r.precisionUnit >= reference ? 0 : blocker);
+  return t < 0 ? -1 : (stored + r.precisionUnit >= reference ? 0 : 1);
+}
+
+// One face around a direction. One over the axial distance to a plane is linear
+// in map position, and so is the stored depth, so a texel needs no division.
+// "sphere" is the same for the receiver's distance, to first order around the
+// direction, which is off by about the square of the angle.
+struct FaceMap {
+  float2 center,tile;   // pixels
+  float2 stepX,stepY;   // the disc's axes, to first order
+  float3 plane,sphere;  // constant, then per pixel
+  float axis;
+};
+FaceMap MapFace(Receiver r, LocalFace f, float3 right, float3 vertical, float slope)
+{
+  FaceMap o;
+  float4 clip = mul(f.projection, float4(r.direction, 0));
+  clip.w = max(clip.w, .01);
+  float2 ndc = clip.xy / clip.w;
+  o.center = (ndc * float2(.5, -.5) + .5) * f.tile.z;
+  float2 step = float2(2, -2) / f.tile.z;
+  float2 first = (.5 / f.tile.z - .5) * float2(2, -2); // centre of pixel 0
+  float s2 = slope * slope;
+  float2 gradient = s2 * clip.w / r.distanceToLight * ndc;
+  float3 sphere = float3(1 / (r.distanceToLight * clip.w) - dot(gradient, ndc), gradient);
+  float3 plane = sphere;
+  if (r.facing < 0)
+    plane = float3(dot(r.normal, f.projection[3].xyz), s2 * dot(r.normal, f.projection[0].xyz),
+                   s2 * dot(r.normal, f.projection[1].xyz)) / r.facing;
+  o.plane = float3(plane.x + dot(plane.yz, first), plane.yz * step);
+  o.sphere = float3(sphere.x + dot(sphere.yz, first), sphere.yz * step);
+  const float4 across = mul(f.projection, float4(right, 0)), down = mul(f.projection, float4(vertical, 0));
+  const float2 pixels = float2(.5, -.5) * f.tile.z / clip.w;
+  o.stepX = (across.xy - ndc * across.w) * pixels;
+  o.stepY = (down.xy - ndc * down.w) * pixels;
+  o.tile = f.tile.xy;
+  o.axis = clip.w;
+  return o;
 }
 
 float CenterVisibility(Receiver r)
@@ -108,119 +136,167 @@ float CenterVisibility(Receiver r)
   // disc. Fall back to a single comparison at the receiver distance.
   r.facing = 0;
   r.crossesFace = false;
-  return BlockerAt(r, r.direction, false) > 0 ? 0 : 1;
+  return BlockerAt(r, r.direction) > 0 ? 0 : 1;
 }
 
-// Return -1 for uncertainty. No sparse tap voting. Bound every possible
-// search/filter ray and its snapped texel, including receiver-plane bias.
-float UniformVisibility(Receiver r, float4 p, float e, float slope)
+// Same world cell across frames. Rotate through all quadrants and shift
+// the disc, leaving the blocker search and contact-depth correction intact.
+// 1/1024 m cells for close-up local shadows. Sun keeps its original grid.
+float4 DiscNoise(float3 p, float texelAngle)
 {
-  LocalFace f=r.centerFace;
-  if(r.crossesFace || p.w<=e+f.tile.w || slope<=0) return -1;
-  float2 ndc=p.xy/p.w;
-  float2 extent=e*(1.001/slope+abs(ndc))/(p.w-e)+.0001;
-  if(any(abs(ndc)+extent>=1)) return -1;
-  float2 center=(.5+ndc*float2(.5,-.5))*f.tile.z;
-  float2 delta=extent*(.5*f.tile.z);
-  uint2 lo=uint2(f.tile.xy)+uint2(floor(center-delta));
-  uint2 hi=uint2(f.tile.xy)+uint2(floor(center+delta));
-  uint size=max(hi.x-lo.x,hi.y-lo.y);
-  uint level=size<=4?0:size<=8?1:size<=16?2:3;
-  uint width=512u>>level;
-  uint base=level==0?0:level==1?262144:level==2?327680:344064;
-  lo>>=(level+2);
-  hi>>=(level+2);
-  if(any(hi>=width)||any(hi-lo>2)) return -1;
-  float2 span=float2(1,0);
-  [loop] for(uint y=lo.y;y<=hi.y;++y) [loop] for(uint x=lo.x;x<=hi.x;++x) {
-    float2 depths=localRanges[base+y*width+x];
-    span=float2(min(span.x,depths.x),max(span.y,depths.y));
-  }
-  float error=e+f.tile.w+.00002;
-  float upper=ReferenceBound(r.distanceToLight,p.w,error,1,f.tile.w,r.nearZ,r.farZ);
-  float lower=ReferenceBound(r.distanceToLight,p.w,error,-1,f.tile.w,r.nearZ,r.farZ);
-  if(span.x+r.precisionUnit>upper+.000002) return 1;
-  if(span.y+r.precisionUnit<lower-.000002) return 0;
-  return -1;
-}
-
-float DiscVisibility(Receiver r, float3 p, float3 right, float3 vertical, float emitter,
-                     float texelAngle, float cap, float radius, bool faceSpace)
-{
-  // All six point faces are signed permutations of the world axes.
-  // Rotate once, including the plane normal, and use the real projection
-  // scale so the atlas guard texels and snapped-texel bias are unchanged.
-  // Keep r in world space for the silhouette fallback.
-  Receiver tapReceiver = r;
-  float scale = 0;
-  [branch] if (faceSpace) {
-    float3 row = r.centerFace.projection[0].xyz;
-    scale = dot(abs(row), float3(1,1,1));
-    float3x3 basis = float3x3(sign(row), sign(r.centerFace.projection[1].xyz),
-                              r.centerFace.projection[3].xyz);
-    tapReceiver.direction = mul(basis, r.direction);
-    tapReceiver.normal = mul(basis, r.normal);
-    right = mul(basis, right);
-    vertical = mul(basis, vertical);
-  }
-  bool compact=frame.localDebug.w>0;
-  int search=compact?8:16;
-  float spread=compact?.25582:.37513;
-  if (emitter > 0) {
-    float sum = 0, count = 0;
-    bool usable = false;
-    // Stratified disc with a centre and four close taps to retain contact edges.
-    [loop] for (int i = 0; i < search+5; ++i) {
-      float2 delta = 0;
-      if (i < search) {
-        float3 tap = disc[i];
-        delta = tap.xy * (sqrt(tap.z) / spread * cap * LocalDiscReach);
-      } else if (i < search+4) {
-        delta = disc[i - search].xy * texelAngle;
-      }
-      float3 ray = normalize(tapReceiver.direction + right * delta.x + vertical * delta.y);
-      float blocker = BlockerAt(tapReceiver, ray, true, faceSpace, scale);
-      usable = usable || blocker >= 0;
-      if (blocker > 0) {
-        sum += min(blocker, r.distanceToLight);
-        count += 1;
-      }
-    }
-    if (!usable) return CenterVisibility(r);
-    // A sparse blocker search can miss a shoe or a narrow contact even
-    // when the filter covers it. Only the depth bounds can prove full
-    // visibility. With no measured blocker keep the contact radius.
-    if (count > 0)
-      radius = PenumbraAngle(emitter, sum / count, r.distanceToLight, texelAngle, cap);
-  }
-
-  // Expand the progressive Poisson prefix to the measured penumbra.
-  int taps = radius <= 3.0 * texelAngle ? 16 : 32;
-  if(compact) taps/=2;
-  // Same world cell across frames. Rotate through all quadrants and shift
-  // the disc, leaving the blocker search and contact-depth correction intact.
-  // 1/1024 m cells for close-up local shadows. Sun keeps its original grid.
   uint seed=ShadowCellHash(p*4.0);
   float2 noise=float2(seed & 1023u,(seed>>10)&1023u)*(2.0/1023.0)-1;
-  float2 jitter=noise*(.70710678*LocalJitterLimit*texelAngle);
   float sine=(float(seed>>22)*(2.0/1023.0)-1)*.70710678;
-  float2 rotationPCSS=float2(sqrt(1-sine*sine),sine);
-  if(seed & (1u<<20)) rotationPCSS=float2(-rotationPCSS.y,rotationPCSS.x);
-  if(seed & (1u<<21)) rotationPCSS=-rotationPCSS;
-  float prefix = taps==8 ? .25582 : taps==16 ? .37513 : .53420;
-  float weight = 0, visible = 0;
-  [loop] for (int j = 0; j < taps; ++j) {
-    float3 tap = disc[j];
-    float u = saturate(tap.z / (prefix * prefix));
-    float2 delta = jitter + RotateShadowTap(tap.xy,rotationPCSS) * (sqrt(u) * radius * LocalDiscReach);
-    float3 ray = normalize(tapReceiver.direction + right * delta.x + vertical * delta.y);
-    float blocker = BlockerAt(tapReceiver, ray, false, faceSpace, scale);
-    if (blocker < 0) continue;
-    weight += 1 - u;
-    if (blocker == 0) visible += 1 - u;
+  float2 turn=float2(sqrt(1-sine*sine),sine);
+  if(seed & (1u<<20)) turn=float2(-turn.y,turn.x);
+  if(seed & (1u<<21)) turn=-turn;
+  return float4(noise*(.70710678*LocalJitterLimit*texelAngle),turn);
+}
+
+// The disc around one receiver, on its own face and on the one over the nearest
+// cube edge. The third face at a corner is left out: its reads stop at the edge.
+struct Disc {
+  FaceMap here,over;
+  bool crosses;
+  float2 reference;      // inverse axial distance to depth, with half a texel of bias
+  float2 inverse;        // and back
+  float size;
+};
+struct Tally { float usable,blocked,inverse; };
+
+// Four texels around a corner of the pixel grid.
+struct Texels { float4 usable,blocked,inverse; };
+Texels TestTexels(Receiver r, Disc d, FaceMap m, float2 corner, float angle, float4 depth)
+{
+  Texels t;
+  // Gather order is lower left, lower right, upper right, upper left.
+  const float4 x = corner.x + float4(-1, 0, 0, -1), y = corner.y + float4(0, 0, -1, -1);
+  const float4 sphere = m.sphere.x + m.sphere.y * x + m.sphere.z * y;
+  const float4 plane = m.plane.x + m.plane.y * x + m.plane.z * y;
+  const float4 inverse = float4(PlaneInverse(plane.x, sphere.x, angle), PlaneInverse(plane.y, sphere.y, angle),
+                                PlaneInverse(plane.z, sphere.z, angle), PlaneInverse(plane.w, sphere.w, angle));
+  t.usable = float4(inverse >= 0);
+  t.blocked = t.usable * float4(depth < d.reference.x + d.reference.y * inverse);
+  // One over the radial blocker distance. The penumbra follows its mean.
+  t.inverse = max((d.inverse.x + d.inverse.y * depth) * m.axis * (2 - sphere * m.axis * r.distanceToLight),
+                  1 / r.distanceToLight);
+  return t;
+}
+
+// Four reads issued together, so their latency overlaps.
+Tally ReadFour(Receiver r, Disc d, float2 delta[4], float reach[4], float4 weight)
+{
+  FaceMap map[4];
+  float2 corner[4];
+  float4 depth[4];
+  SHADOW_LOOP for (int i = 0; i < 4; ++i) {
+    map[i] = d.here;
+    corner[i] = d.here.center + d.here.stepX * delta[i].x + d.here.stepY * delta[i].y;
+    // The face ends at its two guard texels.
+    if (d.crosses && any(abs(corner[i] - .5 * d.size) > .5 * d.size - 2)) {
+      map[i] = d.over;
+      corner[i] = d.over.center + d.over.stepX * delta[i].x + d.over.stepY * delta[i].y;
+    }
+    corner[i] = clamp(round(corner[i]), 1, d.size - 1);
   }
-  if (weight <= 0) return CenterVisibility(r);
-  return visible / weight;
+  shadowSamples += 4;
+  SHADOW_LOOP for (int j = 0; j < 4; ++j)
+    depth[j] = localAtlas.GatherRed(localSampler, (map[j].tile + corner[j]) / 2048.0);
+  Tally sum = (Tally)0;
+  SHADOW_LOOP for (int k = 0; k < 4; ++k) {
+    const Texels t = TestTexels(r, d, map[k], corner[k], reach[k], depth[k]);
+    sum.usable += weight[k] * dot(t.usable, 1);
+    sum.blocked += weight[k] * dot(t.blocked, 1);
+    sum.inverse += dot(t.blocked, t.inverse);
+  }
+  return sum;
+}
+
+// The filter. Negative means that no texel was usable.
+float DiscVisibility(Receiver r, float3 p, float3 right, float3 vertical, float emitter,
+                     float slope, float texelAngle, float cap)
+{
+  Disc d;
+  d.here = d.over = MapFace(r, r.centerFace, right, vertical, slope);
+  d.size = r.centerFace.tile.z;
+  d.crosses = r.crossesFace;
+  [branch] if (d.crosses) {
+    // Without its largest part the direction points at the next face.
+    const float3 a = abs(r.direction);
+    const float3 other = r.direction * float3(a < max(a.x, max(a.y, a.z)));
+    d.over = MapFace(r, ReadFace(r.first + PointFace(other)), right, vertical, slope);
+  }
+  const float far = r.farZ / (r.farZ - r.nearZ);
+  d.reference = float2(far - r.precisionUnit, -far * r.nearZ / (1 - .5 * texelAngle));
+  d.inverse = float2(1 / r.nearZ, 1 / r.farZ - 1 / r.nearZ);
+
+  // The 4x4 texels around the centre hold the smallest filter. The guard
+  // texels keep them on the centre's own face.
+  const float2 middle = clamp(round(d.here.center), 2, d.size - 2);
+  float4 depth[4];
+  SHADOW_LOOP for (int i = 0; i < 4; ++i)
+    depth[i] = localAtlas.GatherRed(localSampler, (d.here.tile + middle + float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1)) / 2048.0);
+  shadowSamples += 4;
+  Tally sum = (Tally)0;
+  float2 contact = 0;
+  SHADOW_LOOP for (int k = 0; k < 4; ++k) {
+    const float2 corner = middle + float2(k & 1 ? 1 : -1, k & 2 ? 1 : -1);
+    const Texels t = TestTexels(r, d, d.here, corner, 1.5 * texelAngle, depth[k]);
+    sum.usable += dot(t.usable, 1);
+    sum.blocked += dot(t.blocked, 1);
+    sum.inverse += dot(t.blocked, t.inverse);
+    // Falls to zero two pixels out, where the texels can end.
+    const float4 dx = corner.x + float4(-.5, .5, .5, -.5) - d.here.center.x;
+    const float4 dy = corner.y + float4(.5, .5, -.5, -.5) - d.here.center.y;
+    const float4 near = saturate(1 - .25 * (dx * dx + dy * dy));
+    contact += float2(dot(near, t.usable), dot(near, t.blocked));
+  }
+
+  // Eight wide reads look for distant blockers.
+  float radius = 0;
+  [branch] if (emitter > 0) {
+    [loop] for (int pass = 0; pass < 2; ++pass) {
+      float2 delta[4];
+      float reach[4];
+      SHADOW_LOOP for (int i = 0; i < 4; ++i) {
+        const float3 tap = disc[4 * pass + i];
+        reach[i] = sqrt(tap.z) * (cap * LocalDiscReach / .25582);
+        delta[i] = tap.xy * reach[i];
+      }
+      const Tally t = ReadFour(r, d, delta, reach, 1);
+      sum.usable += t.usable;
+      sum.blocked += t.blocked;
+      sum.inverse += t.inverse;
+    }
+    if (sum.blocked > 0)
+      radius = PenumbraAngle(emitter, sum.blocked / sum.inverse, r.distanceToLight, texelAngle, cap);
+  }
+  if (sum.usable <= 0) return -1;
+  if (sum.blocked <= 0) return 1;
+  if (sum.blocked >= sum.usable) return 0;
+  if (radius <= 1.6 * texelAngle && contact.x > 0) return 1 - contact.y / contact.x;
+
+  // Filter the measured penumbra.
+  const bool narrow = radius <= 3.0 * texelAngle || CompactShadows();
+  const float prefix = narrow ? .25582 : .37513;
+  const float4 noise = DiscNoise(p, texelAngle);
+  sum = (Tally)0;
+  [loop] for (int pass = 0; pass < (narrow ? 2 : 4); ++pass) {
+    float2 delta[4];
+    float reach[4];
+    float4 weight;
+    SHADOW_LOOP for (int i = 0; i < 4; ++i) {
+      const float3 tap = disc[4 * pass + i];
+      const float u = saturate(tap.z / (prefix * prefix));
+      weight[i] = 1 - u;
+      reach[i] = sqrt(u) * radius * LocalDiscReach;
+      delta[i] = noise.xy + RotateShadowTap(tap.xy, noise.zw) * reach[i];
+    }
+    const Tally t = ReadFour(r, d, delta, reach, weight);
+    sum.usable += t.usable;
+    sum.blocked += t.blocked;
+  }
+  return sum.usable > 0 ? 1 - sum.blocked / sum.usable : -1;
 }
 
 float LocalVisibility(GpuLight light, float3 p, float3 normal, float3 offsetNormal, float ndotl)
@@ -258,15 +334,14 @@ float LocalVisibility(GpuLight light, float3 p, float3 normal, float3 offsetNorm
   float e = LocalDiscExtent(emitter > 0 ? cap : radius, texelAngle);
   float gap = centerClip.w - max(abs(centerClip.x), abs(centerClip.y)) * slope;
   r.crossesFace = cube && LocalDiscCrossesFace(gap, e);
-  [branch] if (frame.lightAudit.y > 0) {
-    float result = UniformVisibility(r, centerClip, e, slope);
-    if (result >= 0) { ++boundsHits; return result; }
-  }
   float3 up = abs(r.direction.y) < 0.999 ? float3(0,1,0) : float3(1,0,0);
   float3 right = normalize(cross(up, r.direction));
   float3 vertical = cross(r.direction, right);
-  // Keep the general projection for spots and discs crossing a cube edge.
-  [branch] if (cube && !r.crossesFace)
-    return DiscVisibility(r, p, right, vertical, emitter, texelAngle, cap, radius, true);
-  return DiscVisibility(r, p, right, vertical, emitter, texelAngle, cap, radius, false);
+#ifdef HARD_SHADOWS
+  float result = -1;
+#else
+  float result = DiscVisibility(r, p, right, vertical, emitter, slope, texelAngle, cap);
+#endif
+  [branch] if (result < 0) result = CenterVisibility(r);
+  return result;
 }

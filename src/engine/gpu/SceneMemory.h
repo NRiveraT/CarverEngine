@@ -28,7 +28,7 @@ struct ItemMemory {
   Change Compare(const DrawItem& i,uint8_t nextKind,uint8_t nextFlags,const SunCover* cover) const {
     const auto* m=i.mesh;
     if (kind!=nextKind || flags!=nextFlags || mesh!=m || firstIndex!=i.firstIndex || rangeCount!=i.rangeCount ||
-        fixed!=i.staticSurface || casts!=i.castShadows || solid!=i.solidBehind || imported!=i.staticImport ||
+        fixed!=i.staticSurface || casts!=i.castShadows || unlit!=i.unlit || solid!=i.solidBehind || imported!=i.staticImport ||
         terrainLod!=i.terrainLod || material!=i.materialName) return Change::Shape; // runs sort by material
     if (m && (vertices!=m->vertexBuffer || indices!=m->indexBuffer || clusters!=m->clusters.get() ||
               pageFirst!=m->pageFirst || pageVertexFirst!=m->pageVertexFirst || vertexCount!=m->vertexCount ||
@@ -36,7 +36,7 @@ struct ItemMemory {
     const bool moved=model!=i.model;
     if (moved && solid) return Change::Shape; // clusters need an identity model
     if (moved || albedo!=i.albedo || owner!=i.surfaceOwner || primitive!=i.primitive || projection!=i.projection ||
-        grid!=i.grid || unlit!=i.unlit || sealed!=i.sealedRock || mapped!=i.mappedBrush || terrainBase!=i.terrainBase ||
+        grid!=i.grid || sealed!=i.sealedRock || mapped!=i.mappedBrush || terrainBase!=i.terrainBase ||
         covered!=Covered(i,cover) || volume!=i.terrainVolume || terrainFirst!=i.terrainFirst ||
         terrainCount!=i.terrainCount || hasCoats!=(i.terrainCoats!=nullptr) ||
         (hasCoats && coats!=*i.terrainCoats)) return Change::Look;
@@ -84,6 +84,7 @@ struct ShadingKey {
   glm::vec4 snow{},cliff{};
   float mapped=0,pad=0;
   bool wantsDetail=false,colorPool=false,relief=false,rockShadow=false;
+  unsigned textures=0;
   bool operator==(const ShadingKey&) const = default;
 };
 struct SceneMemory {

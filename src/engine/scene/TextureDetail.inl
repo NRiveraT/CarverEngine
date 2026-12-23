@@ -50,7 +50,8 @@ void CompressBlock(const uint8_t* data,int width,bool normal,uint8_t* dst) {
 
 TextureDetail EncodeDetail(std::vector<uint8_t> pixels,bool normal,unsigned width) {
   TextureDetail result;
-  result.blocks.resize(TextureDetail::Bytes(width));
+  result.width=width;
+  result.blocks.resize(TextureDetail::ChainBytes(width));
   size_t cursor=0;
   for(unsigned w=width;w>=4;w/=2) {
     for(unsigned y=0;y<w;y+=4) for(unsigned x=0;x<w;x+=4) {
@@ -106,10 +107,32 @@ TextureDetail TextureDetail::ReadSized(const std::string& key,bool normal,unsign
       std::ifstream file(path,std::ios::binary|std::ios::ate);
       if (file && file.tellg()==std::streamoff(bytes)) {
         TextureDetail result;
+        result.width=side;
         result.blocks.resize(bytes);
         if (file.seekg(0).read(reinterpret_cast<char*>(result.blocks.data()),bytes)) return result;
       }
     }
+    TexturePages single;
+    if (!LoadPage(single,key,int(width)) || single.pixels.size()!=size_t(width)*width*4) return {};
+    return EncodeDetail(std::move(single.pixels),normal,width);
+  } catch (const std::exception&) {return {};}
+}
+
+TextureDetail TextureDetail::ReadNative(const std::string& key,bool normal,unsigned limit) {
+  if (key.size()<=2) return {};
+  unsigned width=side;
+  // Generated pages have no picture. They keep the regular size.
+  if (key.compare(2,8,"builtin/")!=0) {
+    int w=0,h=0,channels=0;
+    std::ifstream file(ProjectRoot()/"assets"/"textures"/std::filesystem::path(key.substr(2)),std::ios::binary);
+    const std::vector<char> data{std::istreambuf_iterator<char>(file),{}};
+    if (!stbi_info_from_memory(reinterpret_cast<const stbi_uc*>(data.data()),int(data.size()),&w,&h,&channels)) return {};
+    width=64;
+    while (width*2<=unsigned(std::max(w,h))) width*=2;
+  }
+  width=std::min(width,limit);
+  if (width==side) return ReadSized(key,normal,side);
+  try {
     TexturePages single;
     if (!LoadPage(single,key,int(width)) || single.pixels.size()!=size_t(width)*width*4) return {};
     return EncodeDetail(std::move(single.pixels),normal,width);

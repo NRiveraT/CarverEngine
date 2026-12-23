@@ -169,7 +169,8 @@ TEST_CASE("A removed or camera-hidden range cannot be recovered by static batchi
 TEST_CASE("35L diagnostic remaps each command in a multi-range chunk and limits the depth pyramid")
 {
   using namespace cave;
-  SceneSpan multi{4092,4};
+  constexpr DrivenScene::Layout size{SceneTable::minimum};
+  SceneSpan multi{size.slots-4,4};
   CHECK_FALSE(multi.UsesRemap(false));
   CHECK(multi.UsesRemap(true));
   CHECK(multi.PerRange(true));
@@ -178,9 +179,9 @@ TEST_CASE("35L diagnostic remaps each command in a multi-range chunk and limits 
     const auto one=multi.Range(j);
     REQUIRE(one.count==1);
     CHECK(one.UsesRemap(false));
-    CHECK(one.first==4092+j);
-    CHECK(one.first*16+15<DrivenScene::idBytes/4);
-    CHECK((one.first+1)*20<=DrivenScene::commandBytes/DrivenScene::views);
+    CHECK(one.first==size.slots-4+j);
+    CHECK(one.first*16+15<size.IdBytes()/4);
+    CHECK((one.first+1)*20<=size.ViewBytes());
   }
   CHECK(multi.Range(4).count==0);
   CHECK_FALSE(SceneSpan{}.UsesRemap(true));
@@ -216,15 +217,14 @@ TEST_CASE("Scene records are bounded and do not partially allocate an overflowin
   using namespace cave;
   SceneTable table;
   table.Begin(3);
-  REQUIRE(table.Reserve(0,SceneTable::limit-1));
+  REQUIRE(table.Reserve(0,table.capacity-1));
   CHECK_FALSE(table.Reserve(1,2));
   CHECK(table.spans[1].count==0);
   CHECK(table.Reserve(2,1));
-  CHECK(table.spans[2].first==SceneTable::limit-1);
+  CHECK(table.spans[2].first==table.capacity-1);
   table.Begin(3);
   CHECK(table.spans[2].count==0);
   CHECK_FALSE(table.Reserve(3,1));
-  CHECK(DrivenScene::total+ClusterLod::indexBudget<=16*1024*1024);
   CHECK_FALSE(SceneTable::Coarse(5,.01f,800,1));
   CHECK(SceneTable::Coarse(10,.01f,800,1));
   CHECK_FALSE(SceneTable::Coarse(0,.01f,800,1));
@@ -413,12 +413,12 @@ TEST_CASE("35O scene table reserves complete clusters or falls back to singles")
   using namespace cave;
   SceneTable table;
   table.Begin(4);
-  table.records.resize(SceneTable::limit);
-  REQUIRE(table.Reserve(0,SceneTable::limit-2));
+  table.records.resize(table.capacity);
+  REQUIRE(table.Reserve(0,table.capacity-2));
   CHECK(table.ReserveDraw(1,12,1)==1);
   CHECK(table.ReserveDraw(2,1,0)==1);
   CHECK(table.ReserveDraw(3,1,0)==0);
-  CHECK(table.used==SceneTable::limit);
+  CHECK(table.used==table.capacity);
   table.records[1].group.x=table.records[2].group.x=1;
   table.records[1].hi.w=1;
   unsigned members[]={1,2};
@@ -446,8 +446,33 @@ TEST_CASE("Screen pyramid buffers cover odd edges and every fixed indirect view"
     CHECK(groups.y*4<=272);
     CHECK(4*(480*272+groups.y*120)<=int(DrivenScene::pyramidBytes));
   }
-  CHECK(DrivenScene::views*SceneTable::limit*sizeof(SDL_GPUIndexedIndirectDrawCommand)==DrivenScene::commandBytes);
-  CHECK(DrivenScene::idBytes==SceneTable::limit*instanceLimit*sizeof(uint32_t));
+  for(unsigned slots=SceneTable::minimum;slots<=SceneTable::maximum;slots*=2) {
+    const DrivenScene::Layout size{slots};
+    CHECK(DrivenScene::views*slots*sizeof(SDL_GPUIndexedIndirectDrawCommand)==size.CommandBytes());
+    CHECK(size.IdBytes()==slots*instanceLimit*sizeof(uint32_t));
+    // Commands per view and the late view, visibility, counts, then the map.
+    CHECK(size.CountAt()==((DrivenScene::views+1)*5+1)*slots);
+    CHECK(size.MapAt()==size.CountAt()+(DrivenScene::views+2)*slots);
+    CHECK(size.MultiBytes()==4*(size.MapAt()+2*slots));
+  }
+}
+
+TEST_CASE("The scene table grows with the level instead of dropping to CPU draws") {
+  using namespace cave;
+  CHECK(SceneTable::Fit(0)==SceneTable::minimum);
+  CHECK(SceneTable::Fit(SceneTable::minimum)==SceneTable::minimum);
+  CHECK(SceneTable::Fit(SceneTable::minimum+1)==2*SceneTable::minimum);
+  CHECK(SceneTable::Fit(1u<<30)==SceneTable::maximum);
+  // Slots are packed into the low 16 bits of a remap, and a run's index into
+  // the high 16 bits of the count map. A full place never reads as "none".
+  CHECK(SceneTable::maximum-1<=0xffffu);
+  CHECK(DrivenScene::runLimit<0xffffu);
+  SceneTable table;
+  const unsigned draws=3*SceneTable::minimum;
+  table.capacity=SceneTable::Fit(draws);
+  table.Begin(draws);
+  for(unsigned i=0;i<draws;++i) REQUIRE(table.ReserveDraw(i,1,draws-i-1)==1);
+  CHECK(table.used==draws);
 }
 #include <engine/gpu/ShadowChanges.h>
 
@@ -1273,19 +1298,41 @@ TEST_CASE("Fog rejects backward cones before spending a packed slot") {
   CHECK(grid.cells[8+16*8+256*12].x==12);
 }
 
-TEST_CASE("PCSS interval encloses usable plane taps and center fallbacks") {
+TEST_CASE("Division-free PCSS taps match the exact receiver distance") {
   using namespace shadow_math;
-  for(float e:{.001f,.01f,.08f,.22f}) for(float axis:{.4f,.58f,.99f})
-    for(float facing:{-4.f,-.1f,0.f}) for(int j=-20;j<=20;++j) {
-      float angle=e*std::abs(j)/20.f;
-      float t=ReceiverDistance(facing,facing/5+e*j/20,5,angle);
-      if(t<0) continue;
-      for(float a:{axis-angle,axis+angle}) {
-        float depth=ShadowDepth(t*a*.996f,.025f,20);
-        CHECK(depth>=ReferenceBound(5,axis,e,-1,.008f,.025f,20)-1e-6f);
-        CHECK(depth<=ReferenceBound(5,axis,e,1,.008f,.025f,20)+1e-6f);
-      }
+  // A face looking along z with a half angle of 45 degrees, and a receiver
+  // plane through the point "at". Rays are given by their slope.
+  const glm::vec3 at=glm::vec3(.3f,-.2f,1)*4.f;
+  const float away=glm::length(at);
+  const glm::vec3 centre=at/away;
+  int usable=0,omitted=0,limited=0;
+  for (glm::vec3 normal:{glm::vec3(0,0,-1),glm::vec3(.6f,.1f,-1),glm::vec3(-2,1,-1),glm::vec3(3.2f,0,-1),glm::vec3(0,-4.5f,-1)}) {
+    normal=glm::normalize(normal);
+    const float facing=glm::dot(at,normal);
+    if (facing>=0) continue;
+    for (int y=-6;y<=6;++y) for (int x=-6;x<=6;++x) {
+      const glm::vec2 offset=glm::vec2(x,y)*.01f,slope=glm::vec2(.3f,-.2f)+offset;
+      const glm::vec3 ray=glm::normalize(glm::vec3(slope,1));
+      const float angle=glm::length(ray-centre);
+      const float exact=ReceiverDistance(facing,glm::dot(ray,normal),away,angle);
+      const float plane=(normal.z+glm::dot(glm::vec2(normal),slope))/facing;
+      // To first order around the centre, as in FlattenDisc.
+      const float sphere=1/at.z+glm::dot(glm::vec2(.3f,-.2f),offset)*centre.z/away;
+      const float inverse=PlaneInverse(plane,sphere,angle);
+      // The two may only disagree on a tap that lies right at the limit.
+      const float ratio=sphere/std::max(plane,1e-6f),low=std::max(1-4*angle,.5f);
+      if (std::abs(ratio/low-1)<.01f) continue;
+      REQUIRE((exact<0)==(inverse<0));
+      if (exact<0) {++omitted; continue;}
+      const bool high=exact>=away*(1+4*angle)*.9999f;
+      limited+=high;
+      ++usable;
+      CHECK(1/inverse==doctest::Approx(exact*ray.z).epsilon(high ? .04 : .0002));
     }
+  }
+  CHECK(usable>300);
+  CHECK(omitted>20);
+  CHECK(limited>20);
 }
 
 TEST_CASE("Local receiver pruning preserves seams, donor reach and original face numbers") {

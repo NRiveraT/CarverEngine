@@ -124,6 +124,8 @@ bool CarverEditor::Load(App& app)
     show.chunkBounds = has("bounds");
     if (has("tint")) app.view.mode = ViewMode::ChunkColors;
     if (has("wire")) app.view.mode = ViewMode::LitWireframe;
+    if (has("noslices")) app.renderer.driven.options.viewSlices = false;
+    if (has("nocounts")) app.renderer.driven.options.drawCounts = false;
     if (has("view:unlit")) app.view.mode = ViewMode::Unlit;
     if (has("view:wireonly")) app.view.mode = ViewMode::Wireframe;
     if (has("view:sun")) app.view.mode = ViewMode::SunVisibility;

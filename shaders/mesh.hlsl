@@ -1,3 +1,6 @@
+#ifdef CARVER_OPAQUE
+#define CARVER_LAMP_MASK 1
+#endif
 #include "terrain_vertex.hlsli"
 #include "rock_shell.hlsli"
 // Forward-lit opaque meshes with a triplanar debug look: flat albedo, 1 m grid
@@ -38,12 +41,7 @@ struct TerrainCoat {
 };
 
 // Mirrors cave::GpuLight.
-struct GpuLight {
-  float4 positionRange;   // xyz, w range
-  float4 colorIntensity;  // rgb, w intensity
-  float4 direction;       // xyz spot direction, w cos(outer); w <= -1 for point lights
-  float4 extra;           // x cos(inner), y first face + 1 (zero if disabled), z depth precision, w emitter radius (m)
-};
+#include "local_light.hlsli"
 // Fragment set 2: sampled textures first, then storage buffers (SDL GPU's SPIR-V layout).
 [[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2D<float> shadowMap : register(t0, space2);
 [[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState shadowSampler : register(s0, space2);
@@ -58,8 +56,33 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(5,2)]] Texture3D<float4> fogField : register(t5,space2);
 [[vk::combinedImageSampler]][[vk::binding(5,2)]] SamplerState fogSampler : register(s5,space2);
 #include "fog_read.hlsli"
+// Streamed maps, addressed by layer-256. The table holds each one as a texture
+// of its own size. Without it they share two arrays (StreamDetail.inl).
+#ifdef CARVER_TABLE
+[[vk::binding(0,4)]] Texture2D<float4> textureTable[] : register(t0,space4);
+[[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
+float4 DetailGrad(float2 uv,int map,float2 dx,float2 dy) {
+  return textureTable[NonUniformResourceIndex(map)].SampleGrad(detailSampler,uv,dx,dy);
+}
+float4 DetailLevel(float2 uv,int map,float lod) {
+  return textureTable[NonUniformResourceIndex(map)].SampleLevel(detailSampler,uv,lod);
+}
+float DetailSide(int map) {
+  uint width,height;
+  textureTable[NonUniformResourceIndex(map)].GetDimensions(width,height);
+  return max(width,height);
+}
+#else
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] Texture2DArray<float4> detailPages : register(t6,space2);
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
+float4 DetailGrad(float2 uv,int map,float2 dx,float2 dy) {return detailPages.SampleGrad(detailSampler,float3(uv,map),dx,dy);}
+float4 DetailLevel(float2 uv,int map,float lod) {return detailPages.SampleLevel(detailSampler,float3(uv,map),lod);}
+float DetailSide(int map) {
+  uint width,height,layers;
+  detailPages.GetDimensions(width,height,layers);
+  return max(width,height);
+}
+#endif
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
 [[vk::combinedImageSampler]][[vk::binding(10,2)]] Texture3D<float4> cloudField : register(t10,space2);
@@ -70,10 +93,11 @@ struct GpuLight {
 [[vk::combinedImageSampler]][[vk::binding(12,2)]] SamplerState detailColorSampler : register(s12,space2);
 [[vk::combinedImageSampler]][[vk::binding(13,2)]] Texture2D<float2> occlusionMap : register(t13,space2);
 [[vk::combinedImageSampler]][[vk::binding(13,2)]] SamplerState occlusionSampler : register(s13,space2);
-[[vk::combinedImageSampler]][[vk::binding(14,2)]] Texture2D<float> contactMap : register(t14,space2);
+[[vk::combinedImageSampler]][[vk::binding(14,2)]] Texture2D<float4> contactMap : register(t14,space2);
 [[vk::combinedImageSampler]][[vk::binding(14,2)]] SamplerState contactSampler : register(s14,space2);
-[[vk::binding(16, 2)]] StructuredBuffer<float2> localRanges : register(t16, space2);
-[[vk::binding(15, 2)]] StructuredBuffer<uint4> lightData : register(t15, space2);
+[[vk::combinedImageSampler]][[vk::binding(15,2)]] Texture2DArray<float4> lampMap : register(t15,space2);
+[[vk::combinedImageSampler]][[vk::binding(15,2)]] SamplerState lampSampler : register(s15,space2);
+[[vk::binding(16, 2)]] StructuredBuffer<uint4> lightData : register(t16, space2);
 GpuLight ReadLamp(uint i, out bool heightFieldShadows) {
   GpuLight l;
   l.positionRange=asfloat(lightData[4*i]);
@@ -86,10 +110,6 @@ GpuLight ReadLamp(uint i, out bool heightFieldShadows) {
   return l;
 }
 // Mirrors LocalShadows::Face. Pixel coordinates keep PCF inside one tile.
-struct LocalFace {
-  float4x4 projection;
-  float4 tile;
-};
 [[vk::binding(2, 3)]] cbuffer LocalMaps : register(b2, space3) {
   float4x4 projections[52];
   float4x4 reflectionVP;
@@ -97,6 +117,10 @@ struct LocalFace {
   float4 distantOrigin,distantScale;
   float4 occlusionRect; // first and last texel of the view
   float4 occlusionView; // pixels per texel (0 off), near, far, contact shadows on
+  float4 viewSlices;    // on, first distance, slices per doubling
+  int4 contactLamps;    // light in each of the other contact channels or -1, any
+  float4 contactStrength;
+  int4 maskedLamps[3];  // light in each channel and layer of lampMap or -1
 };
 
 // Visibility of the pixel from occlusion_blur.hlsl.
@@ -139,12 +163,24 @@ int Cluster(float3 p) {
   int3 bin=int3(clamp(b,0.,63.));
   return 8192+bin.x+64*bin.y+4096*bin.z;
 }
+// The camera's own slices for direct light, 16 x 9 x 24. A surface that does
+// not project into the view uses the world grids.
+static const int ViewCode=1<<20;
+int ViewCluster(float3 p) {
+  [branch] if(viewSlices.x<=0) return Cluster(p);
+  float4 clip=mul(frame.viewProj,float4(p,1));
+  if(!(clip.w>1e-3) || any(abs(clip.xy)>=clip.w)) return Cluster(p);
+  uint2 tile=min(uint2((clip.xy/clip.w*.5+.5)*float2(16,9)),uint2(15,8));
+  uint slice=uint(clamp(floor(log2(clip.w/viewSlices.y)*viewSlices.z),0,23));
+  return ViewCode+tile.x+16*tile.y+144*slice;
+}
 uint MaskWord(uint cell,uint word,uint count) {
   return lightData[4*count+2*cell+word/4][word%4];
 }
 uint LightMask(int cell,uint word,uint count) {
   [branch] if(count<=2) return (1u<<count)-1u;
   if(cell<0) return 0;
+  [branch] if(cell>=ViewCode) return MaskWord(8384+uint(cell-ViewCode),word,count);
   [branch] if(cell<8192) return MaskWord(cell,word,count);
   uint b=uint(cell-8192);
   return MaskWord(8192+(b&63u),word,count) &
@@ -174,32 +210,17 @@ LocalFace ReadFace(uint i)
   return face;
 }
 
-uint PointFace(float3 v)
-{
-  float3 a = abs(v);
-  if (a.x >= a.y && a.x >= a.z) return v.x >= 0 ? 0 : 1;
-  if (a.y >= a.z) return v.y >= 0 ? 2 : 3;
-  return v.z >= 0 ? 4 : 5;
-}
-
-// Rotate the final PCSS disc in small world cells. No frame seed, extra
-// shadow lookups or post filter. Keep the blocker estimate deterministic.
-uint ShadowCellHash(float3 p)
-{
-  uint3 c=asuint(int3(floor(p*256.0)));
-  uint h=c.x*1597334677u ^ c.y*3812015801u ^ c.z*2798796415u;
-  h=(h^(h>>16))*2246822519u;
-  return h ^ (h>>16);
-}
 float2 ShadowRotation(float3 p)
 {
   float s=(float(ShadowCellHash(p)>>16)/65535.0-.5)*.85;
   return float2(sqrt(1-s*s),s);
 }
-float2 RotateShadowTap(float2 v,float2 r)
-{
-  return v.x*r+v.y*float2(-r.y,r.x);
-}
+bool CompactShadows() {return frame.localDebug.w>0;}
+#ifdef CARVER_LAMP_MASK
+// occlusion_lamps.hlsl filters for these draws. The filter would slow the whole
+// shader down even where it does not run, so a lamp left over gets one read.
+#define HARD_SHADOWS
+#endif
 #include "local_pcss.hlsli"
 #include "sun_cover.hlsli"
 [[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float> nearSun : register(t7,space2);
@@ -697,7 +718,8 @@ struct Indirect {
   float3 normal;
 };
 
-Indirect SkyLight(float3 p)
+// Baked GI replaces the reflected light, so it only needs the sky.
+Indirect SkyLight(float3 p,bool reflected=true)
 {
   Indirect result = (Indirect)0;
   result.sky = result.sun = materialFlags.z > 0.5 && frame.skyParams.y > 0.5 ? 0 : 1;
@@ -721,6 +743,7 @@ Indirect SkyLight(float3 p)
   // Both bytes are filtered with the same weights and probe validity.
   float4 plane = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.75), 0);
   result.sky = saturate((256*v.r + plane.a) / (257*v.a));
+  [branch] if (!reflected) return result;
 
   float4 color = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.25), 0);
   result.reflected = color.rgb / v.a;
@@ -771,7 +794,7 @@ float3 LocalBounce(GpuLight light, Indirect probe, float2 geometry)
     r.farZ = light.positionRange.w;
     r.direction = dir;
     r.distanceToLight = max(d - 0.025, 0.001);
-    if (BlockerAt(r, dir, false) != 0) cosine*=1.-LocalShadowStrength(light.extra.y);
+    if (BlockerAt(r, dir) != 0) cosine*=1.-LocalShadowStrength(light.extra.y);
   }
   float attenuation = BounceAttenuation(d, light.positionRange.w, separation);
   return light.colorIntensity.rgb * light.colorIntensity.w * probe.tint * cosine * facing * attenuation;
@@ -839,12 +862,14 @@ struct Surface {
 float4 PageRGBA(int layer,float2 uv,float2 dx,float2 dy)
 {
   if (layer<0) return 1;
-  if (layer>=256) return detailPages.SampleGrad(detailSampler,float3(uv,layer-256),dx,dy);
+  if (layer>=256) return DetailGrad(uv,layer-256,dx,dy);
   return pages.SampleGrad(pageSampler,float3(uv,layer),dx,dy);
 }
 float3 PageColor(int layer,float2 uv,float2 dx,float2 dy)
 {
+#ifndef CARVER_TABLE
   [branch] if (layer>=512) return detailColor.SampleGrad(detailColorSampler,float3(uv,layer-512),dx,dy).rgb;
+#endif
   return PageRGBA(layer,uv,dx,dy).rgb;
 }
 #include "coverage.hlsli"
@@ -901,11 +926,11 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
     dx=mul(rot,dx); dy=mul(rot,dy);
     base+=w*PageColor(layerPages.x,uv,dx,dy);
     orm+=w*PageRGBA(layerPages.z,uv,dx,dy);
-    emission+=w*PageColor(layerPages.w,uv,dx,dy);
+    [branch] if (any(layerEmit.rgb!=0)) emission+=w*PageColor(layerPages.w,uv,dx,dy);
     if (layerPages.y>=0) {
       float3 map;
       if (layerPages.y>=256) {
-        map.xy=detailPages.SampleGrad(detailSampler,float3(uv,layerPages.y-256),dx,dy).ag*2-1;
+        map.xy=DetailGrad(uv,layerPages.y-256,dx,dy).ag*2-1;
         map.z=sqrt(saturate(1-dot(map.xy,map.xy)));
       } else map=PageColor(layerPages.y,uv,dx,dy)*2-1;
       float handed=sign(dx.x*dy.y-dx.y*dy.x);
@@ -923,8 +948,7 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
         [branch] if (nearWeight>0) {
           const float2x2 turn=float2x2(.8,.6,-.6,.8);
           float2 fineUV=mul(turn,uv)*scale+float2(.219,.573);
-          float2 fine=detailPages.SampleGrad(detailSampler,float3(fineUV,layerPages.y-256),
-                                             mul(turn,dx)*scale,mul(turn,dy)*scale).ag*2-1;
+          float2 fine=DetailGrad(fineUV,layerPages.y-256,mul(turn,dx)*scale,mul(turn,dy)*scale).ag*2-1;
           // Rotate the height derivative back to the coarse tangent frame.
           slope+=mul(fine,turn)*(.24*nearWeight)/sqrt(max(.09,1-dot(fine,fine)));
         }
@@ -1284,7 +1308,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     }
     return float4(draft,opacity);
   }
-  if (materialFlags.y > 0.5 && audit>-4) return float4(surface.base, 1.0);
+  if (materialFlags.y > 0.5 && audit>-4) return float4(surface.base, opacity);
   // skyParams.z = 1 sky visibility, 2 surfel bounce, 3 probe bounce,
   // 4 probe bounce plus ambient sky. Never decode a surfel atlas as probes.
   SurfaceBounce surfaceLight = (SurfaceBounce)0;
@@ -1385,7 +1409,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   }
 
   // Scale the normal bias with the probe spacing near thin walls.
-  Indirect vol = SkyLight(i.worldPos + n * frame.skyParams.w);
+  Indirect vol = SkyLight(i.worldPos + n * frame.skyParams.w,!staticGI || mode>2.5);
   float skySeen = max(vol.sky, frame.skyParams.x);
   if (mode > 2.5) {
     if (vol.validity < 0.001) return float4(1,0,1,1);
@@ -1455,7 +1479,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     sun *= lerp(1.0,smoothstep(0,.2,facing),curved);
     [branch] if (sun>0 && frame.sunDir.w>0 && frame.shadow.x>0 && relief.weight>0 && audit==0)
       sun*=ReliefVisibility(relief,vertexNormal,frame.sunDir.xyz,1e6,reliefStart,false);
-    [branch] if (occlusionView.w>0 && sun>0) sun*=contactMap.Load(int3(i.pos.xy,0));
+    [branch] if (occlusionView.w>0 && sun>0) sun*=contactMap.Load(int3(i.pos.xy,0)).x;
     if (sunView > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
     direct = CloudSunlight(shadowPosition) * SunTint(shadowPosition) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   }
@@ -1473,13 +1497,23 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // receiver and donor grid coordinates for those frames.
   int cell=-1,donor=-1;
   [branch] if(count>2) {
-    cell=Cluster(shadowPosition);
+    cell=ViewCluster(shadowPosition);
     donor=bounceEnabled ? Cluster(vol.position) : cell;
   }
   uint overlap=0,litCount=0,shadowCount=0,occupancy=0;
   bool inspectRelief=audit==10;
   float reliefLoss=-1;
   bool traceLocal=relief.weight>0 && !frame.localDebug.z && (audit==0 || inspectRelief);
+  float3 lampContact=1;
+  [branch] if(contactLamps.w>0)
+    lampContact=lerp(1,contactMap.Load(int3(i.pos.xy,0)).yzw,contactStrength.xyz);
+#ifdef CARVER_LAMP_MASK
+  // These draws follow the complete depth pass, so the pixel is this surface.
+  float4 lampShadow[3]={(float4)1,(float4)1,(float4)1};
+  [branch] if(maskedLamps[0].x>=0) lampShadow[0]=lampMap.Load(int4(i.pos.xy,0,0));
+  [branch] if(maskedLamps[1].x>=0) lampShadow[1]=lampMap.Load(int4(i.pos.xy,1,0));
+  [branch] if(maskedLamps[2].x>=0) lampShadow[2]=lampMap.Load(int4(i.pos.xy,2,0));
+#endif
   // Visit each index once. A donor-only bit cannot trigger direct PCSS.
   [loop] for(uint word=0;word*32<count;++word) {
     uint surfaceBits=LightMask(cell,word,count);
@@ -1519,6 +1553,12 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
       float visibility = 1;
       [branch] if (!frame.localDebug.z && L.extra.y>=1) {
         ++shadowCount;
+#ifdef CARVER_LAMP_MASK
+        const bool4 first=int(li)==maskedLamps[0],second=int(li)==maskedLamps[1],third=int(li)==maskedLamps[2];
+        [branch] if(any(first|second|third))
+          visibility=dot(select(first,lampShadow[0],(float4)0)+select(second,lampShadow[1],(float4)0)+select(third,lampShadow[2],(float4)0),1);
+        else
+#endif
         visibility=LocalVisibility(L,shadowPosition,localPlane,receiverNormal,saturate(dot(receiverNormal,l)));
       }
       float strength=LocalShadowStrength(L.extra.y);
@@ -1529,6 +1569,10 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
         float micro=ReliefVisibility(relief,vertexNormal,l,sqrt(d2),reliefStart,true);
         if(inspectRelief) reliefLoss=max(reliefLoss,strength*(1-micro));
         visibility*=micro;
+      }
+      if(contactLamps.w>0) {
+        const bool3 match=int(li)==contactLamps.xyz;
+        visibility*=dot(select(match,lampContact,(float3)0),1)+(any(match) ? 0 : 1);
       }
       // Blend combined PCSS and relief once so the transition ends at
       // exactly the unshadowed result when the CPU releases the faces.
@@ -1545,7 +1589,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   if(audit>0) {
     uint modeId=uint(audit);
     float value=modeId==1?overlap:modeId==2?litCount:modeId==3?shadowCount:
-                modeId==4?shadowSamples/16.0:modeId==5?occupancy:boundsHits;
+                modeId==4?shadowSamples/16.0:occupancy;
     float u=saturate(value/8);
     return float4(saturate(float3(2*u-1,1-abs(2*u-1),min(8*u,2-4*u))),1);
   }

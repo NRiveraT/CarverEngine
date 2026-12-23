@@ -1,8 +1,11 @@
 #include <doctest/doctest.h>
 #include <engine/gpu/AutoExposure.h>
 #include <engine/gpu/ForwardGrid.h>
+#include <engine/gpu/LightBudget.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <engine/gpu/RenderPreferences.h>
 #include <engine/gpu/RockShell.h>
+#include <engine/gpu/SurfaceSet.h>
 #include <limits>
 #include <memory>
 
@@ -16,11 +19,14 @@ TEST_CASE("Device render settings round-trip independently of a level and import
   p.quality=RenderQuality::Laptop();
   p.quality.displacement=p.quality.bloom=p.quality.specularAA=false;
   p.quality.volumetricFog=p.quality.screenReflections=false;
-  p.path.useBounds=false;
+  p.path.hiz=false;
   p.path.error=1.75f;
   p.distances={90,50,12};
   p.scale={RenderScale::Custom,72,.66f};
   CHECK(RenderPreferences::Parse(p.Serialize())==p);
+
+  // A setting that no longer exists does not cost the others.
+  CHECK(RenderPreferences::Parse(R"({"version":1,"path":{"useBounds":false,"fastPCSS":true}})").path.fastPCSS);
 
   const auto old=RenderPreferences::Parse("4 8 1 1 0 1 6 1 1 0 27 0 1 1 0 0\n");
   RenderPreferences expected;
@@ -293,4 +299,118 @@ TEST_CASE("Auto exposure brings the scene to middle grey and ignores glints and 
   two.Adapt(2,3,.05f);
   two.Adapt(2,3,.05f);
   CHECK(std::abs(one.stops-two.stops)<1e-4f);
+}
+
+TEST_CASE("Contact shadow lamps change over without a jump")
+{
+  const auto none=LightBudget::ChooseContacts({},3);
+  CHECK(none.lamps==glm::ivec4(-1,-1,-1,0));
+  const float few[]={0,2,0,5};
+  auto c=LightBudget::ChooseContacts(few,3);
+  CHECK(c.lamps==glm::ivec4(3,1,-1,2));
+  CHECK(c.strength==glm::vec4(1,1,0,0));
+  CHECK(LightBudget::ChooseContacts(few,0).lamps.w==0);
+  // The last lamp in and the first one out both have almost no strength.
+  const float before[]={9,8,4.01f,4},after[]={9,8,4,4.01f};
+  c=LightBudget::ChooseContacts(before,3);
+  CHECK(c.lamps==glm::ivec4(0,1,2,3));
+  CHECK(c.strength.x==1);
+  CHECK(c.strength.z<.02f);
+  c=LightBudget::ChooseContacts(after,3);
+  CHECK(c.lamps==glm::ivec4(0,1,3,3));
+  CHECK(c.strength.z<.02f);
+}
+
+TEST_CASE("A level with too many lamps keeps the ones that matter")
+{
+  const auto view=Frustum::FromViewProjection(glm::perspectiveRH_ZO(1.f,1.f,.1f,500.f)*
+      glm::lookAtRH(glm::vec3(0),glm::vec3(0,0,-1),glm::vec3(0,1,0)));
+  std::vector<Light> lamps(300);
+  for (size_t i=0;i<lamps.size();++i) {
+    lamps[i].position={0,0,-300};
+    lamps[i].range=4;
+  }
+  lamps[1].position={0,0,200}; // a player lamp behind the eye
+  lamps[290].position={0,0,-6};
+  lamps[295].position={0,0,6}; // beside the last one, but out of view
+  lamps[299].intensity=0;
+  std::vector<const Light*> list;
+  for (const auto& l:lamps) list.push_back(&l);
+  std::vector<float> fade(lamps.size(),1.f);
+  unsigned skipped=9;
+  auto keep=LightBudget::Choose(list,fade,2,256,{0,0,0},view,skipped);
+  CHECK(std::count(keep.begin(),keep.end(),true)==256);
+  CHECK(skipped==43);
+  CHECK(keep[0]);
+  CHECK(keep[1]);
+  CHECK(keep[290]);
+  CHECK(keep[295]);
+  CHECK_FALSE(keep[299]);
+  CHECK(LightBudget::Importance(lamps[290],{0,0,0},view)>LightBudget::Importance(lamps[295],{0,0,0},view));
+  auto close=lamps[290],away=close;
+  close.range=away.range=20;
+  away.position.z=-9;
+  CHECK(LightBudget::Importance(close,{0,0,0},view)>1.05f*LightBudget::Importance(away,{0,0,0},view));
+  fade[290]=0;
+  keep=LightBudget::Choose(list,fade,2,256,{0,0,0},view,skipped);
+  CHECK_FALSE(keep[290]);
+  // With room for all of them no lamp that gives light is dropped.
+  keep=LightBudget::Choose(list,fade,2,400,{0,0,0},view,skipped);
+  CHECK(skipped==0);
+  CHECK(std::count(keep.begin(),keep.end(),true)==298);
+}
+
+TEST_CASE("Only glass filters lamp shadows itself once the shadow image exists")
+{
+  using S=SurfaceSet;
+  S set;
+  char ids[64];
+  int next=0;
+  const auto make=[&] {return reinterpret_cast<S::Pipeline>(&ids[next++]);};
+  for (int view=0;view<S::Views;++view) {
+    for (auto source:{S::Single,S::Record}) set.forward[S::Solid][source][view]=make();
+    for (int source=0;source<S::Sources;++source) set.image[S::Solid][source][view]=make();
+  }
+  set.forward[S::Cutout][S::Single][S::General]=make();
+  set.forward[S::Glass][S::Single][S::General]=make();
+  CHECK(set.ForwardReady());
+  CHECK_FALSE(set.ImageReady());
+  set.image[S::Cutout][S::Single][S::Lit]=make();
+  CHECK(set.ImageReady());
+  const auto check=[&] {
+    for (auto view:{S::Lit,S::Probe}) {
+      for (auto source:{S::Single,S::Record,S::Run}) {
+        const auto solid=set.Pick(true,S::Solid,source,view);
+        CHECK(solid.pipeline);
+        CHECK_FALSE(solid.filters);
+      }
+      CHECK_FALSE(set.Pick(true,S::Cutout,S::Single,view).filters);
+      CHECK(set.Pick(true,S::Glass,S::Single,view).filters);
+      CHECK(set.Pick(false,S::Solid,S::Single,view).filters);
+    }
+  };
+  check();
+  // Faster versions still compiling fall back without leaving the image.
+  for (int source=0;source<S::Sources;++source) set.image[S::Solid][source][S::Lit]=set.image[S::Solid][source][S::Probe]=nullptr;
+  check();
+  CHECK(set.ImageReady());
+  set.image[S::Solid][S::Record][S::General]=nullptr;
+  CHECK_FALSE(set.ImageReady());
+}
+
+TEST_CASE("The strongest lamps get the shadow pass, four to a layer")
+{
+  using B=LightBudget;
+  const auto none=B::Strongest({});
+  for (auto& layer:none) CHECK(layer==glm::ivec4(-1));
+  const float few[]={0,3,0,5};
+  CHECK(B::Strongest(few)[0]==glm::ivec4(3,1,-1,-1));
+  CHECK(B::Strongest(few)[1]==glm::ivec4(-1));
+  std::vector<float> many(20,1.f);
+  many[17]=9;
+  many[4]=0;
+  const auto best=B::Strongest(many);
+  CHECK(best[0]==glm::ivec4(17,0,1,2));
+  CHECK(best[1]==glm::ivec4(3,5,6,7));
+  CHECK(best[2]==glm::ivec4(8,9,10,11));
 }

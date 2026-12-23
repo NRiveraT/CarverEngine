@@ -8,8 +8,8 @@
 
 namespace cave {
 BOOST_DESCRIBE_STRUCT(RenderQuality,(),(divisor,maxSteps,croppedGlass,nearSun,coloredSun,detail,detailPages,
-    occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA,antialias,anisotropy,ambientOcclusion,contactShadows))
-BOOST_DESCRIBE_STRUCT(RenderPathQuality,(),(camera,hiz,lod,shadows,lights,error,fastPCSS,useBounds,importedClusters))
+    occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA,antialias,anisotropy,ambientOcclusion,contactShadows,contactLamps,textureMemory))
+BOOST_DESCRIBE_STRUCT(RenderPathQuality,(),(camera,hiz,lod,shadows,lights,error,fastPCSS,importedClusters))
 BOOST_DESCRIBE_STRUCT(LocalLightDistances,(),(lightEnd,shadowEnd,fade))
 BOOST_DESCRIBE_STRUCT(RenderScale,(),(mode,percent,sharpness))
 BOOST_DESCRIBE_STRUCT(RenderPreferences,(),(vsync,fpsLimit,quality,path,distances,scale))
@@ -42,7 +42,7 @@ std::string RenderPreferences::Serialize() const {
 
 RenderPreferences RenderPreferences::Parse(std::string_view text) {
   RenderPreferences result;
-  bool choseAntialias=false,choseAnisotropy=false,choseOcclusion=false,choseContact=false;
+  bool choseAntialias=false,choseAnisotropy=false,choseOcclusion=false,choseContact=false,choseTextures=false;
   const auto first=text.find_first_not_of(" \t\r\n");
   if (first==text.npos || text.size()>maxPreferenceBytes) return {};
   if (text[first]=='{') {
@@ -55,6 +55,7 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
         choseAnisotropy=doc["quality"].contains("anisotropy");
         choseOcclusion=doc["quality"].contains("ambientOcclusion");
         choseContact=doc["quality"].contains("contactShadows");
+        choseTextures=doc["quality"].contains("textureMemory");
       }
     } catch (const json::exception&) {return {};}
   } else {
@@ -80,7 +81,11 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
     if (!choseAntialias) result.quality.antialias=laptop.antialias;
     if (!choseAnisotropy) result.quality.anisotropy=laptop.anisotropy;
     if (!choseOcclusion) result.quality.ambientOcclusion=laptop.ambientOcclusion;
-    if (!choseContact) result.quality.contactShadows=laptop.contactShadows;
+    if (!choseTextures) result.quality.textureMemory=laptop.textureMemory;
+    if (!choseContact) {
+      result.quality.contactShadows=laptop.contactShadows;
+      result.quality.contactLamps=laptop.contactLamps;
+    }
   }
   result.Sanitize();
   return result;

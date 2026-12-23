@@ -63,10 +63,16 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
   }
   renderer.quality=prefs.quality;
   if (options.ambientOcclusion>=0) renderer.quality.ambientOcclusion=options.ambientOcclusion;
+  // The memory guard of an automated run counts textures too.
+  if (options.textureMemory>0) renderer.quality.textureMemory=options.textureMemory;
+  else if (options.exitAfterFrames || options.offscreen) renderer.quality.textureMemory=std::min(renderer.quality.textureMemory,48);
+  if (options.contactLamps>=0) renderer.quality.contactLamps=options.contactLamps;
   if (options.contactShadows>=0) renderer.quality.contactShadows=options.contactShadows!=0;
   if (options.anisotropy>0) renderer.quality.anisotropy=options.anisotropy;
   if (options.antialias>=0) renderer.quality.antialias=options.antialias;
   static_cast<RenderPathQuality&>(renderer.driven.options)=prefs.path;
+  if (options.carverDebug.find("fulllamps")!=std::string::npos) renderer.driven.options.halfLamps=false;
+  if (options.carverDebug.find("nolampmask")!=std::string::npos) renderer.driven.options.lampMask=false;
   // Reference comparisons must cover identical geometry at native 1080p.
   if (options.tileCheck<0) {
     renderer.lightDistances=prefs.distances;
@@ -98,6 +104,7 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
     SDL_Log("%s device %s, %d x %d",options.tileCheck>=0 ? "Tile comparison" : "Offscreen",name,w,h);
     if(w!=size.x || h!=size.y) return false;
   }
+  renderer.useTextureTable=options.textureTable;
   if (!gpu.memory.Init(name, options.exitAfterFrames > 0) || !renderer.Init(gpu)) return false;
   // Automated runs measure and capture the final shaders. Building them before
   // the level loads also keeps the peak memory of both apart.
@@ -1255,6 +1262,8 @@ void App::Run()
     renderer.fogView=inspection ? inspection->fog : 0;
     renderer.reflectionView=inspection ? inspection->reflection : 0;
     renderer.driven.options.lightView=inspection ? inspection->light : 0;
+    if (const auto at=options.carverDebug.find("lightview"); at!=std::string::npos && at+9<options.carverDebug.size())
+      renderer.driven.options.lightView=std::clamp(options.carverDebug[at+9]-'0',0,5);
     renderer.driven.options.clusterView=inspection && inspection->mode==ViewMode::ClusterLod;
     renderer.adaptiveView=inspection && inspection->mode==ViewMode::AdaptiveDisplacement;
     if (!renderer.driven.options.clusterView) renderer.driven.options.freezeClusters=false;
@@ -1311,6 +1320,12 @@ void App::Run()
       else if(compare=="anisotropy") renderer.quality.anisotropy=1;
       else if(compare=="occlusion") renderer.quality.ambientOcclusion=0;
       else if(compare=="contact") renderer.quality.contactShadows=false;
+      else if(compare=="draw-counts") renderer.driven.options.drawCounts=false;
+      else if(compare=="lamp-contact") renderer.quality.contactLamps=0;
+      else if(compare=="lamp-mask") renderer.driven.options.lampMask=false;
+      else if(compare=="lamp-shadows") renderer.driven.options.skipMaps=true;
+      else if(compare=="lamp-half") renderer.driven.options.halfLamps=false;
+      else if(compare=="view-slices") renderer.driven.options.viewSlices=false;
       else if(compare=="hiz") renderer.driven.options.hiz=false;
       else if(compare=="lod") renderer.driven.options.lod=false;
       else {
@@ -1427,7 +1442,7 @@ void App::Run()
     SDL_Log("Play end camera (m): %.2f %.2f %.2f", camera.position.x, camera.position.y, camera.position.z);
   if(options.tileCheck>=0) {
     const auto& stats=renderer.driven.stats;
-    if(options.tileClusters && (!stats.clusters || !stats.cameraActive || !stats.hiz || stats.overflow))
+    if(options.tileClusters && (!stats.clusters || !stats.cameraActive || !stats.hiz || stats.unplaced))
       tileCheckFailed=true;
     if(!tileCheckReady || tileTimes.empty()) {
       if(!options.screenshotPath.empty() && ((options.tileClusters && !scene.render.StaticProbes()) || !tileCheckFailed))
@@ -1478,7 +1493,7 @@ void App::Run()
                 <<f.passageCovered<<"/"<<f.passageValid<<" passage sites\n";
         }
         if(options.tileClusters) report<<"Cluster check "<<(tileCheckFailed?"failed":"passed")
-            <<" overflow "<<stats.overflow<<" "<<stats.status<<"\n";
+            <<" unplaced "<<stats.unplaced<<" "<<stats.status<<"\n";
         if(!report) tileCheckFailed=true;
       }
       SDL_Log("Tile check %d, %zu frames, median %.3f ms, max %.3f ms, draws %u, triangles %u",
