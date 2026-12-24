@@ -1,0 +1,21 @@
+{
+ "name": "Mechanic",
+ "gender": "female",
+ "age": 41,
+ "height": 1.78,
+ "build": {
+  "muscle": 0.9,
+  "weight": 0.5
+ },
+ "ethnicity": {
+  "caucasian": 1
+ },
+ "skin": "middleage_caucasian_female",
+ "hair": "bob01",
+ "eyes": "green",
+ "clothes": [
+  "male_worksuit01",
+  "shoes01"
+ ],
+ "rig": "game_engine"
+}
