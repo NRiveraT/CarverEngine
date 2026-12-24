@@ -12,13 +12,16 @@ class MemoryBudget {
 public:
   struct Segment { uint64_t used = 0, budget = 0; };
   static constexpr uint64_t MiB = 1024ull * 1024;
+  static constexpr uint64_t automatedGrowth = 384 * MiB; // an automated run stops above this
   bool Init(const char* deviceName, bool automated);
   bool Sample(bool force = false);
-  // Optional caches must decline before making a charge under pressure.
-  bool FitsOptional(uint64_t bytes) const {
+  // Optional caches must decline before making a charge under pressure. "spare" is
+  // what has to stay free after it.
+  bool FitsOptional(uint64_t bytes,uint64_t spare=0) const {
     if(!available_ || !failure_.empty() || bytes>256*MiB) return false;
-    const auto limit=local.budget-local.budget/10;
-    return local.used<limit && reserved_<limit-local.used && bytes<=limit-local.used-reserved_;
+    const auto fits=[](uint64_t more,uint64_t used,uint64_t limit) {return used<limit && more<=limit-used;};
+    if(automated_ && !fits(bytes+spare,local.used+shared.used+reserved_,initial_+automatedGrowth)) return false;
+    return fits(bytes+spare,local.used+reserved_,local.budget-local.budget/10);
   }
   bool Allow(uint64_t bytes);
   bool Available() const { return available_; }

@@ -1,4 +1,5 @@
 #include "RenderPreferences.h"
+#include <engine/Paths.h>
 #include <engine/core/Files.h>
 #include <engine/reflect/Reflect.h>
 #include <SDL3/SDL.h>
@@ -7,7 +8,7 @@
 #include <sstream>
 
 namespace cave {
-BOOST_DESCRIBE_STRUCT(RenderQuality,(),(divisor,maxSteps,croppedGlass,nearSun,coloredSun,detail,detailPages,
+BOOST_DESCRIBE_STRUCT(RenderQuality,(),(divisor,maxSteps,croppedGlass,sunTexels,lampTexels,coloredSun,detail,detailPages,
     occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA,antialias,anisotropy,ambientOcclusion,contactShadows,contactLamps,textureMemory))
 BOOST_DESCRIBE_STRUCT(RenderPathQuality,(),(camera,hiz,lod,shadows,lights,error,fastPCSS,importedClusters))
 BOOST_DESCRIBE_STRUCT(LocalLightDistances,(),(lightEnd,shadowEnd,fade))
@@ -16,18 +17,15 @@ BOOST_DESCRIBE_STRUCT(RenderPreferences,(),(vsync,fpsLimit,quality,path,distance
 
 namespace {
 std::filesystem::path PreferenceFile(bool legacy) {
-#ifdef _WIN32
-  // Keep machine-dependent quality out of Windows roaming profiles.
   if (!legacy) {
-    const char* local=SDL_getenv("LOCALAPPDATA");
-    if (local && *local) return std::filesystem::path(local)/"CarverEngine"/"render-settings.json";
+    const auto folder=LocalDataFolder();
+    return folder.empty()?folder:folder/"render-settings.json";
   }
-#endif
   char* folder=SDL_GetPrefPath("CarverEngine","CarverEngine");
   if (!folder) return {};
   std::filesystem::path dir(folder);
   SDL_free(folder);
-  return dir/(legacy ? "render-quality-v1.txt" : "render-settings.json");
+  return dir/"render-quality-v1.txt";
 }
 constexpr size_t maxPreferenceBytes=16384;
 }
@@ -42,7 +40,7 @@ std::string RenderPreferences::Serialize() const {
 
 RenderPreferences RenderPreferences::Parse(std::string_view text) {
   RenderPreferences result;
-  bool choseAntialias=false,choseAnisotropy=false,choseOcclusion=false,choseContact=false,choseTextures=false;
+  bool choseAntialias=false,choseAnisotropy=false,choseOcclusion=false,choseContact=false,choseTextures=false,choseSun=false,choseLamps=false;
   const auto first=text.find_first_not_of(" \t\r\n");
   if (first==text.npos || text.size()>maxPreferenceBytes) return {};
   if (text[first]=='{') {
@@ -56,6 +54,8 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
         choseOcclusion=doc["quality"].contains("ambientOcclusion");
         choseContact=doc["quality"].contains("contactShadows");
         choseTextures=doc["quality"].contains("textureMemory");
+        choseSun=doc["quality"].contains("sunTexels");
+        choseLamps=doc["quality"].contains("lampTexels");
       }
     } catch (const json::exception&) {return {};}
   } else {
@@ -63,7 +63,8 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
     std::istringstream input{std::string(text)};
     auto& q=result.quality;
     auto& p=result.path;
-    if (!(input>>q.divisor>>q.maxSteps>>q.croppedGlass>>q.nearSun>>q.coloredSun>>q.detail)) return {};
+    bool cascades=false; // had a switch once
+    if (!(input>>q.divisor>>q.maxSteps>>q.croppedGlass>>cascades>>q.coloredSun>>q.detail)) return {};
     bool fast=false,lod=false;
     int version=0;
     if (input>>q.detailPages>>q.occlusion>>fast>>lod>>version) {
@@ -82,6 +83,8 @@ RenderPreferences RenderPreferences::Parse(std::string_view text) {
     if (!choseAnisotropy) result.quality.anisotropy=laptop.anisotropy;
     if (!choseOcclusion) result.quality.ambientOcclusion=laptop.ambientOcclusion;
     if (!choseTextures) result.quality.textureMemory=laptop.textureMemory;
+    if (!choseSun) result.quality.sunTexels=laptop.sunTexels;
+    if (!choseLamps) result.quality.lampTexels=laptop.lampTexels;
     if (!choseContact) {
       result.quality.contactShadows=laptop.contactShadows;
       result.quality.contactLamps=laptop.contactLamps;

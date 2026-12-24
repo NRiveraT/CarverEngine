@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <glm/glm.hpp>
 
 namespace cave {
@@ -10,7 +11,10 @@ struct RenderQuality {
   int divisor=2;
   int maxSteps=64;
   bool croppedGlass=true;
-  bool nearSun=true;
+  static constexpr int sunSizes[]={1024,1536,2048,3072,4096};
+  int sunTexels=2048; // per side of each sun shadow map, one of the sizes above
+  static constexpr int lampSizes[]={2048,4096,8192};
+  int lampTexels=4096; // per side of the map all lamps share, at most
   bool coloredSun=true;
   bool detail=true;
   int detailPages=22;
@@ -31,9 +35,9 @@ struct RenderQuality {
   bool SubdivisionActive() const {return ReliefActive() && tessellation;}
   bool operator==(const RenderQuality&) const = default;
 
-  static RenderQuality Balanced() { return {3,12,true,true,true,true,12}; }
+  static RenderQuality Balanced() { return {3,12,true,2048,4096,true,true,12}; }
   static RenderQuality Laptop() {
-    RenderQuality q{4,8,true,true,false,true,6};
+    RenderQuality q{4,8,true,1024,2048,false,true,6};
     q.tessellation=false;
     q.antialias=Smaa1x;
     q.anisotropy=4;
@@ -45,6 +49,13 @@ struct RenderQuality {
   }
   void Sanitize() {
     detailPages=std::clamp(detailPages,1,22);
+    const auto round=[](int& texels,std::span<const int> sizes) {
+      int size=sizes[0];
+      for (int s:sizes) if (s<=texels) size=s;
+      texels=size;
+    };
+    round(sunTexels,sunSizes);
+    round(lampTexels,lampSizes);
     divisor=std::clamp(divisor,2,4);
     maxSteps=std::clamp(maxSteps,4,64);
     antialias=std::clamp(antialias,int(NoAntialias),int(Filmic));

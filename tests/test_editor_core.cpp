@@ -21,6 +21,8 @@ struct FakeTool : ToolLayer {
   SnapshotHistory history;
   FakeTool() { history.Reset(nlohmann::json(0)); }
   void Update(App&, float) override {}
+  void Documents(App&, std::vector<Document>&) override {}
+  std::optional<std::function<void()>> Recover(App&, const RecoveryCopy&) override { return std::nullopt; }
   void Edit(UndoOrder& order, int v, const char* label)
   {
     value = v;

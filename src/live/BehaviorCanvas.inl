@@ -233,7 +233,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     }
     ImGui::SameLine();
   }
-  ImGui::BeginDisabled((fragmentMode_ && total>0) || total >= LogicBoard::maxBehaviors);
+  ImGui::BeginDisabled(fragmentMode_ && total>0); // a fragment is one graph
   if (ImGui::Button("+ Behavior")) {
     graphs.emplace_back().name = "Behavior " + std::to_string(total+1);
     choose(total);
@@ -369,7 +369,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       }
       vars.push_back(v);
     };
-    if (ImGui::BeginMenu("+ Variable",vars.size()<LogicBoard::maxVariables)) {
+    if (ImGui::BeginMenu("+ Variable")) {
       add("Float",Port::Number);
       add("Bool",Port::Switch);
       add("Vector",Port::Vector);
@@ -477,7 +477,6 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     bool any = false;
     if (ImGui::BeginChild("Results",{360,320})) {
       if (from>=0 && type!=Port::None && type!=Port::Exec &&
-          actor.logic.variables.size()<LogicBoard::maxVariables &&
           std::string("promotetovariablecache").find(search)!=std::string::npos) {
         any=true;
         if (ImGui::Selectable("Promote to variable")) {

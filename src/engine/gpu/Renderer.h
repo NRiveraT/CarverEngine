@@ -11,16 +11,15 @@
 #include "GpuTimers.h"
 #include <array>
 #include <unordered_map>
-// Forward renderer: a sun shadow map, then sky and lit opaque meshes, then an
+// Forward renderer: sun shadow maps, then sky and lit opaque meshes, then an
 // overlay pass for im3d (gizmos, debug lines) and ImGui. One function records
 // a whole frame.
 //
-// Sun shadows: one orthographic depth map (kShadowSize^2), fitted each frame
-// to the light-space bounds of everything drawn, so near/far are tight too.
-// A snapped near cascade adds detail in large levels. Both faces are drawn (the
-// cave is a single-sided shell). Conventional depth (0 near) -- reverse-Z
-// buys nothing for a linear orthographic depth. Acne is handled in the mesh
-// shader with receiver-plane PCSS, normal offset and a constant depth bias.
+// Sun shadows: nested orthographic depth maps around the camera, the last one
+// over the whole level (SunLayout.h, SunPass.inl). Both faces are drawn, since
+// the cave is a single-sided shell. Conventional depth (0 near) -- reverse-Z
+// buys nothing for a linear orthographic depth. One soft filter with receiver
+// planes serves the sun and the lamps (shaders/shadow_filter.hlsli).
 // Local lights keep their own depth atlas.
 #include <engine/gpu/Gpu.h>
 #include <engine/gpu/SkyVolume.h>
@@ -33,6 +32,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,9 +52,9 @@ struct FrameUniforms {
   glm::vec4 ground;
   glm::vec4 fog;
   glm::vec4 params;
-  glm::mat4 lightViewProj;
-  glm::vec4 sunFilter;  // metres per texel XY, depth span, tan(angular radius)
-  glm::vec4 shadow;  // x on, y depth bias, z normal offset (m), w debug view
+  glm::mat4 sunView;    // world -> metres right and up of the camera across the light, and map depth
+  glm::vec4 sunFilter;  // texels per side of a sun map, maps, depth span (m), tan(angular radius)
+  glm::vec4 shadow;  // x on, y widest penumbra (m), z normal offset (texels), w debug view
   glm::vec4 skyVolumeMin;    // xyz the sky volume's min corner, w layer count (0 off)
   glm::vec4 skyVolumeScale;  // xyz 1 / its size (world -> 0..1), w bounce strength
   glm::vec4 surfaceMin;     // xyz origin, w enabled
@@ -67,8 +67,9 @@ struct FrameUniforms {
   glm::vec4 coverOpenings[2*SunCover::capacity]{};
   glm::vec4 localTiles[LocalShadows::Capacity]{};
   FogFloor upperFloors[2]{};
-  glm::mat4 nearVP{1};
-  glm::vec4 nearParams{},fogGrid{},fogTuning{},middleXY{},middleParams{},transmit{},localDebug{},lightAudit{};
+  glm::vec4 sunLayers[sun::Most]{};  // centre from the camera (m), metres per texel, depth bias (m)
+  glm::vec4 shadowMaps{};            // sun: blend into the next map between x and y of the half width. zw: 1 / size of the lamp atlas
+  glm::vec4 fogGrid{},fogTuning{},transmit{},localDebug{},lightAudit{};
 
   // Match the constants in mesh.hlsl. PCSS, materials, the editor grid,
   // reflections and fog quality remain dynamic in both pipelines.
@@ -180,7 +181,9 @@ struct ActiveFogZones;
 
 struct RenderStats {
   float acquireMs=0; // CPU time acquiring a frame, including fence and swapchain waits.
-  std::array<unsigned char,LocalShadows::Capacity> tileState{};
+  struct LampTile { glm::vec3 rect{0}; int state=0; }; // corner and width in texels. 1 reused, 2 drawn, 0 not needed
+  std::array<LampTile,LocalShadows::Capacity> lampTiles{};
+  glm::ivec2 lampAtlas{0}; // texels
   std::array<unsigned char,4096> fogCounts{};
   uint32_t droppedFogLights=0;  // rejected light-cell pairs, not unique lights
   unsigned probeLitBatches=0;
@@ -190,6 +193,8 @@ struct RenderStats {
   uint32_t triangles = 0;
   uint32_t culled = 0;  // draw items outside the view frustum
   uint32_t shadowDrawCalls = 0;
+  int sunMaps=0,sunMapsDrawn=0; // in use, and those this frame had to draw again
+  int sunTexels=0;              // per side, fewer than asked for if memory is short
   unsigned displacedShadowDraws=0,refinedShadowDraws=0;
   unsigned texturePreviews=0,textureDetails=0,detailCapacity=0,detailAllocated=0;
   bool textureTable=false;
@@ -224,6 +229,9 @@ public:
   DrivenScene driven;
   SceneMemory sceneMemory_;
   float stageMs[6]{};
+  // Set for frames that must be equal: water and clouds show this moment, in milliseconds,
+  // and no streamed texture arrives or leaves.
+  std::optional<uint64_t> stillAt;
   LocalLightDistances lightDistances;
   FogFloorCache fogFloors;
   bool screenFogActive=false;
@@ -347,13 +355,16 @@ private:
   } smaa_;
   bool InitSmaa();
   struct Occlusion {
-    SDL_GPUGraphicsPipeline *trace=nullptr,*blur=nullptr,*march=nullptr,*filter=nullptr,*filterHalf=nullptr;
-    SDL_GPUTexture *targets[2]{},*contact=nullptr,*lamps=nullptr,*lampsHalf=nullptr;
-    glm::ivec2 size{},contactSize{},lampSize{};
-    int lampLayers=0;
-    bool attempted=false;
+    SDL_GPUGraphicsPipeline *trace=nullptr,*blur=nullptr,*march=nullptr;
+    SDL_GPUGraphicsPipeline *filter[2]{},*sunFilter[2]{};  // every pixel, one in four
+    struct Image {
+      SDL_GPUTexture* texture=nullptr;
+      glm::ivec2 size{0};
+      int layers=0;
+    } targets[2],contact,lamps,lampsHalf,sun,sunHalf;
+    bool attempted=false,told=false; // that one is missing
   } occlusion_;
-  void ReleaseOcclusion(bool all);
+  void ReleaseOcclusion();
   struct Exposure {
     SDL_GPUComputePipeline* pipeline=nullptr;
     SDL_GPUBuffer* bins=nullptr;
@@ -369,11 +380,21 @@ private:
   void ReadExposure(int slot);
   float ExposureGain(const RenderSettings&,bool live);
   bool MeasureExposure(SDL_GPUCommandBuffer*,const SDL_GPUViewport&,int slot);
-  void PrepareOcclusion(int& scale,bool& contact,int& lamps,glm::ivec2 scene);
+  void PrepareOcclusion(int& scale,bool& contact,int& lamps,bool& sun,glm::ivec2 scene);
+  // A shadow filter for every opaque pixel: one in four first, if there is a target
+  // for them, then blended or run again for the rest (shaders/shadow_image.hlsli).
+  struct ShadowImage {
+    SDL_GPUGraphicsPipeline* const* pipes;
+    SDL_GPUTexture *target,*half,*maps;
+    Uint32 layer=0;
+  };
+  bool DrawShadowImage(SDL_GPUCommandBuffer*,const ShadowImage&,const SDL_GPUViewport&);
+  bool RunSunMask(SDL_GPUCommandBuffer*,const FrameUniforms&,const SunCover&,const Camera&,const glm::mat4& raster,const SDL_GPUViewport&);
   bool RunLampMask(SDL_GPUCommandBuffer*,const LightBudget::Masked&,std::span<const GpuLight>,const LocalShadows&,const Camera&,
                    const glm::mat4& raster,const SDL_GPUViewport&);
-  bool RunOcclusion(SDL_GPUCommandBuffer*,int scale,bool contact,bool sunContact,const LightBudget::Contacts&,std::span<const GpuLight>,
-                    const RenderSettings&,const Camera&,const glm::mat4& raster,const SDL_GPUViewport&);
+  bool RunOcclusion(SDL_GPUCommandBuffer*,int scale,bool contact,bool sunContact,const LightBudget::Contacts&,bool sunImage,
+                    const LightBudget::Masked&,std::span<const GpuLight>,const RenderSettings&,const Camera&,const glm::mat4& raster,
+                    const SDL_GPUViewport&);
   // Material textures in the camera view: anisotropic, and a finer mip level
   // when averaging jittered frames would soften them.
   SDL_GPUSampler* SurfaceSampler();
@@ -410,10 +431,10 @@ private:
   bool UploadMaterials(SDL_GPUCommandBuffer* cmd);
   void UploadVolume(SDL_GPUCommandBuffer* cmd, std::shared_ptr<const SkyVolume> held,
                     std::shared_ptr<const SkyVolume>& uploaded, SDL_GPUTexture*& texture, bool surface);
-  // Sun shadow map: fits lightViewProj to the items, records the depth pass.
   void LocalShadowPass(SDL_GPUCommandBuffer* cmd, const struct LocalShadows& shadows, const std::vector<DrawItem>& items);
+  // The sun's shadow maps. "centre" is where detail matters most, usually the camera.
   void ShadowPass(SDL_GPUCommandBuffer* cmd, const RenderSettings& settings, bool debugView, const std::vector<DrawItem>& items,
-                  FrameUniforms& fu);
+                  glm::vec3 centre, FrameUniforms& fu);
 
   bool FogPass(SDL_GPUCommandBuffer*,FrameUniforms&,const RenderSettings&,const ActiveFogZones&,
                const LocalProjections&,const SunCover&,const std::vector<GpuLight>&);
@@ -456,16 +477,17 @@ private:
   bool submissionFailed_ = false;
   SDL_GPUGraphicsPipeline* skyPipeline_ = nullptr;
   std::unordered_map<const DrawItem*,glm::vec4> glassItems_;
-  SDL_GPUGraphicsPipeline *cutoutDepth_=nullptr,*cutoutShadow_=nullptr;
+  SDL_GPUGraphicsPipeline* cutoutDepth_=nullptr;
   std::unordered_map<const DrawItem*,MaterialInstance> masks_;
-  void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float,bool,bool&);
+  void BindDepth(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const DrawItem&,const glm::mat4&,float push,
+                 SDL_GPUGraphicsPipeline* solid,SDL_GPUGraphicsPipeline* cutout,bool& bound);
   enum class Casters { All, Static, Dynamic };
   RockShadowState rockFrame_{};
   ShadowChanges rockBounds_{};
   uint64_t cachedRockFaces_=0;
   bool RockCaster(const DrawItem&) const;
   void DrawCasters(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<DrawItem>&,
-                   const glm::mat4&,float,bool,bool,bool&,int,bool,Casters=Casters::All);
+                   const glm::mat4&,float,bool local,bool& maskBound,int indirectView,bool useRock,Casters=Casters::All);
   void ClassifyGlass(const std::vector<DrawItem>&);
   glm::vec4 GlassTint(const DrawItem&) const;
   void TransmissionPass(SDL_GPUCommandBuffer*,const std::vector<DrawItem>&,FrameUniforms&);
@@ -478,16 +500,18 @@ private:
   StaticTiles staticTiles_;
   SDL_GPUTexture* staticDepth_=nullptr;
   SDL_GPUGraphicsPipeline* restoreDepth_=nullptr;
-  bool staticFailed_=false;
   SDL_GPUGraphicsPipeline* tileClear_=nullptr;
   PaneRegion panesThisFrame_;
   bool sealedView_=false;
   std::unordered_map<const DrawItem*,MaterialInstance> frameMaterials_;
   MaterialInstance FrameMaterial(const DrawItem&);
-  SDL_GPUGraphicsPipeline* shadowPipeline_ = nullptr;
-  SDL_GPUGraphicsPipeline* rockShadowPipeline_ = nullptr;
-  static constexpr uint32_t kShadowSize = sun::farSize;
-  static constexpr uint32_t nearSize=sun::tile;
+  // The shadow maps of one kind of light, and what draws casters into them.
+  struct CasterMaps {
+    SDL_GPUTextureFormat format{};
+    float unit=0; // one step of its depth
+    SDL_GPUGraphicsPipeline *solid=nullptr,*runs=nullptr,*rock=nullptr,*cutout=nullptr;
+    uint32_t Bytes() const {return format==SDL_GPU_TEXTUREFORMAT_D16_UNORM ? 2 : 4;} // per texel
+  } sunMaps_,lampMaps_;
   struct ShadowKey {
     uint64_t revision;
     uint32_t first,count;
@@ -503,17 +527,43 @@ private:
     glm::vec4 middle{};
     bool valid=false;
     RockShadowState rock{};
-  } farCache_,detailCache_,localCache_;
+  } localCache_;
+  bool Casts(const DrawItem&) const;
+  ShadowKey CasterKey(const DrawItem&,float push) const;
+  struct SunShadows {
+    SDL_GPUTexture* map=nullptr;  // one layer per map
+    int size=0,wanted=0;          // texels per side, and those asked for
+    int told=0;                   // the size last reported as too small
+    int room=0;                   // layers
+    glm::mat3 axes{0};
+    float push=-1;
+    sun::Box fit;
+    sun::Layout layout;
+    std::array<glm::mat4,sun::Most> vp{};
+    struct Drawn {
+      sun::Layer at;
+      glm::vec2 depth{0};
+      RockShadowState rock{};
+      bool valid=false;
+      bool missed=false;          // a caster changed where this map is not read
+    };
+    std::array<Drawn,sun::Most> drawn{};
+    struct Caster { ShadowKey key; sun::Box box; };
+    std::vector<Caster> casters,next;
+    std::vector<const DrawItem*> items;
+    std::vector<sun::Box> changes;
+    void Forget() {drawn={};}
+  } sun_;
+  bool PrepareSunMaps(int layers);
+  SDL_GPUTexture* DepthMaps(const CasterMaps&,glm::ivec2 size,int layers,bool needed);
+  bool PrepareLampMaps(LocalShadows& local);
   LocalShadows cachedLocalViews_{};
   DynamicShadowBounds cachedDynamicBounds_{};
   bool CollectCasters(const std::vector<DrawItem>&,float,std::vector<ShadowKey>&,
                       DynamicShadowBounds* dynamicBounds=nullptr) const;
-  SDL_GPUTextureFormat sunFormat_{};
-  SDL_GPUTexture* nearMap_=nullptr;
   SDL_GPUBuffer* fogLightsBuffer_=nullptr;
-  SDL_GPUTexture* shadowMap_ = nullptr;
   SDL_GPUTexture* localAtlas_ = nullptr;
-  float depthUnit_ = 0;
+  int lampCells_=0,lampsShort_=0; // its size, and the last one there was no memory for
   SDL_GPUSampler* depthSampler_ = nullptr;
   std::shared_ptr<const SkyVolume> skyVolume_;
   std::shared_ptr<const SkyVolume> skyUploaded_;  // held, so a new volume never reuses its address

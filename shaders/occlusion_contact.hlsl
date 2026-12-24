@@ -6,10 +6,17 @@
 #include "occlusion.hlsli"
 [[vk::combinedImageSampler]][[vk::binding(0,2)]] Texture2D<float> depthIn : register(t0,space2);
 [[vk::combinedImageSampler]][[vk::binding(0,2)]] SamplerState depthState : register(s0,space2);
+// What the shadow maps say, from occlusion_sun.hlsl and occlusion_lamps.hlsl.
+[[vk::combinedImageSampler]][[vk::binding(1,2)]] Texture2D<float2> sunImage : register(t1,space2);
+[[vk::combinedImageSampler]][[vk::binding(1,2)]] SamplerState sunImageSampler : register(s1,space2);
+[[vk::combinedImageSampler]][[vk::binding(2,2)]] Texture2DArray<float4> lampImage : register(t2,space2);
+[[vk::combinedImageSampler]][[vk::binding(2,2)]] SamplerState lampImageSampler : register(s2,space2);
 [[vk::binding(1,3)]] cbuffer Contact : register(b1,space3) {
   float4 sun;   // direction to the sun, x right, y down, z forward; metres to march
   float4 depth; // thickness of an occluder (m), width of a pixel at 1 m, metres to march to a lamp
   float4 lamps[3]; // position in the same axes, range or 0 for none
+  float4 cones[3]; // direction of a spot and the cosine of its half angle, -1 or less for a point light
+  int4 images;     // 0 if the sun has an image, then 4*layer+channel for each lamp. -1 without
 };
 static const int MaxSteps=24;
 
@@ -46,11 +53,16 @@ float4 PSMain(float4 pos:SV_Position):SV_Target0 {
   const float width=P.z*depth.y;
   const float3 from=P+N*width;
   float4 result=1;
-  if (sun.w>0) result.x=March(from,sun);
+  // Only march where some light is left to block.
+  [branch] if (sun.w>0 && (images.x<0 || any(sunImage.Load(int3(p,0))>0))) result.x=March(from,sun);
   [loop] for (int i=0;i<3;++i) {
     const float3 way=lamps[i].xyz-from;
     const float far=length(way);
-    [branch] if (lamps[i].w>far) result[i+1]=March(from,float4(way/far,min(depth.z,.9*far)));
+    if (lamps[i].w<=far) continue;
+    if (cones[i].w>-1 && dot(-way,cones[i].xyz)<=cones[i].w*far) continue;
+    const int image=images[i+1];
+    if (image>=0 && lampImage.Load(int4(p,image>>2,0))[image&3]<=0) continue;
+    result[i+1]=March(from,float4(way/far,min(depth.z,.9*far)));
   }
   return result;
 }

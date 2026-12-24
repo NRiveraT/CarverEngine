@@ -98,7 +98,6 @@ bool CarverEditor::Load(App& app)
   gpu_ = &app.gpu;
   path_ = app.options.carverPath;
   status_ = "Loaded " + path_;
-  savedState_ = json(layout_).dump();
   worldIssues_.clear(); worldChecked_=false;
   reloaded_=true;
   scatterPaint_=-1;
@@ -213,7 +212,7 @@ void CarverEditor::DragBench(App& app, float dt)
     for (int i = 0; i < kSections; ++i)
       SDL_Log("  %-12s avg %6.2f ms  max %6.2f ms", names[i], bench_.sectionSum[i] / std::max<size_t>(bench_.frameMs.size(), 1),
               bench_.sectionMax[i]);
-    app.quit = true;
+    app.RequestQuit();
   }
 }
 
@@ -638,7 +637,6 @@ bool CarverEditor::SaveLevel(App& app, std::string& error)
 {
   const LevelFiles files{app.options.scenePath, app.options.carverPath};
   if (!files.Save(app.scene, layout_, error)) return false;
-  savedState_ = json(layout_).dump();
   levelMessage_.clear();
   status_ = "Saved " + path_;
   return true;
@@ -852,7 +850,7 @@ void CarverEditor::StatsPanel(App& app)
   const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;
   const auto& driven=app.renderer.driven;
   const bool frozen=app.view.mode==ViewMode::ClusterLod && driven.frozen;
-  const Frustum frustum = Frustum::FromViewProjection(frozen ? driven.frozenVP : app.ViewProjection());
+  const Frustum frustum = Frustum::FromViewProjection(frozen ? driven.culling.vp : app.ViewProjection());
   size_t inView = 0;
   for (const auto& [k, m] : gpuChunks_)
     if (frustum.Intersects(m.boundsMin, m.boundsMax)) ++inView;

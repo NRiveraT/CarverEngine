@@ -112,6 +112,7 @@ struct FunctionSpec;
 // Slot zero is the player. Other slots are stable for one Play session.
 using Occupants=std::bitset<257>;
 struct BehaviorRuntime {
+  bool executing = false;  // a behavior never re-enters itself
   struct Sensor { Occupants current,previous; };
   std::vector<Sensor> sensors;
   std::vector<int> order;
@@ -163,7 +164,6 @@ struct ActorState {
   Transform RelativePose() const;
   void Rebase(const Transform& relative);
   void SetWorldPose(const Transform& world);
-  std::bitset<LogicBoard::maxBehaviors> executing;
   Transform stepPose; // shared pre-step snapshot for other actors
   Transform local;
   std::vector<BehaviorRuntime> behaviors;

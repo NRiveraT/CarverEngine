@@ -179,7 +179,7 @@ struct ContentBrowser {
     ImGui::SameLine();
     if (ImGui::Button("+ Fragment")) newFragment=true;
     ImGui::SameLine();
-    if (ImGui::Button("+ Anim Board")) BoardEditor().Open();
+    if (ImGui::Button("+ Anim Board")) BoardEditor().Open(app,{});
     ImGui::SameLine();
     if (ImGui::Button("+ Material")) {
       auto& m=NewMaterial(app.scene.materials);
@@ -642,7 +642,7 @@ struct ContentBrowser {
           } else if(e.kind==Actor) owner.openActorIndex=e.index;
           else if(e.kind==EventAsset) owner.openEvent=e.key.substr(6);
           else if(e.kind==Fragment) owner.openFragment=e.key.substr(9);
-          else if(e.kind==Board) BoardEditor().Open(e.key.substr(6));
+          else if(e.kind==Board) BoardEditor().Open(app,e.key.substr(6));
           else if(e.kind==Level) {owner.openLevel=e.label;openLevel=true;}
           else {textureKey=e.key;focusTexture=true;}
         } catch(const std::exception& ex) {status=ex.what();}
@@ -663,7 +663,7 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
 {
   auto& c=Content();
   c.Poll(app,status);
-  BoardEditor().Draw(app.scene,app.gpu);
+  BoardEditor().Draw(app);
   if (!c.textureKey.empty()) {
     bool open=true;
     if (std::exchange(c.focusTexture,false)) ImGui::SetNextWindowFocus();
@@ -749,12 +749,12 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
             ImGui::EndDisabled();
             ImGui::SameLine();
             if (ImGui::Button("Create Anim Board")) {
-              auto& editor=BoardEditor();
-              editor.Open();
-              editor.draft.modelName=asset.name;
-              editor.draft.modelId=asset.assetId;
-              editor.draft.name=asset.name+" Motion";
-              if (!rig.clips.empty()) editor.draft.output.clip=rig.clips.front().name;
+              AnimBoard fresh;
+              fresh.modelName=asset.name;
+              fresh.modelId=asset.assetId;
+              fresh.name=asset.name+" Motion";
+              if (!rig.clips.empty()) fresh.output.clip=rig.clips.front().name;
+              BoardEditor().Open(app,{},std::move(fresh));
             }
             ImGui::TextWrapped("Assign a saved Anim Board on an actor Mesh or standalone skeletal mesh.");
             for (const auto& clip:rig.clips) ImGui::Text("%s   %.2f s",clip.name.c_str(),clip.duration);

@@ -146,6 +146,9 @@ public:
   }
   const std::string& SurfelError() const { return surfelError_; }
   void Update(App& app, float dt) override;
+  // The layout is half of the level. The live editor lists, saves and restores both halves as one.
+  void Documents(App&, std::vector<Document>&) override {}
+  std::optional<std::function<void()>> Recover(App&, const RecoveryCopy&) override { return std::nullopt; }
   void AddDrawItems(App& app, std::vector<DrawItem>& items) override;
   void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bool reuse) override;
   // Panels owned by the live editor (CarverDetails.cpp).
@@ -162,7 +165,6 @@ public:
     layout_ = std::move(data);
     levelMessage_ = std::move(message);
   }
-  bool Unsaved() const { return json(layout_).dump() != savedState_; }
   void ResetLevelLighting(App& app) {
     CancelFinal();
     missingTiles_.clear();
@@ -197,7 +199,6 @@ public:
     SelectShape(0);
     pathCache_.clear();
     ApplyLayout(json(layout));
-    savedState_ = json(layout_).dump();
     requestedRevision_ = 0;
     status_ = "Loaded " + path_;
   }
@@ -366,7 +367,7 @@ private:
   double uploadMs_ = 0.0;
   std::string status_;
 
-  std::string savedState_, levelMessage_;
+  std::string levelMessage_;
 
   uint32_t chamber_ = 0;   // selected chamber id
   int footprintPoint_ = -1;

@@ -120,8 +120,6 @@ static void ReportLimits(const ActorAsset& a,uint32_t instance,std::vector<Actor
     if (errors) errors->push_back(issue);
     else SDL_Log("%s",issue.Text().c_str());
   };
-  limit(a.logic.behaviors.size()>LogicBoard::maxBehaviors,"Behavior limit exceeded");
-  limit(a.logic.variables.size()>LogicBoard::maxVariables,"Variable limit exceeded");
   limit(a.logic.rules.size()>LogicBoard::kMaxRules,"Rule limit exceeded");
   limit(std::any_of(a.logic.rules.begin(),a.logic.rules.end(),[](auto& r){
     return r.actions.size()>LogicBoard::kMaxActions;

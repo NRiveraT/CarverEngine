@@ -19,6 +19,7 @@ BOOST_DESCRIBE_ENUM(LightType, Point, Spot)
 // and the saved names of the type and transform differ between owners.
 struct LightSettings {
   static constexpr float maxSpotAngle=175.f;
+  static constexpr float maxEmitterRadius=3.f;
   Color3 color{{1.0f, 0.85f, 0.6f}};
   float intensity = 20.0f;   // luminous intensity, roughly candela
   float range = 12.0f;       // metres; light fades to zero here

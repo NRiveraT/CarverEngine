@@ -147,7 +147,7 @@ void LiveEditor::FogControls(App& app)
     if (r.screenSpaceFog) {
       if (ImGui::Button("Reset high quality fog")) {
         r.fogSteps=8; r.fogHistoryWeight=.75f; r.adaptiveFog=true;
-        r.fogReach=128; r.normalizedFog=true; r.nearSunShadows=true;
+        r.fogReach=128; r.normalizedFog=true;
         r.sunShafts=r.localShafts=r.flashlightShafts=1.f;
         r.fogSunAnisotropy=.6f; r.fogLampAnisotropy=.3f;
       }
@@ -161,8 +161,6 @@ void LiveEditor::FogControls(App& app)
     ImGui::SetItemTooltip("Higher values smooth noise but can leave trails. Zero uses this frame only.");
     ImGui::Checkbox("Normalize scattered light",&r.normalizedFog);
     ImGui::SetItemTooltip("Dim the glow around bright lights.");
-    ImGui::Checkbox("Cascaded sun shadows",&r.nearSunShadows);
-    ImGui::SetItemTooltip("Add detail to nearby sun shadows.");
     ImGui::Checkbox("Colored sunlight through glass",&r.coloredSun);
     ImGui::SetItemTooltip("Tint sunlight and fog behind glass.");
     if (r.screenSpaceFog && app.renderer.fogDispatched) {

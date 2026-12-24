@@ -108,7 +108,7 @@ bool Renderer::StreamTextures(SDL_GPUCommandBuffer* cmd,const TextureDemand& dem
 // draws from the complete preview array, including during partial uploads.
 bool Renderer::StreamDetail(SDL_GPUCommandBuffer* cmd,const TextureDemand& demand)
 {
-  if (!uploadedPages_ || !materials_) return true;
+  if (!uploadedPages_ || !materials_ || stillAt) return true;
   stats_.texturePreviews=unsigned(uploadedPages_->names.size());
   if (textures_.on) return StreamTextures(cmd,demand);
   auto* dev=gpu_->Device();

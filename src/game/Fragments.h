@@ -84,9 +84,6 @@ inline std::string AttachFragment(ActorAsset& actor,const ActorAsset& definition
     const std::string& id,const std::string& name,const std::vector<uint64_t>& bindings,bool asInline)
 {
   if (auto issue=FragmentLibrary::Check(definition);!issue.empty()) return issue;
-  if (actor.logic.behaviors.size()>=LogicBoard::maxBehaviors ||
-      actor.logic.variables.size()+definition.logic.variables.size()>LogicBoard::maxVariables)
-    return "Actor graph or variable budget reached";
   if (name.empty() || name.size()>80 || name.find('#')!=std::string::npos) return "Enter a valid attachment name";
   for (auto& g:actor.logic.behaviors) if (g.name==name) return "Use a unique attachment name";
   if (bindings.size()!=definition.components.size()) return "Choose every target";
@@ -228,10 +225,7 @@ inline std::string RefreshAttachment(ActorAsset& actor,size_t index,const ActorA
     if (found!=vars.end()) {
       Inherit(candidate,base.at("variables").at(k),json(*found));
       *found=candidate.get<BoardVariable>();
-    } else {
-      if (vars.size()>=LogicBoard::maxVariables) return "Variable budget reached";
-      vars.push_back(v);
-    }
+    } else vars.push_back(v);
   }
   for (auto id:old.privateVariables)
     if (std::find(graph.privateVariables.begin(),graph.privateVariables.end(),id)==graph.privateVariables.end())

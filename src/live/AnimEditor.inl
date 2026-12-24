@@ -5,16 +5,32 @@ struct AnimEditor {
   JointPose machine;
   float travel=0,aim=0,weight=0,ik=0;
   glm::vec3 goal{};
-  AnimBoard draft;
-  std::string id,message;
-  bool open=false,focus=false;
-  void Open(std::string key={}) {
-    id=key.empty()?NewContentId():key;
+  AssetDraft<AnimBoard> asset{"animboard","Animation board",[this] {
     machine={};machine.cursor=0;signal=travel=0;falling=false;
-    draft=key.empty()?AnimBoard{}:Boards().entries.at(key);
-    message.clear();
     preview={};
-    open=focus=true;
+  }};
+  AnimBoard& draft=asset.value;
+  AnimEditor()=default;
+  AnimEditor(const AnimEditor&)=delete; // draft belongs to this one
+  // An existing board by its key, or a new one that starts as `fresh`.
+  void Open(App& app,const std::string& key,AnimBoard fresh={}) {
+    asset.Show(app,Boards().dir,key.empty()?NewContentId():key,key.empty()?std::move(fresh):Boards().entries.at(key));
+  }
+  ModelAsset* Mesh(Scene& scene) const {
+    auto it=std::find_if(scene.models.begin(),scene.models.end(),[&](auto& m){return draft.Matches(m);});
+    auto* mesh=it==scene.models.end()?nullptr:it->Geometry();
+    return mesh && mesh->skin && !mesh->skin->clips.empty()?&*it:nullptr;
+  }
+  // Its clips can only be checked against a mesh of the open level. Without
+  // one it is saved as it is: a board that does not fit its mesh is not played.
+  std::string Save(Scene& scene) {
+    auto* mesh=Mesh(scene);
+    if (mesh?!draft.Valid(*mesh->Geometry()->skin):draft.name.empty() || draft.name.size()>128)
+      return asset.message="Enter a name and select valid clips.";
+    if (!Boards().Save(asset.id,draft)) return asset.message="Check file permissions and the 256 board limit.";
+    asset.saved=draft;
+    asset.message="Saved";
+    return {};
   }
   void DrawStates(const Skeleton& rig) {
     auto& states=draft.states;
@@ -114,11 +130,16 @@ struct AnimEditor {
       if (remove) {edges.erase(edges.begin()+i);break;}
     }
   }
-  void Draw(Scene& scene,Gpu& gpu) {
-    if (!open) return;
-    if (std::exchange(focus,false)) ImGui::SetNextWindowFocus();
+  void Draw(App& app) {
+    if (!asset.open) return;
+    if (std::exchange(asset.focus,false)) ImGui::SetNextWindowFocus();
     ImGui::SetNextWindowSize({890,540},ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin((draft.name+".animboard###AnimEditor").c_str(),&open)) {ImGui::End();return;}
+    bool keep=true;
+    if (ImGui::Begin((draft.name+".animboard"+(asset.Unsaved()?" *":"")+"###AnimEditor").c_str(),&keep)) DrawBoard(app.scene,app.gpu);
+    ImGui::End();
+    if (!keep) asset.Close(app);
+  }
+  void DrawBoard(Scene& scene,Gpu& gpu) {
     ImGui::SetNextItemWidth(180);
     ImGui::InputText("Name",&draft.name);
     ImGui::SameLine();
@@ -132,25 +153,21 @@ struct AnimEditor {
       }
       ImGui::EndCombo();
     }
-    auto it=std::find_if(scene.models.begin(),scene.models.end(),[&](auto& m){return draft.Matches(m);});
-    auto* mesh=it==scene.models.end()?nullptr:it->Geometry();
-    if (!mesh || !mesh->skin || mesh->skin->clips.empty()) {
+    auto* it=Mesh(scene);
+    if (!it) {
       ImGui::TextWrapped("Choose a skeletal mesh in this level with imported clips.");
-      ImGui::End();return;
+      return;
     }
+    auto* mesh=it->Geometry();
     auto& rig=*mesh->skin;
     auto& pose=draft.output;
     ImGui::SameLine();
-    bool save=ImGui::Button("Save");
+    if (ImGui::Button("Save")) Save(scene);
     ImGui::SameLine();
-    if (ImGui::Button("Compile") || save) {
-      if (!draft.Valid(rig)) message="Enter a name and select valid clips.";
-      else if (save) message=Boards().Save(id,draft)?"Saved":"Save failed. Check file permissions and the 256 board limit.";
-      else message="Pose validated";
-    }
+    if (ImGui::Button("Compile")) asset.message=draft.Valid(rig)?"Pose validated":"Enter a name and select valid clips.";
     ImGui::SameLine();
     if (ImGui::Button(preview.playing?"Pause":"Preview")) preview.playing=!preview.playing;
-    ImGui::TextDisabled("%s",message.c_str());
+    ImGui::TextDisabled("%s",asset.message.c_str());
     ImGui::BeginChild("Preview",{ImGui::GetContentRegionAvail().x*.42f,-42});
     machine.travel=travel;
     machine.cursor=preview.time;
@@ -252,7 +269,6 @@ struct AnimEditor {
       ImGui::SetNextItemWidth(-1);
       if (ImGui::SliderFloat("##timeline",&preview.time,0,duration,sample.stride?"Cycle %.3f":"%.3f s")) preview.playing=false;
     }
-    ImGui::End();
   }
 };
 static AnimEditor& BoardEditor() {static AnimEditor editor;return editor;}

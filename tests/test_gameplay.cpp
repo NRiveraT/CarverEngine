@@ -2032,3 +2032,114 @@ TEST_CASE("Actor compare notices a change to every saved value")
   CHECK_FALSE(SameActor(base,fewer));
   CHECK_FALSE(SameActors({base},{base,base}));
 }
+
+// One behavior per job is why a board holds several. No count may stop them.
+static Behavior Counter(const std::string& name,Operation event,uint64_t variable)
+{
+  Behavior g;
+  g.name=name;
+  g.nodes.resize(4);
+  g.nodes[0].op=event;g.nodes[0].target=name;
+  g.nodes[1].op=Operation::GetVariable;g.nodes[1].componentId=variable;
+  g.nodes[2].op=Operation::Function;g.nodes[2].binding="Add";g.nodes[2].second.number=1;
+  g.nodes[3].op=Operation::SetVariable;g.nodes[3].componentId=variable;
+  g.wires={{1,2,0},{2,3,0},{0,3,2}};
+  return g;
+}
+// One event running a row of calls to the same function.
+static Behavior Caller(const std::string& name,Operation event,const std::string& function,int calls)
+{
+  Behavior g;
+  g.name=name;
+  g.nodes.resize(size_t(calls)+1);
+  g.nodes[0].op=event;g.nodes[0].target=name;
+  for (int i=1;i<=calls;++i) {
+    g.nodes[i].op=Operation::Call;
+    g.nodes[i].target=function;
+    g.wires.push_back({0,i,2});
+  }
+  return g;
+}
+
+TEST_CASE("An actor runs every behavior and variable it holds, placed or spawned")
+{
+  constexpr int count=150;
+  auto a=MakeObjectActor("Busy");
+  for (int i=0;i<count;++i) {
+    auto& v=a.logic.variables.emplace_back();
+    v.name="Count "+std::to_string(i);
+    a.logic.behaviors.push_back(Counter("Job "+std::to_string(i),Operation::Tick,v.id));
+  }
+  const auto saved=json(a).get<ActorAsset>();
+  REQUIRE(saved.logic.behaviors.size()==count);
+  Scene scene;
+  scene.actors={Place(saved,{})};
+  const auto issues=ValidateActors(scene,{saved});
+  CHECK_MESSAGE(issues.empty(),(issues.empty() ? "" : issues.front().Text()));
+
+  ActorWorld world;
+  world.Begin(scene.actors,{saved});
+  CHECK(world.QueueSpawn(saved,{},{})==1);
+  for (int i=0;i<4;++i) world.Step(.02f,{});
+  REQUIRE(world.Actors().size()==2);
+  // The spawned one is published at the end of the first step.
+  for (int which=0;which<2;++which) {
+    const auto& values=world.Actors()[which].variables;
+    REQUIRE(values.size()==count);
+    for (int i=0;i<count;++i) CHECK(values[i].number==4-which);
+  }
+}
+
+TEST_CASE("An actor takes as many fragments as it is given")
+{
+  constexpr int count=40;
+  ActorAsset def;
+  def.name="Ability";def.kind=ActorKind::Object;
+  for (int i=0;i<4;++i) def.logic.variables.emplace_back().name="Value "+std::to_string(i);
+  def.logic.behaviors.push_back(Counter("Use",Operation::Entry,def.logic.variables[0].id));
+  auto actor=MakeObjectActor("Hero");
+  for (int i=0;i<count;++i) {
+    const auto issue=AttachFragment(actor,def,"77","Ability "+std::to_string(i),{},false);
+    REQUIRE_MESSAGE(issue.empty(),i<<": "<<issue);
+  }
+  CHECK(actor.logic.behaviors.size()==count);
+  CHECK(actor.logic.variables.size()==4*count);
+}
+
+TEST_CASE("Every behavior can call one shared function in a step")
+{
+  constexpr int count=200;
+  auto a=MakeObjectActor("Shared");
+  auto& total=a.logic.variables.emplace_back();
+  total.name="Total";
+  a.logic.behaviors.push_back(Counter("Count",Operation::Entry,total.id));
+  for (int i=0;i<count;++i) a.logic.behaviors.push_back(Caller("Caller "+std::to_string(i),Operation::Tick,"Count",1));
+  for (const auto& g:a.logic.behaviors) REQUIRE(CheckBehavior(g,a).empty());
+  ActorWorld world;
+  world.Begin({Place(a,{})},{a});
+  world.Step(.02f,{});
+  CHECK(world.Actors()[0].variables[0].number==count);
+  CHECK(world.Log().empty());
+}
+
+TEST_CASE("Runaway function calls stop, and say so once per step")
+{
+  // Eight calls each, seven deep: over two million without a stop.
+  auto a=MakeObjectActor("Runaway");
+  auto& total=a.logic.variables.emplace_back();
+  total.name="Total";
+  a.logic.behaviors.push_back(Counter("Level 6",Operation::Entry,total.id));
+  for (int i=5;i>=0;--i)
+    a.logic.behaviors.push_back(Caller("Level "+std::to_string(i),Operation::Entry,"Level "+std::to_string(i+1),8));
+  a.logic.behaviors.push_back(Caller("Start",Operation::Tick,"Level 0",8));
+  for (const auto& g:a.logic.behaviors) REQUIRE(CheckBehavior(g,a).empty());
+  ActorWorld world;
+  world.Begin({Place(a,{})},{a});
+  for (int step=1;step<=2;++step) {
+    world.Step(.02f,{});
+    CHECK(world.Actors()[0].variables[0].number>0);
+    CHECK(world.Actors()[0].variables[0].number<10000*step);
+    REQUIRE(int(world.Log().size())==step);
+    CHECK(world.Log().back().find("function calls in one step")!=std::string::npos);
+  }
+}

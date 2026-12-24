@@ -744,7 +744,7 @@ TEST_CASE("Mist follows Carver slopes, CSG cuts and static models within the box
   r.volumetricFog=true;
   r.screenSpaceFog=true;
   r.fogSteps=12; r.fogHistoryWeight=.75f;
-  r.normalizedFog=true; r.adaptiveFog=false; r.nearSunShadows=false;
+  r.normalizedFog=true; r.adaptiveFog=false;
   s.lights.emplace_back().fogScattering=.25f;
   s.lights.back().lightsFog=false;
   r.fogSunAnisotropy=.42f;
@@ -782,7 +782,6 @@ TEST_CASE("Mist follows Carver slopes, CSG cuts and static models within the box
   CHECK(copy.render.fogHistoryWeight==.75f);
   CHECK(copy.render.normalizedFog);
   CHECK_FALSE(copy.render.adaptiveFog);
-  CHECK_FALSE(copy.render.nearSunShadows);
   REQUIRE(copy.lights.size()==s.lights.size());
   CHECK_FALSE(copy.lights.back().lightsFog);
   CHECK(copy.lights.back().fogScattering==.25f);

@@ -24,8 +24,8 @@ collision use the boolean result. Carver, CSG and standalone meshes contribute t
 ## Scenes and primitives
 
 File > New scene (Ctrl+N) creates an empty scene and cave in the active level
-folder. Enter a base name only. Open scene (Ctrl+O) lists that folder. Ctrl+S
-saves all. Save scene as (Ctrl+Shift+S) writes both files under a new name.
+folder. Enter a base name only. Open scene (Ctrl+O) lists that folder. Save
+scene as (Ctrl+Shift+S) writes both files under a new name.
 An empty cave has no start until you add a chamber and configure its start.
 
 Q selects and resizes faces. W moves, E rotates, R scales. Holding the right
@@ -46,6 +46,26 @@ select its cutter. Select hidden or fully removed brushes in the Outliner.
 Planes are flat in Standalone mode. CSG planes have 2 cm thickness at unit scale.
 Legacy nested brushes expand into world rows on load. Their cuts can now
 affect other earlier objects. Save As preserves the original level files.
+
+## Saving and recovery
+
+Ctrl+S, Save in the toolbar and File > Save all write everything that is open:
+the level (scene and cave together), the player, object actors, and an event,
+fragment or animation board that is being edited. It works in any window and
+while you type in a field. During a drag it saves when the drag ends. The status
+bar lists what is unsaved.
+
+Closing the window, Alt+F4 and File > Quit ask first when something is unsaved.
+Opening or creating another level asks about the level, closing an asset's
+window about that asset. If a file cannot be written, nothing closes and the
+question says why.
+
+Every two minutes, unsaved work is also copied to
+`%LOCALAPPDATA%\CarverEngine\recovery`, never into the project. After a crash
+Carver offers it when that level is open again. Restored work is unsaved until
+you save it. Saving, or closing without saving, removes the copies. Windows
+does not wait for the question when it shuts down or logs off. Only the copies
+cover that.
 
 ## Hybrid cave terrain
 
@@ -181,7 +201,7 @@ when the driver or library lacks support. Timing queries stop when the overlay i
 | Edit | Delete or Backspace | Delete the selection or the active sub-element in Edit points |
 | Edit | Shift+A, Esc | add menu at the cursor, stop placing |
 | Edit | W / E / R, L, hold Ctrl | gizmo move / rotate / scale, local/world, snap |
-| Edit | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, F | undo / redo, save, duplicate, delete, focus |
+| Edit | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, F | undo / redo, save all, duplicate, delete, focus |
 
 ## Level editing
 
@@ -212,7 +232,7 @@ See [Runtime parenting](RUNTIME_PARENTING.md) for attachment rules, limitations 
 ## Carver (spike)
 
 `build\Release\bin\CarverEngine.exe levels\spike.scene.json` opens the spike: two chambers and a passage.
-The cave layout lives next to the scene, in `levels\spike.carver.json` (written by Save / Ctrl+S; File menu: save,
+The cave layout lives next to the scene, in `levels\spike.carver.json` (saved together with the scene; File menu:
 reload or reset just the cave).
 Use the Release build for Carver: Debug is about 10x slower at regenerating.
 
@@ -258,7 +278,7 @@ Use the Release build for Carver: Debug is about 10x slower at regenerating.
     don't raise it), falling away at `slopeDeg`. Its surface is only generated within `meshRadius` of each
     opening (an open-edged patch).
   - **Ctrl+Z / Ctrl+Y** (or Ctrl+Shift+Z) undo/redo the most recent edit, wherever it was made (cave, scene
-    or World Settings): one undo order across tools, named in the Edit menu. **Ctrl+S** saves both files.
+    or World Settings): one undo order across tools, named in the Edit menu.
   - Level paths on the command line are relative to the project root (the folder with `CMakeLists.txt` and
     `levels/`), not the current directory, so CarverEngine.exe started from `build\<cfg>\bin` still opens and saves
     the real `levels\`. A stray `levels\` folder next to the exe (from older builds) is reported in the status
@@ -300,8 +320,8 @@ Settings > Player Start, or by double-clicking the player-start capsule in the v
 - **Input**: actions and their keys. Click a key and press the new one (a mouse button works on the button; Esc
   cancels); + adds another key, x removes one; *Add action* makes a new one. Components pick actions by name.
   Keys bound to two actions are red; an action a component uses with no key is orange.
-- Edits are undoable (Ctrl+Z, "Player edit") and apply at once, also to the next Play. **Ctrl+S** saves the file
-  (the tab shows `*` while unsaved).
+- Edits are undoable (Ctrl+Z, "Player edit") and apply at once, also to the next Play. **Save** in this window
+  writes the changed actors, Ctrl+S everything (the tab shows `*` while unsaved).
 - Levels saved before this kept the player in the level's `"player"` block: when `assets/player.actor.json` does not
   exist yet, the player is made from that block and written on the next save.
 - Code: `src/game/ActorAsset.*` (components, JSON, input map), `src/game/Player.*` (Play),
@@ -415,6 +435,14 @@ per draw, which mainly costs CPU time. `lit-shader` uses the general shader with
 instead of the lit-only one. `shadow-filter` bypasses local shadow tests on surfaces, including height-field
 shadows. Map generation is timed separately. These costs interact, so avoid adding them together.
 
+To prove that occlusion culling leaves out only what nobody can see, add `--check-culling`:
+`CarverEngine.exe levels\BobOmbBattlefield.scene.json --offscreen --offscreen-size 1280x720 --play --hide-ui --no-vsync --frames 60 --camera 26.3,8.5,33.8,12.5,-20.5 --check-culling --screenshot culling.bmp`.
+It draws the last frame without the depth test, with it, and with two-phase depth, and ends with exit code 5
+unless all pictures are equal, hidden objects were left out, and a frozen view keeps what its camera saw when
+seen from another place.
+`culling.bmp.render.txt` lists the counts and `culling.bmp.frozen.bmp` shows that other place. Use a view with
+something behind a wall. Without `--play --hide-ui` it checks the editor's view between its panels. Fog,
+reflections, auto exposure and SMAA reuse earlier frames, so the check leaves them off.
 
 Benchmarks: `build\Release\bin\CarverEngineTests.exe -tc="bench*" --no-skip` (mesher), and
 `CarverEngine.exe levels\spike.scene.json --no-vsync --carver-drag-bench 300` (editor frame time while dragging).
@@ -424,6 +452,10 @@ Extra options for measuring: `--offscreen` (hidden window, no input: for automat
 addmenu: open Shift+A; placing: arm a Place item such as `cave.shape.room` or `scene.light.spot`, aimed at the
 view's centre; placenow: place it there once the cave is built; player: open the Player window,
 playercomp:<name> select a component in it, playerinput show its Input tab).
+`--script "12 key Ctrl+D; 20 click 25,41; 25 close"` sends keys, text and clicks at those frames, so an automated run
+can use the editor: `key`, `text <words>`, `move`, `down`, `up` and `click` at x,y in pixels, and `close` for the
+window's close button. Its questions then wait for an answer. `--recovery-dir <folder>` lets such a run write and
+offer recovery copies there. Both need `--frames`.
 
 ## Layout
 
@@ -455,7 +487,7 @@ accept 1-60 frames at up to 30 FPS. On Windows a supervisor puts the suspended
 child in a job with a 1 GiB process commit limit and a 15 second deadline.
 The child stops at 768 MiB private commit and watches available RAM and commit. Exit codes include 1 for init
 failure, 2 for invalid arguments, 3 for watchdog startup failure, 4 for a GPU
-failure, 21-23 for memory checks, 24 for timeout and 25 for supervision failure.
+failure, 5 for a failed check, 21-23 for memory checks, 24 for timeout and 25 for supervision failure.
 A driver or OS hang can still prevent recovery.
 
 Window > Performance shows engine buffer counts and process memory from DXGI.
@@ -468,10 +500,9 @@ or reaching 90% of a reported budget stops rendering. Individual engine
 allocation requests are limited to 256 MiB. Automation also stops after
 384 MiB of sampled growth. These are conservative estimates, not VRAM quotas.
 
-On a detected interactive rendering failure, look for a timestamped folder
-under Recovery. The scene and Carver file are paired. The player copy is
-separate. Check failure.txt before restoring anything. No original asset
-is overwritten. Recovery is best effort and cannot run during a hard lock.
+On a detected interactive rendering failure the editor copies unsaved work
+before it ends and offers it at the next start (see Saving and recovery). No
+original asset is overwritten. This is best effort and cannot run during a hard lock.
 Keep the offscreen SDL fence wait even if the fence has already signaled.
 With SDL 3.4.16 a claimed hidden window without swapchain acquisition skips
 submission cleanup. Waiting retires completed commands and their resources.

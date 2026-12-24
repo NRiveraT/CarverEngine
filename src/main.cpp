@@ -31,34 +31,10 @@
 
 #include "AutomationGuard.h"
 #include <charconv>
-#include <chrono>
-#include <fstream>
 #include <cstdio>
 #include <filesystem>
 #include <cstdlib>
 #include <cstring>
-
-#ifdef CAVE_TOOLS
-// Capture CPU state before shutdown can block on a lost device. Never
-// overwrite authored files, and never save synthetic automation edits.
-static void SaveRecovery(const std::filesystem::path& root, const cave::App& app,
-                         const cave::CarverEditor& editor, const std::string& reason)
-{
-  try {
-    const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-    const auto folder = root / "Recovery" / std::to_string(stamp);
-    if (!std::filesystem::create_directories(folder)) return;
-    const bool scene = cave::SaveScene((folder / "Recovered.scene.json").string(), app.scene);
-    const bool layout = cave::carver::SaveLayout((folder / "Recovered.carver.json").string(), editor.LayoutData());
-    const bool player = cave::SaveActor((folder / "player.actor.json").string(), app.playerAsset);
-    std::ofstream(folder / "failure.txt") << reason << "\nSource " << app.options.scenePath
-      << "\nScene " << scene << "\nLayout " << layout << "\nPlayer " << player << "\n";
-    SDL_Log("Recovery copies in %s (scene %d, layout %d, player %d)", folder.string().c_str(), scene, layout, player);
-  } catch (const std::exception& e) {
-    SDL_Log("Recovery failed: %s", e.what());
-  }
-}
-#endif
 
 // The supervised Windows child has no inherited console. Keep the render
 // path, guard diagnostics and most recent GPU sample next to its capture.
@@ -180,6 +156,7 @@ int main(int argc, char** argv)
     else if (!std::strcmp(argv[i], "--stream-regions")) streamRegions=true;
     else if (!std::strcmp(argv[i], "--check-laptop")) checkLaptop=true;
     else if (!std::strcmp(argv[i], "--check-local-fog")) checkLocalFog=true;
+    else if (!std::strcmp(argv[i], "--check-culling")) options.checkCulling=true;
     else if (!std::strcmp(argv[i], "--static-probe-gi")) options.staticProbeGI=true;
     else if (!std::strcmp(argv[i],"--probe-cache")) options.probeCache=true;
     else if (!std::strcmp(argv[i],"--compare-cost")) {
@@ -231,7 +208,13 @@ int main(int argc, char** argv)
     else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) options.screenshotPath = argv[++i];
     else if (!std::strcmp(argv[i], "--select") && i + 1 < argc) options.selectName = argv[++i];
     else if (!std::strcmp(argv[i], "--play-keys") && i + 1 < argc) options.playKeys = argv[++i];
-
+    else if (!std::strcmp(argv[i], "--script") && i + 1 < argc) {
+      if (!options.script.Parse(argv[++i])) {
+        std::fprintf(stderr, "--script is \"<frame> <action> [value]; ...\" with key, text, move, down, up, click or close.\n");
+        return 2;
+      }
+    }
+    else if (!std::strcmp(argv[i], "--recovery-dir") && i + 1 < argc) options.recoveryFolder = argv[++i];
     else if (!std::strncmp(argv[i], "--", 2)) {
       std::fprintf(stderr, "Invalid or incomplete option %s\n", argv[i]);
       return 2;
@@ -269,9 +252,15 @@ int main(int argc, char** argv)
       !options.hideUi || options.startInPlay || options.carverDragBench)) return 2;
   if (options.offscreenSize.x && (!options.offscreen || options.tileCheck>=0)) return 2;
   if (options.bench && (!options.offscreenSize.x || options.screenshotPath.empty())) return 2;
+  if (options.checkCulling && (!options.offscreenSize.x || options.screenshotPath.empty() || options.bench ||
+      !options.compareCost.empty())) return 2;
   cave::AutomationGuard guard;
   if (options.offscreen && !options.exitAfterFrames) {
     std::fprintf(stderr, "Offscreen rendering requires --frames.\n");
+    return 2;
+  }
+  if (!options.exitAfterFrames && (!options.script.steps.empty() || !options.recoveryFolder.empty())) {
+    std::fprintf(stderr, "--script and --recovery-dir require --frames.\n");
     return 2;
   }
   if (options.exitAfterFrames) {
@@ -291,6 +280,9 @@ int main(int argc, char** argv)
   options.scenePath = cave::ResolveLevelPath(options.scenePath, root);
   if (!root.empty()) options.iniPath = (root / "imgui.ini").string();
   options.playerPath = cave::ResolveLevelPath(options.playerPath, root);
+  // Automated runs copy and offer unsaved work only in a folder of their own.
+  if (options.exitAfterFrames) options.recoverySeconds = 0.5;
+  else if (const auto local = cave::LocalDataFolder(); !local.empty()) options.recoveryFolder = (local / "recovery").string();
 
   // levels/x.scene.json pairs with levels/x.carver.json.
   const std::string sceneSuffix = ".scene.json";
@@ -401,13 +393,11 @@ int main(int argc, char** argv)
     terrain=cave::MakeRegionPlayer(std::move(initialLayout));
   }
 #ifdef CAVE_TOOLS
-  const cave::CarverEditor* recoverySource=nullptr;
   if (!streamRegions) {
     auto stack = std::make_unique<cave::ToolStack>();
     auto carver = std::make_unique<cave::CarverEditor>();
     carver->InitialLayout(std::move(initialLayout), std::move(levelMessage));
     auto live = std::make_unique<cave::LiveEditor>(*carver);
-    recoverySource = carver.get();
     stack->Add(std::move(carver));  // first: its handles get clicks first
     auto actors=std::make_unique<cave::PlayerEditor>(*live);
     stack->Add(std::move(live));
@@ -451,6 +441,9 @@ int main(int argc, char** argv)
     const auto& path=app.renderer.driven.stats;
     SDL_Log("Draws %u, triangles %llu, clusters %u, GPU visibility %d, GPU light grid %d, %s",
             s.drawCalls,static_cast<unsigned long long>(s.triangles),path.clusters,int(path.cameraActive),int(path.lights),path.status);
+    if (path.counted) SDL_Log("Culling: objects %u sent, %u in view, %u drawn. Clusters %u, %u, %u. Triangles %u, %u, %u",
+                              path.sent.objects,path.inView.objects,path.kept.objects,path.sent.clusters,path.inView.clusters,path.kept.clusters,
+                              path.sent.triangles,path.inView.triangles,path.kept.triangles);
 #ifdef _WIN32
     PROCESS_MEMORY_COUNTERS memory{};
     if (K32GetProcessMemoryInfo(GetCurrentProcess(),&memory,sizeof(memory)))
@@ -494,18 +487,13 @@ int main(int argc, char** argv)
             app.renderer.gpuTimers.Status(),static_cast<unsigned long long>(report.serial),report.totalMs,
             static_cast<unsigned long long>(app.gpu.memory.local.used/cave::MemoryBudget::MiB),
             static_cast<unsigned long long>(app.gpu.memory.shared.used/cave::MemoryBudget::MiB));
-    SDL_Log("Refined chunks %u, extra triangles %u, displaced shadow draws %u, local shadow faces %d",
-            s.refinedChunks,s.extraTriangles,s.displacedShadowDraws,s.localViews);
+    SDL_Log("Refined chunks %u, extra triangles %u, displaced shadow draws %u",s.refinedChunks,s.extraTriangles,s.displacedShadowDraws);
+    SDL_Log("Lamp shadow faces %d in %d x %d texels, last frame kept %d and redrew only moving casters in %d",
+            s.localViews,s.lampAtlas.x,s.lampAtlas.y,int(s.reusedViews),int(s.staticHits));
   }
   const auto& guardError = app.gpu.memory.Failure();
   const bool failed = app.renderer.SubmissionFailed() || app.gpu.UploadFailed() || !guardError.empty();
-  if (failed) {
-    const std::string reason = guardError.empty() ? SDL_GetError() : guardError;
-    SDL_Log("Rendering stopped: %s", reason.c_str());
-#ifdef CAVE_TOOLS
-    if (recoverySource && !options.exitAfterFrames) SaveRecovery(root, app, *recoverySource, reason);
-#endif
-  }
+  if (failed) SDL_Log("Rendering stopped: %s", guardError.empty() ? SDL_GetError() : guardError.c_str());
   app.Shutdown();
   return failed ? 4 : app.tileCheckFailed ? 5 : 0;
 }

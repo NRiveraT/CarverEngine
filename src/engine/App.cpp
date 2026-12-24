@@ -186,6 +186,7 @@ bool App::Init(const AppOptions& opts, std::unique_ptr<ToolLayer> tools, Scene&&
 
   terrain_=std::move(terrain);
   if (terrain_ && !terrain_->Start(*this)) return false;
+  if (tools_ && !options.recoveryFolder.empty()) recovery.Open(options.recoveryFolder, options.recoverySeconds);
   if (tools_ && !options.startInPlay) EnterEdit();
   else EnterPlay();
   return true;
@@ -854,7 +855,7 @@ void App::BeginIm3dFrame(float dt)
   const bool editing = mode_ == Mode::Edit;
   const ImGuiIO& io = ImGui::GetIO();
   const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
-  SetGizmoButton(Im3d::GetContext(), editing && !gameView && (buttons & SDL_BUTTON_LMASK) && !io.WantCaptureMouse);
+  SetGizmoButton(Im3d::GetContext(), editing && !gameView && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !io.WantCaptureMouse);
   const bool keys = !gameView && !viewportCovered && !(buttons & SDL_BUTTON_RMASK) &&
                     !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && LevelShortcuts();
   // Only the press can switch tools. Holding a key as a field loses focus
@@ -954,6 +955,130 @@ void App::CollectLights(std::vector<Light>& lights,RenderDebug& debug)
 }
 
 #include "PerformanceOverlay.inl"
+#include "CullingCheck.inl"
+
+void App::HandleEvent(const SDL_Event& e)
+{
+  ImGui_ImplSDL3_ProcessEvent(&e);
+  if (e.type == SDL_EVENT_QUIT) RequestQuit();
+  if (e.type == SDL_EVENT_MOUSE_MOTION) input.mouseDelta += glm::vec2(e.motion.xrel, e.motion.yrel);
+  if (e.type == SDL_EVENT_MOUSE_WHEEL) input.wheel += e.wheel.y;
+  if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) input.pressed.set(e.key.scancode);
+  if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button < input.mousePressed.size()) input.mousePressed.set(e.button.button);
+  if (tools_) tools_->OnEvent(*this, e);
+}
+
+// ---------------------------------------------------------------------------
+// Saving, closing and recovery
+// ---------------------------------------------------------------------------
+std::vector<Document> App::Documents()
+{
+  std::vector<Document> all;
+  if (tools_) tools_->Documents(*this, all);
+  return all;
+}
+
+void App::SaveWork(const DocumentFilter& wanted)
+{
+  const std::string result = SaveDocuments([this] { return Documents(); }, wanted).Text();
+  nextLook_ = 0.0;
+  SDL_Log("%s", result.c_str());
+  if (tools_) tools_->WorkMessage(*this, result);
+}
+
+// Somebody, or the script of an automated run, can answer a question.
+bool App::Attended() const
+{
+  if (!tools_ || options.hideUi) return false;
+  return !options.script.steps.empty() || (!options.offscreen && !options.exitAfterFrames && !options.carverDragBench);
+}
+
+void App::RequestQuit()
+{
+  if (Attended()) leave.Ask({"closing", "close", {}, [this] { quit_ = leftOnPurpose_ = true; }});
+  else quit_ = true;
+}
+
+// A drag whose tool was hidden meanwhile ends with the mouse button.
+bool App::Dragging()
+{
+  const bool mouse = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+  return mouse && (ImGui::IsAnyItemActive() || tools_->Editing(*this));
+}
+
+// Once a frame, between the edits of two frames.
+void App::UpdateWork()
+{
+  if (!toolsStarted_) return;
+  const bool dragging = Dragging();
+  const bool rest = !dragging && !ImGui::IsAnyItemActive();  // the documents hold what is on screen
+  if (rest && std::exchange(saveRequested_, false)) SaveWork();
+  const bool asked = leave.Waiting();
+  if (rest) leave.Step([this] { return Documents(); });
+  if (leave.Waiting() && !asked && !options.offscreen) {
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
+    SDL_RaiseWindow(window);
+  }
+  const double now = static_cast<double>(SDL_GetTicks()) * 1e-3;
+  if (mode_ == Mode::Play) {
+    if (leave.Waiting()) EnterEdit();
+    else if (!recovery.Due(now)) return;  // Play changes no document
+  }
+  if (lostWork && lostWorkAnswer_) {
+    bool done = true;
+    if (*lostWorkAnswer_) {
+      lostWork->Restore();
+      recovery.WriteNow(Documents());  // before its only other copy goes
+      done = recovery.Problem().empty();
+    }
+    if (done) {
+      lostWork->Remove(recovery);
+      searchedFor_.clear();  // an earlier session may have lost some too
+    }
+    lostWork.reset();
+  }
+  lostWorkAnswer_.reset();
+
+  // The list for the status bar and the copies. Making it compares whole
+  // documents with their files, so not every frame. Saving and closing make their own.
+  if (now < nextLook_) return;
+  nextLook_ = now + 0.25;
+  const std::vector<Document> documents = Documents();
+  unsaved = UnsavedTitles(documents);
+  recovery.Update(documents, now, !dragging);
+  if (!recovery.On() || lostWork || mode_ == Mode::Play || searchedFor_ == options.scenePath) return;
+  searchedFor_ = options.scenePath;
+  std::set<std::string> elsewhere;
+  lostWork = FindLostWork(recovery, [&](const RecoveryCopy& copy) {
+    auto apply = tools_->Recover(*this, copy);
+    if (!apply && std::filesystem::path(copy.files.at(0)).parent_path() == std::filesystem::path(options.scenePath).parent_path())
+      elsewhere.insert(copy.title);
+    return apply;
+  });
+  if (!elsewhere.empty())
+    tools_->WorkMessage(*this, "Unsaved work kept for " + NameList({elsewhere.begin(), elsewhere.end()}) + ". Open it to restore the work.");
+}
+
+// Ctrl+S and Ctrl+Shift+S belong to the editor as a whole: no window or text
+// field takes them, and none has to pass them on.
+void App::SaveShortcuts()
+{
+  if (!tools_ || mode_ != Mode::Edit) return;
+  const ImGuiIO& io = ImGui::GetIO();
+  if (io.KeyCtrl && !io.KeyAlt && !io.KeySuper && !lostWork && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+    if (io.KeyShift) {
+      if (!leave.Waiting()) Request(kCmdSaveAs);
+    } else if (leave.Waiting()) {
+      leave.Answer(LeaveQuestion::Reply::Save);
+    } else {
+      RequestSave();
+    }
+  }
+  // End what is being typed: its field takes the text when it is drawn in this
+  // frame. Not with a mouse button in use, that would eat the click.
+  const bool wanted = saveRequested_ || (leave.Open() && !leave.Waiting());
+  if (wanted && !ImGui::IsAnyMouseDown() && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) ImGui::ClearActiveID();
+}
 
 void App::Run()
 {
@@ -981,7 +1106,7 @@ void App::Run()
   std::vector<double> tileTimes, featureDisabled;
   uint64_t shadowFaces=0,reusedFaces=0,staticHits=0,staticFills=0,shadowDraws=0;
   uint32_t peakDroppedLampCells=0;
-  while (!quit) {
+  while (!quit_) {
     if (!gpu.memory.Sample()) break;
     // Input.
     input.mouseDelta = glm::vec2(0.0f);
@@ -991,16 +1116,11 @@ void App::Run()
     clickConsumed = false;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-      // Offscreen runs take no keyboard or mouse input at all.
+      // Offscreen runs take no keyboard or mouse input but their script's.
       if (options.offscreen && e.type != SDL_EVENT_QUIT && e.type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) continue;
-      ImGui_ImplSDL3_ProcessEvent(&e);
-      if (e.type == SDL_EVENT_QUIT) quit = true;
-      if (e.type == SDL_EVENT_MOUSE_MOTION) input.mouseDelta += glm::vec2(e.motion.xrel, e.motion.yrel);
-      if (e.type == SDL_EVENT_MOUSE_WHEEL) input.wheel += e.wheel.y;
-      if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) input.pressed.set(e.key.scancode);
-      if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button < input.mousePressed.size()) input.mousePressed.set(e.button.button);
-      if (tools_) tools_->OnEvent(*this, e);
+      HandleEvent(e);
     }
+    options.script.Play(frame, SDL_GetWindowID(window), [this](const SDL_Event& scripted) { HandleEvent(scripted); });
     glm::vec4 full;
     {
       float mx = 0, my = 0;
@@ -1009,6 +1129,7 @@ void App::Run()
       SDL_GetWindowSize(window, &ww, &wh);
       SDL_GetWindowSizeInPixels(window, &pw, &ph);
       input.mousePixels = glm::vec2(mx * pw / static_cast<float>(ww), my * ph / static_cast<float>(wh));
+      if (options.script.cursor.x >= 0.0f) input.mousePixels = options.script.cursor;
       // The 3D view: the whole window unless the editor (Edit mode, UI shown)
       // has set its dock area; always inside the window.
       full={0.0f, 0.0f, static_cast<float>(std::max(pw, 1)), static_cast<float>(std::max(ph, 1))};
@@ -1020,6 +1141,7 @@ void App::Run()
     }
     commands_ = pendingCommands_;
     pendingCommands_ = 0;
+    UpdateWork();
     if (Requested(kCmdPlay) && mode_ == Mode::Edit) EnterPlay();
     if (mode_ == Mode::Edit) {
       // One undo order across tools: the most recent step, whoever made it.
@@ -1054,13 +1176,13 @@ void App::Run()
     }
 
     // Mode switching. F1 toggles Edit/Play when tools exist; Esc frees the mouse in Play.
-    if (tools_ && input.Pressed(SDL_SCANCODE_F1)) {
+    if (tools_ && input.Pressed(SDL_SCANCODE_F1) && !leave.Waiting() && !lostWork) {
       if (mode_ == Mode::Play) EnterEdit();
       else EnterPlay();
     }
     if (mode_ == Mode::Play && input.Pressed(SDL_SCANCODE_ESCAPE)) {
       if (tools_) EnterEdit();
-      else quit = true;
+      else RequestQuit();
     }
 
     // F1 and the toolbar can enter Play after the input viewport was read.
@@ -1068,6 +1190,7 @@ void App::Run()
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    SaveShortcuts();
     const auto& io=ImGui::GetIO();
     const bool meterKey=input.Pressed(SDL_SCANCODE_F4) && (mode_==Mode::Play || LevelShortcuts()) && !io.WantTextInput && !io.KeyAlt && !io.KeyCtrl && !io.KeySuper;
     if (meterKey && !io.KeyShift) {
@@ -1088,6 +1211,7 @@ void App::Run()
     if (tools_) {
       tools_->BeginFrame(*this);
       tools_->Update(*this, dt);
+      toolsStarted_ = true;
       if (renderPreferencesDirty && !ImGui::IsAnyItemActive()) SaveRenderPreferences();
       if (mode_==Mode::Edit) ResolveModels();
     }
@@ -1341,7 +1465,16 @@ void App::Run()
       movingFog->autoExposure=true;
       settings=&*movingFog;
     }
-    renderer.RenderFrame(camera, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
+    const auto draw=[&](const Camera& from) {
+      renderer.RenderFrame(from, *settings, debug, lights, items, mode_ != Mode::Edit || !gameView, options.hideUi ? nullptr : ImGui::GetDrawData());
+    };
+    if (options.checkCulling && frame + 1 == options.exitAfterFrames) {
+      // These carry something over from the frame before.
+      if (!movingFog) movingFog=*settings;
+      movingFog->volumetricFog=movingFog->screenReflections=movingFog->autoExposure=false;
+      settings=&*movingFog;
+      if (!CheckCulling(draw)) tileCheckFailed=true;
+    } else draw(camera);
     renderMs = static_cast<float>((SDL_GetPerformanceCounter() - renderStart) * tickMs);
 
     if(sampling) {
@@ -1403,7 +1536,15 @@ void App::Run()
       }
     }
     ++frame;
-    if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit = true;
+    if (options.exitAfterFrames > 0 && frame >= options.exitAfterFrames) quit_ = true;
+  }
+  // Now, while it still can: a lost device can block everything after this.
+  if (leftOnPurpose_) recovery.Clear();
+  else if (toolsStarted_) {
+    const std::vector<Document> documents = Documents();
+    recovery.WriteNow(documents);
+    if (const auto kept = UnsavedTitles(documents); recovery.On() && !kept.empty() && recovery.Problem().empty())
+      SDL_Log("Kept %s in %s. The editor offers it when it starts again.", NameList(kept).c_str(), options.recoveryFolder.c_str());
   }
   // Medians hide stalls. List the slow frames and what each one waited on.
   if (options.bench && !benchCpu[0].empty()) {

@@ -54,7 +54,7 @@ void SetActionChoices(const std::vector<std::string>* actions) { gActions = acti
 
 #include <live/Inspector.h>  // after Inspect(ActionRef) so the inspector's templates see it
 #include <live/LightEditor.h>
-#include <live/ActorCompare.h>
+#include <live/AssetDraft.h>
 
 namespace cave {
 
@@ -194,7 +194,25 @@ float DiagnosticsHeight(size_t count)
 
 }  // namespace
 
-json PlayerEditor::Document(const App& app)
+struct PlayerEditor::Drafts {
+  AssetDraft<EventDefinition> event{"event", "Event"};
+  AssetDraft<ActorAsset> fragment{"fragment", "Fragment"};
+  std::unique_ptr<PlayerEditor> canvas;  // keeps the fragment's selection, zoom and wires apart from the actor's
+};
+
+PlayerEditor::PlayerEditor(LiveEditor& editor) : drafts_(std::make_unique<Drafts>()), level_(editor)
+{
+  drafts_->fragment.shown = [this] {
+    auto& canvas = drafts_->canvas;
+    if (!canvas) canvas = std::make_unique<PlayerEditor>(level_);
+    canvas->fragmentMode_ = true;
+    canvas->boardOwner_.clear();
+  };
+}
+
+PlayerEditor::~PlayerEditor() = default;
+
+json PlayerEditor::Snapshot(const App& app)
 {
   json doc = json::object();
   doc["player"] = app.playerAsset;
@@ -208,8 +226,6 @@ ActorAsset& PlayerEditor::Current(App& app)
   if (current_ >= static_cast<int>(app.actorAssets.size())) current_ = -1;  // removed by an undo
   return current_ < 0 ? app.playerAsset : app.actorAssets[static_cast<size_t>(current_)];
 }
-
-bool PlayerEditor::Dirty(const App& app) const { return Document(app).dump() != savedState_; }
 
 void PlayerEditor::SelectActor(int index)
 {
@@ -229,99 +245,110 @@ void PlayerEditor::SelectActor(int index)
   compiled_ = showDiagnostics_ = false;
 }
 
+// Saves the open event, then updates every graph that dispatches or hears it.
+std::string PlayerEditor::SaveEvent(App& app)
+{
+  auto& event=drafts_->event;
+  auto& fragment=drafts_->fragment;
+  event.message=Events().Save(event.id,event.value);
+  if (!event.message.empty()) return event.message;
+  event.saved=event.value;
+  int issues=0;
+  auto sync=[&](ActorAsset& a){
+    Events().Sync(a);
+    for (auto& b:a.logic.behaviors) if (!CheckBehavior(b,a).empty()) ++issues;
+  };
+  sync(app.playerAsset);
+  for (auto& a:app.actorAssets) sync(a);
+  for (auto& [key,d]:Fragments().assets) sync(d);
+  if (fragment.open) {sync(fragment.value);Events().Sync(fragment.saved);}
+  event.message=issues?"Saved. Check incompatible pins on "+std::to_string(issues)+" graphs.":"Saved and synchronized";
+  return {};
+}
+
+void PlayerEditor::EventWindow(App& app)
+{
+  auto& event=drafts_->event;
+  if (auto id=std::exchange(level_.openEvent,{});!id.empty()) {
+    auto& stored=Events().entries;
+    if (id=="new") event.Show(app,Events().directory,std::to_string(NewComponentId()),{"New Event",{{"Value",Port::Number}}});
+    else if (stored.contains(id)) event.Show(app,Events().directory,id,stored.at(id));
+  }
+  if (!event.open) return;
+  if (std::exchange(event.focus,false)) ImGui::SetNextWindowFocus();
+  auto& definition=event.value;
+  bool keep=true;
+  ImGui::SetNextWindowSize({465,390},ImGuiCond_FirstUseEver);
+  if (ImGui::Begin(event.Unsaved()?"Event definition *###EventEditor":"Event definition###EventEditor",&keep)) {
+    ImGui::InputText("Name",&definition.name);
+    ImGui::TextWrapped("Dispatch takes these inputs. On Event exposes the same outputs. Rename a field to keep its wires.");
+    for (int k=0;k<int(definition.fields.size());++k) {
+      ImGui::PushID(k);
+      auto& f=definition.fields[k];
+      ImGui::SetNextItemWidth(200);
+      ImGui::InputText("##field",&f.name);
+      ImGui::SameLine();
+      constexpr Port types[]={Port::Switch,Port::Number,Port::Vector,Port::Pose,Port::ActorRef,Port::ComponentRef};
+      const char* labels[]={"Bool","Float","Vector","Transform","Actor","Component"};
+      int choice=0;
+      for (int i=0;i<6;++i) if (f.type==types[i]) choice=i;
+      ImGui::SetNextItemWidth(125);
+      if (ImGui::Combo("##type",&choice,labels,k?6:5)) f.type=types[choice];
+      ImGui::PopID();
+    }
+    if (definition.fields.size()<7 && ImGui::Button("+ Field"))
+      definition.fields.push_back({"Field"+std::to_string(definition.fields.size()+1)});
+    if (definition.fields.size()>1 && ImGui::Button("Remove last field")) definition.fields.pop_back();
+    if (ImGui::Button("Save and update boards")) SaveEvent(app);
+    ImGui::TextWrapped("%s",event.message.c_str());
+  }
+  ImGui::End();
+  if (!keep) event.Close(app);
+}
+
+std::string PlayerEditor::SaveFragment(App& app)
+{
+  auto& fragment=drafts_->fragment;
+  IdentifyNodes(fragment.value);
+  fragment.message=Fragments().Save(fragment.id,fragment.value);
+  if (!fragment.message.empty()) return fragment.message;
+  fragment.saved=fragment.value;
+  std::string issues;
+  auto refresh=[&](ActorAsset& a) {
+    auto error=RefreshFragments(a,Fragments());
+    if (!error.empty()) issues+=" "+error;
+  };
+  refresh(app.playerAsset);
+  for (auto& a:app.actorAssets) refresh(a);
+  fragment.message=issues.empty()?"Saved and refreshed linked actors":"Saved. Refresh issues:"+issues;
+  return {};
+}
+
 void PlayerEditor::FragmentWindow(App& app)
 {
-  // A separate editor instance isolates selection, zoom and wire edits from the actor.
-  static PlayerEditor canvas(level_);
-  static ActorAsset draft;
-  static std::string id,message;
-  static bool visible=false;
-  static std::string eventId,eventStatus;
-  static EventDefinition definition;
-  static bool editEvent=false;
-  if (!level_.openEvent.empty()) {
-    eventId=std::exchange(level_.openEvent,{});
-    if (eventId=="new") {
-      eventId=std::to_string(NewComponentId());
-      definition={"New Event",{{"Value",Port::Number}}};
-    } else if (Events().entries.contains(eventId)) definition=Events().entries.at(eventId);
-    else return;
-    editEvent=true;eventStatus.clear();
-    ImGui::SetNextWindowFocus();
-  }
-  if (editEvent) {
-    ImGui::SetNextWindowSize({465,390},ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Event definition###EventEditor",&editEvent)) {
-      ImGui::InputText("Name",&definition.name);
-      ImGui::TextWrapped("Dispatch takes these inputs. On Event exposes the same outputs. Rename a field to keep its wires.");
-      for (int k=0;k<int(definition.fields.size());++k) {
-        ImGui::PushID(k);
-        auto& f=definition.fields[k];
-        ImGui::SetNextItemWidth(200);
-        ImGui::InputText("##field",&f.name);
-        ImGui::SameLine();
-        constexpr Port types[]={Port::Switch,Port::Number,Port::Vector,Port::Pose,Port::ActorRef,Port::ComponentRef};
-        const char* labels[]={"Bool","Float","Vector","Transform","Actor","Component"};
-        int choice=0;
-        for (int i=0;i<6;++i) if (f.type==types[i]) choice=i;
-        ImGui::SetNextItemWidth(125);
-        if (ImGui::Combo("##type",&choice,labels,k?6:5)) f.type=types[choice];
-        ImGui::PopID();
-      }
-      if (definition.fields.size()<7 && ImGui::Button("+ Field"))
-        definition.fields.push_back({"Field"+std::to_string(definition.fields.size()+1)});
-      if (definition.fields.size()>1 && ImGui::Button("Remove last field")) definition.fields.pop_back();
-      if (ImGui::Button("Save and update boards")) {
-        eventStatus=Events().Save(eventId,definition);
-        if (eventStatus.empty()) {
-          int issues=0;
-          auto sync=[&](ActorAsset& a){
-            Events().Sync(a);
-            for (auto& b:a.logic.behaviors) if (!CheckBehavior(b,a).empty()) ++issues;
-          };
-          sync(app.playerAsset);
-          for (auto& a:app.actorAssets) sync(a);
-          for (auto& [key,d]:Fragments().assets) sync(d);
-          if (visible) sync(draft);
-          eventStatus=issues?"Saved. Check incompatible pins on "+std::to_string(issues)+" graphs.":"Saved and synchronized";
-        }
-      }
-      ImGui::TextWrapped("%s",eventStatus.c_str());
-    }
-    ImGui::End();
-  }
-  if (!level_.openFragment.empty()) {
-    id=std::exchange(level_.openFragment,{});
+  auto& fragment=drafts_->fragment;
+  if (auto id=std::exchange(level_.openFragment,{});!id.empty()) {
+    auto& stored=Fragments().assets;
     if (id=="new") {
-      draft=ActorAsset{};
-      draft.name="New Fragment";
-      draft.kind=ActorKind::Object;
-      draft.logic.behaviors.emplace_back();
-      id=std::to_string(NewComponentId());
-    } else if (Fragments().assets.contains(id)) draft=Fragments().assets.at(id);
-    else return;
-    canvas.fragmentMode_=true;canvas.boardOwner_.clear();
-    visible=true;message.clear();ImGui::SetNextWindowFocus();
+      ActorAsset fresh;
+      fresh.name="New Fragment";
+      fresh.kind=ActorKind::Object;
+      fresh.logic.behaviors.emplace_back();
+      fragment.Show(app,Fragments().dir,std::to_string(NewComponentId()),std::move(fresh));
+    } else if (stored.contains(id)) fragment.Show(app,Fragments().dir,id,stored.at(id));
   }
-  if (!visible) return;
+  if (!fragment.open) return;
+  if (std::exchange(fragment.focus,false)) ImGui::SetNextWindowFocus();
+  auto& canvas=*drafts_->canvas;
+  auto& draft=fragment.value;
+  auto& message=fragment.message;
+  bool keep=true;
   ImGui::SetNextWindowSize({1050,680},ImGuiCond_FirstUseEver);
-  if (ImGui::Begin((draft.name+".fragment###FragmentEditor").c_str(),&visible)) {
+  if (ImGui::Begin((draft.name+".fragment"+(fragment.Unsaved()?" *":"")+"###FragmentEditor").c_str(),&keep)) {
     ImGui::SetNextItemWidth(200);
     ImGui::InputText("Name",&draft.name);
     ImGui::SameLine();
-    if (ImGui::Button("Save")) {
-      IdentifyNodes(draft);
-      message=Fragments().Save(id,draft);
-      if (message.empty()) {
-        auto refresh=[&](ActorAsset& a) {
-          auto error=RefreshFragments(a,Fragments());
-          if (!error.empty()) message+=" "+error;
-        };
-        refresh(app.playerAsset);
-        for (auto& a:app.actorAssets) refresh(a);
-        message=message.empty()?"Saved and refreshed linked actors":"Saved. Refresh issues:"+message;
-      }
-    }
+    if (ImGui::Button("Save")) SaveFragment(app);
     ImGui::SameLine();
     if (ImGui::Button("Compile")) {
       message=FragmentLibrary::Check(draft);
@@ -379,20 +406,20 @@ void PlayerEditor::FragmentWindow(App& app)
     canvas.BehaviorCanvas(draft,app);
   }
   ImGui::End();
+  if (!keep) fragment.Close(app);
 }
 
 void PlayerEditor::Update(App& app, float dt)
 {
   if (!started_) {
     started_ = true;
-    history_.Reset(Document(app));
-    // Made at start (migrated or default): unsaved, so Ctrl+S writes it.
-    auto baseline=Document(app);
-    if (!app.playerAssetLoaded || app.playerAsset.needsMigration) baseline.erase("player");
-    for (size_t i=0;i<app.actorAssets.size();++i)
-      if (app.actorAssets[i].needsMigration) baseline["actors"][i]=nullptr;
-    savedState_=baseline.dump();
-    if (!app.playerLoadFailure.empty()) status_="Player file protected: "+app.playerLoadFailure;
+    history_.Reset(Snapshot(app));
+    // A player made at start (default, or from an old level) has no file yet.
+    // A damaged file is never written over, so there is nothing to bring up to date.
+    const bool readable = app.playerLoadFailure.empty();
+    saved_[app.options.playerPath] = {app.playerAsset, !readable || (app.playerAssetLoaded && !app.playerAsset.needsMigration)};
+    for (const ActorAsset& a : app.actorAssets) saved_[app.ActorPath(a.name)] = {a, !a.needsMigration};
+    if (!readable) status_="Player file protected: "+app.playerLoadFailure;
   }
   ++frame_;
   dt_ = dt;
@@ -406,7 +433,7 @@ void PlayerEditor::Update(App& app, float dt)
         node_ = Node::Component;
       }
   }
-  if (app.CurrentMode()==Mode::Edit) FragmentWindow(app);
+  if (app.CurrentMode()==Mode::Edit) {EventWindow(app);FragmentWindow(app);}
   if (level_.openActorIndex>=-1 && level_.openActorIndex<int(app.actorAssets.size())) {
     SelectActor(level_.openActorIndex);
     level_.openActorIndex=-2;
@@ -423,7 +450,6 @@ void PlayerEditor::Update(App& app, float dt)
   }
   app.actorEditorFocused=false;
   deletePressed_=false;
-  if (app.Requested(App::kCmdSave)) Save(app);
   if (app.CurrentMode() != Mode::Edit) return;
 
   if (!app.gameView) OpenOnDoubleClick(app);
@@ -516,7 +542,9 @@ void PlayerEditor::Window(App& app)
   }
   app.previewAsset=Current(app).name;
   // The document: "Player.actor", starred while unsaved.
-  const std::string title = Current(app).name + ".actor" + (Dirty(app) ? " *" : "") + "###" + kWindow;
+  std::vector<Document> actors;
+  ActorDocuments(app, actors);
+  const std::string title = Current(app).name + ".actor" + (UnsavedTitles(actors).empty() ? "" : " *") + "###" + kWindow;
   if (!ImGui::Begin(title.c_str(), &open_)) {
     ImGui::End();
     return;
@@ -529,10 +557,9 @@ void PlayerEditor::Window(App& app)
     if (io.KeyCtrl) {
       if (ImGui::IsKeyPressed(ImGuiKey_Z,false)) app.Request(io.KeyShift?App::kCmdRedo:App::kCmdUndo);
       if (ImGui::IsKeyPressed(ImGuiKey_Y,false)) app.Request(App::kCmdRedo);
-      if (ImGui::IsKeyPressed(ImGuiKey_S,false)) app.Request(App::kCmdSave);
     } else deletePressed_=ImGui::IsKeyPressed(ImGuiKey_Delete,false) || ImGui::IsKeyPressed(ImGuiKey_Backspace,false);
   }
-  Header(app);
+  Header(app, !actors.empty());
 
   const ImGuiStyle& style = ImGui::GetStyle();
   float footer = ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y * 2.0f + 1.0f;
@@ -568,14 +595,11 @@ void PlayerEditor::Window(App& app)
 
 // Save, Compile, Simulate (the window's own close button ends the row), then
 // actor selection and placement.
-void PlayerEditor::Header(App& app)
+void PlayerEditor::Header(App& app, bool savable)
 {
-  const bool dirty = Dirty(app);
-  if (ui::IconButton(ICON_LC_SAVE "  Save", dirty ? "Save changed actors. Ctrl+S also saves the level."
-                                                 : "Nothing to save.")) {
-    if (dirty) Save(app);
-    else status_ = "Nothing to save";
-  }
+  if (ui::IconButton(ICON_LC_SAVE "  Save", savable ? "Save changed actors. Ctrl+S also saves the level."
+                                                   : "Nothing to save."))
+    app.SaveWork([](const Document& d) { return d.kind == "player" || d.kind == "actor"; });
 
   if (!app.playerLoadFailure.empty()) {
     ImGui::SameLine();
@@ -1270,7 +1294,7 @@ void PlayerEditor::CommitIfSettled(App& app)
   // Runs every frame. Building the document costs milliseconds, so only do it
   // once something differs from the last state seen here.
   if (recorded_ && SameActor(recorded_->player, app.playerAsset) && SameActors(recorded_->actors, app.actorAssets)) return;
-  if (history_.Commit(Document(app))) app.undo.Record(this, "Actor edit", history_.UndoCount());
+  if (history_.Commit(Snapshot(app))) app.undo.Record(this, "Actor edit", history_.UndoCount());
   recorded_ = Recorded{app.playerAsset, app.actorAssets};
 }
 
@@ -1302,45 +1326,74 @@ bool PlayerEditor::Redo(App& app)
   return true;
 }
 
-void PlayerEditor::Save(App& app)
+// ---------------------------------------------------------------------------
+// Saving
+// ---------------------------------------------------------------------------
+bool PlayerEditor::Editing(App&)
 {
-  if (!Dirty(app)) return;
+  const PlayerEditor* canvas = drafts_->canvas.get();
+  return draggingCard_ || dragAxis_ >= 0 || (canvas && canvas->draggingCard_);
+}
+
+void PlayerEditor::Documents(App& app, std::vector<Document>& out)
+{
+  // Saving an event or a fragment updates the actors that use it.
+  drafts_->event.List(out, [this, &app] { return SaveEvent(app); });
+  drafts_->fragment.List(out, [this, &app] { return SaveFragment(app); });
+  if (started_) ActorDocuments(app, out);
+}
+
+// The actors whose files are not as they are here. -1 is the player.
+void PlayerEditor::ActorDocuments(App& app, std::vector<Document>& out)
+{
+  for (int i = -1; i < static_cast<int>(app.actorAssets.size()); ++i) {
+    const ActorAsset& asset = i < 0 ? app.playerAsset : app.actorAssets[static_cast<size_t>(i)];
+    const std::string file = i < 0 ? app.options.playerPath : app.ActorPath(asset.name);
+    const auto saved = saved_.find(file);
+    const bool unsaved = saved == saved_.end() || !SameActor(saved->second.asset, asset);
+    if (!unsaved && saved->second.current) continue;
+    out.emplace_back(i < 0 ? "player" : "actor", i < 0 ? asset.name : "Actor " + asset.name, std::vector{file}, unsaved,
+                     [this, &app, i] { return SaveAsset(app, i); }, [&asset] { return [copy = asset] { return json(copy).dump(); }; });
+  }
+}
+
+std::string PlayerEditor::SaveAsset(App& app, int index)
+{
+  const bool player = index < 0;
+  const ActorAsset& asset = player ? app.playerAsset : app.actorAssets[static_cast<size_t>(index)];
+  const std::string file = player ? app.options.playerPath : app.ActorPath(asset.name);
+  if (player && !app.playerLoadFailure.empty())
+    return "Its file is damaged and stays protected. Repair it and reopen. " + app.playerLoadFailure;
+  std::error_code ec;
+  if (!player && !app.actorPaths.contains(asset.name) && (std::filesystem::exists(file, ec) || ec))
+    return "Another file is in its place, " + file;
   std::string error;
-  const auto before = savedState_.empty() ? json::object() : json::parse(savedState_);
-  bool saved = true;
-  if (!app.playerLoadFailure.empty()) {
-    status_="Player save blocked. Repair and reopen: "+app.playerLoadFailure;
-    SDL_Log("%s",status_.c_str());
-  } else if (!before.contains("player") || before.at("player") != json(app.playerAsset))
-    saved = SaveActor(app.options.playerPath, app.playerAsset, &error);
-  for (size_t i = 0; saved && i < app.actorAssets.size(); ++i) {
-    const auto& actor = app.actorAssets[i];
-    if (before.contains("actors") && i < before.at("actors").size() && before.at("actors")[i] == json(actor)) continue;
-    const auto path = app.ActorPath(actor.name);
-    std::error_code ec;
-    if (!app.actorPaths.contains(actor.name) && (std::filesystem::exists(path,ec) || ec)) {
-      saved = false;
-      error = "Actor path already occupied or inaccessible: " + path;
-      break;
-    }
-    saved = SaveActor(path,actor,&error);
-    if (saved) app.actorPaths[actor.name] = path;
-  }
-  if (saved && !app.playerLoadFailure.empty()) {
-    auto baseline=Document(app);
-    baseline.erase("player");
-    savedState_=baseline.dump();
-    return;
-  }
-  if (saved) {
-    savedState_ = Document(app).dump();
-    app.playerAssetLoaded = true;
-    status_ = "Saved";
-    SDL_Log("Saved %s and %d object actor(s)", app.options.playerPath.c_str(), static_cast<int>(app.actorAssets.size()));
-  } else {
-    status_ = "Save failed: " + error;
-    SDL_Log("Player: %s", status_.c_str());
-  }
+  if (!SaveActor(file, asset, &error)) return error.empty() ? "Cannot write " + file : error;
+  if (player) app.playerAssetLoaded = true;
+  else app.actorPaths[asset.name] = file;
+  saved_[file] = {asset};
+  return {};
+}
+
+std::optional<std::function<void()>> PlayerEditor::Recover(App& app, const RecoveryCopy& copy)
+{
+  if (auto event = drafts_->event.Recover(copy, Events().directory, Events().entries)) return event;
+  if (auto fragment = drafts_->fragment.Recover(copy, Fragments().dir, Fragments().assets)) return fragment;
+  const bool player = copy.kind == "player";
+  if (!player && copy.kind != "actor") return std::nullopt;
+  const auto asset = copy.Data().get<ActorAsset>();
+  const std::string file = player ? app.options.playerPath : app.ActorPath(asset.name);
+  if (!copy.Of(file)) return std::nullopt;
+  const auto saved = saved_.find(file);
+  if (saved != saved_.end() && SameActor(saved->second.asset, asset)) return std::function<void()>{};
+  return [this, &app, asset, player] {
+    auto& actors = app.actorAssets;
+    const auto at = std::find_if(actors.begin(), actors.end(), [&](const ActorAsset& a) { return a.name == asset.name; });
+    if (player) app.playerAsset = asset;
+    else if (at != actors.end()) *at = asset;
+    else actors.push_back(asset);  // it was never saved
+    SelectActor(current_);
+  };
 }
 
 }  // namespace cave

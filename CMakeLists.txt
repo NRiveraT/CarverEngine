@@ -127,6 +127,9 @@ target_include_directories(headeronly INTERFACE
 # ---------------------------------------------------------------------------
 find_program(DXC dxc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
 file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/shaders/*.hlsl")
+# Every shader depends on every header. A list by hand would leave stale shaders
+# behind the first time someone forgets an entry.
+file(GLOB SHADER_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/shaders/*.hlsli")
 set(SHADER_OUT "${CMAKE_BINARY_DIR}/bin/shaders")
 set(SHADER_OUTPUTS)
 foreach(src IN LISTS SHADER_SOURCES)
@@ -143,12 +146,12 @@ foreach(src IN LISTS SHADER_SOURCES)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_a.h ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_fsr1.h)
   elseif(name MATCHES "^occlusion")
     set(stages frag)
-    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/occlusion.hlsli ${CMAKE_SOURCE_DIR}/shaders/occlusion_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/occlusion_lamps.hlsl)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/occlusion_lamps.hlsl ${CMAKE_SOURCE_DIR}/shaders/occlusion_sun.hlsl)
   elseif(name MATCHES "^smaa_")
     if(NOT name STREQUAL "smaa_motion")
       set(stages frag)
     endif()
-    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/smaa.hlsli ${CMAKE_SOURCE_DIR}/third_party/smaa/SMAA.hlsl)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/smaa/SMAA.hlsl)
   elseif(name MATCHES "^mesh_((probe_)?lit|((probe_)?lit_)?opaque|lit_cutout)$")
     set(stages frag)
     set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl)
@@ -173,13 +176,7 @@ foreach(src IN LISTS SHADER_SOURCES)
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
       COMMAND ${DXC} -spirv ${shader_options} -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${shader_dependencies} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_projection.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/fog_interval.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/cloud_interval.hlsli ${CMAKE_SOURCE_DIR}/shaders/cloud_read.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/static_probes.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/local_light.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_relief.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_shell.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/rock_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_detail.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
+      DEPENDS ${src} ${shader_dependencies} ${SHADER_HEADERS}
       COMMENT "dxc ${name}.${stage}"
       VERBATIM)
     list(APPEND SHADER_OUTPUTS ${out})
@@ -264,8 +261,8 @@ if(CAVE_TESTS)
     tests/test_sculpt_spaces.cpp tests/test_compound_projection.cpp)
   target_link_libraries(TerrainTests PRIVATE carver)
   add_test(NAME TerrainTests COMMAND TerrainTests)
-  add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp
-    tests/test_device_render.cpp tests/test_gpu_pass_meter.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
+  add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_shadow_filter.cpp
+    tests/test_depth_pyramid.cpp tests/test_device_render.cpp tests/test_gpu_pass_meter.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
   target_link_libraries(WorldLightingTests PRIVATE carver)
   # Actors, logic board and the runtime actor world: engine only, no Carver or lighting code.
   add_executable(GameplayTests tests/test_main.cpp tests/test_actor.cpp tests/test_gameplay.cpp tests/test_player_logic.cpp)

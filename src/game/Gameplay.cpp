@@ -435,7 +435,7 @@ static int VariableSlot(const ActorAsset& asset,const BehaviorNode& node)
 {
   if (!IsVariable(node.op) || !node.componentId) return -1;
   const auto& vars=asset.logic.variables;
-  for (int j=0;j<int(vars.size()) && j<int(LogicBoard::maxVariables);++j)
+  for (int j=0;j<int(vars.size());++j)
     if (vars[j].id==node.componentId && vars[j].type==node.type && vars[j].owner==node.binding) return j;
   return -1;
 }
@@ -707,13 +707,12 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
     if (graph.inlineOnly && event!=Operation::Entry) continue;
     const auto dispatch = EventBit(event);
     if (!(run.subscriptions & dispatch)) continue;
-    if (actor.executing[b]) continue;
+    if (run.executing) continue;
     struct Scope {
-      ActorState& actor;
-      size_t index;
-      ~Scope(){actor.executing.reset(index);}
-    } scope{actor,b};
-    actor.executing.set(b);
+      bool& executing;
+      ~Scope(){executing=false;}
+    } scope{run.executing};
+    run.executing=true;
     bool fired[Behavior::limit]{};
     unsigned signals[Behavior::limit]{};
     for (int i : run.order) {
@@ -1054,7 +1053,15 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
               match=match==-1?j:-2;
           }
           static thread_local int nesting=0;
-          if (match<0 || nesting>=8 || receiver->executing[match] || receiver->invocations>=64 ||
+          if (receiver->invocations>=LogicBoard::maxCalls) {
+            if (receiver->invocations==LogicBoard::maxCalls) {
+              ++receiver->invocations;  // one past the limit: already reported
+              AppendLog(log,receiver->name+": stopped after "+std::to_string(LogicBoard::maxCalls)+
+                            " function calls in one step, at "+n.target);
+            }
+            out.valid=fired[i]=false;break;
+          }
+          if (match<0 || nesting>=8 || receiver->behaviors[match].executing ||
               (&actor==receiver && int(b)==match)) {
             AppendLog(log,"Missing, ambiguous or recursive call: "+n.target);
             out.valid=fired[i]=false;break;
@@ -1266,14 +1273,12 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
   state.behaviors.clear();
   state.variables.clear();
   for (const auto& v:asset.logic.variables) {
-    if (state.variables.size()>=LogicBoard::maxVariables) break;
     auto& slot=state.variables.emplace_back();
     slot.valid=v.type!=Port::ActorRef && v.type!=Port::ComponentRef;
     slot.pose=v.initial.pose;
     slot.number=v.initial.number;
   }
   for (const auto& graph : asset.logic.behaviors) {
-    if (state.behaviors.size() == LogicBoard::maxBehaviors) break;
     auto& run = state.behaviors.emplace_back();
     if (blocked[state.behaviors.size()-1]) continue;
     if (auto issue=CheckBehavior(graph,asset,&run.order); !issue.empty()) {
@@ -1631,7 +1636,7 @@ static void Advance(ActorState& actor, float dt, const LogicContext& context, st
 int ActorWorld::QueueSpawn(const ActorAsset& asset,const Transform& pose,const LogicContext& context)
 {
   if (!running_ || asset.kind!=ActorKind::Object || actors_.size()+pending_.size()>=kMaxActors ||
-      asset.components.size()>64 || asset.logic.behaviors.size()>LogicBoard::maxBehaviors) return -1;
+      asset.components.size()>64) return -1;
   size_t boxes=0,participants=0;
   auto count=[&](const ActorAsset& a){CountShapes(a,0,boxes,participants,[](const ActorIssue&){});};
   for (auto& a:actors_) if (a.alive) count(a.asset);

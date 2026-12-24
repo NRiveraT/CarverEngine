@@ -26,7 +26,7 @@ struct TerrainCoat {
 [[vk::binding(1, 3)]] cbuffer Material : register(b1, space3) {
   float4 albedo;
   float4 materialFlags;  // x: 1 = draw the grid on this surface; y: 1 = unlit, z: solid rock behind the surface, w: static receiver
-  uint4 surfaceOwner; // z bits: 1 = cover, 2 = CSG geometric receiver, 4 = cliff layer, 8 = assigned materials, 16 = relief, 32 = wire, 64 = shell, 128 = base shadow fallback
+  uint4 surfaceOwner; // z bits: 1 = cover, 2 = CSG geometric receiver, 4 = cliff layer, 8 = assigned materials, 16 = relief, 32 = wire, 64 = shell, 128 = base shadow fallback, 256 = casts no shadow
   float4 matTint, matPbr, matEmit, matUV, matFloor, matDamp, matVariation;
   int4 matLayers;
   float4x4 matInverse;
@@ -43,8 +43,8 @@ struct TerrainCoat {
 // Mirrors cave::GpuLight.
 #include "local_light.hlsli"
 // Fragment set 2: sampled textures first, then storage buffers (SDL GPU's SPIR-V layout).
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2D<float> shadowMap : register(t0, space2);
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState shadowSampler : register(s0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2DArray<float> sunMap : register(t0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState sunSampler : register(s0, space2);
 [[vk::combinedImageSampler]][[vk::binding(1, 2)]] Texture3D<float4> skyVolume : register(t1, space2);
 [[vk::combinedImageSampler]][[vk::binding(1, 2)]] SamplerState skySampler : register(s1, space2);
 [[vk::combinedImageSampler]][[vk::binding(2, 2)]] Texture2D<float> localAtlas : register(t2, space2);
@@ -210,165 +210,43 @@ LocalFace ReadFace(uint i)
   return face;
 }
 
-float2 ShadowRotation(float3 p)
-{
-  float s=(float(ShadowCellHash(p)>>16)/65535.0-.5)*.85;
-  return float2(sqrt(1-s*s),s);
-}
 bool CompactShadows() {return frame.localDebug.w>0;}
+float2 AtlasTexel() {return frame.shadowMaps.zw;}
 #ifdef CARVER_LAMP_MASK
 // occlusion_lamps.hlsl filters for these draws. The filter would slow the whole
-// shader down even where it does not run, so a lamp left over gets one read.
+// shader down even where it does not run, so a lamp left over gets the sharp
+// kernel alone.
 #define HARD_SHADOWS
 #endif
 #include "local_pcss.hlsli"
 #include "sun_cover.hlsli"
-[[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float> nearSun : register(t7,space2);
-[[vk::combinedImageSampler]][[vk::binding(7,2)]] SamplerState nearSampler : register(s7,space2);
+// The sun's visibility of the pixel, from occlusion_sun.hlsl.
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float2> sunImage : register(t7,space2);
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] SamplerState sunImageSampler : register(s7,space2);
 #include "sun_depth.hlsli"
 
-struct SunReceiver {
-  int detail;
-  float2 pixel;
-  float2 size;
-  float3 normal;  // light-space right, up, toward sun
-  float depth;
-};
-
-// Positive gap means a blocker. Both passes evaluate the same plane at
-// the actual stored texel centre, including the receiver's subpixel offset.
-float SunGap(SunReceiver r, float2 offset)
-{
-  float2 centre = floor(r.pixel + offset) + 0.5;
-  if (any(centre < 0) || any(centre >= r.size)) return -1;
-  float2 delta = (centre - r.pixel) * SunStep(r.detail);
-  float dz = SunPlaneOffset(delta.x, delta.y, r.normal.x, r.normal.y, r.normal.z);
-  // Avoid extrapolating a nearly edge-on plane far beyond the receiver.
-  float limit = 4.0 * length(delta);
-  if (dz < -limit) return -1;
-  float stored = r.detail ? TileDepth(centre/r.size,r.detail) : ReadSunDepth(centre,r.size);
-  return SunTapGap(r.depth,stored,frame.sunFilter.z,dz,limit,SunBias(r.detail));
-}
-
-// Compare one texel at the same receiver used by the filtered path.
+// Compare the one texel under the filter's receiver.
 float3 InspectSun(float3 worldPos, float3 n, bool rawDepth)
 {
-  float nl = saturate(dot(n, frame.sunDir.xyz));
   if (frame.shadow.x < 0.5) return float3(1,0,1);
-  if (!rawDepth && nl <= 0) return float3(0,0.2,1);
-  float3 p = worldPos + n * frame.shadow.z * (1.0 - nl);
-  int detail=TileWeight(worldPos,1)>=.5 ? 1 : TileWeight(worldPos,2)>=.5 ? 2 : 0;
-  if(detail) p=worldPos+n*(detail==2 ? frame.middleParams.y : frame.nearParams.z)*(1-nl);
-  float3 c = SunClip(p,detail);
-  if (any(abs(c.xy) >= 1) || c.z < 0 || c.z > 1) return float3(1,0,1);
-  uint w,h;
-  shadowMap.GetDimensions(w,h);
-  SunReceiver r;
-  r.detail=detail;
-  r.size = detail ? frame.nearParams.xx : float2(w,h);
-  r.pixel = (c.xy * float2(0.5,-0.5) + 0.5) * r.size;
-  r.depth = c.z;
-  r.normal = float3(dot(n,normalize(frame.lightViewProj[0].xyz)),
-                    dot(n,normalize(frame.lightViewProj[1].xyz)),nl);
+  if (!rawDepth && dot(n, frame.sunDir.xyz) <= 0) return float3(0,0.2,1);
+  const SunMaps maps = FrameSun();
+  const SunReceiver r = SunSurface(worldPos, n, n);
+  const int layer = PickSunLayer(maps, r.at.xy).layer;
+  SunMap m = SunMapFor(maps, r, SunLayer(layer), layer);
+  if (!InSunMap(maps, m.centre)) return float3(1,0,1);
+  // The last lane of a corner is the texel before it.
+  const float2 corner = floor(m.centre) + 1;
+  const float stored = ReadSunMap(corner, m.layer).w;
+  if (stored >= 1) return float3(1,0.6,0);
   if (rawDepth) {
-    float stored = detail ? TileDepth((floor(r.pixel)+.5)/r.size,detail) : shadowMap.Load(int3(int2(r.pixel),0));
-    if (stored >= 1) return float3(1,0.6,0);
-    float gap = (c.z-stored)*frame.sunFilter.z*10;
+    const float gap = (m.depth - stored) * maps.span * 10;
     return saturate(float3(gap,-gap,-gap));
   }
-  float gap = SunGap(r,float2(0,0));
-  if (gap < 0) return float3(1,0.6,0);
-  return gap > 0 ? float3(0,0,0) : float3(1,1,1);
+  const ShadowTexels t = m.At(corner);
+  return t.usable.w <= 0 ? float3(1,0.6,0) : t.blocked.w > 0 ? float3(0,0,0) : float3(1,1,1);
 }
 
-float2 SunFootprint(float gap,float2 stepXY)
-{
-  return float2(SunRadius(gap, frame.sunFilter.w, stepXY.x),
-                SunRadius(gap, frame.sunFilter.w, stepXY.y));
-}
-
-float FilterCascade(float3 worldPos, float3 n, float3 offsetNormal, int detail, bool smoothFacing, out bool mapped)
-{
-  mapped = false;
-  if (frame.shadow.x < 0.5) return 1.0;
-  // At the terminator a rounded CSG surface can face the light even
-  // when its tessellated facet faces away. Still test the shadow map.
-  // Keep the offset outward and orient the same plane toward the light
-  // for depth correction. Never use the material normal for this test.
-  float facing = dot(n, frame.sunDir.xyz);
-  if (facing <= 0 && !smoothFacing) { mapped = true; return 0; }
-  float nl = saturate(facing);
-  // Interpolate the normal offset across a smooth surface, while
-  // preserving the actual triangle plane for tap depth correction.
-  float bias=detail==0 ? frame.shadow.z : (detail==2 ? frame.middleParams.y : frame.nearParams.z);
-  float3 p=worldPos+offsetNormal*bias*(1-saturate(dot(offsetNormal,frame.sunDir.xyz)));
-  float3 c=SunClip(p,detail);
-  if (any(abs(c.xy) > 1.0) || c.z < 0 || c.z > 1) return 0.0;
-
-  mapped = true;
-  SunReceiver r;
-  uint w, h;
-  shadowMap.GetDimensions(w, h);
-  r.detail=detail;
-  if (facing < 0) { n = -n; nl = -facing; }
-  float2 stepXY=SunStep(detail);
-  r.size = detail ? frame.nearParams.xx : float2(w, h);
-  r.pixel = SunUV(c.xy) * r.size;
-  r.depth = c.z;
-  r.normal = float3(dot(n, normalize(frame.lightViewProj[0].xyz)),
-                    dot(n, normalize(frame.lightViewProj[1].xyz)), nl);
-
-  // Parallel rays give a linear penumbra in metres. If even a blocker
-  // at the near plane fits in the contact kernel, skip the search.
-  float2 radius = SunFootprint(0,stepXY);
-  float2 search = SunFootprint(c.z * frame.sunFilter.z,stepXY);
-  if (any(search > radius)) {
-    float total = 0, count = 0;
-    [loop] for (int i = 0; i < 21; ++i) {
-      float2 offset = 0;
-      if (i < 16)
-        offset = disc[i].xy * sqrt((i + 0.5) / 16.0) * search * 1.2247;
-      else if (i < 20)
-        offset = disc[i - 16].xy;
-      float gap = SunGap(r, offset);
-      if (gap > 0) { total += gap; count += 1; }
-    }
-    // A search with no blockers can consist entirely of rejected taps.
-    // Require actual depth support from the contact kernel.
-    if (count > 0) radius = SunFootprint(total / count,stepXY);
-  }
-
-  int taps = any(radius > 3.0) ? 32 : 16;
-  float2 rotationPCSS=ShadowRotation(worldPos);
-  float prefix = taps == 16 ? 0.37513 : 0.53420;
-  float lit = 0, weight = 0;
-  [loop] for (int j = 0; j < taps; ++j) {
-    float3 tap = disc[j];
-    float u = saturate(tap.z / (prefix * prefix));
-    float2 offset = RotateShadowTap(tap.xy,rotationPCSS) * sqrt(u) * radius * 1.2247;
-    float gap = SunGap(r, offset);
-    if (gap < 0) continue;
-    if (gap == 0) lit += 1.0 - u;
-    weight += 1.0 - u;
-  }
-  return FilteredSun(lit,weight);
-}
-float SunVisibility(float3 worldPos,float3 n,float3 offsetNormal,bool smoothFacing,out bool mapped)
-{
-  float weight=TileWeight(worldPos,1);
-  int layer=1, next=frame.middleXY.w>0 ? 2 : 0;
-  if(weight<=0) {
-    layer=2; next=0;
-    weight=TileWeight(worldPos,2);
-  }
-  if(weight<=0) return FilterCascade(worldPos,n,offsetNormal,0,smoothFacing,mapped);
-  float fine=FilterCascade(worldPos,n,offsetNormal,layer,smoothFacing,mapped);
-  if(weight>=1 && mapped) return fine;
-  bool valid;
-  float coarse=FilterCascade(worldPos,n,offsetNormal,next,smoothFacing,valid);
-  if(!mapped) {mapped=valid; return coarse;}
-  return valid ? lerp(coarse,fine,weight) : fine;
-}
 struct SurfaceBounce {
   uint reconstruction;
   uint projection;
@@ -785,17 +663,7 @@ float3 LocalBounce(GpuLight light, Indirect probe, float2 geometry)
   float cosine = saturate(-dot(probe.normal, dir));
   cosine *= BounceCone(dot(dir, light.direction.xyz), light.direction.w, light.extra.x);
   if (cosine <= 0) return 0;
-  if (light.extra.y >= 1) {
-    Receiver r = (Receiver)0;
-    r.first = (uint)light.extra.y - 1;
-    r.centerFace = ReadFace(r.first + (light.direction.w < -1 ? PointFace(dir) : 0));
-    r.precisionUnit = light.extra.z;
-    r.nearZ = LocalNear(light.positionRange.w);
-    r.farZ = light.positionRange.w;
-    r.direction = dir;
-    r.distanceToLight = max(d - 0.025, 0.001);
-    if (BlockerAt(r, dir) != 0) cosine*=1.-LocalShadowStrength(light.extra.y);
-  }
+  if (light.extra.y >= 1 && !LampReaches(light, dir, max(d - 0.025, 0.001))) cosine*=1.-LocalShadowStrength(light.extra.y);
   float attenuation = BounceAttenuation(d, light.positionRange.w, separation);
   return light.colorIntensity.rgb * light.colorIntensity.w * probe.tint * cosine * facing * attenuation;
 }
@@ -1239,10 +1107,8 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     float2 uv=(i.pos.xy-frame.fogViewport.xy)*frame.fogViewport.zw;
     uint2 cell=min(uint2(uv*float2(w,h)),uint2(w-1,h-1));
     float4 compute=fogField.Load(int4(cell,0,0));
-    uint sw,sh;
-    shadowMap.GetDimensions(sw,sh);
     float3 checkPosition=frame.cameraPos.xyz+FogRay((float2(cell)+.5)/float2(w,h))*frame.fogVolume.z;
-    float4 raster=AirShadow(checkPosition,float2(sw,sh));
+    float4 raster=AirShadow(checkPosition);
     if (any(abs(compute-raster)>.001)) return float4(1,0,1,1);
     if (raster.w==0) return float4(.1,.25,.8,1);
     if (raster.y>=1) return float4(1,.7,0,1);
@@ -1267,6 +1133,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // Keep the original smooth normal offset even at a displaced edge.
   float3 offset=shadowPosition-i.worldPos;
   float3 localPlane=shell && any(abs(offset)+fwidth(offset)>0) ? shadowPlane : receiverNormal;
+  const float2 shadowNoise=ShadowNoise(shadowPosition,shadowPlane,min(length(ddx(shadowPosition)),length(ddy(shadowPosition))));
   if (sunView > 5.5) {
     float3 side = frontFace ? float3(0.1,0.9,0.75) : float3(1,0.35,0.08);
     return float4(side * (surfaceOwner.y != 0u ? 0.45 : 1.0),1);
@@ -1439,10 +1306,14 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // The uniform condition preserves quad derivatives and the shadow views.
   [branch] if (frame.sunDir.w!=0 || sunView!=0) {
     float ndotl = saturate(dot(n, frame.sunDir.xyz));
-    bool mapped = false;
     float pcss = 0;
     bool blocked=surfaceOwner.y!=0u;
-    if (!blocked && (surfaceOwner.z&1u)!=0u && ndotl>0 && sunView<1.5)
+#ifdef CARVER_LAMP_MASK
+    const bool ask=frame.shadow.x<.5; // occlusion_sun.hlsl has asked where there are maps
+#else
+    const bool ask=true;
+#endif
+    if (!blocked && ask && (surfaceOwner.z&1u)!=0u && ndotl>0 && sunView<1.5)
       blocked=Contained(shadowPosition,frame.sunDir.xyz,frame.sunFilter.w);
     // Smooth Carver cuts carry interpolated SDF normals. At grazing angles
     // they can face the sun while a single facet faces away. Test the map
@@ -1458,19 +1329,29 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     }
     if ((!blocked && ndotl > 0) || sunView > 1.5) {
       bool smoothFacing = (brush || curved>0) && alignment>.866 && facing>0;
-      float3 offsetNormal=shadowPlane;
-      if(!brush && curved>0) offsetNormal=normalize(lerp(shadowPlane,vertexNormal,curved));
-      float3 plane=shadowPlane;
-      if (!brush && smoothFacing) {
-        // Use the interpolated field normal only where the facet slope
-        // exceeds the correction limit. Never use the material normal.
-        float facet=SunFacetWeight(dot(shadowPlane,frame.sunDir.xyz));
-        plane=normalize(lerp(vertexNormal,shadowPlane,facet));
+      if (frame.shadow.x<.5) pcss=1;
+      else if (dot(shadowPlane,frame.sunDir.xyz)>0 || smoothFacing) {
+#ifdef CARVER_LAMP_MASK
+        // These draws follow the complete depth pass, so the pixel is this surface.
+        const float2 image=sunImage.Load(int3(i.pos.xy,0));
+        pcss=(surfaceOwner.z&256u)!=0u ? image.y : image.x;
+#else
+        float3 offsetNormal=shadowPlane;
+        if(!brush && curved>0) offsetNormal=normalize(lerp(shadowPlane,vertexNormal,curved));
+        float3 plane=shadowPlane;
+        if (!brush && smoothFacing) {
+          // Use the interpolated field normal only where the facet slope
+          // exceeds the correction limit. Never use the material normal.
+          float facet=SunFacetWeight(dot(shadowPlane,frame.sunDir.xyz));
+          plane=normalize(lerp(vertexNormal,shadowPlane,facet));
+        }
+        const ShadowEdge edge=SunShadow(FrameSun(),SunSurface(shadowPosition,plane,offsetNormal),shadowNoise,CompactShadows() ? 8 : 16);
+        pcss=(surfaceOwner.z&256u)!=0u ? edge.open : edge.lit;
+#endif
       }
-      pcss = SunVisibility(shadowPosition, plane, offsetNormal, smoothFacing, mapped);
     }
     if (sunView > 2.5) return float4(vol.sun.xxx,1);
-    if (sunView > 1.5) return mapped ? float4(pcss.xxx,1) : float4(1,0,1,1);
+    if (sunView > 1.5) return frame.shadow.x>.5 ? float4(pcss.xxx,1) : float4(1,0,1,1);
     // Carver can prove an entire chunk has no path to exterior air.
     // Keep raw PCSS available in debug. Local lights still reach the interior.
     float sun = blocked ? 0.0 : ndotl * pcss;
@@ -1481,7 +1362,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
       sun*=ReliefVisibility(relief,vertexNormal,frame.sunDir.xyz,1e6,reliefStart,false);
     [branch] if (occlusionView.w>0 && sun>0) sun*=contactMap.Load(int3(i.pos.xy,0)).x;
     if (sunView > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
-    direct = CloudSunlight(shadowPosition) * SunTint(shadowPosition) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
+    direct = CloudSunlight(shadowPosition) * SunTint(SunSurface(shadowPosition,shadowPlane,shadowPlane)) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
   }
   // The bake applies ambient occlusion to sky and reflected sunlight only.
   float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
@@ -1559,7 +1440,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
           visibility=dot(select(first,lampShadow[0],(float4)0)+select(second,lampShadow[1],(float4)0)+select(third,lampShadow[2],(float4)0),1);
         else
 #endif
-        visibility=LocalVisibility(L,shadowPosition,localPlane,receiverNormal,saturate(dot(receiverNormal,l)));
+        visibility=LocalShadow(L,shadowPosition,localPlane,receiverNormal,saturate(dot(receiverNormal,l)),shadowNoise).lit;
       }
       float strength=LocalShadowStrength(L.extra.y);
       if (visibility<=0 && strength>=1) continue;

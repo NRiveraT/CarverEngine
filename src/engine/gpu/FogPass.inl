@@ -166,7 +166,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
       info.threadcount_z=1;
       return SDL_CreateGPUComputePipeline(device,&info);
     };
-    inject=high ? pipeline("fog_march.comp.spv",6,4) : pipeline("fog.comp.spv",6,4);
+    inject=high ? pipeline("fog_march.comp.spv",5,4) : pipeline("fog.comp.spv",5,4);
     if (!inject) return false;
     integrate=high ? pipeline("fog_resolve.comp.spv",2,2) : pipeline("fog_integrate.comp.spv",1,1);
     if (!integrate) return false;
@@ -203,7 +203,7 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   include(fu.fogTuning); include(high); include(reach); include(medium.settings); include(medium.zones);
   include(rs.flashlightShafts); include(rs.localShafts);
   include(rs.fogSunAnisotropy); include(rs.fogLampAnisotropy);
-  include(fu.transmit); include(fu.nearParams); include(fu.coverGrid); include(fu.coverOpenings);
+  include(fu.transmit); include(fu.sunFilter); include(fu.coverGrid); include(fu.coverOpenings);
   const auto settingsSignature=signature;
   for (const auto& lamp:lights) include(lamp);
   medium.settings.w=signature!=fogLampSignature_ ? 1.f : 0.f;
@@ -229,11 +229,10 @@ bool Renderer::FogPass(SDL_GPUCommandBuffer* cmd,FrameUniforms& fu,const RenderS
   auto* pass=SDL_BeginGPUComputePass(cmd,&output,1,nullptr,0);
   if (!pass) return false;
   SDL_BindGPUComputePipeline(pass,inject);
-  const SDL_GPUTextureSamplerBinding maps[]={{shadowMap_,depthSampler_},{localAtlas_,depthSampler_},
+  const SDL_GPUTextureSamplerBinding maps[]={{sun_.map,depthSampler_},{localAtlas_,depthSampler_},
     {high ? depth_ : previous,high ? depthSampler_ : skySampler_},{skyTexture_,skySampler_},
-    {fu.nearParams.x>0 ? nearMap_ : shadowMap_,depthSampler_},
-    {fu.transmit.x>0 ? transmission_ : shadowMap_,depthSampler_}};
-  SDL_BindGPUComputeSamplers(pass,0,maps,6);
+    {fu.transmit.x>0 ? transmission_ : localAtlas_,depthSampler_}};
+  SDL_BindGPUComputeSamplers(pass,0,maps,5);
   SDL_BindGPUComputeStorageBuffers(pass,0,&fogLightsBuffer_,1);
   SDL_PushGPUComputeUniformData(cmd,0,&fu,sizeof(fu));
   SDL_PushGPUComputeUniformData(cmd,1,projections.data(),sizeof(projections));

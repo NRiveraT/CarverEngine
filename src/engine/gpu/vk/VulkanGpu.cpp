@@ -1070,7 +1070,7 @@ bool Start(SDL_GPUDevice& d)
   allocator.physicalDevice=d.physical;
   allocator.device=d.device;
   // The default 256 MiB blocks would trip MemoryBudget's growth limit for a few small buffers.
-  allocator.preferredLargeHeapBlockSize=32ull*1024*1024;
+  allocator.preferredLargeHeapBlockSize=16ull*1024*1024;
   VmaVulkanFunctions functions{};
   if (!Check(vmaImportVulkanFunctionsFromVolk(&allocator,&functions),"allocator functions")) return false;
   allocator.pVulkanFunctions=&functions;
@@ -1128,6 +1128,9 @@ SDL_GPUTransferBuffer* SDLCALL CreateTransferBuffer(SDL_GPUDevice* d,const SDL_G
   memory.usage=VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
   memory.flags=VMA_ALLOCATION_CREATE_MAPPED_BIT|(upload ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT :
                                                           VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT);
+  // Loading makes large ones for a single copy. In shared memory one small lasting
+  // buffer beside them would keep all of it. On its own it is returned at once.
+  if (info->size>=1024*1024) memory.flags|=VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
   return NewBuffer<SDL_GPUTransferBuffer>(*d,info->size,
       upload ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : VK_BUFFER_USAGE_TRANSFER_DST_BIT,memory);
 }

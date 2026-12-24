@@ -1,6 +1,7 @@
 #pragma once
 #include "Gpu.h"
 #include "ClusterLod.h"
+#include "DepthPyramid.h"
 #include "ForwardGrid.h"
 #include "RenderQuality.h"
 #include <engine/scene/Material.h>
@@ -23,17 +24,21 @@ struct DrivenSettings : RenderPathQuality {
   // only what that uncovers. Off: the whole depth pass costs 0.05 ms on an RTX
   // 4070 SUPER, so there was nothing to win in BobOmb or Sponza.
   bool twoPhase=false;
-  // Camera and world-space grids have fixed record budgets. Only the
-  // screen-depth hierarchy indexes a viewport-sized set of cells.
-  static bool FitsPyramid(float w,float h) {return w>0 && h>0 && w<=3840 && h<=2160;}
   int lightView=0;
   bool clusterView=false,freezeClusters=false,clusterColors=true;
   bool Enabled() const {return camera || shadows || lights;}
 };
+struct DrawTotals {
+  unsigned objects=0,clusters=0,triangles=0;
+};
 struct DrivenStats {
+  // What the GPU was given for the camera, and what it found in view and still visible
+  // after the depth test. It counts as it culls. Its answer is two frames old.
+  DrawTotals sent,inView,kept;
+  bool counted=false; // the last two hold an answer
   unsigned records=0,clusters=0,alternates=0,changed=0,commands=0,shadowCommands=0,groups=0;
   bool hiz=false,lights=false;
-  bool cameraActive=false,largeView=false;
+  bool cameraActive=false;
   unsigned terrainSplits=0, drawnRanges=0, partial=0, noClusters=0, transformed=0, excluded=0, batched=0;
   unsigned maskedCommands=0,glassCommands=0,shadowSingles=0,declined=0,unplaced=0,parents=0;
   unsigned multidraws=0,multidrawSlots=0;
@@ -140,11 +145,12 @@ struct SceneTable {
   }
 };
 struct DrivenScene {
-  static constexpr unsigned views=9;
+  static constexpr unsigned totalsBytes=2*sizeof(DrawTotals); // in view, then kept
+  static constexpr unsigned views=13; // the camera, every sun map and the six faces of a lamp. lateView in scene_cull.hlsl
   // Buffer sizes for a slot count. Word offsets in multi: commands per view,
   // last frame's visibility, draw counts (a block of runs per view, then the
-  // camera's segments), and the run and segment of each slot. scene_cull.hlsl
-  // derives the same offsets from the slot count it is given.
+  // camera's segments), the run and segment of each slot, and the camera's totals.
+  // scene_cull.hlsl derives the same offsets from the slot count it is given.
   struct Layout {
     unsigned slots;
     constexpr unsigned RecordBytes() const {return slots*unsigned(sizeof(SceneRecord));}
@@ -153,24 +159,33 @@ struct DrivenScene {
     constexpr unsigned IdBytes() const {return slots*16*4;}
     constexpr unsigned CountAt() const {return slots*((views+1)*5+1);}
     constexpr unsigned MapAt() const {return CountAt()+slots*(views+2);}
-    constexpr unsigned MultiBytes() const {return (MapAt()+2*slots)*4;}
+    constexpr unsigned TotalsAt() const {return MapAt()+2*slots;}
+    constexpr unsigned MultiBytes() const {return TotalsAt()*4+totalsBytes;}
     constexpr unsigned StagingBytes() const {return RecordBytes()+2*slots*4;}
     constexpr unsigned Total() const {return RecordBytes()+CommandBytes()+MultiBytes()+IdBytes()+2*StagingBytes();}
   };
-  static constexpr unsigned pyramidBytes=(480*272+120*68)*4;
   static constexpr unsigned gridBytes=256*64+sizeof(ForwardGrid)+ViewSlices::cells*32;
   DrivenSettings options;
-  // Freeze visibility and LOD only. Rasterization still uses the live camera.
-  glm::mat4 frozenVP{1};
-  float frozenScale=0;
+  // The camera that decides what is drawn, and at which detail.
+  struct View {
+    glm::mat4 vp{1};
+    glm::vec3 eye{0};
+    glm::uvec2 size{0}; // pixels
+    float scale=0;      // pixels a metre covers one metre away
+  };
+  // This frame's camera, unless frozen: then the one that was, with the depth it saw,
+  // while the picture follows the live camera.
+  View culling;
   bool frozen=false;
+  bool depthReady=false; // the pyramid holds what the culling camera sees
   DrivenStats stats;
   SceneTable table;
   const DrawItem* base=nullptr;
   bool ready=false,failed=false,active=false,shadowPath=false;
   SDL_GPUBuffer *depth=nullptr,*grid=nullptr;
+  unsigned depthCells=0; // room in depth
   SDL_GPUComputePipeline *cull=nullptr,*reduce=nullptr,*cluster=nullptr;
-  SDL_GPUGraphicsPipeline *prepass=nullptr,*depthMulti=nullptr,*shadowMulti=nullptr;
+  SDL_GPUGraphicsPipeline *prepass=nullptr,*depthMulti=nullptr;
   // Consecutive slots that share buffers and every per-pass decision. One
   // indirect call draws a run, and the GPU zeroes the hidden records.
   struct Run {
@@ -221,14 +236,26 @@ struct DrivenScene {
   void Dispatch(SDL_GPUCommandBuffer* cmd,const void* parameters,unsigned size,unsigned groups);
   // Draws up to count commands of a view. Block and index name its counter.
   void DrawRange(SDL_GPURenderPass* pass,unsigned firstCommand,unsigned count,unsigned block,unsigned index) const;
-  void Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-            const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell=false);
+  // View 0 is the camera. Recull takes what a first look kept and drops what the pyramid
+  // hides, so it needs depthReady.
+  void Cull(SDL_GPUCommandBuffer* cmd,const View& from,unsigned view,Phase phase,bool shell=false);
+  // Room for the pyramid of a view this size, or false where memory is short.
+  bool FitDepth(Gpu& gpu,glm::uvec2 view);
+  // The pyramid of the camera's finished depth pass (shaders/depth_pyramid.hlsli). Call
+  // FitDepth first.
   void Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport);
+  // The camera's totals on their way back, one copy per frame in flight. Read them once
+  // that frame's fence has signalled.
+  SDL_GPUTransferBuffer* totals[2]{};
+  enum class Answer : uint8_t {None,Whole,Tested};
+  Answer pending[2]{};
+  bool SendTotals(SDL_GPUCommandBuffer* cmd,unsigned frame);
+  void ReadTotals(Gpu& gpu,unsigned frame);
   void Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,
               const DistantLightDomain& domain,const ViewSlices&);
   SceneSpan Span(const DrawItem& item) const;
   int ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell);
 };
-static_assert(DrivenScene::Layout{SceneTable::minimum}.Total()+DrivenScene::pyramidBytes+DrivenScene::gridBytes+
+static_assert(DrivenScene::Layout{SceneTable::minimum}.Total()+DrivenScene::gridBytes+
               ClusterLod::indexBudget+ClusterLod::importBudget<16*1024*1024);
 } // namespace cave

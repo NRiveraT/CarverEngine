@@ -16,6 +16,7 @@ namespace cave {
 void MobilityRow(Mobility& value,bool skeletal=false,bool csg=false);
 bool MeshSlot(Scene& scene,std::string& model,PrimitiveShape& shape,bool allowModels=true);
 void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library,bool inherit=false,bool actor=false);
+std::string LevelName(const App& app);  // the open level's file without its extensions
 class CarverEditor;
 class LiveEditor : public ToolLayer {
 public:
@@ -34,6 +35,10 @@ public:
   int openActorIndex=-2;
   std::string openLevel;
   void Update(App& app, float dt) override;
+  void Documents(App& app, std::vector<Document>& out) override;
+  std::optional<std::function<void()>> Recover(App& app, const RecoveryCopy& copy) override;
+  bool Editing(App&) override { return EditingLevel(); }
+  void WorkMessage(App&, const std::string& text) override { status_ = text; }
   void SetupImGui(App& app) override;
   bool Undo(App& app) override;
   bool Redo(App& app) override;
@@ -112,8 +117,9 @@ private:
   char sceneName_[128]{};
   std::string fileError_;
   void SceneDialog(App& app);
-  bool ChangeScene(App& app);
-
+  void LeaveLevel(App& app, FileAction action, const std::string& name);
+  bool ChangeScene(App& app, FileAction action, const std::string& name);
+  bool WorkDialogs(App& app);
 
   friend class CarverEditor;
   struct PrecisionState {
@@ -143,7 +149,6 @@ private:
   bool layingFootprint_ = false;
   glm::vec3 footprint_{}, footprintEnd_{};
   std::vector<std::string> sceneList_;
-  bool discardWarning_ = false;
   bool DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin, bool precise);
 
   uint32_t handleObjectId_ = 0;
@@ -203,11 +208,17 @@ private:
   void Viewport(App& app);
   void Shortcuts(App& app);
   bool EditingLevel() const;
-  void CommitIfSettled(App& app,bool saving=false);
+  void CommitIfSettled(App& app);
+  void Commit(App& app);
   void ApplyState(App& app, const nlohmann::json& state);
   void Record(App& app, const nlohmann::json& state);
 
-  void Save(App& app);
+  // The level as its two files hold it.
+  Scene savedScene_;
+  carver::Layout savedLayout_;
+  void MarkLevelSaved(const App& app);
+  bool LevelSaved(const App& app) const;
+  std::string SaveLevel(App& app);  // an error, or empty
   void AddLight(App& app, LightType type);
   void AddObject(App& app, PrimitiveShape shape);
   void DeleteSelection(App& app);
@@ -220,7 +231,6 @@ private:
   bool initialized_ = false;
   Selection selection_;
   SnapshotHistory history_;
-  std::string savedState_;
   std::string status_;
   bool flying_ = false;
   bool showDemo_ = false;
@@ -229,7 +239,7 @@ private:
   int pendingRenderPercent_=0;
   void RenderSettingsPanel(App& app);
   bool showCalibration_ = false;
-  Scene savedScene_, recordedScene_;
+  Scene recordedScene_;
   void PerformancePanel(App& app);
   bool showLog_ = true;
   bool resetLayout_ = false;

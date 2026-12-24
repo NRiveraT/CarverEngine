@@ -3,6 +3,9 @@
 // scene. Tools (live editor, Carver) plug in through ToolLayer and are compiled
 // out of a shipping build; without tools the app is always in Play mode.
 
+#include <engine/Documents.h>
+#include <engine/InputScript.h>
+#include <engine/Recovery.h>
 #include <engine/UndoOrder.h>
 #include <engine/ViewOptions.h>
 #include <engine/gpu/Gpu.h>
@@ -19,6 +22,7 @@
 #include <set>
 #include <array>
 #include <bitset>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -77,6 +81,16 @@ public:
   // which must exist before the windows docked in it), then Update.
   virtual void BeginFrame(App&) {}
   virtual void Update(App&, float dt) = 0;
+  // Every open document of this layer that its files do not hold as it is.
+  // Pure like Recover: a new layer must say what it keeps, or Save, the
+  // question before closing and the recovery copies would all miss it.
+  virtual void Documents(App&, std::vector<Document>&) = 0;
+  // What a copy left by a session that was cut short means here (Recoverer).
+  virtual std::optional<std::function<void()>> Recover(App&, const RecoveryCopy&) = 0;
+  // In the middle of a drag or a stroke: saving waits for its end.
+  virtual bool Editing(App&) { return false; }
+  // What saving or recovery did, for this layer's status text.
+  virtual void WorkMessage(App&, const std::string&) {}
   // Extra things to draw (e.g. Carver's cave chunks).
   virtual void AddDrawItems(App&, std::vector<DrawItem>&) {}
   // Extra static collision (e.g. the cave mesh), added on entering Play.
@@ -120,6 +134,24 @@ public:
   void Update(App& app, float dt) override
   {
     for (auto& l : layers_) l->Update(app, dt);
+  }
+  void Documents(App& app, std::vector<Document>& out) override
+  {
+    for (auto& l : layers_) l->Documents(app, out);
+  }
+  std::optional<std::function<void()>> Recover(App& app, const RecoveryCopy& copy) override
+  {
+    for (auto& l : layers_)
+      if (auto apply = l->Recover(app, copy)) return apply;
+    return std::nullopt;
+  }
+  bool Editing(App& app) override
+  {
+    return std::any_of(layers_.begin(), layers_.end(), [&](auto& l) { return l->Editing(app); });
+  }
+  void WorkMessage(App& app, const std::string& text) override
+  {
+    for (auto& l : layers_) l->WorkMessage(app, text);
   }
   void SetupImGui(App& app) override
   {
@@ -222,6 +254,7 @@ struct AppOptions {
   bool probeCache=false; // opt in to sidecars for isolated offscreen checks
   bool ReadOnlyProbes() const { return offscreenSize.x>0 && probeCache; }
   std::string compareCost; // paired offscreen measurements only
+  bool checkCulling=false; // --check-culling: the last frame must look the same with and without the depth test
   bool bench=false; // uncapped finite offscreen timing. A capped GPU downclocks between frames.
   int tileCheck=-1; // opt-in, guarded, offscreen comparisons only
   int exitAfterFrames = 0;  // > 0: quit after N frames (smoke tests)
@@ -240,6 +273,9 @@ struct AppOptions {
   std::string selectName;      // tools: select the object or light with this name at start
   std::string carverDebug;     // Carver debug view at start: comma list of bounds,tint,wire,raw,locked,bricks,selwall
   std::string playKeys;        // --play-keys "W,Left Shift": keys held down in Play (automated runs; logs the player)
+  InputScript script;          // --script: keys, text and clicks of an automated run, answered like a person's
+  std::string recoveryFolder;  // copies of unsaved work (engine/Recovery.h). Empty: none are made or offered
+  double recoverySeconds = 120.0;
   int carverDragBench = 0;    // > 0: Carver drags a footprint point for N frames, logs timings, quits
   bool offscreen = false;      // hidden window, no swapchain, no input: automated runs never touch the desktop
   bool hideUi = false;       // draw no ImGui panels (screenshots); 3D overlays stay
@@ -294,11 +330,31 @@ public:
   bool WorldToPixels(const glm::vec3& p, glm::vec2& out) const;
   bool CursorInView() const;
 
-  // Editor commands from buttons (toolbar, menus), seen by every tool layer
-  // during the next frame.
-  enum Command : uint32_t { kCmdSave = 1, kCmdUndo = 2, kCmdRedo = 4, kCmdPlay = 8 };
+  // Editor commands from buttons and keys, seen by every tool layer during the
+  // next frame. The app itself undoes and enters Play.
+  enum Command : uint32_t { kCmdUndo = 1, kCmdRedo = 2, kCmdPlay = 4, kCmdSaveAs = 8 };
   void Request(Command c) { pendingCommands_ |= c; }
   bool Requested(Command c) const { return (commands_ & c) != 0; }
+
+  // The open documents of every tool layer. Valid during this call's frame.
+  std::vector<Document> Documents();
+  // Ctrl+S, the toolbar and the menu: saves them all, as soon as nothing is
+  // being typed or dragged. Not a command, so no layer can answer it for the others.
+  void RequestSave() { saveRequested_ = true; }
+  // Saves them now, or those wanted.
+  void SaveWork(const DocumentFilter& wanted = {});
+  std::vector<std::string> unsaved;  // titles of the documents with unsaved work
+  // Asked before unsaved work would be dropped. The live editor draws it.
+  LeaveQuestion leave;
+  // The window's close button, Alt+F4 and File > Quit. Asks first, except in
+  // runs where nobody could answer.
+  void RequestQuit();
+  bool Quitting() const { return quit_; }
+  // Unsaved work kept outside the project, and what an earlier session lost
+  // of it, until the user takes it back or lets it go.
+  RecoveryStore recovery;
+  std::optional<LostWork> lostWork;
+  void AnswerLostWork(bool restore) { lostWorkAnswer_ = restore; }
 
   SDL_Window* window = nullptr;
   Gpu gpu;
@@ -356,7 +412,6 @@ public:
   float handleSize = 1.25f;
   static inline float handlePxScale = 1.0f;  // handleSize x display scale, this frame
   float toolsMs = 0.0f, renderMs = 0.0f;  // CPU time of the last frame's tool update and render submission
-  bool quit = false;
 
   // Shared between tool layers, per frame: a layer that used this frame's
   // click sets clickConsumed so later layers don't also pick. focusOwner is the
@@ -397,6 +452,18 @@ public:
   std::string strayLevels;
 
 private:
+  void HandleEvent(const SDL_Event& e);
+  bool Attended() const;
+  bool Dragging();
+  void UpdateWork();
+  void SaveShortcuts();
+  bool quit_ = false;
+  bool saveRequested_ = false;
+  bool leftOnPurpose_ = false;       // nothing unsaved was left, or the user gave it up
+  bool toolsStarted_ = false;
+  double nextLook_ = 0.0;            // when `unsaved` and the copies are brought up to date again
+  std::string searchedFor_;          // the level lost work was last looked for with
+  std::optional<bool> lostWorkAnswer_;
   void BeginIm3dFrame(float dt);
   void SyncGizmoCamera();
   glm::vec2 orthoPanStart_{0};
@@ -405,6 +472,7 @@ private:
   void CollectStaticMeshes(std::vector<StaticMesh>& meshes, bool reuse=false);
   // Edit-mode view mode and Show flags applied to this frame's draw list and render settings.
   void ApplyView(std::vector<DrawItem>& items, RenderDebug& debug);
+  bool CheckCulling(const std::function<void(const Camera&)>& draw);
   // Placed actors as runtime draw items: probe-lit, outside the static surface cache.
   void AddActorDrawItems(std::vector<DrawItem>& items);
 

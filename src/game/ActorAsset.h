@@ -422,13 +422,15 @@ struct ActorSlot {
 BOOST_DESCRIBE_STRUCT(ActorSlot, (), (id,name,kind,owner))
 
 struct LogicBoard {
-  static constexpr size_t maxVariables=64;
+  // Behaviors and variables have no count limit. In a step, one that listens
+  // for nothing that happened costs a bit test.
   std::vector<BoardVariable> variables;
+  std::vector<Behavior> behaviors;
+  // Stops a runaway tree of function calls. Far above what a board needs.
+  static constexpr int maxCalls = 4096;  // received by one actor in one step
   // What runs: rules and actions past these are kept in the file but ignored.
   static constexpr size_t kMaxRules = 32;
   static constexpr size_t kMaxActions = 8;
-  static constexpr int maxBehaviors = 12;
-  std::vector<Behavior> behaviors;
   std::vector<LogicRule> rules;
   std::vector<ActorSlot> slots;
 };

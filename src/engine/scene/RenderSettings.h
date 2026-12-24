@@ -102,7 +102,7 @@ struct RenderSettings {
   float fogSkyDistance = 0.f; // zero leaves the sky clear
   bool sunContainment = true;
   bool volumetricFog=false, screenSpaceFog=false;
-  bool normalizedFog=false, adaptiveFog=true, nearSunShadows=true, coloredSun=false;
+  bool normalizedFog=false, adaptiveFog=true, coloredSun=false;
   int fogSteps=8;
   float fogHistoryWeight=.88f;
   float fogSunAnisotropy=.6f, fogLampAnisotropy=.3f;
@@ -140,7 +140,7 @@ struct RenderSettings {
   float secondBounce = 1.f;
   float skyBounce = 0.5f;        // bounce light around sunlit patches, x sun intensity
 };
-BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, autoExposure, autoExposureRange, contactShadows, contactShadowLength, ambientOcclusion, occlusionRadius, occlusionStrength, grade, specularAA, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, nearSunShadows, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
+BOOST_DESCRIBE_STRUCT(RenderSettings, (), (sun, clouds, ambient, exposure, autoExposure, autoExposureRange, contactShadows, contactShadowLength, ambientOcclusion, occlusionRadius, occlusionStrength, grade, specularAA, autoReflections, screenReflections, reflectionProbes, fogColor, fogDensity, fogBaseHeight, fogFalloff, fogStart, fogSkyDistance, sunContainment, volumetricFog, screenSpaceFog, normalizedFog, adaptiveFog, coloredSun, fogSteps, fogHistoryWeight, fogReach, sunShafts, localShafts, flashlightShafts, fogSunAnisotropy, fogLampAnisotropy, fogZones, fovDeg, sunShadows, sunAngularDiameter, shadowBias,
                                            shadowNormalBias, shadowPush, skyOcclusion, skyAmbientFloor, skyBounce, hybridLighting, indirectIntensity, firstBounce, secondBounce, surfaceLayout, surfelSpacing, bounceSmoothing, refinementLevel, adaptiveLighting, lightingMode, pathBake, probeRays, probeBounces, probeSpacingCm, autoBakeProbes, probeFireflyClamp))
 
 // Per-frame view state for the renderer, set from the viewport's View mode and

@@ -17,17 +17,3 @@ uint PointFace(float3 v)
   if (a.y >= a.z) return v.y >= 0 ? 2 : 3;
   return v.z >= 0 ? 4 : 5;
 }
-
-// Rotate the final PCSS disc in small world cells. No frame seed, extra
-// shadow lookups or post filter. Keep the blocker estimate deterministic.
-uint ShadowCellHash(float3 p)
-{
-  uint3 c=asuint(int3(floor(p*256.0)));
-  uint h=c.x*1597334677u ^ c.y*3812015801u ^ c.z*2798796415u;
-  h=(h^(h>>16))*2246822519u;
-  return h ^ (h>>16);
-}
-float2 RotateShadowTap(float2 v,float2 r)
-{
-  return v.x*r+v.y*float2(-r.y,r.x);
-}

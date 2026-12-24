@@ -1,4 +1,5 @@
 #include "cluster_detail.hlsli"
+#include "depth_pyramid.hlsli"
 // One command per range or instance group. CPU supplies a bounded count.
 // Invisible entries have zero instances. No readback and no global allocator.
 struct Record {
@@ -15,10 +16,10 @@ struct Record {
 // After the views: the camera's late commands, then one visibility word per
 // slot kept from the last frame. Stale words only move a draw between the two
 // depth passes, so slots may change owner freely.
-static const uint lateView=9,countBlocks=lateView+2;
+static const uint lateView=13,countBlocks=lateView+2;
 // Draw counts: one block of runs per view, then the camera's segments. The map
-// gives each slot its run and segment as index<<16 | place, or all ones.
-// Offsets follow the slot count, as in DrivenScene::Layout.
+// gives each slot its run and segment as index<<16 | place, or all ones. Last the
+// camera's totals. Offsets follow the slot count, as in DrivenScene::Layout.
 [[vk::binding(2,1)]] RWStructuredBuffer<uint> multi : register(u2,space1);
 [[vk::binding(0,2)]] cbuffer Camera : register(b0,space2) {
   float4x4 vp;
@@ -32,6 +33,7 @@ uint slots() {return counting.y;}
 uint seenAt() {return (lateView+1)*slots()*5;}
 uint countAt() {return seenAt()+slots();}
 uint mapAt() {return countAt()+countBlocks*slots();}
+uint totalsAt() {return mapAt()+2*slots();}
 
 // Identical parent inputs on both sides of a cut. Visibility never selects
 // the cut: a rejected parent must not resurrect its hidden children.
@@ -62,39 +64,18 @@ bool visible(uint index,out bool coarse) {
       coarse=parent;
     }
   }
-  float2 low=1e30,high=-1e30;
-  float nearest=0;
-  float2 depthPlanes=-1e30;
-  bool crossing=false;
-  [unroll] for(uint i=0;i<8;++i) {
-    float4 q=mul(vp,float4((i&1)?b.x:a.x,(i&2)?b.y:a.y,(i&4)?b.z:a.z,1));
-    if(!all(isfinite(q))) return true;
-    depthPlanes=max(depthPlanes,float2(q.z,q.w-q.z));
-    crossing=crossing || !(q.w>.0001 && q.z>0 && q.z<q.w);
-    float3 p=q.xyz/max(q.w,.0001);
-    low=min(low,p.xy); high=max(high,p.xy);
-    nearest=max(nearest,p.z);
-  }
-  // Entire regions behind the eye can be culled. A partial crossing
-  // keeps its full-resolution leaves and bypasses the depth pyramid.
-  if(any(depthPlanes< -1e-5)) return false;
-  if(crossing) return true;
-  if(any(low>1.0001)||any(high< -1.0001)) return false;
-  if(control.y!=0) return true;
-  if(control.z!=1) return true;
-  float2 l=(float2(low.x,-high.y)*.5+.5)*screen.xy-2;
-  float2 h=(float2(high.x,-low.y)*.5+.5)*screen.xy+2;
-  if(any(l<0)||any(h>=screen.xy)) return true;
-  bool large=any(h-l>24);
-  uint size=large?32:8;
-  uint2 first=uint2(l)/size,last=uint2(h)/size;
-  if(any(last-first>4)) return true;
-  [loop] for(uint y=first.y;y<=last.y;++y)
-    [loop] for(uint x=first.x;x<=last.x;++x) {
-      float z=pyramid[large?480*272+y*120+x:y*480+x];
-      if(!(nearest+0.00001<z)) return true;
-    }
-  return false;
+  const BoxView box=SeeBox(vp,a,b);
+  if(box.outside) return false;
+  // Only the second look at the camera's draws has a depth image to compare with.
+  return control.y!=0 || control.z!=1 || !box.whole || !BehindDepth(pyramid,uint2(screen.xy),box);
+}
+// Objects, clusters and triangles that the camera draws. The first three words hold what
+// lies in its view, the next three what the depth test left. The renderer reads them back.
+static const uint inView=0,kept=3,totals=6;
+void total(uint stage,uint slot,uint indices) {
+  const uint at=totalsAt()+stage;
+  InterlockedAdd(multi[at+(scene[slot].hi.w>0?1:0)],1);
+  InterlockedAdd(multi[at+2],indices/3);
 }
 // A range ends after its last visible record. Hidden ones before that keep
 // zero instances, so equal depths still resolve in the original order.
@@ -111,6 +92,7 @@ void tally(uint view,uint slot) {
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint slot=tid.x;
   if(control.z>=3) {
+    if(control.z==4 && slot<totals) multi[totalsAt()+slot]=0;
     [loop] for(uint block=0;block<countBlocks;++block)
       if(control.z==4 || block==0 || block>=lateView) multi[countAt()+block*slots()+slot]=0;
     return;
@@ -127,6 +109,7 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
     multi[at+1]=keep?1:0;
     if(!keep) multi[late+1]=0;
     multi[seenAt()+slot]=keep?1:0;
+    if(keep) total(kept,slot,multi[at]);
     tally(0,slot);
     tally(lateView,slot);
     return;
@@ -154,6 +137,8 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
   multi[at+4]=slot;
   tally(control.y,slot);
   if(!control.y && control.z) tally(lateView,slot);
+  // Terrain close to the camera draws its refined triangles.
+  if(!control.y && shown) total(control.z==1 ? kept : inView,slot,low || (scene[slot].hi.w==0 && span.w!=0) ? span.w : span.y);
   uint count=control.y?1:((scene[slot].group.w&1u)?scene[slot].group.x:0);
   uint live=0,index=slot;
   bool coarse=false;

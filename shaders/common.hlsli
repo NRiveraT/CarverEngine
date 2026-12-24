@@ -17,9 +17,9 @@ struct FrameUniforms {
   float4 ground;
   float4 fog;         // rgb colour, a = density per metre
   float4 params;      // x exposure, y ambient, z light count, w show grid
-  float4x4 lightViewProj;  // world -> sun shadow map clip space (orthographic, depth 0 near .. 1 far)
-  float4 sunFilter;  // metres per texel XY, depth span, tan(angular radius)
-  float4 shadow;      // x on, y depth bias (map depth units), z normal offset (metres), w debug view
+  float4x4 sunView;   // world -> metres right and up of the camera across the light, and sun map depth 0..1
+  float4 sunFilter;   // texels per side of a sun map, number of maps, metres of depth, tan(angular radius)
+  float4 shadow;      // x on, y widest penumbra (metres), z normal offset (texels), w debug view
   float4 skyVolumeMin;    // xyz the sky volume's min corner, w layer count (0 off)
   float4 skyVolumeScale;  // xyz 1 / its size, w bounce strength
   float4 surfaceMin;     // xyz origin, w enabled
@@ -32,8 +32,10 @@ struct FrameUniforms {
   float4 coverOpenings[32];
   float4 localTiles[52];
   float4 upperFloors[128];
-  float4x4 nearVP;
-  float4 nearParams,fogGrid,fogTuning,middleXY,middleParams,transmit;
+  float4 sunLayers[6]; // centre from the camera (metres), metres per texel, depth bias (metres)
+  float4 shadowMaps;   // sun: blend into the next map from x to y of the half width. Lamps: zw = 1 / texels of the atlas
+  float4 fogGrid,fogTuning;
+  float4 transmit;     // sun_tint.hlsli: texels per side of a half (0 off), depth bias (metres), map on the right
   float4 localDebug; // skip direct, skip bounce, bypass PCSS, compact PCSS
   float4 lightAudit; // heatmap, bounds enabled, reserved, reserved
 };

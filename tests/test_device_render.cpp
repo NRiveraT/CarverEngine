@@ -45,6 +45,18 @@ TEST_CASE("Device render settings round-trip independently of a level and import
   CHECK(RenderPreferences::Parse(R"({"version":1,"quality":{"divisor":4,"maxSteps":8}})").quality.ambientOcclusion==RenderQuality::NoOcclusion);
   CHECK(antialias(R"({"version":1,"quality":{"divisor":4,"maxSteps":8,"antialias":3}})")==RenderQuality::Filmic);
   CHECK(antialias(R"({"version":1,"quality":{"divisor":2}})")==RenderQuality::Filmic);
+
+  // So do settings from before the shadow maps had sizes.
+  auto maps=[](const char* text) {
+    const auto q=RenderPreferences::Parse(text).quality;
+    return glm::ivec2(q.sunTexels,q.lampTexels);
+  };
+  CHECK(maps(R"({"version":1,"quality":{"divisor":4,"maxSteps":8}})")==glm::ivec2(1024,2048));
+  CHECK(maps(R"({"version":1,"quality":{"divisor":4,"maxSteps":8,"sunTexels":3072,"lampTexels":4096}})")==glm::ivec2(3072,4096));
+  CHECK(maps(R"({"version":1,"quality":{"divisor":2}})")==glm::ivec2(2048,4096));
+  // Only sizes the menu offers, never more than was asked for.
+  CHECK(maps(R"({"version":1,"quality":{"divisor":2,"sunTexels":3000,"lampTexels":5000}})")==glm::ivec2(2048,4096));
+  CHECK(maps(R"({"version":1,"quality":{"divisor":2,"sunTexels":-4,"lampTexels":99999}})")==glm::ivec2(1024,8192));
 }
 
 TEST_CASE("Invalid device settings fall back safely and cannot raise resource ceilings")
@@ -301,6 +313,37 @@ TEST_CASE("Auto exposure brings the scene to middle grey and ignores glints and 
   CHECK(std::abs(one.stops-two.stops)<1e-4f);
 }
 
+TEST_CASE("The strongest lamps have the shadow faces, and give them up without a jump")
+{
+  int without=9;
+  const auto share=[&](std::vector<float> values,std::vector<int> faces,int limit) {
+    auto s=LightBudget::Share(values,faces,limit,without);
+    int used=0;
+    for (size_t i=0;i<s.size();++i) used+=s[i]>0 ? faces[i] : 0;
+    CHECK(used<=limit);
+    return s;
+  };
+  using Shares=std::vector<float>;
+  CHECK(share({},{},52)==Shares{});
+  CHECK(without==0);
+  // With room for all of them every shadow is whole, however weak its lamp.
+  CHECK(share({5,0,.001f,3},{6,6,1,6},52)==Shares{1,0,1,1});
+  CHECK(without==0);
+  // The list order does not matter, the values do.
+  CHECK(share({1,20,9,30},{6,6,6,6},18)==Shares{0,1,1,1});
+  CHECK(without==1);
+  CHECK(share({1,20,9,30},{6,6,6,6},12)==Shares{0,1,0,1});
+  CHECK(without==2);
+  // The last lamp in and the first one out both have almost no shadow.
+  auto s=share({9,4.01f,4},{6,6,6},12);
+  CHECK(s[0]==1);
+  CHECK(s[1]>0);
+  CHECK(s[1]<.02f);
+  s=share({9,4,4.01f},{6,6,6},12);
+  CHECK(s[1]==0);
+  CHECK(s[2]<.02f);
+}
+
 TEST_CASE("Contact shadow lamps change over without a jump")
 {
   const auto none=LightBudget::ChooseContacts({},3);
@@ -413,4 +456,11 @@ TEST_CASE("The strongest lamps get the shadow pass, four to a layer")
   CHECK(best[0]==glm::ivec4(17,0,1,2));
   CHECK(best[1]==glm::ivec4(3,5,6,7));
   CHECK(best[2]==glm::ivec4(8,9,10,11));
+  // Contact shadows find a lamp's channel again.
+  CHECK(B::Channel(best,17)==0);
+  CHECK(B::Channel(best,5)==5);
+  CHECK(B::Channel(best,11)==11);
+  CHECK(B::Channel(best,4)==-1);
+  CHECK(B::Channel(best,-1)==-1);
+  CHECK(B::Channel(none,-1)==-1);
 }

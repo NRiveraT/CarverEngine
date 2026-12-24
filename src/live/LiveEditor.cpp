@@ -20,6 +20,7 @@
 #include <live/EditorUi.h>
 #include <live/Icons.h>
 #include <live/Inspector.h>
+#include <live/AssetDraft.h>
 #include <live/LightEditor.h>
 
 #include <SDL3/SDL.h>
@@ -294,7 +295,8 @@ void LiveEditor::BeginFrame(App& app)
     restoredPanels_=true;
   }
   MenuBar(app);
-  SceneDialog(app);
+  if (app.Requested(App::kCmdSaveAs)) fileAction_ = FileAction::SaveAs;
+  if (!WorkDialogs(app)) SceneDialog(app);
   Toolbar(app);
   StatusBar(app);
   DockSpace(app);
@@ -342,6 +344,28 @@ void LiveEditor::BeginFrame(App& app)
 }
 
 // ---------------------------------------------------------------------------
+// What the camera's culling was given and what it left.
+static void CullingCounts(const DrivenStats& stats)
+{
+  if (!ImGui::BeginTable("##culling",4,ImGuiTableFlags_SizingStretchProp)) return;
+  for (const char* title:{"","Objects","Clusters","Triangles"}) ImGui::TableSetupColumn(title);
+  ImGui::TableHeadersRow();
+  const auto row=[&](const char* name,const DrawTotals& n,bool known) {
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(name);
+    for (const unsigned value:{n.objects,n.clusters,n.triangles}) {
+      ImGui::TableNextColumn();
+      if (known) ImGui::Text("%u",value);
+      else ImGui::TextDisabled("-");
+    }
+  };
+  row("Sent",stats.sent,true);
+  row("In view",stats.inView,stats.counted);
+  row("Drawn",stats.kept,stats.counted);
+  ImGui::EndTable();
+  ImGui::SetItemTooltip("Sent is the whole level. The GPU counts the other two while it culls. They are two frames old.");
+}
+
 // These are SDR code values at the default gamma. Preview the same
 // exponent change as the final scene pass while leaving the UI untouched.
 static void DisplayCalibration(ViewportSettings& view,bool& open)
@@ -388,8 +412,7 @@ void LiveEditor::Update(App& app, float dt)
 {
   if (!initialized_) {
     ResetLevelHistory(app);
-    savedScene_ = app.scene;
-    savedState_ = json(app.scene).dump();
+    MarkLevelSaved(app);
     initialized_ = true;
 
     if (!app.strayLevels.empty())
@@ -419,7 +442,7 @@ void LiveEditor::Update(App& app, float dt)
 
   FlyCamera(app, dt);
   UpdateContent(app,carver_,importStatus_,dragging_);
-  if (carver_.reloaded_) {ResetLevelHistory(app);SelectLevel(app,{});}
+  if (carver_.reloaded_) {ResetLevelHistory(app);SelectLevel(app,{});savedLayout_=carver_.layout_;}
   SyncLevelSelection(app);
   ScenePanel(app);
   InspectorPanel(app);
@@ -539,7 +562,7 @@ void LiveEditor::Update(App& app, float dt)
       } else if(d->mode==ViewMode::ClusterLod) {
         auto& options=renderer.driven.options;
         const auto& stats=renderer.driven.stats;
-        ImGui::Text("Camera ranges %u   Scene ranges %u",stats.drawnRanges,stats.clusters);
+        CullingCounts(stats);
         ImGui::Checkbox("Color individual clusters",&options.clusterColors);
         if(options.clusterColors) ImGui::TextWrapped("One color per selected region. Move closer to see child regions split.");
         else ImGui::TextWrapped("Green leaves, blue parents, violet larger parents, amber independent leaves.");
@@ -550,8 +573,6 @@ void LiveEditor::Update(App& app, float dt)
         if (options.lod && app.surfelPreview && app.surfelPreview->layout==SurfaceLayout::BakedTiles)
           ImGui::TextWrapped("Baked terrain can simplify where lighting matches. Other surfaces keep full detail.");
         if (!options.importedClusters) ImGui::TextWrapped("Static mesh clusters disabled in Render Settings.");
-        if (stats.cameraActive && stats.largeView)
-          ImGui::TextWrapped("Above 3840 x 2160. Frustum and LOD active. Depth pyramid off.");
         if (!stats.drawnRanges) ImGui::TextWrapped("No visible cluster commands. Colors apply to opaque terrain and static meshes.");
         if (stats.noClusters) ImGui::TextWrapped("%u without ranges (size or budget)",stats.noClusters);
         if (stats.partial) ImGui::TextWrapped("%u partial material or paint ranges",stats.partial);
@@ -559,7 +580,7 @@ void LiveEditor::Update(App& app, float dt)
         if (stats.excluded) ImGui::TextWrapped("%u masked, transparent or overlay draws",stats.excluded);
         if (stats.batched) ImGui::TextWrapped("%u without individual GPU commands",stats.batched);
         ImGui::Checkbox("Freeze culling camera",&options.freezeClusters);
-        ImGui::TextWrapped("Freeze and move outside the view to inspect frustum cuts. Occlusion is paused while frozen.");
+        ImGui::TextWrapped("Freeze, then fly around. What the frozen camera cannot see is missing, outside its view and behind other geometry.");
       }
       if(d->fog && !renderer.fogDispatched) ImGui::TextWrapped("Volume pass inactive. Check volumetric fog and density.");
       if(d->mode==ViewMode::FogDepth) {
@@ -664,11 +685,11 @@ void LiveEditor::MenuBar(App& app)
   if (ImGui::BeginMenu("File")) {
     if (ImGui::MenuItem("New scene...", "Ctrl+N")) fileAction_ = FileAction::New;
     if (ImGui::MenuItem("Open scene...", "Ctrl+O")) fileAction_ = FileAction::Open;
-    if (ImGui::MenuItem("Save scene as...", "Ctrl+Shift+S")) fileAction_ = FileAction::SaveAs;
-    if (ImGui::MenuItem(ICON_LC_SAVE "  Save all", "Ctrl+S")) app.Request(App::kCmdSave);
+    if (ImGui::MenuItem("Save scene as...", "Ctrl+Shift+S")) app.Request(App::kCmdSaveAs);
+    if (ImGui::MenuItem(ICON_LC_SAVE "  Save all", "Ctrl+S")) app.RequestSave();
     if (ImGui::MenuItem("Cook terrain regions")) {
       const auto& mesher=carver_.mesher_;
-      if (carver_.Unsaved() || !inspect::Same(app.scene,savedScene_) || !carver_.levelMessage_.empty())
+      if (!LevelSaved(app) || !carver_.levelMessage_.empty())
         status_="Save the level before cooking terrain.";
       else if (mesher.Busy() || !mesher.LastSdf() || !mesher.Error().empty() ||
                carver_.requestedRevision_!=carver_.layoutRevision_ || carver_.observedPaint_!=app.scene.rockPaint ||
@@ -686,11 +707,11 @@ void LiveEditor::MenuBar(App& app)
     ImGui::Separator();
     app.Tools()->FileMenuItems(app);  // the cave file (Carver)
     ImGui::Separator();
-    if (ImGui::MenuItem("Revert scene to saved")) ApplyState(app, json::parse(savedState_));
+    if (ImGui::MenuItem("Revert scene to saved")) ApplyState(app, json(savedScene_));
     if (ImGui::MenuItem("Reset to default scene")) ApplyState(app, json(MakeDefaultScene()));
     ImGui::SetItemTooltip("Reset the level. Undo restores your changes.");
     ImGui::Separator();
-    if (ImGui::MenuItem("Quit")) app.quit = true;
+    if (ImGui::MenuItem("Quit", "Alt+F4")) app.RequestQuit();
     ImGui::EndMenu();
   }
   if (ImGui::BeginMenu("Edit")) {
@@ -750,8 +771,8 @@ void LiveEditor::Toolbar(App& app)
   if (ImGui::BeginViewportSideBar("##Toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags)) {
     ImGui::PopStyleVar();
 
-    if (ImGui::Button("Save")) app.Request(App::kCmdSave);
-    ImGui::SetItemTooltip("Save the level and terrain (Ctrl+S).");
+    if (ImGui::Button("Save")) app.RequestSave();
+    ImGui::SetItemTooltip("Save the level and every changed asset (Ctrl+S).");
     ImGui::SameLine();
     const UndoOrder::Step* undo = app.undo.NextUndo();
     const UndoOrder::Step* redo = app.undo.NextRedo();
@@ -797,8 +818,17 @@ void LiveEditor::StatusBar(App& app)
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
   if (ImGui::BeginViewportSideBar("##StatusBar", ImGui::GetMainViewport(), ImGuiDir_Down, ImGui::GetFrameHeight(), flags)) {
     if (ImGui::BeginMenuBar()) {
-      const bool dirty = !inspect::Same(app.scene, savedScene_);
-      ImGui::TextDisabled("%s%s", app.options.scenePath.c_str(), dirty ? " (unsaved)" : "");
+      ImGui::TextDisabled("%s", app.options.scenePath.c_str());
+      if (!app.unsaved.empty()) {
+        ImGui::SameLine(0.0f, 24.0f);
+        ImGui::Text("Unsaved: %s", NameList(app.unsaved).c_str());
+        ImGui::SetItemTooltip("Ctrl+S saves everything listed here.");
+      }
+      if (const std::string problem = app.recovery.Problem(); !problem.empty()) {
+        ImGui::SameLine(0.0f, 24.0f);
+        ImGui::TextColored(ui::kWarning, "Unsaved work is not backed up");
+        ImGui::SetItemTooltip("%s", problem.c_str());
+      }
       if (!status_.empty()) {
         ImGui::SameLine(0.0f, 24.0f);
         ImGui::TextDisabled("%s", status_.c_str());
@@ -888,7 +918,9 @@ void LiveEditor::ViewportOverlay(App& app)
   if (ImGui::Begin("##viewstats", nullptr, flags)) {
     const RenderStats& rs = app.renderer.Stats();
     ImGui::TextColored(ui::kGood, "%.1f ms  %.0f fps", app.frameMs, 1000.0f / std::max(app.frameMs, 0.001f));
-    ImGui::TextDisabled("%u draws  %.1fk tris  %u culled", rs.drawCalls, rs.triangles / 1000.0f, rs.culled);
+    if (const auto& gpu=app.renderer.driven.stats;gpu.counted)
+      ImGui::TextDisabled("%u draws  %.1fk of %.1fk tris  %u culled",rs.drawCalls,gpu.kept.triangles/1000.f,gpu.sent.triangles/1000.f,rs.culled);
+    else ImGui::TextDisabled("%u draws  %.1fk tris  %u culled", rs.drawCalls, rs.triangles / 1000.0f, rs.culled);
     if (app.scene.render.volumetricFog) {
       if (app.renderer.fogDispatched)
         ImGui::Text("Volumetric fog   Sun shadows %s   %d lamps",
@@ -1061,17 +1093,26 @@ void LiveEditor::RenderSettingsPanel(App& app)
       ImGui::Checkbox("Limit extra fog pass to glass bounds",&q.croppedGlass);
       ImGui::SetItemTooltip("Limit extra fog calculations to areas with glass.");
       ImGui::EndDisabled();
-      ImGui::Checkbox("Near sun cascades",&q.nearSun);
+      const auto texels=[](const char* label,int& value,std::span<const int> sizes) {
+        if (!ImGui::BeginCombo(label,std::to_string(value).c_str())) return;
+        for (int size:sizes)
+          if (ImGui::Selectable(std::to_string(size).c_str(),size==value)) value=size;
+        ImGui::EndCombo();
+      };
+      texels("Sun shadow detail",q.sunTexels,RenderQuality::sunSizes);
+      ImGui::SetItemTooltip("Texels per side of each sun shadow map. Finer maps hold smaller shapes.\nA large level has six of them: 12, 27, 48, 108 or 192 MiB.");
+      texels("Lamp shadow detail",q.lampTexels,RenderQuality::lampSizes);
+      ImGui::SetItemTooltip("Most texels per side of the map all lamps share. It grows when the lamps in view need more.\nMemory: up to 20, 80 or 320 MiB.");
       ImGui::Checkbox("Colored sunlight through glass",&q.coloredSun);
-      ImGui::Checkbox("Faster local shadows",&options.fastPCSS);
-      ImGui::SetItemTooltip("Uses fewer samples. Small shadows may lose detail.");
+      ImGui::Checkbox("Faster soft shadows",&options.fastPCSS);
+      ImGui::SetItemTooltip("Half as many samples for the shadows of the sun and all lamps. Wide soft edges get grainier.");
     }
     if (ImGui::CollapsingHeader("Geometry and GPU submission")) {
       ImGui::Checkbox("Cull fully hidden geometry",&q.occlusion);
       ImGui::SetItemTooltip("Hidden objects can still cast shadows.");
       ImGui::Checkbox("GPU visibility and indirect draws",&options.camera);
       ImGui::Checkbox("Current-frame depth hierarchy",&options.hiz);
-      ImGui::SetItemTooltip("Use depth to skip hidden objects at up to 1080p.");
+      ImGui::SetItemTooltip("Skip objects and clusters behind what is already in this frame's depth.");
       ImGui::Checkbox("Two-phase depth",&options.twoPhase);
       ImGui::SetItemTooltip("Draw depth only for geometry that can be seen. Resets on the next launch.");
       ImGui::Checkbox("Static mesh clusters",&options.importedClusters);
@@ -1119,23 +1160,22 @@ void LiveEditor::PerformancePanel(App& app)
       ImGui::Text("Culled   %u lights   %u shadows only",metrics.distanceCulled,metrics.shadowsCulled);
       ImGui::Checkbox("Group lights by view slice",&options.viewSlices);
       ImGui::SetItemTooltip("Test fewer lights on distant surfaces. The picture is the same. Resets on the next launch.");
-      ImGui::Checkbox("Filter lamp shadows in their own pass",&options.lampMask);
-      ImGui::SetItemTooltip("Works out the shadows of up to 12 lamps before the surfaces are drawn, which is faster. Resets on the next launch.");
+      ImGui::Checkbox("Filter shadows in their own pass",&options.lampMask);
+      ImGui::SetItemTooltip("Works out the shadows of the sun and up to 12 lamps before the surfaces are drawn, which is faster. Resets on the next launch.");
       options.showTiles=ImGui::TreeNode("Shadow atlas and fog cells");
       if(options.showTiles) {
         auto* draw=ImGui::GetWindowDrawList();
         auto origin=ImGui::GetCursorScreenPos();
-        for(int i=0;i<LocalShadows::Capacity;++i) {
-          const int n=i<4?i:i-4;
-          float size=i<4?40.f:20.f;
-          float x=origin.x+size*(i<4?n:n%8);
-          float y=origin.y+(i<4?0:40+n/8*20);
-          auto state=lights.tileState[i];
-          draw->AddRectFilled({x,y},{x+size-1,y+size-1},
-            state==2?IM_COL32(255,158,60,255):state==1?IM_COL32(48,185,158,255):IM_COL32(55,59,71,255));
+        draw->AddRectFilled(origin,{origin.x+160,origin.y+160},IM_COL32(38,41,50,255));
+        for(const auto& tile:lights.lampTiles) if(tile.rect.z>0) {
+          const auto at=160.f/float(lights.lampAtlas.x)*tile.rect;
+          const ImVec2 a{origin.x+at.x,origin.y+at.y},b{a.x+at.z-1,a.y+at.z-1};
+          draw->AddRectFilled(a,b,
+            tile.state==2?IM_COL32(255,158,60,255):tile.state==1?IM_COL32(48,185,158,255):IM_COL32(70,75,90,255));
+          if(ImGui::IsMouseHoveringRect(a,b)) ImGui::SetTooltip("%d x %d",int(tile.rect.z),int(tile.rect.z));
         }
         ImGui::Dummy({160,160});
-        ImGui::TextDisabled("Grey free / teal reused / orange redrawn");
+        ImGui::TextDisabled("Grey out of view / teal reused / orange redrawn");
         static int slice=8;
         ImGui::SliderInt("Fog Z cell",&slice,0,15,"%d",ImGuiSliderFlags_AlwaysClamp);
         origin=ImGui::GetCursorScreenPos();
@@ -1170,7 +1210,7 @@ void LiveEditor::PerformancePanel(App& app)
       if(metrics.declined) ImGui::TextDisabled("Budget or batch fallback on %u draws",metrics.declined);
       ImGui::TextDisabled("Light grid activates above two submitted lights.");
       ImGui::Text("Depth hierarchy %s   GPU grid %s",metrics.hiz?"on":"off",metrics.lights?"on":"off");
-      ImGui::TextWrapped("Counts describe submitted work. Visibility results remain on the GPU.");
+      CullingCounts(metrics);
     }
     const auto& stats=app.renderer.Stats();
     ImGui::Text("High fog rays %d x %d   Glass grid %d x %d",
@@ -1576,7 +1616,7 @@ static void SingleMaterial(App& app,MaterialBrowser& browser)
         browser.changed=SaveSurface(m,browser.status);
       ImGui::SetItemTooltip("Save a reusable project material. Other levels keep their current values.");
       ImGui::SameLine();
-      if (ImGui::Button("Save all")) app.Request(App::kCmdSave);
+      if (ImGui::Button("Save all")) app.RequestSave();
       ImGui::SetItemTooltip("Save the level and its materials, including other pending edits.");
       if (!browser.status.empty()) ImGui::TextWrapped("%s",browser.status.c_str());
       MaterialFields(library,m);
@@ -1765,7 +1805,8 @@ void LiveEditor::AssetsPanel(App& app)
   if (browser.changed) {content.initialized=false;browser.changed=false;}
   bool level=false;
   content.Draw(app,importStatus_,browser,*this,dragging_,level);
-  if (level) fileAction_=FileAction::Open;
+  const auto wanted=std::exchange(openLevel,{});
+  if (level && wanted!=LevelName(app)) LeaveLevel(app,FileAction::Open,wanted);
   ImGui::End();
 }
 
@@ -2693,9 +2734,6 @@ void LiveEditor::Viewport(App& app)
 
 void LiveEditor::Shortcuts(App& app)
 {
-  // Toolbar and menu commands.
-  if (app.Requested(App::kCmdSave)) Save(app);
-
   const ImGuiIO& io = ImGui::GetIO();
   if (!app.LevelShortcuts() || io.KeySuper || io.KeyAlt || flying_ || carver_.pointGesture_.Active()) return;
   const bool bevelKey = (app.view.bevelShortcut == 0 && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_B,false)) ||
@@ -2713,10 +2751,6 @@ void LiveEditor::Shortcuts(App& app)
   const bool ctrl = io.KeyCtrl;
   if (ctrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) fileAction_ = FileAction::New;
   if (ctrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) fileAction_ = FileAction::Open;
-  if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-    if (io.KeyShift) fileAction_ = FileAction::SaveAs;
-    else app.Request(App::kCmdSave);
-  }
   // Undo/redo: the most recent step in any tool (App::undo), whatever has the focus.
   if (ctrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, true)) app.Request(App::kCmdUndo);
   if (ctrl && (ImGui::IsKeyPressed(ImGuiKey_Y, true) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, true))))
@@ -2773,9 +2807,13 @@ bool LiveEditor::EditingLevel() const
          Im3d::GetActiveId()!=Im3d::Id_Invalid;
 }
 
-void LiveEditor::CommitIfSettled(App& app,bool saving)
+void LiveEditor::CommitIfSettled(App& app)
 {
-  if (EditingLevel() || (!saving && ImGui::IsAnyItemActive())) return;
+  if (!EditingLevel() && !ImGui::IsAnyItemActive()) Commit(app);
+}
+
+void LiveEditor::Commit(App& app)
+{
   if (!inspect::Same(app.scene,recordedScene_) || !inspect::Same(carver_.layout_,recordedLayout_)) {
     if (LinkedMembers::Refresh(recordedScene_,recordedLayout_,app.scene,carver_.layout_))
       status_="Some linked items have a missing source, conflicting edit or limit. Check the Outliner.";
@@ -2808,7 +2846,7 @@ void LiveEditor::Record(App& app,const json& state)
 
 void LiveEditor::ApplyState(App& app,const json& state)
 {
-  CommitIfSettled(app,true);
+  Commit(app);
   app.scene=state.get<Scene>();
   LevelHierarchy{app.scene}.Validate(carver_.layout_);
   SelectLevel(app,{});
@@ -2841,18 +2879,53 @@ bool LiveEditor::Redo(App& app)
   return true;
 }
 
-void LiveEditor::Save(App& app)
+void LiveEditor::MarkLevelSaved(const App& app)
 {
-  if (EditingLevel()) {status_="Finish the active edit before saving.";return;}
-  CommitIfSettled(app,true);
+  savedScene_=app.scene;
+  savedLayout_=carver_.layout_;
+}
+
+bool LiveEditor::LevelSaved(const App& app) const
+{
+  return inspect::Same(app.scene,savedScene_) && inspect::Same(carver_.layout_,savedLayout_);
+}
+
+std::string LiveEditor::SaveLevel(App& app)
+{
+  Commit(app);
   std::string error;
-  if (carver_.SaveLevel(app, error)) {
-    savedScene_ = app.scene;
-    savedState_ = json(app.scene).dump();
-    status_ = "Saved";
-  } else {
-    status_ = "Save failed: " + error;
-  }
+  if (!carver_.SaveLevel(app,error)) return error.empty() ? "Its files cannot be written." : error;
+  MarkLevelSaved(app);
+  return {};
+}
+
+// The level is one document in two files: the scene here and Carver's layout.
+// It is always listed, because saving also settles a message about its files
+// (CarverEditor::levelMessage_) when nothing was edited.
+void LiveEditor::Documents(App& app,std::vector<Document>& out)
+{
+  if (!initialized_) return;
+  auto& board=BoardEditor();
+  board.asset.List(out,[&board,&app] { return board.Save(app.scene); });
+  out.emplace_back("level","Level "+LevelName(app),std::vector{app.options.scenePath,app.options.carverPath},!LevelSaved(app),
+                   [this,&app] { return SaveLevel(app); },
+                   [this,&app] {
+                     return [scene=app.scene,layout=carver_.layout_] { return json{{"scene",scene},{"layout",layout}}.dump(); };
+                   });
+}
+
+std::optional<std::function<void()>> LiveEditor::Recover(App& app,const RecoveryCopy& copy)
+{
+  if (auto board=BoardEditor().asset.Recover(copy,Boards().dir,Boards().entries)) return board;
+  if (copy.kind!="level" || !copy.Of(app.options.scenePath)) return std::nullopt;
+  const json data=copy.Data();
+  if (inspect::Same(data.at("scene").get<Scene>(),savedScene_) &&
+      inspect::Same(data.at("layout").get<carver::Layout>(),savedLayout_)) return std::function<void()>{};
+  return [this,&app,data] {
+    RestoreLevel(app,data);
+    app.ResolveModels(true);
+    Record(app,json(app.scene));  // one step back is the level as saved
+  };
 }
 
 glm::vec3 LiveEditor::SpawnPoint(const App& app) const

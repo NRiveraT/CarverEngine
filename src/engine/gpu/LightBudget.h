@@ -23,6 +23,25 @@ struct LightBudget {
     // Within its range a nearer lamp still ranks higher, so equal lamps differ.
     return power*l.range*l.range/((1+gap*gap)*(1+part*part))*(seen ? 1.f : .01f);
   }
+  // The strength of each lamp's shadow, from 0 to 1. The faces go to the largest
+  // values. If some are left without, the strength of a lamp falls to zero before
+  // another takes its faces, so nothing pops. "without" counts lamps at zero.
+  static std::vector<float> Share(std::span<const float> values,std::span<const int> faces,int limit,int& without) {
+    std::vector<int> order;
+    for (size_t i=0;i<values.size();++i) if (values[i]>0 && faces[i]>0) order.push_back(int(i));
+    std::stable_sort(order.begin(),order.end(),[&](int a,int b) {return values[size_t(a)]>values[size_t(b)];});
+    size_t kept=0;
+    for (int used=0;kept<order.size() && (used+=faces[size_t(order[kept])])<=limit;) ++kept;
+    const float first=kept<order.size() ? values[size_t(order[kept])] : 0.f;
+    std::vector<float> share(values.size());
+    without=int(order.size());
+    for (size_t i=0;i<kept;++i) {
+      auto& s=share[size_t(order[i])];
+      s=first>0 ? std::min((values[size_t(order[i])]/first-1)*4,1.f) : 1.f;
+      without-=s>0;
+    }
+    return share;
+  }
   // Up to three lamps get contact shadows from the depth image. The strength
   // of each falls to zero before another takes its place, so nothing pops.
   struct Contacts {
@@ -65,6 +84,11 @@ struct LightBudget {
     best.fill(glm::ivec4(-1));
     for (size_t i=0;i<kept;++i) best[i/4][int(i%4)]=order[i];
     return best;
+  }
+  // Where the image has a lamp, 4*layer+channel, or -1.
+  static int Channel(const Masked& masked,int lamp) {
+    for (int i=0;i<4*maskLayers;++i) if (lamp>=0 && masked[size_t(i/4)][i%4]==lamp) return i;
+    return -1;
   }
   // Fade is each lamp's distance fade. Skipped counts lamps that had light to give.
   static std::vector<bool> Choose(std::span<const Light* const> lights,std::span<const float> fade,size_t players,size_t limit,

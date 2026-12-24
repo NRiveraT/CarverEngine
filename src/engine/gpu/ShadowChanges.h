@@ -3,7 +3,7 @@
 #include "LocalShadows.h"
 
 namespace cave {
-// Keep the original atlas indices. Only remove work after all consumers
+// The faces something visible can receive a shadow from. Decide after all consumers
 // have registered their bounds, including glass, bounce donors and fog.
 struct LocalReceivers {
   std::array<bool,LocalShadows::Capacity> needed{};
@@ -26,37 +26,37 @@ struct LocalReceivers {
       if(-a[k]>=limit) needed[first+2*k+1]=true;
     }
   }
+  // The number of faces that need no drawing. They keep their place in the atlas.
   int Prune(LocalShadows& atlas) const {
     int skipped=0;
-    for(int i=0;i<LocalShadows::Capacity;++i) {
-      if(needed[i] || !atlas.faces[i].tile.z) continue;
-      atlas.faces[i].tile.z=0;
-      if(i<LocalShadows::Large) --atlas.spots;
-      else --atlas.small;
-      ++skipped;
+    for(size_t i=0;i<needed.size();++i) {
+      skipped+=atlas.needed[i] && !needed[i];
+      atlas.needed[i]&=needed[i];
     }
     return skipped;
   }
 };
 
-// The upper row holds two spots. The lower half holds eight small views.
-// Reserve hits first so filling one slot never evicts another current user.
+// Faces drawn without the casters that move, in a texture laid out like the atlas
+// but half as wide. Only a face where something moves this frame needs one.
 struct StaticTiles {
-  static constexpr int side=1024, count=10;
-  std::array<int,count> owner{};
-  std::array<bool,count> busy{};
-  StaticTiles() { owner.fill(-1); }
-  static glm::ivec2 Origin(int slot) {
-    return slot<2 ? glm::ivec2(slot*512,0) :
-      glm::ivec2((slot-2)%4*256,512+(slot-2)/4*256);
-  }
-  int Reserve(int face,bool hit) {
-    const bool large=face<LocalShadows::Large;
-    for(int s=large?0:2;s<(large?2:count);++s) {
-      if(busy[s] || (hit && owner[s]!=face)) continue;
-      busy[s]=true;
-      owner[s]=face;
-      return s;
+  struct Slot { int cell=-1,run=0; bool busy=false; }; // busy in this frame
+  std::array<Slot,LocalShadows::Capacity> slots{};
+  // The first of "run" cells, or -1. A hit still holds what was drawn there last.
+  // Reserve all hits first: only idle faces give way to the others.
+  int Reserve(int face,int run,int cells,bool hit) {
+    auto& own=slots[size_t(face)];
+    if(hit) {
+      if(own.cell<0 || own.run!=run) return -1;
+      own.busy=true;
+      return own.cell;
+    }
+    for(bool evict:{false,true}) for(int at=0;at+run<=cells;at+=run) {
+      const auto meets=[&](const Slot& s) {return s.cell>=0 && s.cell<at+run && at<s.cell+s.run;};
+      if(std::any_of(slots.begin(),slots.end(),[&](const Slot& s) {return meets(s) && (s.busy || !evict);})) continue;
+      for(auto& s:slots) if(meets(s)) s={};
+      own={at,run,true};
+      return at;
     }
     return -1;
   }

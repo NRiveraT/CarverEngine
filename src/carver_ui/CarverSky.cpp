@@ -282,7 +282,7 @@ void CarverEditor::UpdateSkyVolume(App& app)
       if(!app.options.screenshotPath.empty())
         std::ofstream(app.options.screenshotPath+".timing.txt")<<"Tile validation failed. "<<e.what()<<"\n";
       app.tileCheckFailed=true;
-      app.quit=true;
+      app.RequestQuit();
     }
     return;
   }
@@ -533,7 +533,7 @@ void CarverEditor::UpdateSurfels(App& app, bool settled)
         if(app.options.ReadOnlyProbes() && missingCubes) {
           SDL_Log("Missing matching reflection probe cache.");
           app.tileCheckFailed=true;
-          app.quit=true;
+          app.RequestQuit();
           return;
         }
         if(!repacking_) probeUpdates_.Publish(!missingCubes);

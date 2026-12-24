@@ -1,7 +1,10 @@
 #include <engine/Paths.h>
 
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
 
+#include <memory>
+#include <string_view>
 #include <system_error>
 
 namespace cave {
@@ -40,6 +43,18 @@ fs::path ProjectRoot()
   if (!root.empty()) return root;
 #endif
   return {};
+}
+
+fs::path LocalDataFolder()
+{
+  // SDL hands out UTF-8 whatever the code page.
+  const auto path = [](std::string_view text) { return fs::path(std::u8string(text.begin(), text.end())); };
+#ifdef _WIN32
+  // Not SDL's folder, which roams with the user's profile to other machines.
+  if (const char* local = SDL_getenv("LOCALAPPDATA"); local && *local) return path(local) / "CarverEngine";
+#endif
+  const std::unique_ptr<char, decltype(&SDL_free)> folder(SDL_GetPrefPath("CarverEngine", "CarverEngine"), SDL_free);
+  return folder ? path(folder.get()) : fs::path{};
 }
 
 }  // namespace cave

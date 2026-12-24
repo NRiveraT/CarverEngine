@@ -2484,20 +2484,8 @@ TEST_CASE("Sponza imported GPU cluster inputs and 1080p camera cuts") {
     camera.yawDeg=90;
     const auto proj=camera.Projection(1920.f/1080);
     const auto vp=proj*camera.View();
-    // Match scene_cull.hlsl including conservative partial near crossings.
-    auto visible=[&](const ClusterRange& r) {
-      glm::vec2 depths(-1e30f),low(1e30f),high(-1e30f);
-      bool crossing=false;
-      for(int j=0;j<8;++j) {
-        auto q=vp*glm::vec4((j&1)?r.hi.x:r.lo.x,(j&2)?r.hi.y:r.lo.y,(j&4)?r.hi.z:r.lo.z,1);
-        depths=glm::max(depths,glm::vec2(q.z,q.w-q.z));
-        crossing|=!(q.w>.0001f && q.z>0 && q.z<q.w);
-        const auto p=glm::vec2(q)/std::max(q.w,.0001f);
-        low=glm::min(low,p); high=glm::max(high,p);
-      }
-      if(depths.x<-.00001f || depths.y<-.00001f) return false;
-      return crossing || (low.x<=1.0001f && low.y<=1.0001f && high.x>=-1.0001f && high.y>=-1.0001f);
-    };
+    // The rule of scene_cull.hlsl, including conservative partial near crossings.
+    auto visible=[&](const ClusterRange& r) {return !pyramid::SeeBox(vp,r.lo,r.hi).outside;};
     const auto frustum=Frustum::FromViewProjection(vp);
     unsigned ordinary=0;
     for(bool tiled:{false,true}) {

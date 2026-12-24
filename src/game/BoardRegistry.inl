@@ -35,7 +35,7 @@ void RegisterFields(std::vector<BoardField>& fields, const std::string& owner,
               if (path == "fovDeg") f = std::clamp(f,1.f,175.f);
               if (path == "spotAngleDeg") f = std::clamp(f,1.f,LightSettings::maxSpotAngle);
               if (path == "spotSoftness") f = std::clamp(f,0.f,1.f);
-              if (path == "emitterRadius") f = std::clamp(f,0.f,.5f);
+              if (path == "emitterRadius") f = std::clamp(f,0.f,LightSettings::maxEmitterRadius);
               v = f;
             }
           } else {

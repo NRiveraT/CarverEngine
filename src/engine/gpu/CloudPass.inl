@@ -144,7 +144,7 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
   params.profile={scale,std::clamp(c.coverage,0.f,1.f),7.f*std::clamp(c.density,0.f,2.f)/thickness,float(q+1)};
   // Wrap each periodic domain independently in double precision so
   // long sessions do not jitter or reset the weather tile.
-  const double t=double(SDL_GetTicks())*.001;
+  const double t=double(stillAt.value_or(SDL_GetTicks()))*.001;
   const double seed=double(std::clamp(c.seed,0,1000000));
   const double x=.61803398875*seed-t*double(std::clamp(c.wind.x,-100.f,100.f))*scale;
   const double z=.41421356237*seed-t*double(std::clamp(c.wind.y,-100.f,100.f))*scale;

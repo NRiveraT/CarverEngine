@@ -276,6 +276,7 @@ TEST_CASE("38C Locker chamber light sees a displaced edge on both sides of a cub
   LocalShadows shadows;
   int first=shadows.Add(*it)-1;
   REQUIRE(first>=0);
+  shadows.Place();
   auto& lib=scene.materials;
   auto pages=lib.Pages();
   REQUIRE(pages);

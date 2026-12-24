@@ -45,13 +45,20 @@ void DrivenScene::Release(Gpu& gpu) {
   auto* dev=gpu.Device();
   Destroy(gpu,storage);
   for(auto* b:{depth,grid}) if(b) gpu.ReleaseBuffer(b);
+  for(auto*& t:totals) {
+    if(t) SDL_ReleaseGPUTransferBuffer(dev,t);
+    t=nullptr;
+  }
+  pending[0]=pending[1]=Answer::None;
+  depthCells=0;
+  depthReady=false;
   for(auto* p:{cull,reduce,cluster}) if(p) SDL_ReleaseGPUComputePipeline(dev,p);
-  for(auto* p:{prepass,depthMulti,shadowMulti}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
+  for(auto* p:{prepass,depthMulti}) if(p) SDL_ReleaseGPUGraphicsPipeline(dev,p);
   depth=grid=nullptr;
   resident.clear();
   places.clear();
   cull=reduce=cluster=nullptr;
-  prepass=depthMulti=shadowMulti=nullptr;
+  prepass=depthMulti=nullptr;
   ready=active=false;
 }
 
@@ -77,9 +84,9 @@ bool DrivenScene::Init(Gpu& gpu) {
   auto pipeline=[&](auto... args){return SceneKernel(dev,args...);};
   // Leave room for the foreground frame. The default GPU path should
   // decline optional storage before the hard allocation guard is hit.
-  unsigned pending=options.lights && !grid ? gridBytes : 0;
-  if(!ready && (options.camera || options.shadows)) pending+=Size().Total()+pyramidBytes;
-  if(pending && !gpu.memory.FitsOptional(pending+16ull*MemoryBudget::MiB)) return false;
+  unsigned wanted=options.lights && !grid ? gridBytes : 0;
+  if(!ready && (options.camera || options.shadows)) wanted+=Size().Total();
+  if(wanted && !gpu.memory.FitsOptional(wanted+16ull*MemoryBudget::MiB)) return false;
   // Light-only mode needs just a 386 KiB output, no scene staging.
   if(options.lights && !grid) {
     cluster=pipeline("scene_grid",0,1,1,64,1);
@@ -93,8 +100,15 @@ bool DrivenScene::Init(Gpu& gpu) {
   reduce=pipeline("scene_depth",1,0,1,8,8);
   if(!cull || !reduce) return false;
   if(!Create(gpu,Size(),storage)) return false;
-  depth=gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,pyramidBytes);
-  if(!depth) return false;
+  for(auto*& t:totals) {
+    SDL_GPUTransferBufferCreateInfo info{};
+    info.usage=SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    info.size=totalsBytes;
+    t=SDL_CreateGPUTransferBuffer(dev,&info);
+    if(!t) return false;
+  }
+  // Culling always binds the pyramid. It gets its size with the first one.
+  if(!FitDepth(gpu,glm::uvec2(1))) return false;
   table.records.resize(table.capacity);
   ready=true;
   failed=false;
@@ -155,13 +169,12 @@ void DrivenScene::Split() {
   }
 }
 
-void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,unsigned view,
-                       const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell) {
+void DrivenScene::Cull(SDL_GPUCommandBuffer* cmd,const View& from,unsigned view,Phase phase,bool shell) {
   static_assert(sizeof(SDL_GPUIndexedIndirectDrawCommand)==20);
   if(!active || !table.used || view>=views || failed) return;
-  if(view || (phase==Recull && (!stats.hiz || !DrivenSettings::FitsPyramid(viewport.w,viewport.h)))) phase=Whole;
-  Parameters p{vp,{table.used,view,unsigned(phase),unsigned(view ? shell : options.lod)},
-                  {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)},{counting,Slots(),0,0}};
+  if(phase==Recull) stats.hiz=true;
+  Parameters p{from.vp,{table.used,view,unsigned(phase),unsigned(view ? shell : options.lod)},
+                  {glm::vec2(from.size),from.scale,std::clamp(options.error,.25f,3.f)},{counting,Slots(),0,0}};
   // The second look at the camera's draws counts them again.
   if(counting && phase==Recull) {
     auto zero=p;
@@ -188,8 +201,15 @@ void DrivenScene::Dispatch(SDL_GPUCommandBuffer* cmd,const void* parameters,unsi
 }
 
 bool DrivenScene::PrepareCounts(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned frame) {
-  counting=options.drawCounts && options.multidraw && gpuApi.DrawIndirectCount && active && !runs.empty();
-  if(!counting) return true;
+  if(!active) return true;
+  counting=options.drawCounts && options.multidraw && gpuApi.DrawIndirectCount && !runs.empty();
+  Parameters zero{};
+  zero.control.z=ZeroAll;
+  zero.counting.y=Slots();
+  if(!counting) {
+    Dispatch(cmd,&zero,sizeof(zero),1); // the camera's totals alone
+    return !failed;
+  }
   constexpr uint32_t none=UINT32_MAX;
   const auto size=Size();
   const unsigned slots=size.slots;
@@ -212,11 +232,32 @@ bool DrivenScene::PrepareCounts(Gpu& gpu,SDL_GPUCommandBuffer* cmd,unsigned fram
     SDL_EndGPUCopyPass(copy);
     places=std::move(next);
   }
-  Parameters zero{};
-  zero.control.z=ZeroAll;
-  zero.counting.y=Slots();
   Dispatch(cmd,&zero,sizeof(zero),Slots()/64);
   return !failed;
+}
+
+bool DrivenScene::SendTotals(SDL_GPUCommandBuffer* cmd,unsigned frame) {
+  if(!active || failed) return !failed;
+  auto* copy=SDL_BeginGPUCopyPass(cmd);
+  if(!copy) return false;
+  const SDL_GPUBufferRegion region{storage.multi,Size().TotalsAt()*4,totalsBytes};
+  const SDL_GPUTransferBufferLocation to{totals[frame],0};
+  SDL_DownloadFromGPUBuffer(copy,&region,&to);
+  SDL_EndGPUCopyPass(copy);
+  pending[frame]=stats.hiz ? Answer::Tested : Answer::Whole;
+  return true;
+}
+
+void DrivenScene::ReadTotals(Gpu& gpu,unsigned frame) {
+  const auto answer=pending[frame];
+  pending[frame]=Answer::None;
+  if(answer==Answer::None) return;
+  const auto* data=static_cast<const DrawTotals*>(SDL_MapGPUTransferBuffer(gpu.Device(),totals[frame],false));
+  if(!data) return;
+  stats.inView=data[0];
+  stats.kept=data[answer==Answer::Tested ? 1 : 0];
+  stats.counted=true;
+  SDL_UnmapGPUTransferBuffer(gpu.Device(),totals[frame]);
 }
 
 void DrivenScene::DrawRange(SDL_GPURenderPass* pass,unsigned firstCommand,unsigned count,unsigned block,unsigned index) const {
@@ -227,25 +268,49 @@ void DrivenScene::DrawRange(SDL_GPURenderPass* pass,unsigned firstCommand,unsign
 int DrivenScene::ShadowView(SDL_GPUCommandBuffer* cmd,const glm::mat4& vp,bool shell) {
   if(!active || !options.shadows || !table.used || nextView>=views || failed) return -1;
   unsigned view=nextView++;
-  Cull(cmd,vp,view,{},0,Whole,shell);
+  Cull(cmd,{vp},view,Whole,shell);
   return failed ? -1 : int(view);
+}
+
+bool DrivenScene::FitDepth(Gpu& gpu,glm::uvec2 view) {
+  using namespace pyramid;
+  if(depth && PyramidStart(view,PyramidLevels)<=depthCells) return true;
+  // Dragging the edge of a window must not ask for a new one every frame.
+  if(depth) view=(view+255u)/256u*256u;
+  const unsigned cells=PyramidStart(view,PyramidLevels);
+  if(!gpu.memory.FitsOptional(4ull*cells,16*MemoryBudget::MiB)) return false;
+  auto* larger=gpu.CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,4*cells);
+  if(!larger) return false;
+  // Passes already recorded keep the old one until they have run.
+  if(depth) gpu.ReleaseBuffer(depth);
+  depth=larger;
+  depthCells=cells;
+  depthReady=false;
+  return true;
 }
 
 void DrivenScene::Pyramid(SDL_GPUCommandBuffer* cmd,SDL_GPUTexture* texture,
                           SDL_GPUSampler* sampler,const SDL_GPUViewport& viewport) {
-  if(failed || !DrivenSettings::FitsPyramid(viewport.w,viewport.h)) return;
-  glm::uvec4 region(viewport.x,viewport.y,viewport.w,viewport.h);
-  SDL_GPUStorageBufferReadWriteBinding output{};
-  output.buffer=depth;
-  auto* pass=SDL_BeginGPUComputePass(cmd,nullptr,0,&output,1);
-  if(!pass) {failed=true;return;}
-  SDL_BindGPUComputePipeline(pass,reduce);
-  SDL_GPUTextureSamplerBinding input{texture,sampler};
-  SDL_BindGPUComputeSamplers(pass,0,&input,1);
-  SDL_PushGPUComputeUniformData(cmd,0,&region,sizeof(region));
-  SDL_DispatchGPUCompute(pass,(region.z+31)/32,(region.w+31)/32,1);
-  SDL_EndGPUComputePass(pass);
-  stats.hiz=true;
+  using namespace pyramid;
+  if(failed) return;
+  const glm::uvec2 view(viewport.w,viewport.h);
+  struct {glm::uvec4 region,next;} u{{viewport.x,viewport.y,view},{}};
+  // Three levels a pass, the second from the last one of the first.
+  static_assert(PyramidLevels%3==0);
+  for(;u.next.x<PyramidLevels;u.next.x+=3) {
+    SDL_GPUStorageBufferReadWriteBinding output{};
+    output.buffer=depth;
+    auto* pass=SDL_BeginGPUComputePass(cmd,nullptr,0,&output,1);
+    if(!pass) {failed=true;return;}
+    SDL_BindGPUComputePipeline(pass,reduce);
+    const SDL_GPUTextureSamplerBinding input{texture,sampler};
+    SDL_BindGPUComputeSamplers(pass,0,&input,1);
+    SDL_PushGPUComputeUniformData(cmd,0,&u,sizeof(u));
+    const auto groups=PyramidSize(view,u.next.x+2);
+    SDL_DispatchGPUCompute(pass,groups.x,groups.y,1);
+    SDL_EndGPUComputePass(pass);
+  }
+  depthReady=true;
 }
 
 void DrivenScene::Lights(SDL_GPUCommandBuffer* cmd,SDL_GPUBuffer* source,glm::vec3 eye,unsigned count,

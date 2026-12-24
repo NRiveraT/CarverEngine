@@ -493,8 +493,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
         for (auto& g:actor.logic.behaviors) for (auto& n:g.nodes)
           if (n.op==Operation::WriteField && n.binding=="MeshPart.animSpeed" &&
               n.componentId==selectedMesh->componentId) bound=true;
-        if (!bound && actor.logic.behaviors.size()<LogicBoard::maxBehaviors &&
-            ImGui::Button("Bind Ground Speed in Logic Board"))
+        if (!bound && ImGui::Button("Bind Ground Speed in Logic Board"))
           actor.logic.behaviors.push_back(MovementBinding(movement->componentId,selectedMesh->componentId));
       }
     }
@@ -1023,7 +1022,6 @@ void PlayerEditor::Compile(App& app)
     return std::string(b);
   };
 
-  if (actor.logic.behaviors.size() > LogicBoard::maxBehaviors) error("Too many behaviors");
   for (const auto& graph : actor.logic.behaviors) {
     auto issue = CheckBehavior(graph,actor);
     if (!issue.empty()) diagnostics_.push_back({true,graph.name+" - "+issue,-1,
@@ -1083,7 +1081,8 @@ void PlayerEditor::Compile(App& app)
       if (light->range <= 0.0f) warn(name + ": range is 0, it lights nothing.", i);
       if (light->lightType == LightType::Spot && (light->spotAngleDeg < 1.0f || light->spotAngleDeg > LightSettings::maxSpotAngle))
         warn(name + ": Play keeps the spot angle between 1 and 175 degrees.", i);
-      if (light->emitterRadius < 0.0f) warn(name + ": emitter radius is below 0.", i);
+      if (light->emitterRadius < 0.0f || light->emitterRadius > LightSettings::maxEmitterRadius)
+        warn(name + ": Play keeps the emitter radius between 0 and 3 metres.", i);
       if (!light->toggleAction.name.empty() && !hasKey(light->toggleAction.name))
         warn(name + ": its Toggle Action \"" + light->toggleAction.name + "\" has no key (Input tab).", i);
       if (!light->startEnabled) {

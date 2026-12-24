@@ -21,7 +21,7 @@ inline bool SameSurface(const DrawItem& a,const DrawItem& b) {
     (!a.terrainVolume && !b.terrainVolume || a.mesh==b.mesh) &&
     a.cover==b.cover && a.grid==b.grid && a.unlit==b.unlit &&
     a.sealedRock==b.sealedRock && a.staticSurface==b.staticSurface &&
-    a.solidBehind==b.solidBehind && !a.wireframe && !b.wireframe;
+    a.solidBehind==b.solidBehind && a.castShadows==b.castShadows && !a.wireframe && !b.wireframe;
 }
 struct DrawBatch {
   const DrawItem* first;

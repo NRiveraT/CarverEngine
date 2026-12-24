@@ -213,7 +213,7 @@ The laptop currently runs most of the engine at 1080p around 30 FPS according to
 - [x] 35J. Direct path handles and point-specific editing. Bevel button beside Scale with Ctrl+B, V or unbound. Test cancellation, point limits and copied overrides.
 - [x] 35K. Preserve matching additive box and cylinder top planes across overlaps. Keep separate side blends and ordered cuts.
 - [x] 35L. Prefer better triangle pairs, skip zero-area faces, simplify planar interiors with locked borders, and preserve mixed material ranges. Compare raw, final and field samples across edits, undo and full rebuilds.
-  - [x] **Lit > Geometry > Cluster LOD** reports actual full, coarse, unavailable and bypassed geometry. Freeze frustum and LOD for inspection. Limit screen-depth occlusion to the existing 1080p pyramid.
+  - [x] **Lit > Geometry > Cluster LOD** reports actual full, coarse, unavailable and bypassed geometry. Freeze frustum, LOD and occlusion for inspection. Screen-depth occlusion works at any size of the view and of the object.
   - [x] Spatial leaves with two GPU-selected parent levels within eligible terrain material runs. Cutout, sorted glass, ordinary model slots and single shadow commands use indirect draws where supported.
   - [ ] Hardware check of cluster splits, mixed painted slots, cutouts, transparent ordering, shadow attribution and frozen frustum cuts on wide and laptop viewports.
 - [x] 35M. Validate a separate collision index reduction, reuse unchanged Jolt static bodies, and show triangle totals and reuse in Cave Stats. CPU tests include seams, a sloped path, a step, a ledge, a cutout and moving attachments.

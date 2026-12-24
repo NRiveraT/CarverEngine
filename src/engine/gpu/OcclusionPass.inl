@@ -1,32 +1,26 @@
-// Included by Renderer.cpp. Ambient occlusion and contact shadows from the
-// camera's depth, before the colour pass, which reads both (shaders/mesh.hlsl).
-void Renderer::ReleaseOcclusion(bool all)
+// Included by Renderer.cpp. Images made from the camera's depth before the colour
+// pass, which reads them (shaders/mesh.hlsl): ambient occlusion, contact shadows
+// and the filtered shadow maps of the sun and the strongest lamps.
+void Renderer::ReleaseOcclusion()
 {
   auto* dev=gpu_->Device();
-  for (auto* texture:{&occlusion_.targets[0],&occlusion_.targets[1],&occlusion_.contact,&occlusion_.lamps,&occlusion_.lampsHalf}) {
-    if (*texture) SDL_ReleaseGPUTexture(dev,*texture);
-    *texture=nullptr;
-  }
-  occlusion_.size=occlusion_.contactSize=occlusion_.lampSize={};
-  occlusion_.lampLayers=0;
-  if (!all) return;
-  for (auto* pipe:{occlusion_.trace,occlusion_.blur,occlusion_.march,occlusion_.filter,occlusion_.filterHalf}) if (pipe) SDL_ReleaseGPUGraphicsPipeline(dev,pipe);
-  occlusion_={};
+  auto& o=occlusion_;
+  for (auto* image:{&o.targets[0],&o.targets[1],&o.contact,&o.lamps,&o.lampsHalf,&o.sun,&o.sunHalf})
+    if (image->texture) SDL_ReleaseGPUTexture(dev,image->texture);
+  for (auto* pipe:{o.trace,o.blur,o.march,o.filter[0],o.filter[1],o.sunFilter[0],o.sunFilter[1]}) if (pipe) SDL_ReleaseGPUGraphicsPipeline(dev,pipe);
+  o={};
 }
 
 // Scale is scene pixels per ambient occlusion texel. Clears what this frame
-// cannot have.
-void Renderer::PrepareOcclusion(int& scale,bool& contact,int& lamps,glm::ivec2 scene)
+// cannot have. The first frame has none of it, for the reason in DepthMaps().
+void Renderer::PrepareOcclusion(int& scale,bool& contact,int& lamps,bool& sun,glm::ivec2 scene)
 {
   auto& o=occlusion_;
-  const glm::ivec2 size=scale ? (scene+scale-1)/scale : glm::ivec2(0),full=contact ? scene : glm::ivec2(0);
-  const glm::ivec2 masked=lamps ? scene : glm::ivec2(0);
-  if (o.size!=size || o.contactSize!=full || o.lampSize!=masked || o.lampLayers<lamps) ReleaseOcclusion(false);
-  if (!scale && !contact && !lamps) return;
   auto* dev=gpu_->Device();
-  constexpr auto format=SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT,contactFormat=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+  constexpr auto format=SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT,contactFormat=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+    sunFormat=SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
   constexpr SDL_GPUTextureUsageFlags usage=SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER;
-  if (!o.attempted) {
+  if (!o.attempted && (scale || contact || lamps || sun)) {
     o.attempted=true;
     auto* vs=gpu_->LoadShader("post",SDL_GPU_SHADERSTAGE_VERTEX,{});
     auto make=[&](const char* name,SDL_GPUTextureFormat format,unsigned buffers,unsigned samplers=1) {
@@ -50,16 +44,32 @@ void Renderer::PrepareOcclusion(int& scale,bool& contact,int& lamps,glm::ivec2 s
       o.blur=make("occlusion_blur",format,1);
     }
     if (SDL_GPUTextureSupportsFormat(dev,contactFormat,SDL_GPU_TEXTURETYPE_2D,usage)) {
-      o.march=make("occlusion_contact",contactFormat,2);
-      o.filter=make("occlusion_lamps",contactFormat,2,3);
-      o.filterHalf=make("occlusion_lamps_half",contactFormat,2,2);
+      o.march=make("occlusion_contact",contactFormat,2,3);
+      o.filter[0]=make("occlusion_lamps",contactFormat,2,3);
+      o.filter[1]=make("occlusion_lamps_half",contactFormat,2,2);
+    }
+    if (SDL_GPUTextureSupportsFormat(dev,sunFormat,SDL_GPU_TEXTURETYPE_2D,usage)) {
+      o.sunFilter[0]=make("occlusion_sun",sunFormat,4,3);
+      o.sunFilter[1]=make("occlusion_sun_half",sunFormat,4,2);
     }
     if (vs) SDL_ReleaseGPUShader(dev,vs);
   }
-  auto create=[&](SDL_GPUTexture*& texture,SDL_GPUTextureFormat kind,unsigned stride,glm::ivec2 extent,int layers=0) {
-    if (texture) return true;
+  // Each image is kept while its size is right and asked for again while it is missing.
+  const glm::ivec2 none(0),half=(scene+1)/2;
+  bool lacking=false;
+  const auto fit=[&](Occlusion::Image& image,SDL_GPUTextureFormat kind,unsigned stride,glm::ivec2 extent,int layers=0) {
+    if (image.texture && (image.size!=extent || image.layers<layers)) {
+      SDL_ReleaseGPUTexture(dev,image.texture);
+      image={};
+    }
+    if (extent==none || image.texture) return image.texture!=nullptr;
     const uint64_t bytes=(uint64_t(extent.x)*extent.y*stride*std::max(layers,1)+65535)/65536*65536;
-    if (!gpu_->memory.FitsOptional(bytes+8*MemoryBudget::MiB) || !gpu_->memory.Allow(bytes)) return false;
+    if (!gpu_->frame) return false;
+    if (!gpu_->memory.FitsOptional(bytes+8*MemoryBudget::MiB)) {
+      lacking=true;
+      return false;
+    }
+    if (!gpu_->memory.Allow(bytes)) return false;
     SDL_GPUTextureCreateInfo info{};
     info.type=layers ? SDL_GPU_TEXTURETYPE_2D_ARRAY : SDL_GPU_TEXTURETYPE_2D;
     info.usage=usage;
@@ -68,32 +78,77 @@ void Renderer::PrepareOcclusion(int& scale,bool& contact,int& lamps,glm::ivec2 s
     info.height=extent.y;
     info.layer_count_or_depth=Uint32(std::max(layers,1));
     info.num_levels=1;
-    texture=SDL_CreateGPUTexture(dev,&info);
-    return texture!=nullptr;
+    image={SDL_CreateGPUTexture(dev,&info),extent,layers};
+    return image.texture!=nullptr;
   };
-  if (scale) {
-    if (o.trace && o.blur && create(o.targets[0],format,4,size) && create(o.targets[1],format,4,size)) o.size=size;
-    else scale=0;
-  }
-  if (contact) {
-    contact=o.march && create(o.contact,contactFormat,4,full);
-    if (contact) o.contactSize=full;
-  }
-  if (lamps) {
-    if (!o.filter || !create(o.lamps,contactFormat,4,masked,lamps)) lamps=0;
-    else if (!o.lampLayers) {
-      o.lampSize=masked;
-      o.lampLayers=lamps;
-      if (o.filterHalf) create(o.lampsHalf,contactFormat,4,(masked+1)/2); // without it every pixel is filtered
-    }
-  }
+  const glm::ivec2 shaded=scale && o.trace && o.blur ? (scene+scale-1)/scale : none;
+  for (auto& target:o.targets) if (!fit(target,format,4,shaded)) scale=0;
+  contact=fit(o.contact,contactFormat,4,contact && o.march ? scene : none);
+  if (!fit(o.lamps,contactFormat,4,lamps && o.filter[0] ? scene : none,lamps)) lamps=0;
+  sun=fit(o.sun,sunFormat,2,sun && o.sunFilter[0] ? scene : none);
+  // Without these every pixel is filtered.
+  fit(o.lampsHalf,contactFormat,4,lamps && o.filter[1] ? half : none);
+  fit(o.sunHalf,sunFormat,2,sun && o.sunFilter[1] ? half : none);
+  if (lacking && !o.told) SDL_Log("Some images for shadows or ambient occlusion do not fit. GPU memory is short.");
+  o.told=lacking;
 }
 
-// Clip xy = scale*view xy + offset*distance, with this frame's jitter.
-static glm::vec4 PixelRay(const glm::mat4& raster,const SDL_GPUViewport& view)
+// The first block of shaders/occlusion.hlsli. Clip xy = scale*view xy + offset,
+// times the distance in perspective, with this frame's jitter.
+struct OcclusionView {
+  glm::vec4 ray,rect,tuning,options{0};
+  OcclusionView(const glm::mat4& raster,const Camera& camera,const SDL_GPUViewport& view) {
+    const bool flat=camera.Orthographic();
+    const glm::vec2 offset=flat ? glm::vec2(-raster[3][0],raster[3][1]) : glm::vec2(raster[2][0],-raster[2][1]);
+    ray={2/(view.w*raster[0][0]),2/(view.h*raster[1][1]),
+         (offset.x-1-2*view.x/view.w)/raster[0][0],(offset.y-1-2*view.y/view.h)/raster[1][1]};
+    rect={view.x,view.y,view.x+view.w,view.y+view.h};
+    tuning={flat ? 0 : camera.nearZ,camera.farZ,0,0};
+  }
+};
+// Its axes to the world.
+static glm::mat4 OcclusionWorld(const Camera& camera)
 {
-  return {2/(view.w*raster[0][0]),2/(view.h*raster[1][1]),
-          (raster[2][0]-1-2*view.x/view.w)/raster[0][0],(-raster[2][1]-1-2*view.y/view.h)/raster[1][1]};
+  return glm::inverse(camera.View())*glm::mat4(glm::vec4(1,0,0,0),glm::vec4(0,-1,0,0),glm::vec4(0,0,-1,0),glm::vec4(0,0,0,1));
+}
+
+bool Renderer::DrawShadowImage(SDL_GPUCommandBuffer* cmd,const ShadowImage& image,const SDL_GPUViewport& view)
+{
+  for (int reduced=image.half ? 1 : 0;reduced>=0;--reduced) {
+    SDL_GPUColorTargetInfo color{};
+    color.texture=reduced ? image.half : image.target;
+    color.layer_or_depth_plane=reduced ? 0 : image.layer;
+    color.load_op=SDL_GPU_LOADOP_DONT_CARE;
+    color.store_op=SDL_GPU_STOREOP_STORE;
+    auto* pass=SDL_BeginGPURenderPass(cmd,&color,1,nullptr);
+    if (!pass) return false;
+    const SDL_Rect area=reduced ? SDL_Rect{0,0,(int(view.w)+1)/2,(int(view.h)+1)/2} : SDL_Rect{int(view.x),int(view.y),int(view.w),int(view.h)};
+    const SDL_GPUViewport port{float(area.x),float(area.y),float(area.w),float(area.h),0,1};
+    SDL_SetGPUViewport(pass,&port);
+    SDL_SetGPUScissor(pass,&area);
+    SDL_BindGPUGraphicsPipeline(pass,image.pipes[reduced]);
+    const SDL_GPUTextureSamplerBinding inputs[]={{depth_,depthSampler_},{image.maps,depthSampler_},{image.half ? image.half : localAtlas_,depthSampler_}};
+    SDL_BindGPUFragmentSamplers(pass,0,inputs,reduced ? 2 : 3);
+    SDL_DrawGPUPrimitives(pass,3,1,0,0);
+    SDL_EndGPURenderPass(pass);
+  }
+  return true;
+}
+
+// Filters the sun's shadow maps for every opaque pixel.
+bool Renderer::RunSunMask(SDL_GPUCommandBuffer* cmd,const FrameUniforms& fu,const SunCover& cover,const Camera& camera,const glm::mat4& raster,
+                          const SDL_GPUViewport& view)
+{
+  auto* half=driven.options.halfLamps ? occlusion_.sunHalf.texture : nullptr;
+  const OcclusionView u(raster,camera,view);
+  const struct {glm::mat4 world; glm::vec4 settings;} sun{OcclusionWorld(camera),{0,driven.options.fastPCSS ? 1.f : 0.f,half ? 1.f : 0.f,.004f}};
+  SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
+  SDL_PushGPUFragmentUniformData(cmd,1,&sun,sizeof(sun));
+  SDL_PushGPUFragmentUniformData(cmd,2,&fu,sizeof(fu));
+  SDL_PushGPUFragmentUniformData(cmd,3,cover.ground,sizeof(cover.ground));
+  const bool drawn=DrawShadowImage(cmd,{occlusion_.sunFilter,occlusion_.sun.texture,half,sun_.map},view);
+  gpuTimers.EndPass("Sun filter");
+  return drawn;
 }
 
 // Filters the shadow maps of the strongest lamps for every opaque pixel. Lamps
@@ -101,18 +156,19 @@ static glm::vec4 PixelRay(const glm::mat4& raster,const SDL_GPUViewport& view)
 bool Renderer::RunLampMask(SDL_GPUCommandBuffer* cmd,const LightBudget::Masked& layers,std::span<const GpuLight> lights,const LocalShadows& local,
                            const Camera& camera,const glm::mat4& raster,const SDL_GPUViewport& view)
 {
-  const glm::vec4 rect(view.x,view.y,view.x+view.w,view.y+view.h);
-  const struct {glm::vec4 ray,rect,tuning,options;} u{PixelRay(raster,view),rect,{camera.nearZ,camera.farZ,0,0},{}};
+  const OcclusionView u(raster,camera,view);
   struct Mask {
     glm::mat4 world;
     glm::vec4 settings;
     GpuLight lamps[4];
     glm::mat4 faces[24];
     glm::vec4 tiles[24];
+    glm::vec4 atlas;
   };
   static_assert(sizeof(Mask)<=uniformSlotBytes);
-  const glm::mat4 world=glm::inverse(camera.View())*glm::mat4(glm::vec4(1,0,0,0),glm::vec4(0,-1,0,0),glm::vec4(0,0,-1,0),glm::vec4(0,0,0,1));
-  for (int layer=0;layer<occlusion_.lampLayers && layers[size_t(layer)].x>=0;++layer) {
+  const glm::mat4 world=OcclusionWorld(camera);
+  auto* half=driven.options.halfLamps ? occlusion_.lampsHalf.texture : nullptr;
+  for (int layer=0;layer<occlusion_.lamps.layers && layers[size_t(layer)].x>=0;++layer) {
     const auto chosen=layers[size_t(layer)];
     Mask mask{world};
     int count=0;
@@ -126,63 +182,48 @@ bool Renderer::RunLampMask(SDL_GPUCommandBuffer* cmd,const LightBudget::Masked& 
       lamp.extra.y=float(count*6+1);
       lamp.extra.z=std::abs(lamp.extra.z); // its sign asks for relief shadows
     }
-    const bool half=occlusion_.lampsHalf && driven.options.halfLamps;
     mask.settings={float(count),driven.options.fastPCSS ? 1.f : 0.f,half ? 1.f : 0.f,.004f};
-    const auto draw=[&](bool reduced) {
-      SDL_GPUColorTargetInfo color{};
-      color.texture=reduced ? occlusion_.lampsHalf : occlusion_.lamps;
-      color.layer_or_depth_plane=reduced ? 0 : Uint32(layer);
-      color.load_op=SDL_GPU_LOADOP_DONT_CARE;
-      color.store_op=SDL_GPU_STOREOP_STORE;
-      auto* pass=SDL_BeginGPURenderPass(cmd,&color,1,nullptr);
-      if (!pass) return false;
-      const SDL_Rect area=reduced ? SDL_Rect{0,0,(int(view.w)+1)/2,(int(view.h)+1)/2} : SDL_Rect{int(view.x),int(view.y),int(view.w),int(view.h)};
-      const SDL_GPUViewport port{float(area.x),float(area.y),float(area.w),float(area.h),0,1};
-      SDL_SetGPUViewport(pass,&port);
-      SDL_SetGPUScissor(pass,&area);
-      SDL_BindGPUGraphicsPipeline(pass,reduced ? occlusion_.filterHalf : occlusion_.filter);
-      const SDL_GPUTextureSamplerBinding inputs[]={{depth_,depthSampler_},{localAtlas_,depthSampler_},{half ? occlusion_.lampsHalf : shadowMap_,depthSampler_}};
-      SDL_BindGPUFragmentSamplers(pass,0,inputs,reduced ? 2 : 3);
-      SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
-      SDL_PushGPUFragmentUniformData(cmd,1,&mask,sizeof(mask));
-      SDL_DrawGPUPrimitives(pass,3,1,0,0);
-      SDL_EndGPURenderPass(pass);
-      return true;
-    };
-    if ((half && !draw(true)) || !draw(false)) return false;
+    mask.atlas=glm::vec4(1.f/glm::vec2(LocalShadows::Size(local.cells)),0,0);
+    SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
+    SDL_PushGPUFragmentUniformData(cmd,1,&mask,sizeof(mask));
+    if (!DrawShadowImage(cmd,{occlusion_.filter,occlusion_.lamps.texture,half,localAtlas_,Uint32(layer)},view)) return false;
   }
   gpuTimers.EndPass("Lamp shadows");
   return true;
 }
 
+// "sunImage" and "masked" tell which shadows are filtered already.
 bool Renderer::RunOcclusion(SDL_GPUCommandBuffer* cmd,int scale,bool contact,bool sunContact,const LightBudget::Contacts& lamps,
-                            std::span<const GpuLight> lights,const RenderSettings& rs,const Camera& camera,
-                            const glm::mat4& raster,const SDL_GPUViewport& view)
+                            bool sunImage,const LightBudget::Masked& masked,std::span<const GpuLight> lights,const RenderSettings& rs,
+                            const Camera& camera,const glm::mat4& raster,const SDL_GPUViewport& view)
 {
   auto& o=occlusion_;
-  const glm::vec4 rect(view.x,view.y,view.x+view.w,view.y+view.h);
-  struct {glm::vec4 ray,rect,tuning,options;} u;
-  u.ray=PixelRay(raster,view);
-  u.rect=rect;
+  OcclusionView u(raster,camera,view);
   const float radius=std::clamp(rs.occlusionRadius,.05f,10.f);
-  u.tuning={camera.nearZ,camera.farZ,radius,std::clamp(rs.occlusionStrength,0.f,4.f)};
+  u.tuning.z=radius;
+  u.tuning.w=std::clamp(rs.occlusionStrength,0.f,4.f);
   // A temporal mode averages other rotations every frame.
   u.options={float(scale),.35f*radius,raster[1][1]*view.h*.5f,stats_.antialias>=RenderQuality::SmaaT2x ? float(smaa_.frame%16) : 0.f};
   const glm::mat4 eye=camera.View();
   const glm::vec3 sun=glm::mat3(eye)*SunDirection(rs.sun);
   const float length=std::clamp(rs.contactShadowLength,.02f,2.f);
-  glm::vec4 march[5]={{sun.x,-sun.y,-sun.z,sunContact ? length : 0.f},{.5f*length,1/u.options.z,length,0}};
+  struct {
+    glm::vec4 sun,depth,lamps[3],cones[3];
+    glm::ivec4 images;
+  } march{{sun.x,-sun.y,-sun.z,sunContact ? length : 0.f},{.5f*length,1/u.options.z,length,0},{},{},{sunImage ? 0 : -1,-1,-1,-1}};
   for (int i=0;i<lamps.lamps.w;++i) {
-    const auto& lamp=lights[size_t(lamps.lamps[i])].positionRange;
-    const auto at=eye*glm::vec4(glm::vec3(lamp),1);
-    march[2+i]={at.x,-at.y,-at.z,lamp.w};
+    const auto& lamp=lights[size_t(lamps.lamps[i])];
+    const auto at=eye*glm::vec4(glm::vec3(lamp.positionRange),1),way=eye*glm::vec4(glm::vec3(lamp.direction),0);
+    march.lamps[i]={at.x,-at.y,-at.z,lamp.positionRange.w};
+    march.cones[i]={way.x,-way.y,-way.z,lamp.direction.w};
+    march.images[i+1]=LightBudget::Channel(masked,lamps.lamps[i]);
   }
-  auto draw=[&](SDL_GPUTexture* target,SDL_GPUGraphicsPipeline* pipe,SDL_GPUTexture* source,int scale) {
+  auto draw=[&](const Occlusion::Image& target,SDL_GPUGraphicsPipeline* pipe,SDL_GPUTexture* source,int scale) {
     const int x=int(view.x)/scale,y=int(view.y)/scale;
-    const SDL_GPUViewport port{float(x),float(y),float((int(rect.z)-1)/scale+1-x),float((int(rect.w)-1)/scale+1-y),0,1};
+    const SDL_GPUViewport port{float(x),float(y),float((int(u.rect.z)-1)/scale+1-x),float((int(u.rect.w)-1)/scale+1-y),0,1};
     const SDL_Rect scissor{x,y,int(port.w),int(port.h)};
     SDL_GPUColorTargetInfo color{};
-    color.texture=target;
+    color.texture=target.texture;
     color.load_op=SDL_GPU_LOADOP_DONT_CARE;
     color.store_op=SDL_GPU_STOREOP_STORE;
     auto* pass=SDL_BeginGPURenderPass(cmd,&color,1,nullptr);
@@ -190,16 +231,18 @@ bool Renderer::RunOcclusion(SDL_GPUCommandBuffer* cmd,int scale,bool contact,boo
     SDL_SetGPUViewport(pass,&port);
     SDL_SetGPUScissor(pass,&scissor);
     SDL_BindGPUGraphicsPipeline(pass,pipe);
-    const SDL_GPUTextureSamplerBinding input{source,depthSampler_};
-    SDL_BindGPUFragmentSamplers(pass,0,&input,1);
+    // Without images the march gets textures of the same shape to bind.
+    const SDL_GPUTextureSamplerBinding inputs[]={{source,depthSampler_},{sunImage ? o.sun.texture : localAtlas_,depthSampler_},
+      {masked[0].x>=0 ? o.lamps.texture : sun_.map,depthSampler_}};
+    SDL_BindGPUFragmentSamplers(pass,0,inputs,pipe==o.march ? 3 : 1);
     SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
-    if (pipe==o.march) SDL_PushGPUFragmentUniformData(cmd,1,march,sizeof(march));
+    if (pipe==o.march) SDL_PushGPUFragmentUniformData(cmd,1,&march,sizeof(march));
     SDL_DrawGPUPrimitives(pass,3,1,0,0);
     SDL_EndGPURenderPass(pass);
     return true;
   };
   if (scale) {
-    if (!draw(o.targets[0],o.trace,depth_,scale) || !draw(o.targets[1],o.blur,o.targets[0],scale)) return false;
+    if (!draw(o.targets[0],o.trace,depth_,scale) || !draw(o.targets[1],o.blur,o.targets[0].texture,scale)) return false;
     gpuTimers.EndPass("Ambient occlusion");
   }
   if (contact) {
