@@ -1,0 +1,178 @@
+--- a/src/carver/CaveMesh.cpp
++++ b/src/carver/CaveMesh.cpp
+@@ -10,6 +10,7 @@
+ #include <glm/gtc/packing.hpp>
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <chrono>
+ #include <atomic>
+ #include <bit>
+@@ -290,6 +291,13 @@
+   const glm::ivec3 base = glm::ivec3(key.x, key.y, key.z) * kChunkCells - glm::ivec3(1);
+   auto worldOf = [&](int i, int j, int k) { return glm::vec3(base + glm::ivec3(i, j, k)) * v; };
+   ChunkMesh out;
++  static const bool nearOnly = std::getenv("CL_NEAR") != nullptr;
++  TerrainField::Near near;
++  struct Reset { const TerrainField::Near* old = TerrainField::near_; ~Reset() { TerrainField::near_ = old; } } reset;
++  if (nearOnly && sdf.Land()) {
++    near = sdf.Land()->NearBox({worldOf(-1,-1,-1), worldOf(kS, kS, kS)}, 8.f + 2.f*v);
++    TerrainField::near_ = &near;
++  }
+   const terrain_detail::BrickMask detail(allowRefinement ? &sdf : nullptr,key,v);
+   using Detail=terrain_detail::Lattice;
+   const float surfaceStep=detail.quarterActive ? .25f*v : detail.active ? .5f*v : v;
+@@ -348,6 +356,7 @@
+   std::vector<int> cellVertex(kC * kC * kC, -1);
+   MeshData& mesh = out.mesh;
+   const bool dc = params.mesher == MesherKind::DualContouring;
++  static const bool sharp = std::getenv("CL_SHARP") != nullptr;
+   std::vector<unsigned char> sculptLocks;
+   auto makeVertex = [&](glm::vec3 cellMin, float step, const float (&cd)[8], bool edited) -> int {
+     int mask=0;
+@@ -359,9 +368,18 @@
+     for (const auto& e : kEdge) {
+       const float a = cd[e[0]], b = cd[e[1]];
+       if ((a < 0.0f) == (b < 0.0f)) continue;
+-      const float t = a / (a - b);
++      float t = a / (a - b);
+       const glm::vec3 pa = cellMin + glm::vec3(kCorner[e[0]][0], kCorner[e[0]][1], kCorner[e[0]][2]) * step;
+       const glm::vec3 pb = cellMin + glm::vec3(kCorner[e[1]][0], kCorner[e[1]][1], kCorner[e[1]][2]) * step;
++      if (sharp && dc) {  // the field bends inside an edge that touches a crease: walk to the true crossing
++        float lo=0,hi=1,fl=a,fh=b;
++        for (int n=0;n<6;++n) {
++          const float f=sdf.Eval(pa+(pb-pa)*t);
++          if (std::abs(f)<1e-4f*step) break;
++          if ((f<0)==(fl<0)) {lo=t; fl=f;} else {hi=t; fh=f;}
++          t=(n&1) ? .5f*(lo+hi) : glm::clamp(lo+(hi-lo)*fl/(fl-fh),lo+.02f*(hi-lo),hi-.02f*(hi-lo));
++        }
++      }
+       points[count++] = pa + (pb - pa) * t;
+     }
+     glm::vec3 mass(0.0f);
+@@ -374,14 +392,14 @@
+       glm::mat3 AtA(0.0f);
+       glm::vec3 Atb(0.0f);
+       for (int c = 0; c < count; ++c) {
+-        const glm::vec3 g = sdf.Gradient(points[c], 0.5f * step);
++        const glm::vec3 g = sdf.Gradient(points[c], (sharp ? 0.02f : 0.5f) * step);
+         const float len = glm::length(g);
+         if (len < 1e-6f) continue;
+         const glm::vec3 n = g / len;
+         AtA += glm::outerProduct(n, n);
+         Atb += n * glm::dot(n, points[c] - mass);
+       }
+-      constexpr float kBias = 0.1f;
++      const float kBias = sharp ? 0.01f : 0.1f;
+       const glm::vec3 x = glm::inverse(AtA + glm::mat3(kBias)) * Atb;
+       pos = glm::clamp(mass + x, cellMin, cellMin + glm::vec3(step));
+     }
+@@ -470,7 +488,13 @@
+       if (exterior && sdf.OnExteriorCutoff((a + b + c) / 3.0f, 1.5f * v)) return;  // the patch's limiting sphere
+       mesh.indices.insert(mesh.indices.end(), {uint32_t(x), uint32_t(y), uint32_t(z)});
+     };
+-    if (q02>q13 || (q02==q13 && glm::distance(v0,v2)<=glm::distance(v1,v3))) {
++    bool split02=q02>q13 || (q02==q13 && glm::distance(v0,v2)<=glm::distance(v1,v3));
++    // Across an edge only one diagonal lies on the surface; the other cuts the corner or fills it.
++    if (sharp && dc && std::min(q02,q13)>0) {
++      const glm::vec3 m02=.5f*(v0+v2), m13=.5f*(v1+v3);
++      if (glm::distance(m02,m13)>.02f*v) split02=std::abs(sdf.Eval(m02))<=std::abs(sdf.Eval(m13));
++    }
++    if (split02) {
+       emit(q[0], q[1], q[2]);
+       emit(q[0], q[2], q[3]);
+     } else {
+@@ -608,6 +632,38 @@
+                                                mesh.vertices.size(), sizeof(Vertex)));
+     mesh.vertices.swap(compact);
+     if (detail.active) mesh.vertices.shrink_to_fit();
++    if (sharp && dc) {
++      // One normal per side of a sharp edge. A point keeps the field's own normal while it agrees with the
++      // triangle it is used by; across an edge, or a rounding thinner than a cell, the triangle's side wins.
++      const auto fieldNormal=[&](glm::vec3 p) {
++        const glm::vec3 g=sdf.Gradient(p,.02f*v);
++        const float len=glm::length(g);
++        return len>1e-6f ? -g/len : glm::vec3(0);
++      };
++      const size_t old=mesh.vertices.size();
++      std::vector<std::vector<uint32_t>> copies(old);
++      std::vector<glm::vec3> own(old);
++      for (size_t i=0;i<old;++i) own[i]=fieldNormal(mesh.vertices[i].position);
++      const float same=std::cos(glm::radians(15.f));
++      for (size_t t=0;t+2<mesh.indices.size();t+=3) {
++        const glm::vec3 c[3]={mesh.vertices[mesh.indices[t]].position,mesh.vertices[mesh.indices[t+1]].position,mesh.vertices[mesh.indices[t+2]].position};
++        const glm::vec3 face=glm::normalize(glm::cross(c[1]-c[0],c[2]-c[0]));
++        glm::vec3 side=fieldNormal((c[0]+c[1]+c[2])/3.f);
++        if (glm::dot(side,face)<.9f) side=face;
++        for (int k=0;k<3;++k) {
++          const auto id=mesh.indices[t+k];
++          const glm::vec3 n=glm::dot(own[id],side)>same ? own[id] : side;
++          uint32_t use=UINT32_MAX;
++          for (const auto other:copies[id]) if (glm::dot(mesh.vertices[other].normal,n)>same) {use=other; break;}
++          if (use==UINT32_MAX) {
++            if (copies[id].empty()) {use=uint32_t(id); mesh.vertices[id].normal=n;}
++            else {use=uint32_t(mesh.vertices.size()); auto copy=mesh.vertices[id]; copy.normal=n; mesh.vertices.push_back(copy);}
++            copies[id].push_back(use);
++          }
++          mesh.indices[t+k]=use;
++        }
++      }
++    }
+     if (buildCollision) BuildCollision(out,sdf,surfaceStep);
+   }
+   if (stats) {
+--- a/src/carver/Terrain.cpp
++++ b/src/carver/Terrain.cpp
+@@ -380,11 +380,25 @@
+   return h == -1e9f ? p.y : h;
+ }
+ 
++thread_local const TerrainField::Near* TerrainField::near_ = nullptr;
++
++TerrainField::Near TerrainField::NearBox(const Aabb& box, float reach) const
++{
++  Near near;
++  near.reach = reach;
++  const Aabb wide = box.Inflated(reach);
++  for (size_t i = 0; i < lands_; ++i)
++    if (wide.Overlaps(forms_[i].bounds)) near.list.push_back(uint32_t(i));
++  return near;
++}
++
+ float TerrainField::Land(glm::vec3 p, uint32_t* owner, SculptRead edits) const
+ {
+-  float rock = -1e9f;
+-  for (size_t i = 0; i < lands_; ++i) {
+-    const auto& form = forms_[i];
++  const Near* near = near_;
++  float rock = near ? -near->reach : -1e9f;
++  const size_t count = near ? near->list.size() : lands_;
++  for (size_t i = 0; i < count; ++i) {
++    const auto& form = forms_[near ? near->list[i] : i];
+     const float dist = form.bounds.Distance(p);
+     const float delta = edits(form.id,p);
+     const float value = dist > 2.f && delta==0 ? -dist : form.Rock(p)+delta;
+--- a/src/carver/Terrain.h
++++ b/src/carver/Terrain.h
+@@ -53,6 +53,10 @@
+   const Form* Find(uint32_t id) const;
+   float Land(glm::vec3 p, uint32_t* owner = nullptr, SculptRead edits = {}) const;
+   float SolidPaths(glm::vec3 p, uint32_t* owner = nullptr, SculptRead edits = {}) const;
++  // The landmasses that can matter inside one box; everything else is farther than `reach`.
++  struct Near { std::vector<uint32_t> list; float reach = 0; };
++  Near NearBox(const Aabb& box, float reach) const;
++  static thread_local const Near* near_;
+   bool HasLandmass() const { return lands_ != 0; }
+   bool HasSolidPaths() const { return solids_; }
+   float Grade(glm::vec3 p, float rock, uint32_t* owner = nullptr, SculptRead edits = {}) const;
+@@ -60,8 +64,8 @@
+   bool HasMaterials() const { return materials_; }
+   static constexpr size_t spanGroupSize=12;
+   static constexpr size_t maxPoints = 128;
+-  static constexpr size_t maxTotalPoints = 1024;
+-  static constexpr size_t maxForms = 64;
++  static constexpr size_t maxTotalPoints = 1<<20;
++  static constexpr size_t maxForms = 1<<16;
+ 
+ private:
+   std::vector<Form> forms_;

@@ -1,0 +1,102 @@
+--- cover.cpp
++++ top.cpp
+@@ -94,22 +94,29 @@
+   std::set<std::string> roads; for (const auto& s : layout.shapes) if (s.terrain.kind == TerrainKind::SurfacePath) roads.insert(s.terrain.material);
+   if (covered.empty()) { std::printf("nothing to cover\n"); return 1; }
+   FastNoiseLite noise; noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2); noise.SetFrequency(1);
+-  const auto rock = [&](vec3 p) { return sdf.Eval(p); };                              // > 0 inside rock
+-
++  struct Flat { vec3 n; float d; }; struct Bit { vec3 c, lo, hi; std::vector<Flat> planes; }; std::vector<Bit> bits; std::unordered_map<int64_t, std::vector<int>> spots; const auto spot = [](int x, int z) { return int64_t(x) << 32 ^ uint32_t(z); };
++  if (argc > 7) { std::ifstream f(argv[7], std::ios::binary); uint32_t n; while (f.read(reinterpret_cast<char*>(&n), 4)) { Bit b; f.read(reinterpret_cast<char*>(&b.c), 36); b.planes.resize(n); f.read(reinterpret_cast<char*>(b.planes.data()), n * sizeof(Flat)); for (int z = int(std::floor(b.lo.z)); z <= int(std::floor(b.hi.z)); ++z) for (int x = int(std::floor(b.lo.x)); x <= int(std::floor(b.hi.x)); ++x) spots[spot(x, z)].push_back(int(bits.size())); bits.push_back(std::move(b)); } }
++  const auto held = [&](vec3 p, bool sides) { float m = -1e9f; const auto it = spots.find(spot(int(std::floor(p.x)), int(std::floor(p.z)))); if (it != spots.end()) for (int i : it->second) { const auto& b = bits[i]; if (sides && (b.hi.y < p.y - .45f || b.lo.y > p.y - .3f)) continue; const vec3 q = (sides ? vec3(p.x, std::min(p.y, b.hi.y) - .2f, p.z) : p) - b.c; float d = 1e9f; for (const auto& f : b.planes) if (!sides || f.n.y < .75f) d = std::min(d, f.d - glm::dot(f.n, q)); m = std::max(m, d); } return m; };
++  const auto rock = [&](vec3 p) { return std::max(sdf.Eval(p), held(p, false)); };      // > 0 inside rock or a piece
++
++  // The border and height that the ground layer found, instead of a border of its own.
++  struct { int nx = 0, nz = 0; float g = 1; vec2 lo; std::vector<float> dist, high; std::vector<uint8_t> wall; } map;
++  if (const char* from = std::getenv("SHARED")) { std::ifstream f(from, std::ios::binary); f.read(reinterpret_cast<char*>(&map.nx), 4); f.read(reinterpret_cast<char*>(&map.nz), 4); f.read(reinterpret_cast<char*>(&map.g), 4); f.read(reinterpret_cast<char*>(&map.lo), 8); const size_t all = size_t(map.nx) * map.nz; map.dist.resize(all); map.high.resize(all); map.wall.resize(all); f.read(reinterpret_cast<char*>(map.dist.data()), all * 4); f.read(reinterpret_cast<char*>(map.high.data()), all * 4); f.read(reinterpret_cast<char*>(map.wall.data()), all); if (!f) { std::printf("no map\n"); return 1; } }
++  const auto sample = [&](const std::vector<float>& v, vec2 q) { const vec2 c = glm::clamp((q - map.lo) / map.g - .5f, vec2(0), vec2(map.nx - 1.001f, map.nz - 1.001f)); const int i = int(c.x), j = int(c.y); const vec2 t = c - vec2(i, j); const float* p = &v[size_t(j) * map.nx + i]; return glm::mix(glm::mix(p[0], p[1], t.x), glm::mix(p[map.nx], p[map.nx + 1], t.x), t.y); };
+   double sampleMs = 0, shapeMs = 0, heightMs = 0, lipMs = 0, finishMs = 0; size_t lipPoints = 0, borders = 0, rawTris = 0; float length = 0, worst = 0;
+   std::vector<Vertex> allVerts; std::vector<uint32_t> allIds;
+   for (const auto* form : covered) {
+   auto t0 = Clock::now();
+   const float g = .25f;
+-  const vec2 lo = glm::floor(vec2(form->bounds.min.x, form->bounds.min.z) / g) * g - g, hi = vec2(form->bounds.max.x, form->bounds.max.z) + 2 * g;
++  const vec2 lo = glm::floor(vec2(form->bounds.min.x, form->bounds.min.z) / g) * g - 12 * g, hi = vec2(form->bounds.max.x, form->bounds.max.z) + 13 * g;
+   const int nx = int((hi.x - lo.x) / g) + 1, nz = int((hi.y - lo.y) / g) + 1;
+   std::vector<float> field(size_t(nx) * nz); std::vector<uint8_t> why(field.size());
+   const auto at = [&](int i, int j) { return size_t(j) * nx + i; };
+   const auto measure = [&](vec2 q, uint8_t& kind) {
+-    const float inside = -SdPolygon(form->outline, form->Domain(q));
++    if (map.nx) { const glm::ivec2 c(glm::floor((q - map.lo) / map.g)); kind = c.x >= 0 && c.y >= 0 && c.x < map.nx && c.y < map.nz && map.wall[size_t(c.y) * map.nx + c.x] ? Wall : Free; return c.x < 0 || c.y < 0 || c.x >= map.nx || c.y >= map.nz ? -1.f : sample(map.dist, q); }
++    const float top = form->Top(q); const float inside = std::max(-SdPolygon(form->outline, form->Domain(q)), std::min(1.f, held({q.x, top, q.y}, true)));
+     kind = Free;
+-    if (inside < -1) return inside;
+-    const float top = form->Top(q);
++    if (inside < -1) return std::max(inside, -9.f);
+     float s = inside;
+     if (style.wander > 0) s += style.wander * (noise.GetNoise(q.x / style.wanderSize, q.y / style.wanderSize) - 1);
+     const float clear = -rock({q.x, top + .45f, q.y}) + .35f, solid = rock({q.x, top - .30f, q.y}) ;
+@@ -120,6 +127,14 @@
+   };
+   Parallel(nz, [&](int j) { for (int i = 0; i < nx; ++i) field[at(i, j)] = measure(lo + g * vec2(i, j), why[at(i, j)]); });
+   sampleMs += Ms(t0);
++
++  // Closing, then opening, on true distances: a crack narrower than the lip is grown over, a patch too narrow for a lip stays bare rock.
++  {
++    std::vector<uint8_t> in(field.size()), tmp(field.size()); for (size_t k = 0; k < field.size(); ++k) in[k] = field[k] > 0;
++    const auto grow = [&](std::vector<uint8_t>& from, uint8_t value, float r) { const int R = int(std::ceil(r / g)); tmp = from; Parallel(nz, [&](int j) { for (int i = 0; i < nx; ++i) if (from[at(i, j)] != value) { bool hit = false; for (int z = std::max(0, j - R); !hit && z <= std::min(nz - 1, j + R); ++z) for (int x = std::max(0, i - R); x <= std::min(nx - 1, i + R); ++x) if (from[at(x, z)] == value && g * g * ((x - i) * (x - i) + (z - j) * (z - j)) <= r * r) { hit = true; break; } if (hit) tmp[at(i, j)] = value; } }); from = tmp; };
++    auto closed = in; grow(closed, 1, .5f); grow(closed, 0, .5f); for (size_t k = 0; k < in.size(); ++k) if (!in[k] && closed[k] && why[k] == Free) { in[k] = 1; field[k] = std::max(field[k], g * .5f); }
++    auto open = in; grow(open, 0, .75f); grow(open, 1, .75f); for (size_t k = 0; k < in.size(); ++k) if (in[k] && !open[k]) { field[k] = -g * .5f; why[k] = Free; }
++  }
+ 
+   // Marching squares. Grid corners inside, one point per crossed edge, border segments kept in order.
+   t0 = Clock::now();
+@@ -228,6 +243,7 @@
+     return d;
+   };
+   const auto ground = [&](vec2 q) {  // real surface near this landmass's own top
++    if (map.nx) return sample(map.high, q);
+     const float top = form->Top(q); float a = top + .29f, b = top - .29f;
+     if (rock({q.x, a, q.y}) > 0 || rock({q.x, b, q.y}) < 0) return top;
+     for (int k = 0; k < 12; ++k) { const float m = .5f * (a + b); (rock({q.x, m, q.y}) > 0 ? b : a) = m; }
+@@ -258,6 +274,15 @@
+     const int m = int(style.lip.size()), first = int(out.size()); lipPoints += size_t(n) * (m + 1); length += total;
+     out.resize(out.size() + size_t(n) * (m + 1));
+     const float repeats = std::max(1.f, std::round(total / style.period));
++    // How far the solid under the edge stands out, at a few depths, then evened out along the edge.
++    const int depths = 9; const float deepest = .85f; std::vector<float> table(size_t(n) * depths);
++    Parallel(n, [&](int k) {
++      const vec2 q = pos[loop[k]], a = pos[loop[(k + n - 3) % n]], b = pos[loop[(k + 3) % n]]; const vec2 t2 = glm::normalize(b - a + vec2(1e-9f)); const vec2 o(t2.y, -t2.x); const float y0 = baseY[loop[k]];
++      for (int d = 0; d < depths; ++d) { const float y = y0 - .02f - deepest * d / (depths - 1); const auto in = [&](float x) { return rock({q.x + o.x * x, y, q.y + o.y * x}) > 0; };
++        float x = -.12f; if (in(x)) { while (x < .5f && in(x + .04f)) x += .04f; } else { while (x > -.9f && !in(x)) x -= .06f; } table[size_t(k) * depths + d] = x; }
++    });
++    for (int pass = 0; pass < 6; ++pass) { auto old = table; for (int k = 0; k < n; ++k) for (int d = 0; d < depths; ++d) table[size_t(k) * depths + d] = .5f * old[size_t(k) * depths + d] + .25f * (old[size_t((k + 1) % n) * depths + d] + old[size_t((k + n - 1) % n) * depths + d]); }
++    const auto Lean = [&](int k, float y) { const float s = glm::clamp((-y - .02f) / deepest, 0.f, 1.f) * (depths - 1); const int d = std::min(depths - 2, int(s)); return glm::mix(table[size_t(k) * depths + d], table[size_t(k) * depths + d + 1], s - d); };
+     Parallel(n, [&](int k) {
+       const vec2 q = pos[loop[k]], a = pos[loop[(k + n - 3) % n]], b = pos[loop[(k + 3) % n]];
+       const vec2 along2 = glm::normalize(b - a + vec2(1e-9f)); const vec2 o(along2.y, -along2.x);  // away from the cover: borders run counter-clockwise
+@@ -268,14 +293,7 @@
+       const float hang = (1 + style.vary * wave) * (1 - style.tuft + style.tuft * bump * (.65f + .7f * each)) * fade[k];
+       const float fat = (1 - .45f * style.tuft + .45f * style.tuft * bump) * fade[k];
+       const float y0 = baseY[loop[k]], ring = out[loop[k]].y - y0;
+-      const auto wall = [&](float y) {  // how far the real wall stands out at this depth
+-        if (y >= 0) return 0.f;
+-        float outside = 1.2f, inside = -1.5f;
+-        if (rock({q.x + o.x * outside, y0 + y, q.y + o.y * outside}) > 0) return outside;
+-        for (float x = outside; x > inside; x -= .1f) if (rock({q.x + o.x * x, y0 + y, q.y + o.y * x}) > 0) { inside = x; break; } else outside = x;
+-        for (int s = 0; s < 8; ++s) { const float mid = .5f * (inside + outside); (rock({q.x + o.x * mid, y0 + y, q.y + o.y * mid}) > 0 ? inside : outside) = mid; }
+-        return inside;
+-      };
++      const auto wall = [&](float y) { return y >= 0 ? 0.f : Lean(k, y); };
+       float x = 0, y = 0;
+       for (int j = 0; j < m; ++j) {
+         const vec2 c = style.lip[j]; y = c.y > 0 ? c.y * ring / std::max(style.inner.back().y, .01f) : c.y * hang; x = c.x * fat;
+@@ -285,6 +303,8 @@
+       const float lift = y + .05f * fade[k], tuck = wall(std::min(lift, -.02f)) - .12f;                                // closes the underside against the rock
+       out[size_t(first) + size_t(k) * (m + 1) + m] = {q.x + o.x * tuck, y0 + std::min(lift, -.02f), q.y + o.y * tuck};
+     });
++    if (std::getenv("LIP")) { float far = 0, lean = -9, size = 0; int at2 = 0; vec2 lo2(1e9f), hi2(-1e9f); for (int k = 0; k < n; ++k) { lo2 = glm::min(lo2, pos[loop[k]]); hi2 = glm::max(hi2, pos[loop[k]]); for (int j = 0; j <= m; ++j) { const vec3 p = out[size_t(first) + size_t(k) * (m + 1) + j]; const float d = glm::distance(vec2(p.x, p.z), pos[loop[k]]); if (d > far) { far = d; at2 = k; } } for (int d = 0; d < depths; ++d) lean = std::max(lean, table[size_t(k) * depths + d]); } size = std::max(hi2.x - lo2.x, hi2.y - lo2.y);
++      std::printf("border n %d length %.2f size %.2f lip reaches %.2f lean %.2f at (%.1f %.1f %.1f)\n", n, total, size, far, lean, pos[loop[at2]].x, baseY[loop[at2]], pos[loop[at2]].y); }
+     for (int k = 0; k < n; ++k) {
+       const int k1 = (k + 1) % n; if (fade[k] <= 0 && fade[k1] <= 0) continue;
+       const auto P = [&](int kk, int j) { return uint32_t(j < 0 ? loop[kk] : first + kk * (m + 1) + j); };
