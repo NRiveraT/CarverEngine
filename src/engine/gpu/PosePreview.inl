@@ -52,11 +52,12 @@ SDL_GPUTexture* Gpu::PosePreview(int frame,const ModelAsset& asset,const std::ve
   }
   if (previewRevision_!=asset.revision) {
     DestroyMesh(previewMesh_);
-    previewMesh_=CreateMesh(*mesh);
+    previewMesh_=PlaceSkin(LoadSkin(mesh->skin->source,mesh->skin->influences),mesh->indices);
     if (!previewMesh_.indexCount) {previewFailed_=true;return nullptr;}
+    previewBoxes_=JointBoxes(*mesh->skin);
     previewRevision_=asset.revision;
   }
-  if (!DispatchSkin(previewMesh_,*mesh->skin,palette)) return nullptr;
+  if (!Bend(previewMesh_,*mesh->skin,previewBoxes_,palette) || !BendAll()) return nullptr;
   auto* cmd=SDL_AcquireGPUCommandBuffer(device_);
   if (!cmd) return nullptr;
   SDL_GPUColorTargetInfo color{};
@@ -76,7 +77,7 @@ SDL_GPUTexture* Gpu::PosePreview(int frame,const ModelAsset& asset,const std::ve
   SDL_BindGPUIndexBuffer(pass,&ib,SDL_GPU_INDEXELEMENTSIZE_32BIT);
   struct Params {glm::mat4 vp,normal;glm::vec4 tint;} params{vp,normal,tint};
   SDL_PushGPUVertexUniformData(cmd,0,&params,sizeof(params));
-  SDL_DrawGPUIndexedPrimitives(pass,previewMesh_.indexCount,1,0,0,0);
+  SDL_DrawGPUIndexedPrimitives(pass,previewMesh_.indexCount,1,previewMesh_.pageFirst,0,0);
   SDL_EndGPURenderPass(pass);
   if (!SDL_SubmitGPUCommandBuffer(cmd)) {uploadFailed_=true;return nullptr;}
   previewFrame_=frame;

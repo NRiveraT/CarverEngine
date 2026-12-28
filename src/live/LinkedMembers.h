@@ -35,10 +35,10 @@ struct LinkedMembers {
     for (auto it=old.begin();it!=old.end();++it) {
       const auto& key=it.key();
       if (!current.contains(key) || !copy.contains(key) || current.at(key)==*it) continue;
-      if (key=="id" || key=="name" || key=="bindings" || key=="layer" || key=="attach" ||
+      if (key=="id" || key=="order" || key=="name" || key=="bindings" || key=="layer" || key=="attach" ||
           key=="from" || key=="to" || key=="fromAttach" || key=="toAttach" || key=="booleanScope" ||
           key=="cutBevels" || key=="wallPaths" || key=="position" || key=="rotationDeg" || key=="pos" ||
-          key=="yawDeg" || key=="up" || key=="asset" || key=="model" || key=="modelId" ||
+          key=="yawDeg" || key=="turnDeg" || key=="up" || key=="asset" || key=="model" || key=="modelId" ||
           (depth==0 && key=="overrides") || key=="playback") continue;
       auto& dst=copy.at(key);
       const auto& value=current.at(key);
@@ -208,6 +208,7 @@ struct LinkedMembers {
     SyncList(before.lights,scene.lights,K::Light,links,remaining,conflicts);
     SyncList(before.render.fogZones,scene.render.fogZones,K::Fog,links,remaining,conflicts);
     SyncList(before.render.reflectionProbes,scene.render.reflectionProbes,K::Reflection,links,remaining,conflicts);
+    SyncList(before.render.water.bodies,scene.render.water.bodies,K::Water,links,remaining,conflicts);
     // Debit each resolved child. Its own children may expand again when
     // the original source changes, even if they were untouched at entry.
     CarverBudget budget;

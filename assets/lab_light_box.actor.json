@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "name": "Lab light box",
+ "kind": "Object",
+ "category": "Character lab",
+ "components": [
+  {
+   "type": "MeshPart",
+   "componentId": 771000297,
+   "name": "Box",
+   "shape": "Box",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "albedo": {
+    "rgb": [
+     0.72,
+     0.5,
+     0.26
+    ]
+   },
+   "mobility": "Movable",
+   "collisionBox": true,
+   "simulatePhysics": true,
+   "massKg": 8,
+   "friction": 0.5
+  }
+ ]
+}

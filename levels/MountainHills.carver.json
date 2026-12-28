@@ -1,0 +1,164 @@
+{
+ "background": "Empty",
+ "chambers": [],
+ "exterior": {
+  "baseHeight": 0.0,
+  "meshRadius": 25.0,
+  "noiseAmp": 1.5,
+  "noiseFreq": 0.029999999329447746,
+  "rockThickness": 6.0,
+  "slopeDeg": 40.0,
+  "useBaseHeight": false
+ },
+ "nextId": 2,
+ "orderedShapes": true,
+ "params": {
+  "blend": 0.5,
+  "domeClearance": 0.5,
+  "floorFillet": 0.4000000059604645,
+  "floorNoise": 0.10000000149011612,
+  "materialTransition": 0.75,
+  "mesher": "SurfaceNets",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.11999999731779099,
+  "noiseOctaves": 3,
+  "seed": 1234,
+  "simplify": true,
+  "simplifyError": 0.5,
+  "simplifyRegularize": "Full",
+  "voxelSize": 1.0
+ },
+ "passages": [],
+ "sculpt": {
+  "blocks": [],
+  "enabled": true,
+  "grids": [],
+  "spacing": 0.0
+ },
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.5,
+   "closedPath": true,
+   "cut": {
+    "inherit": true,
+    "material": "",
+    "scope": "Everything",
+    "target": 0
+   },
+   "floorCut": true,
+   "id": 1,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Carve",
+   "name": "Soft hills 1",
+   "order": 1,
+   "pathPoints": [
+    [
+     -256.0,
+     0.0,
+     -256.0
+    ],
+    [
+     256.0,
+     0.0,
+     -256.0
+    ],
+    [
+     256.0,
+     0.0,
+     256.0
+    ],
+    [
+     -256.0,
+     0.0,
+     256.0
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sculpt": {
+    "blocks": [],
+    "enabled": true,
+    "grids": [],
+    "spacing": 0.0
+   },
+   "terrain": {
+    "depth": 6.0,
+    "domainLocked": false,
+    "domainOrigin": [
+     0.0,
+     0.0
+    ],
+    "domainRotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "domainScale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "join": 0.0,
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": true,
+     "erosion": 0.4000000059604645,
+     "fracture": 0.6499999761581421,
+     "height": 72.0,
+     "land": "levels/MountainHills.land",
+     "plan": "# Soft hills: old, round and green. x runs right, y runs down, then the height. All in metres.\nsize 512\npoints 512\nseed 21\nedge 18\n\nround 1\nrain .45\ncrumble .3\nsettle .5\npatchy .6\nlayers 0\n\n# the northern hills and their spurs\ncrest 74 164 26  124 132 40  176 150 58  222 122 46  282 136 72  338 116 52  392 142 44  440 128 24\ncrest 176 150 58  164 200 40  180 236 24\ncrest 282 136 72  300 184 46  288 224 24\ncrest 392 142 44  400 192 28\ncrest 222 122 46  214 76 24\ncrest 338 116 52  350 70 26\n# the southern hills and their spurs\ncrest 92 336 24  142 362 46  196 342 54  250 370 66  312 350 48  362 378 56  424 362 28\ncrest 250 370 66  240 414 38  252 448 20\ncrest 362 378 56  380 424 30\ncrest 142 362 46  126 408 26\ncrest 196 342 54  208 310 30\n\nriver 500 262 1  440 254 2  380 276 3  310 262 5  240 284 7  170 270 9  104 262 12\nflat 330 256 6 10\n",
+     "ridge": 0.6499999761581421,
+     "scale": 6.0,
+     "scree": "Mountain scree",
+     "seed": 17,
+     "strata": 0.800000011920929,
+     "turf": "Mountain grass"
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4
+}

@@ -1,5 +1,7 @@
 #include "CarverEditor.h"
 
+#include <carver/LandShape.h>
+#include <carver/LandmassResize.h>
 #include <live/LiveEditor.h>
 #include <live/Inspector.h>
 #include <im3d.h>
@@ -99,6 +101,25 @@ bool CarverEditor::PickPathPoint(App& app)
   return true;
 }
 
+// Press a point of the selected tunnel and drag it at once, over the level plane it lies in.
+bool CarverEditor::PickPassagePoint(App& app)
+{
+  const auto* p = SelectedPassage();
+  if (!p || !app.CursorInView()) return false;
+  const auto hit = PickAt(app,true);
+  if (hit.pick != Pick::PassagePoint || hit.id != p->id) return false;
+  app.clickConsumed = true;
+  app.focusOwner = this;
+  ClearPoint();
+  passagePoint_ = hit.index;
+  auto& g = pointGesture_;
+  g.origin = p->points[hit.index].pos;
+  if (!OnPointPlane(app, g.origin.y, g.press)) return true;
+  g.passage = p->id;
+  g.direct = true;
+  return true;
+}
+
 void CarverEditor::UpdatePointDrag(App& app)
 {
   auto& g = pointGesture_;
@@ -106,9 +127,25 @@ void CarverEditor::UpdatePointDrag(App& app)
   if (!ImGui::IsMouseDown(0)) { g = {}; return; }
   app.clickConsumed = true;
   if (g.cancelled) return;
+  if (g.passage) {
+    auto* p = SelectedPassage();
+    if (!p || p->id != g.passage || passagePoint_ < 0 || passagePoint_ >= int(p->points.size())) { g.cancelled = true; return; }
+    auto& at = p->points[passagePoint_].pos;
+    glm::vec3 hit;
+    if (app.CurrentMode() != Mode::Edit) {
+      at = g.origin;
+      g.cancelled = true;
+    } else if (ImGui::IsMouseDragging(0, 1.f) && OnPointPlane(app, g.origin.y, hit)) {
+      auto delta = hit - g.press;
+      const float step = app.view.snapMove;
+      if (step > 0 && app.view.snap != ImGui::GetIO().KeyCtrl) delta = glm::round(delta / step) * step;
+      at = g.origin + glm::vec3(delta.x, 0, delta.z);
+    }
+    return;
+  }
   auto* s = SelectedShape();
   if (!s || s->id != g.drag.shape || pathPoint_ < 0 || multi_ || bevelMode_ || app.gameView || viewportCovered_ ||
-      app.CurrentMode() != Mode::Edit || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+      app.CurrentMode() != Mode::Edit) {
     if (auto* original = layout_.FindShape(g.drag.shape)) {
       const int restored = g.drag.Restore(*original);
       if (s == original) pathPoint_ = restored;
@@ -345,15 +382,37 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
   if (!s.sculpt.blocks.empty() && (initialPosition!=s.pos || initialRotation!=s.rotationDeg))
     cfg.LockDomain(initialPosition,initialRotation);
   ImGui::SeparatorText(land ? "Landmass" : "Surface Path");
+  if (land) {
+    if (LandShapeRow(app, s)) return;  // another land now: its rows come with the next picture
+    if (LandLookRow(app,s)) return;
+    auto size = MeasureLandmass(s).size;
+    bool changed = ImGui::DragFloat("Width (X)", &size.x, .05f, 0, 0, "%.3f m");
+    ImGui::SetItemTooltip("Local outline span. Drag or click to type. The center stays fixed.");
+    changed |= ImGui::DragFloat("Length (Z)", &size.z, .05f, 0, 0, "%.3f m");
+    ImGui::SetItemTooltip("Local outline span before base expansion, bevels and cuts.");
+    changed |= ImGui::DragFloat("Depth below origin", &size.y, .05f, TerrainField::minDepth, TerrainField::maxDepth, "%.3f m");
+    ImGui::SetItemTooltip("Keeps the top reference plane fixed. Use the upper handle in Resize (Q) to keep the base fixed.");
+    if (changed)
+      if (const auto error = ResizeLandmass(s, size)) {
+        if (precisionEditor_) precisionEditor_->status_ = error;
+        else ImGui::TextWrapped("%s", error);
+      }
+    // Plant presets can reveal a long list. Keep the size and the preset
+    // that just changed in a fixed place above it.
+    LandPlants(s);
+    ImGui::SeparatorText("Surface");
+  }
   ImGui::Checkbox("Fine detail (half voxel)", &cfg.refine);
   ImGui::SetItemTooltip("Sample this area at half the usual spacing. This costs more memory and build time.");
   if (cfg.refine) ImGui::TextDisabled("Requested spacing  %.3f m",layout_.params.voxelSize*.5f);
   if (!mesher_.Error().empty()) ImGui::TextWrapped("%s", mesher_.Error().c_str());
   if (land) {
-    Distance("Depth below origin", cfg.depth, .25f, 256);
     Distance("Base expansion", cfg.skirt, -64, 64);
     ImGui::SetItemTooltip("Positive values widen the base. Negative values create an overhang.");
-    Distance("Rim rounding", s.blend, 0, 16);
+    EdgesRow("Edges");
+    RockSetRows();
+    ImGui::SliderFloat("Blend with other land", &cfg.join, 0, 16, cfg.join > .0005f ? "%.2f m" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    ImGui::SetItemTooltip("How softly this land flows into the land it touches. The later one in the list decides.");
     // Edit displayed metres, keeping the erosion input in source units.
     auto dimension=[](const char* label,float& source,float lo,float hi,float factor) {
       float metres=source*factor;
@@ -362,9 +421,13 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
     };
     const auto scale=cfg.domainScale;
     auto& r=cfg.relief;
-    ImGui::Checkbox("Mountain relief",&r.enabled);
-    ImGui::SetItemTooltip("Raise a ridge inside this landmass. Paths and cave cuts use the same terrain.");
-    if (r.enabled) {
+    const bool solved=ShapeOf(cfg)==LandShape::Solved;
+    if (solved) MountainSection(app,s);
+    else {
+      ImGui::Checkbox("Mountain relief",&r.enabled);
+      ImGui::SetItemTooltip("Raise a ridge inside this landmass. Paths and cave cuts use the same terrain.");
+    }
+    if (r.enabled && !solved) {
       dimension("Peak height",r.height,.1f,256.f,scale.y);
       dimension("Rock scale",r.scale,1.f,512.f,std::sqrt(scale.x*scale.z));
       ImGui::SliderFloat("Ridge direction",&r.azimuth,-180.f,180.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
@@ -385,6 +448,7 @@ void CarverEditor::TerrainSection(App& app, Shape& s)
     ImGui::SetItemTooltip("Build a closed trail with its own underside. Turn off to reshape a landmass.");
     if (cfg.solidPath) {
       Distance("Tread depth", cfg.depth, .25f, 256);
+      EdgesRow("Edges");
       if (cfg.depth < 2.f * layout_.params.voxelSize)
         ImGui::TextWrapped("For a continuous surface, use a depth of at least %.2f m.", 2.f * layout_.params.voxelSize);
     } else {

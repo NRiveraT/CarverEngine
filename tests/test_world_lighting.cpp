@@ -22,8 +22,19 @@ using namespace cave::carver;
 #include <engine/scene/Content.h>
 #include <engine/scene/TextureDetail.h>
 
+// The clip that counts most in what a body shows.
+static std::string Loudest(const cave::JointPose& pose)
+{
+  std::string best;
+  float most=0;
+  if (!pose.mix.empty()) for (const auto& p:pose.mix[0].plays) if (p.weight>most) {most=p.weight;best=p.clip;}
+  return best;
+}
+
 TEST_CASE("Detail mip chains fit the material budget and evict invisible pages") {
-  DetailPool pool;
+  TexturePages maps;
+  for (int i=0;i<28;i++) maps.names.push_back(PageName(std::to_string(i),false));
+  DetailPool pool(maps);
   TextureDemand d;
   for (int i=0;i<22;i++) {
     d.Add(i,false,1);
@@ -131,8 +142,8 @@ TEST_CASE("Project conversion player mannequin board against a pinned level revi
   REQUIRE(model.Geometry());
   REQUIRE(model.Geometry()->skin);
   const auto& board=Boards().entries.at("320000000000000001");
-  REQUIRE(board.Matches(model));
-  REQUIRE(board.Valid(*model.Geometry()->skin));
+  REQUIRE(Fits(board,model));
+  REQUIRE(Problems(board,model.Geometry()->skin.get()).empty());
   const auto& rig=*model.Geometry()->skin;
   const auto* runClip=rig.FindClip("Run");
   REQUIRE(runClip);
@@ -177,7 +188,7 @@ TEST_CASE("Project conversion player mannequin board against a pinned level revi
       notified|=std::get<MeshPart>(logic.State().asset.components[index]).markerReached;
     }
     auto sample=EvaluatePose(model,std::get<MeshPart>(logic.State().asset.components[index]).pose);
-    CHECK((sample.blend>.5f?sample.blendClip:sample.clip)==(speed==0?"Idle":speed==movement->walk.speed?"Walk_F":"Run"));
+    CHECK(Loudest(sample)==(speed==0?"Idle":speed==movement->walk.speed?"Walk_F":"Run"));
     std::vector<glm::mat4> palette;
     REQUIRE(model.Geometry()->skin->Pose(sample,palette,sample.cursor));
     CHECK(notified);
@@ -210,21 +221,17 @@ TEST_CASE("Project conversion external animation round trip on a supplied manneq
   AnimBoard board;
   board.name="Locomotion";
   board.modelId=id;
-  board.output.clip="Idle";
-  board.output.blendClip="Run";
-  board.output.blend=.6f;
-  REQUIRE(board.Valid(rig));
+  board.smooth=0;
+  auto& ground=board.layers.emplace_back().states.emplace_back();
+  ground={"Ground",{{"Idle"},{"Walk_F",2},{"Run",5}},"speed"};
+  ground.steps=true;
+  REQUIRE(Problems(board,&rig).empty());
   REQUIRE(Boards().Save("123",board));
   AnimLibrary loaded;
-  REQUIRE(loaded.entries.at("123").output==board.output);
+  REQUIRE(inspect::Same(loaded.entries.at("123"),board));
   JointPose binding;
   binding.board="123";
-  CHECK(ResolveBoard(a.model,binding)==board.output);
-  board.locomotion=true; board.transition=0;
-  board.output.blendClip="Walk_F";
-  board.run="Run";
-  REQUIRE(board.Valid(rig));
-  REQUIRE(Boards().Save("123",board));
+  CHECK(BoardFor(a.model,binding));
   Scene level;
   level.models.push_back(a.model);
   auto player=MakeDefaultPlayer();
@@ -242,7 +249,7 @@ TEST_CASE("Project conversion external animation round trip on a supplied manneq
     context.groundSpeed=speed;
     logic.Step(player,.05f,context);
     auto sample=EvaluatePose(a.model,std::get<MeshPart>(logic.State().asset.components.back()).pose);
-    CHECK((sample.blend>.5f?sample.blendClip:sample.clip)==(speed==0?"Idle":speed==2?"Walk_F":"Run"));
+    CHECK(Loudest(sample)==(speed==0?"Idle":speed==2?"Walk_F":"Run"));
     std::vector<glm::mat4> bones;
     REQUIRE(rig.Pose(sample,bones,sample.cursor));
   }
@@ -253,23 +260,23 @@ TEST_CASE("Project conversion external animation round trip on a supplied manneq
   paused.Step(copy,.1f,context);
   CHECK(std::get<MeshPart>(paused.State().asset.components.back()).pose.cursor==0);
   CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.cursor>0);
-  board.states.push_back({"Air","Run"});
-  board.edges={{0,1,2,false,.5f,.1f},{1,0,2,true,.5f,0}};
-  REQUIRE(board.Valid(rig));
+  board.layers[0].states.push_back({"Air",{{"Run"}}});
+  board.layers[0].arrows={{"Ground","Air",{{"falling","yes"}},false,false,.1f},{"Air","Ground",{{"falling","no"}},false,false,0}};
+  REQUIRE(Problems(board,&rig).empty());
   REQUIRE(Boards().Save("123",board));
   context.falling=true;
   logic.Step(player,.05f,context);
   CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.state==1);
   logic.Step(player,.1f,context);
   auto air=EvaluatePose(a.model,std::get<MeshPart>(logic.State().asset.components.back()).pose);
-  CHECK(air.clip=="Run");
+  CHECK(Loudest(air)=="Run");
   context.falling=false;
   logic.Step(player,.05f,context);
   CHECK(std::get<MeshPart>(logic.State().asset.components.back()).pose.state==0);
-  board.edges[0].to=99;
-  CHECK_FALSE(board.Valid(rig));
+  board.layers[0].arrows[0].to="nowhere";
+  CHECK_FALSE(Problems(board,&rig).empty());
   binding.board="missing";
-  CHECK(ResolveBoard(a.model,binding)==binding);
+  CHECK_FALSE(BoardFor(a.model,binding));
   auto reimport=ConvertContent(folder/"Mannequin.gltf","Mannequin",1,id,false,progress);
   INFO(reimport.error);
   REQUIRE(reimport.error.empty());
@@ -719,6 +726,8 @@ TEST_CASE("Local Sponza GLB and linked glTF respect level residency")
     REQUIRE(ModelPlacementsFit(scene,nullptr,&box));
     scene.objects.push_back(box);
     CHECK_FALSE(ModelPlacementsFit(scene,nullptr,&box));
+    box.collides=false; // stops nobody, so there is nothing to expand
+    CHECK(ModelPlacementsFit(scene,nullptr,&box));
     std::printf("Sponza %zu bytes, %zu vertices, %zu indices, %zu textures, %zu alpha slots, %zu resident pages\n",
         a.bytes,a.vertices,a.indices,a.textures.size(),a.masked,pages->names.size());
   }
@@ -744,7 +753,7 @@ TEST_CASE("Mist follows Carver slopes, CSG cuts and static models within the box
   r.volumetricFog=true;
   r.screenSpaceFog=true;
   r.fogSteps=12; r.fogHistoryWeight=.75f;
-  r.normalizedFog=true; r.adaptiveFog=false; r.nearSunShadows=false;
+  r.normalizedFog=true; r.adaptiveFog=false;
   s.lights.emplace_back().fogScattering=.25f;
   s.lights.back().lightsFog=false;
   r.fogSunAnisotropy=.42f;
@@ -782,7 +791,6 @@ TEST_CASE("Mist follows Carver slopes, CSG cuts and static models within the box
   CHECK(copy.render.fogHistoryWeight==.75f);
   CHECK(copy.render.normalizedFog);
   CHECK_FALSE(copy.render.adaptiveFog);
-  CHECK_FALSE(copy.render.nearSunShadows);
   REQUIRE(copy.lights.size()==s.lights.size());
   CHECK_FALSE(copy.lights.back().lightsFog);
   CHECK(copy.lights.back().fogScattering==.25f);
@@ -1126,6 +1134,7 @@ TEST_CASE("The interior wall of a CSG through-cut faces the opening and records 
   scene.objects = {Box(1, BrushType::Additive, {}, {8,4,8}),
                    Box(2, BrushType::Subtractive, {}, {2,8,2})};
   scene.objects.back().albedo.rgb = {1,0,0};
+  scene.objects.back().cut.inherit = false;
   WorldLighting world(scene, {});
   SkyUpdate update;
   SkyVisibilityStats stats;
@@ -1336,6 +1345,7 @@ TEST_CASE("Shared material survives scene reload and shades cave, cuts and stand
   Scene s;
   s.objects = {Box(1,BrushType::Additive,{}, {6,2,6}),Box(2,BrushType::Subtractive,{}, {2,4,2}),
                Box(3,BrushType::Standalone,{10,1,0},{2,1,2})};
+  s.objects[1].cut.inherit=false;
   auto& m=s.materials.entries.emplace_back();
   m.baseColor.rgb={1,.5f,.25f};
   m.metallic=.5f;
@@ -1472,6 +1482,7 @@ TEST_CASE("Surfel density follows surface area and survives edits by owner")
                    Box(3, BrushType::Standalone, {10,1,0}, {2,1,2})};
   scene.objects.back().shape = PrimitiveShape::Plane;
   scene.objects[1].albedo.rgb = {1,0,0};
+  scene.objects[1].cut.inherit = false;
   auto first = WorldLighting(scene,chunks).GenerateSurfels(0.25f);
   REQUIRE(first);
   REQUIRE(first->batches.size() == 4);
@@ -2402,7 +2413,7 @@ TEST_CASE("Emission strength scales mapped and plain light without changing proj
   library.entries[0].emissionMap="glow.png";
   library.entries[1].emissionStrength=8.f;
   auto mapped=resolve().Evaluate(pages,{},glm::vec3(0,1,0));
-  CHECK(mapped.emission.z==doctest::Approx(8.f*128.f/255.f));
+  CHECK(mapped.emission.z==doctest::Approx(8.f*.21586f)); // sRGB 128
   CHECK(library.entries[0].emission.rgb==parent.emission.rgb);
   library.entries[1].emissionStrength=-1.f;
   CHECK(resolve().params.emission==glm::vec4(0,0,0,3));
@@ -2477,6 +2488,7 @@ TEST_CASE("Color grade and independent reflection probes survive scene serializa
   Scene s;
   s.render.grade.strength=.22f;
   s.render.grade.contrast=1.2f;
+  s.render.specularAA={false,.3f,.45f};
   s.render.screenReflections=true;
   s.render.autoReflections=false;
   ReflectionProbe probe;
@@ -2487,17 +2499,23 @@ TEST_CASE("Color grade and independent reflection probes survive scene serializa
   auto copy=json(s).get<Scene>();
   CHECK(copy.render.grade.strength==.22f);
   CHECK(copy.render.grade.contrast==1.2f);
+  CHECK_FALSE(copy.render.specularAA.enabled);
+  CHECK(copy.render.specularAA.variance==.3f);
+  CHECK(copy.render.specularAA.threshold==.45f);
   CHECK(copy.render.screenReflections);
   CHECK_FALSE(copy.render.autoReflections);
   REQUIRE(copy.render.reflectionProbes.size()==1);
   CHECK(copy.render.reflectionProbes[0].transform.rotationDeg.y==40);
   CHECK(copy.render.reflectionProbes[0].id==probe.id);
   auto legacy=json(s);
-  for(auto key:{"reflectionProbes","grade","autoReflections","screenReflections"}) legacy["render"].erase(key);
+  for(auto key:{"reflectionProbes","grade","specularAA","autoReflections","screenReflections"}) legacy["render"].erase(key);
   auto old=legacy.get<Scene>();
   CHECK(old.render.autoReflections);
   CHECK_FALSE(old.render.screenReflections);
   CHECK(old.render.grade.contrast==1.f);
+  CHECK(old.render.specularAA.enabled);
+  CHECK(old.render.specularAA.variance==.15f);
+  CHECK(old.render.specularAA.threshold==.2f);
 }
 
 TEST_CASE("Baked reflection fields retain manual priority, geometry distances and HDR sky") {
@@ -2899,6 +2917,7 @@ TEST_CASE("Viewport diagnostics persist a single selection and Lit clears it") {
   CHECK(std::string_view(DiagnosticFor(ViewMode::ReflectionPlacement)->category)=="Reflections");
   CHECK(DiagnosticFor(ViewMode::FogDepth)->fog==6);
   CHECK(DiagnosticFor(ViewMode::LightSamples)->light==4);
+  CHECK(DiagnosticFor(ViewMode::HeightFieldShadows)->light==10);
   CHECK(DiagnosticFor(ViewMode::ClusterLod)->geometry);
   const auto* adaptive=DiagnosticFor(ViewMode::AdaptiveDisplacement);
   REQUIRE(adaptive);

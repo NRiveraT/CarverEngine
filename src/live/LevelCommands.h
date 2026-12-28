@@ -1,8 +1,10 @@
 #pragma once
 #include "LevelHierarchy.h"
+#include "WaterResize.h"
 #include <carver/PrimitiveResize.h>
 #include <carver/PassageGeometry.h>
 #include <carver/Terrain.h>
+#include <carver/SharedCuts.h>
 #include <engine/scene/ModelUse.h>
 #include <engine/scene/FogFloor.h>
 #include <set>
@@ -19,13 +21,59 @@ struct LevelCommands {
   Scene& scene;
   carver::Layout& layout;
 
-  // A drag moves the selected operations of the source stack in their
-  // authored order. Non-brush slots and organization links never move.
-  bool Reorder(const OperationMove& move) {
-    const auto kind = move.source.kind;
-    if (kind != move.target.kind || !move.source || !move.target ||
-        move.source == move.target || move.moving.Has(move.target)) return false;
+  // Items of one kind that share a place. That is so in levels from before the one order, where the list decides.
+  bool SamePlace(LevelKey a,LevelKey b) {
+    if (a.kind!=b.kind) return false;
+    std::set<uint32_t> places;
+    LevelItems{scene,layout}.Visit([&](LevelKey k,const auto& x) {
+      if constexpr (requires {LevelItems::IsBrush(x);}) if ((k==a || k==b) && LevelItems::IsBrush(x)) places.insert(x.order);
+    });
+    return places.size()==1;
+  }
 
+  // Moves the dragged items, in their present order, right before or after the target. Everything solid counts, rock and
+  // buildings alike.
+  bool Reorder(const OperationMove& move) {
+    if (!move.source || !move.target || move.source==move.target || move.moving.Has(move.target)) return false;
+    if (SamePlace(move.source,move.target)) return ReorderList(move);
+    carver::SettleOrder(scene,layout);
+    struct Item { LevelKey key; uint32_t* order; bool editable; };
+    std::vector<Item> all,moving;
+    uint32_t place=0;
+    LevelItems{scene,layout}.Visit([&](LevelKey k,auto& x) {
+      if constexpr (requires {LevelItems::InOrder(x);}) {
+        if (!LevelItems::InOrder(x)) return;
+        bool editable=true;
+        if constexpr (requires {x.Editable();}) editable=x.Editable();
+        all.push_back({k,&x.order,editable});
+        if (k==move.target) place=x.order+(move.after ? 1:0);
+      }
+    });
+    if (!place) return false;
+    const auto ranks=[&] {
+      std::set<uint32_t> used;
+      for (const auto& i:all) used.insert(*i.order);
+      std::vector<size_t> out;
+      for (const auto& i:all) out.push_back(size_t(std::distance(used.begin(),used.find(*i.order))));
+      return out;
+    };
+    const auto before=ranks();
+    for (const auto& i:all) if (i.key==move.source || move.moving.Has(i.key)) {
+      if (!i.editable) return false;
+      moving.push_back(i);
+    }
+    if (std::none_of(moving.begin(),moving.end(),[&](const Item& i){return i.key==move.source;})) return false;
+    std::stable_sort(moving.begin(),moving.end(),[](const Item& a,const Item& b){return *a.order<*b.order;});
+    for (const auto& i:all) if (*i.order>=place) *i.order+=uint32_t(moving.size());
+    for (const auto& i:moving) *i.order=place++;
+    if (ranks()==before) return false;
+    carver::SortByOrder(scene,layout);
+    return true;
+  }
+
+  // The older way: the place in the list decides. Non-brush slots and organization links never move.
+  bool ReorderList(const OperationMove& move) {
+    const auto kind = move.source.kind;
     auto reorder = [&](auto& list) {
       std::vector<size_t> slots, picked, order;
       std::set<LevelKey> selected(move.moving.keys.begin(), move.moving.keys.end());
@@ -129,6 +177,16 @@ struct LevelCommands {
       while (used.contains(freeScope)) ++freeScope;
       scopes[id]=freeScope++;
     }
+    // Copies are placed now, so they come last. Among themselves they keep the order of their originals.
+    std::map<uint32_t,uint32_t> turns;
+    uint32_t last=0;
+    LevelItems{scene,layout}.Visit([&](LevelKey k,const auto& item) {
+      if constexpr (requires {item.order;}) {
+        last=std::max(last,item.order);
+        if (ids.contains(k) && item.order) turns[item.order]=0;
+      }
+    });
+    for (auto& [from,to]:turns) to=++last;
     auto clone=[&](auto& list,K kind) {
       const size_t count=list.size();
       for (size_t i=0;i<count;i++) {
@@ -137,6 +195,12 @@ struct LevelCommands {
         auto copy=list[i];
         copy.id=it->second.id;
         copy.name+=" copy";
+        if constexpr (requires {copy.order;}) {
+          if (copy.order) copy.order=turns.at(copy.order);
+          if (copy.cut.scope==CutScope::OneRock)
+            for (auto kind:{K::Shape,K::Chamber,K::Passage}) copy.cut.target=Remap(ids,{kind,copy.cut.target});
+          else if (copy.cut.scope==CutScope::OneBuilding) copy.cut.target=Remap(ids,{K::Object,copy.cut.target});
+        }
         if constexpr (requires {copy.bindings;})
           for (auto& binding:copy.bindings) binding.instance=Remap(ids,{K::Actor,binding.instance});
         if constexpr (requires {copy.cutBevels;}) {
@@ -163,9 +227,10 @@ struct LevelCommands {
     };
     clone(next.objects,K::Object);clone(next.actors,K::Actor);clone(next.lights,K::Light);
     clone(next.render.fogZones,K::Fog);clone(next.render.reflectionProbes,K::Reflection);
+    clone(next.render.water.bodies,K::Water);
     clone(cave.chambers,K::Chamber);clone(cave.passages,K::Passage);clone(cave.shapes,K::Shape);
     if (next.render.fogZones.size()>FogZone::limit || next.render.reflectionProbes.size()>ReflectionProbe::limit ||
-        next.actors.size()>ActorWorld::kMaxActors || next.lights.size()>256 || !ModelPlacementsFit(next)) return false;
+        next.lights.size()>256 || !ModelPlacementsFit(next)) return false;
     size_t forms=0,points=0;
     for (const auto& shape:cave.shapes) if (shape.IsTerrain()) {
       points+=shape.pathPoints.size();
@@ -211,6 +276,7 @@ struct LevelCommands {
     auto erase=[&](auto& list,K kind){std::erase_if(list,[&](auto& v){return removing({kind,v.id});});};
     erase(scene.objects,K::Object);erase(scene.lights,K::Light);erase(scene.actors,K::Actor);
     erase(scene.render.fogZones,K::Fog);erase(scene.render.reflectionProbes,K::Reflection);
+    erase(scene.render.water.bodies,K::Water);
     erase(layout.chambers,K::Chamber);erase(layout.passages,K::Passage);erase(layout.shapes,K::Shape);
     LevelHierarchy{scene}.Validate(layout);
     selection.keys.clear();
@@ -221,6 +287,7 @@ struct LevelCommands {
     LevelItems{scene,layout}.Visit([&](LevelKey key,const auto& v) {
       if (k!=key) return;
       if constexpr (requires {v.transform;}) t=v.transform;
+      else if constexpr (requires {v.waveHeight;}) {t.position=v.position;t.rotationDeg={0,v.turnDeg,0};}  // water lies flat
       else if constexpr (requires {v.position;}) {t.position=v.position;t.rotationDeg=v.rotationDeg;}
       else if constexpr (requires {v.attach;}) {
         carver::ShapeFrame f;
@@ -255,6 +322,12 @@ struct LevelCommands {
         t.scale=glm::max(t.scale*scale,glm::vec3(.01f));
         if constexpr (requires {v.density;}) t=FogTransform(t);
         else if (k.kind==K::Reflection) t.scale=glm::clamp(t.scale,glm::vec3(.1f),glm::vec3(20000));
+      } else if constexpr (requires {v.waveHeight;}) {
+        // Water stays level: of a turn it takes the part around the upright axis, of a scale the part along its sides.
+        const glm::vec2 sides(glm::length(resize(v.Axis(0))),glm::length(resize(v.Axis(1))));
+        v.position=move(v.position);
+        if (rotate) v.PointAlong(turn*v.Axis(0));
+        if (scaling && !v.Endless()) v.size=glm::clamp(v.size*sides,glm::vec2(minWaterSpan),glm::vec2(maxWaterSpan));
       } else if constexpr (requires {v.position;}) {
         v.position=move(v.position);
         if (rotate) v.rotationDeg=RotationDegFromMatrix(turn*RotationMatrix(v.rotationDeg));

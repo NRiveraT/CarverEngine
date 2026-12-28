@@ -1,3 +1,5 @@
+#include "air_read.hlsli"
+
 float4 ScreenFog(float2 pixel,float3 dir,float distanceM)
 {
   int stride=int(frame.fogVolume.w);
@@ -31,7 +33,8 @@ float4 ScreenFog(float2 pixel,float3 dir,float distanceM)
   return float4(mean*opacity,1-opacity);
 }
 
-float3 Fogged(float3 color,float3 dir,float distanceM,float2 pixel)
+// Only the fog of the level itself: the zones and the layer of World Settings.
+float3 LocalFog(float3 color,float3 dir,float distanceM,float2 pixel)
 {
   if (frame.fogVolume.y==6) return 0; // Sky has no raster shadow binding.
   float eye=frame.cameraPos.y;
@@ -57,4 +60,11 @@ float3 Fogged(float3 color,float3 dir,float distanceM,float2 pixel)
     color=ApplyFog(color,distanceM-reach,eye+dir.y*reach,endY,tail,h);
   }
   return color*fog.a+fog.rgb;
+}
+
+// What the eye gets of a colour that is this far away: first the air of the atmosphere, then the fog.
+float3 Fogged(float3 color,float3 dir,float distanceM,float2 pixel)
+{
+  [branch] if(frame.ground.w>0) color=ThroughAir(color,distanceM,pixel);
+  return LocalFog(color,dir,distanceM,pixel);
 }

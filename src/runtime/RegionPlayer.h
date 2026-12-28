@@ -3,7 +3,8 @@
 #include <carver/Layout.h>
 
 namespace cave {
-// Create this layer only for a standalone streamed session. The ordinary
-// editor owns the source layout and never needs a region sidecar.
+// Standalone Play builds the full saved layout in memory. Only explicit
+// streaming reads a region package. Editor Play keeps its editable source.
+std::unique_ptr<RuntimeTerrain> MakeLevelPlayer(carver::Layout&& layout);
 std::unique_ptr<RuntimeTerrain> MakeRegionPlayer(carver::Layout&& layout);
 }

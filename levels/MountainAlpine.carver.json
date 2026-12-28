@@ -1,0 +1,164 @@
+{
+ "background": "Empty",
+ "chambers": [],
+ "exterior": {
+  "baseHeight": 0.0,
+  "meshRadius": 25.0,
+  "noiseAmp": 1.5,
+  "noiseFreq": 0.029999999329447746,
+  "rockThickness": 6.0,
+  "slopeDeg": 40.0,
+  "useBaseHeight": false
+ },
+ "nextId": 2,
+ "orderedShapes": true,
+ "params": {
+  "blend": 0.5,
+  "domeClearance": 0.5,
+  "floorFillet": 0.4000000059604645,
+  "floorNoise": 0.10000000149011612,
+  "materialTransition": 0.75,
+  "mesher": "SurfaceNets",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.11999999731779099,
+  "noiseOctaves": 3,
+  "seed": 1234,
+  "simplify": true,
+  "simplifyError": 0.5,
+  "simplifyRegularize": "Full",
+  "voxelSize": 1.0
+ },
+ "passages": [],
+ "sculpt": {
+  "blocks": [],
+  "enabled": true,
+  "grids": [],
+  "spacing": 0.0
+ },
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.5,
+   "closedPath": true,
+   "cut": {
+    "inherit": true,
+    "material": "",
+    "scope": "Everything",
+    "target": 0
+   },
+   "floorCut": true,
+   "id": 1,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Carve",
+   "name": "Alpine massif 1",
+   "order": 1,
+   "pathPoints": [
+    [
+     -256.0,
+     0.0,
+     -256.0
+    ],
+    [
+     256.0,
+     0.0,
+     -256.0
+    ],
+    [
+     256.0,
+     0.0,
+     256.0
+    ],
+    [
+     -256.0,
+     0.0,
+     256.0
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sculpt": {
+    "blocks": [],
+    "enabled": true,
+    "grids": [],
+    "spacing": 0.0
+   },
+   "terrain": {
+    "depth": 6.0,
+    "domainLocked": false,
+    "domainOrigin": [
+     0.0,
+     0.0
+    ],
+    "domainRotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "domainScale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "join": 0.0,
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": true,
+     "erosion": 0.4000000059604645,
+     "fracture": 0.6499999761581421,
+     "height": 134.0,
+     "land": "levels/MountainAlpine.land",
+     "plan": "# Alpine massif. x runs right, y runs down, then the height. All in metres.\nsize 512\npoints 512\nseed 5\nedge 16\n\n# how the water and the rock behave\nrain .6\ncrumble 1\nsettle 1\npatchy 1.8\nlayers .7\nlayerheight 13\ntilt .35\n\n# the main crest from west to east, its highest point is 134 m\ncrest 100 190 52  130 180 70  165 168 96  200 184 104  236 176 134  276 188 112  318 176 120  356 194 86  398 186 62  440 200 28\n# spurs that branch off to the valley in the south\ncrest 100 190 52  88 236 40  98 292 50  90 346 38  112 398 46  160 412 50  212 404 62  262 416 48  318 408 64  372 418 44  430 408 18\ncrest 236 176 134  228 214 98  242 252 66  236 286 34\ncrest 318 176 120  332 222 82  326 262 50\ncrest 200 184 104  180 226 72  164 268 41\n# spurs to the north\ncrest 236 176 134  250 130 88  238 92 48\ncrest 165 168 96  150 122 60  132 88 30\ncrest 318 176 120  334 130 74  326 94 40\n# spurs of the lower crest in the south\ncrest 212 404 62  222 440 34\ncrest 318 408 64  332 444 32\n\n# the valley, from its mouth upward\nriver 500 330 1  430 338 3  370 326 6  310 342 9  250 330 12  190 344 15  136 330 20\n# a road to a flat place in the valley\nroad 5 470 320 3.5  420 328 5  370 312 8  325 317 10.5  285 312 12.5\nflat 285 312 12.5 13\n# a mountain path from there to the summit\nroad 3  280 300 12.5  264 312 17.1  238 317 18.6  224 316 18.6  208 312 19  196 304 20  187 298 22  176 292 28.5  166 285 35  152 272 40.9  140 264 47.8\nroad 3  140 264 47.8  152 248 57.1  164 240 64.8  188 204 83.8  180 200 88  196 192 95.6  220 208 110  228 196 115  220 184 122  240 176 133\n",
+     "ridge": 0.6499999761581421,
+     "scale": 6.0,
+     "scree": "Mountain scree",
+     "seed": 17,
+     "strata": 0.800000011920929,
+     "turf": "Mountain grass"
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4
+}

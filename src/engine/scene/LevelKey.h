@@ -4,8 +4,9 @@
 #include <compare>
 namespace cave {
 // Scene and Carver use independent counters. Never compare the integer alone.
-enum class LevelKind { None, Object, Light, Actor, Fog, Reflection, Shape, Chamber, Passage };
-BOOST_DESCRIBE_ENUM(LevelKind, None, Object, Light, Actor, Fog, Reflection, Shape, Chamber, Passage)
+// The kinds of Carver come last (App::EditorRockHidden). Files hold the names, not the numbers.
+enum class LevelKind { None, Object, Light, Actor, Fog, Reflection, Water, Shape, Chamber, Passage };
+BOOST_DESCRIBE_ENUM(LevelKind, None, Object, Light, Actor, Fog, Reflection, Water, Shape, Chamber, Passage)
 struct LevelKey {
   LevelKind kind=LevelKind::None;
   uint32_t id=0;

@@ -1,6 +1,5 @@
-// The viewport toolbar, in the style of Unreal's: a menu (camera, handles), the
-// view mode, the Show flags on the left; transform tools, snapping and camera
-// speed on the right. The settings (App::view) are kept in imgui.ini.
+// The card at the top right of the level: camera, view mode, what is shown and
+// snapping. The settings (App::view) are kept in imgui.ini.
 #include "LiveEditor.h"
 #include <carver_ui/CarverEditor.h>
 
@@ -78,10 +77,11 @@ void ShowItem(const char* label, bool* v, const char* tip = nullptr)
 }
 
 // A toolbar menu opens under its button (the last item), not at the mouse.
-bool BeginToolbarPopup(const char* id)
+bool BeginToolbarPopup(const char* id, float width = 0)
 {
   if (!ImGui::IsPopupOpen(id)) return false;
-  ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2.0f), ImGuiCond_Appearing);
+  ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + ImGui::GetFontSize() * 0.7f), ImGuiCond_Appearing);
+  if (width > 0) ImGui::SetNextWindowSize(ImVec2(width, 0));
   return ImGui::BeginPopup(id);
 }
 
@@ -122,11 +122,7 @@ void LiveEditor::PrecisionMenu(App& app)
 {
   auto& p=precision_;
   auto start=[&](PrecisionState::Tool tool) {
-    Arm(app,{});
-    carver_.bevelMode_=false;
-    carver_.painting=false;
-    carver_.sculpt_.active=false;
-    carver_.scatterPaint_=-1;
+    SetTool(app,EditTool::Select);
     p.tool=tool;
     p.count=0;
   };
@@ -168,7 +164,7 @@ void LiveEditor::PrecisionMenu(App& app)
     p.tool=PrecisionState::None;
     p.count=0;
   }
-  ImGui::TextDisabled("Use the magnet menu to snap to geometry.");
+  ImGui::TextDisabled("Snap to: corners, edges and faces, one menu up.");
 }
 
 void LiveEditor::ViewportToolbar(App& app)
@@ -180,14 +176,6 @@ void LiveEditor::ViewportToolbar(App& app)
     viewState_ = std::move(state);
   }
 
-  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking |
-                                 ImGuiWindowFlags_NoBackground;
-  const float pad = 6.0f;
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 3.0f));
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.08f, 0.08f, 0.08f, 0.82f));
-  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.6f));
   ViewportSettings& v = app.view;
   // Automated captures: --carver-debug menu:<show|viewmode|options|snap> opens one menu.
   auto debugOpen = [&](const char* name) {
@@ -197,63 +185,36 @@ void LiveEditor::ViewportToolbar(App& app)
   };
   ++frame_;
 
-  // Narrow viewport: labels give way to icons so the two groups don't overlap
-  // (widths from the last frame, measured with labels).
-  const bool compact = toolbarWidths_.x + toolbarWidths_.y + 3.0f * pad > viewRectPoints_.z;
-
-  // Left: menu, view mode, Show.
-  ImGui::SetNextWindowPos(ImVec2(viewRectPoints_.x + pad, viewRectPoints_.y + pad));
-  if (ImGui::Begin("##viewtools_left", nullptr, flags)) {
-    if (ui::IconButton(ICON_LC_MENU, "Viewport options")) ImGui::OpenPopup("##options");
-    debugOpen("options");
-    if (BeginToolbarPopup("##options")) {
-      ImGui::SeparatorText("Camera");
-      ImGui::SetNextItemWidth(160.0f);
-      ImGui::SliderFloat("Field of view", &app.scene.render.fovDeg, 30.0f, 120.0f, "%.0f\xc2\xb0");
-      ImGui::SetNextItemWidth(160.0f);
-      ImGui::SliderFloat("Fly speed", &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);
-      ImGui::SeparatorText("Handles");
-      ImGui::SetNextItemWidth(160.0f);
-      ImGui::SliderFloat("Handle size", &app.handleSize, 0.5f, 3.0f, "%.2fx");
-      ImGui::SetItemTooltip("Thickness of overlay lines, handle points and the gizmo");
-      ImGui::Checkbox("Gizmo in local axes (L)", &v.gizmoLocal);
-      const char* keys[] = {"Ctrl+B", "V", "Unbound"};
-      ImGui::SetNextItemWidth(160.f);
-      ImGui::Combo("Bevel shortcut", &v.bevelShortcut, keys, 3);
-      ImGui::EndPopup();
-    }
-    ImGui::SameLine();
-
+  const float unit = ImGui::GetFontSize(), edge = std::floor(unit * 0.9f);
+  const bool names = viewRectPoints_.z >= unit * 62.0f;  // a narrow view shows icons only
+  const auto button = [&](const char* name, const char* icon, const std::string& text, const char* tip, bool active = false) {
+    const std::string words = text + "  " ICON_LC_CHEVRON_DOWN;
+    const bool pressed = ui::BarButton({.name = name, .icon = names ? nullptr : icon, .text = names ? words.c_str() : nullptr, .tip = tip, .active = active});
+    return pressed;
+  };
+  if (ui::BeginCard("##viewcard", ImVec2(viewRectPoints_.x + viewRectPoints_.z - edge, viewRectPoints_.y + edge), ImVec2(1, 0))) {
     const char* views[]={"Perspective","Top","Front","Side"};
     auto& camera=app.camera;
-    char viewButton[72];
-    std::snprintf(viewButton,sizeof(viewButton),"%s " ICON_LC_CHEVRON_DOWN "##projection",
-      compact && !camera.Orthographic() ? "3D" : views[int(camera.projectionMode)]);
-    if (ui::IconButton(viewButton, "Change view or cut a section", camera.Orthographic())) ImGui::OpenPopup("##projection");
-    if (BeginToolbarPopup("##projection")) {
+    if (button("View", ICON_LC_VIDEO, views[int(camera.projectionMode)], "Camera: view from the top or a side, field of view, speed", camera.Orthographic()))
+      ImGui::OpenPopup("##options");
+    debugOpen("options");
+    if (BeginToolbarPopup("##options", unit * 20)) {
       int projection=int(camera.projectionMode);
-      ImGui::SetNextItemWidth(155.f);
-      if (ImGui::Combo("View",&projection,views,4)) app.SetCameraView(CameraView(projection));
+      if (ImGui::Combo(ui::Label("View from"),&projection,views,4)) app.SetCameraView(CameraView(projection));
       if (camera.Orthographic()) {
         ImGui::TextDisabled("Right-drag to pan. Scroll to zoom.");
         ImGui::Checkbox("Section",&camera.sectionEnabled);
         ImGui::SetItemTooltip("Hide surfaces in front of the cut plane.");
         if (camera.sectionEnabled) {
           const float limit=camera.farZ*.5f;
-          ImGui::SetNextItemWidth(155.f);
-          ImGui::DragFloat("Cut depth (m)",&camera.sectionOffset,.05f,-limit,limit,"%.3f",ImGuiSliderFlags_AlwaysClamp);
+          ImGui::DragFloat(ui::Label("Cut depth (m)"),&camera.sectionOffset,.05f,-limit,limit,"%.3f",ImGuiSliderFlags_AlwaysClamp);
           ImGui::SetItemTooltip("Positive values move the cut farther into the scene.");
           if (ImGui::SmallButton("Center cut")) camera.sectionOffset=0;
         }
       }
-      ImGui::EndPopup();
-    }
-    ImGui::SameLine();
-    if (ui::IconButton(compact ? ICON_LC_GRID_3X3 "##precisionButton" : ICON_LC_GRID_3X3 " Precision##precisionButton",
-                       "Workplanes and measurement", precision_.plane!=0 || precision_.tool!=PrecisionState::None))
-      ImGui::OpenPopup("##precision");
-    if (BeginToolbarPopup("##precision")) {
-      PrecisionMenu(app);
+      ImGui::SliderFloat(ui::Label("Field of view"), &app.scene.render.fovDeg, 30.0f, 120.0f, "%.0f\xc2\xb0");
+      ImGui::SliderFloat(ui::Label("Fly speed"), &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);
+      ImGui::SetItemTooltip("The mouse wheel changes it while you fly. Shift is faster.");
       ImGui::EndPopup();
     }
     ImGui::SameLine();
@@ -265,9 +226,7 @@ void LiveEditor::ViewportToolbar(App& app)
       return ModeName(m);
     };
     char label[96];
-    if (compact) std::snprintf(label, sizeof(label), "%s" ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode));
-    else std::snprintf(label, sizeof(label), "%s %s " ICON_LC_CHEVRON_DOWN "##mode", ModeIcon(v.mode), viewTitle(v.mode));
-    if (ui::IconButton(label, viewTitle(v.mode))) ImGui::OpenPopup("##viewmode");
+    if (button("Shading", ModeIcon(v.mode), viewTitle(v.mode), "How the level is drawn: lit, unlit, wireframe, checks", v.mode != ViewMode::Lit)) ImGui::OpenPopup("##viewmode");
     debugOpen("viewmode");
     if (BeginToolbarPopup("##viewmode")) {
       auto item=[&](ViewMode m) {
@@ -311,9 +270,7 @@ void LiveEditor::ViewportToolbar(App& app)
     }
     ImGui::SameLine();
 
-    if (ui::IconButton(compact ? ICON_LC_EYE ICON_LC_CHEVRON_DOWN "##showb" : ICON_LC_EYE " Show " ICON_LC_CHEVRON_DOWN "##showb",
-                       "Show: what the viewport draws"))
-      ImGui::OpenPopup("##show");
+    if (button("Show", ICON_LC_EYE, "Show", "Which helpers are drawn over the level")) ImGui::OpenPopup("##show");
     debugOpen("show");
     if (BeginToolbarPopup("##show")) {
       ViewportShow& s = v.show;
@@ -326,8 +283,9 @@ void LiveEditor::ViewportToolbar(App& app)
       ShowItem("Light ranges", &s.lightRanges, "Every light's range (the selected light's is always drawn)");
       ShowItem("Player start", &s.playerStart);
       ShowItem("Collision", &s.collision, "What the player collides with, as lines");
+      ShowItem("Moves in the editor", &v.peopleMove, "People and other things with bones move here too, not only in Play");
       ImGui::SeparatorText("Cave layout");
-      ShowItem("Chambers", &s.chambers);
+      ShowItem("Cave rooms", &s.chambers);
       ShowItem("Passages", &s.passages);
       ShowItem("Wall paths", &s.wallPaths);
       ShowItem("Passage wall paths", &s.passageWalls);
@@ -341,89 +299,53 @@ void LiveEditor::ViewportToolbar(App& app)
       ShowItem("Bricks of the selected chunk", &s.bricks, "Select a chunk in Cave Stats");
       ImGui::EndPopup();
     }
-    if (!compact) toolbarWidths_.x = ImGui::GetWindowWidth();
-  }
-  ImGui::End();
-
-  // Right: transform tools, axes, snapping, camera speed.
-  ImGui::SetNextWindowPos(ImVec2(viewRectPoints_.x + viewRectPoints_.z - pad, viewRectPoints_.y + pad), ImGuiCond_Always,
-                          ImVec2(1.0f, 0.0f));
-  if (ImGui::Begin("##viewtools_right", nullptr, flags)) {
-    Im3d::GizmoMode& mode = Im3d::GetContext().m_gizmoMode;
-    if (ui::IconButton(ICON_LC_MOUSE_POINTER_2, "Select and resize faces (Q)", app.pointerMode && !carver_.bevelMode_)) {
-      carver_.bevelMode_ = false;
-      app.pointerMode = true;
-      Arm(app, {});
-    }
-    auto transformButton = [&](const char* icon, const char* label, Im3d::GizmoMode tool) {
-      ImGui::SameLine();
-      if (ui::IconButton(icon, label, !carver_.bevelMode_ && !app.pointerMode && mode == tool)) {
-        carver_.bevelMode_ = false;
-        app.pointerMode = false;
-        mode = tool;
-        Arm(app, {});
-      }
-    };
-    transformButton(ICON_LC_MOVE, "Move (W)", Im3d::GizmoMode_Translation);
-    transformButton(ICON_LC_ROTATE_CW, "Rotate (E)", Im3d::GizmoMode_Rotation);
-    transformButton(ICON_LC_SCALE_3D, "Scale (R)", Im3d::GizmoMode_Scale);
     ImGui::SameLine();
-    ImGui::BeginDisabled(!CanBevel(app));
-    const char* bevelHint = v.bevelShortcut == 0 ? "Bevel edges and corners (Ctrl+B)" :
-                            v.bevelShortcut == 1 ? "Bevel edges and corners (V)" : "Bevel edges and corners";
-    if (ui::IconButton(ICON_LC_SPLINE "##bevel", bevelHint, carver_.bevelMode_)) ToggleBevel(app);
-    ImGui::EndDisabled();
-    ImGui::SameLine(0.0f, 10.0f);
-    if (ui::IconButton(v.gizmoLocal ? ICON_LC_BOX : ICON_LC_GLOBE, v.gizmoLocal ? "Local axes (L)" : "World axes (L)"))
-      v.gizmoLocal = !v.gizmoLocal;
-    ImGui::SameLine(0.0f, 10.0f);
-    ui::IconToggle(ICON_LC_MAGNET, "Snap (Ctrl inverts while held)", &v.snap);
-    ImGui::SameLine(0.0f, 1.0f);
-    char label[64];
+    const float top = ImGui::GetCursorPosY();
+    ui::BarDivider();
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(top);
     const char* targets[]={"Grid","Vertex","Edge","Midpoint","Face center","Surface"};
-    if (compact) std::snprintf(label,sizeof(label),ICON_LC_CHEVRON_DOWN "##snapb");
-    else if (precision_.target==PrecisionState::Grid)
-      std::snprintf(label,sizeof(label),"%g " ICON_LC_CHEVRON_DOWN "##snapb",v.snapMove);
-    else std::snprintf(label,sizeof(label),"%s " ICON_LC_CHEVRON_DOWN "##snapb",targets[precision_.target]);
-    if (ui::IconButton(label, "Snap target and steps")) ImGui::OpenPopup("##snap");
+    if (ui::BarButton({.name = "Snap", .icon = ICON_LC_MAGNET, .tip = v.snap ? "Snapping is on. Hold Ctrl to move freely." : "Snapping is off. Hold Ctrl to snap.", .active = v.snap}))
+      v.snap = !v.snap;
+    ImGui::SameLine();
+    if (precision_.target == PrecisionState::Grid) std::snprintf(label, sizeof(label), "%g m  " ICON_LC_CHEVRON_DOWN, v.snapMove);
+    else std::snprintf(label, sizeof(label), "%s  " ICON_LC_CHEVRON_DOWN, targets[precision_.target]);
+    if (ui::BarButton({.name = "Snap settings", .text = label, .tip = "Steps, snapping to corners and edges, workplanes, measuring", .active = precision_.plane != 0}))
+      ImGui::OpenPopup("##snap");
     debugOpen("snap");
-    if (BeginToolbarPopup("##snap")) {
-      ImGui::SetNextItemWidth(150.f);
-      if (ImGui::Combo("Snap to",&precision_.target,targets,int(std::size(targets)))) v.snap=true;
+    if (BeginToolbarPopup("##snap", unit * 20)) {
+      if (ImGui::Combo(ui::Label("Snap to"),&precision_.target,targets,int(std::size(targets)))) v.snap=true;
       ImGui::SetItemTooltip("Snap to the visible face under the cursor. Hold Ctrl to invert snapping.");
       ImGui::TextDisabled("Geometry takes priority over the workplane.");
       ImGui::SeparatorText("Steps");
-      ImGui::SetNextItemWidth(120.0f);
-      ImGui::DragFloat("Move (m)", &v.snapMove, 0.01f, 0.01f, 10.0f, "%.2f");
-      ImGui::SetNextItemWidth(120.0f);
-      ImGui::DragFloat("Rotate (\xc2\xb0)", &v.snapRotateDeg, 0.5f, 1.0f, 90.0f, "%.0f");
-      ImGui::SetNextItemWidth(120.0f);
-      ImGui::DragFloat("Scale", &v.snapScale, 0.01f, 0.01f, 5.0f, "%.2f");
-      for (float s : {0.1f, 0.25f, 0.5f, 1.0f}) {
-        std::snprintf(label, sizeof(label), "%g m", s);
-        if (ImGui::Button(label)) v.snapMove = s;
-        ImGui::SameLine();
+      for (float step : {0.1f, 0.25f, 0.5f, 1.0f}) {
+        std::snprintf(label, sizeof(label), "%g m", step);
+        if (step != 0.1f) ImGui::SameLine();
+        if (ImGui::Button(label)) v.snapMove = step;
       }
-      ImGui::NewLine();
-      ImGui::EndPopup();
-    }
-    ImGui::SameLine(0.0f, 10.0f);
-    std::snprintf(label, sizeof(label), compact ? ICON_LC_VIDEO "##speedb" : ICON_LC_VIDEO " %.1f##speedb", v.flySpeed);
-    if (ui::IconButton(label, "Scroll while flying to change speed. Hold Shift to fly faster.")) ImGui::OpenPopup("##speed");
-    if (BeginToolbarPopup("##speed")) {
-      ImGui::SetNextItemWidth(160.0f);
-      ImGui::SliderFloat("##flyspeed", &v.flySpeed, 0.5f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic);
+      ImGui::DragFloat(ui::Label("Move (m)"), &v.snapMove, 0.01f, 0.01f, 10.0f, "%.2f");
+      ImGui::DragFloat(ui::Label("Turn (\xc2\xb0)"), &v.snapRotateDeg, 0.5f, 1.0f, 90.0f, "%.0f");
+      ImGui::DragFloat(ui::Label("Scale"), &v.snapScale, 0.01f, 0.01f, 5.0f, "%.2f");
+      ImGui::SeparatorText("Handles");
+      ImGui::Checkbox("Along the thing's own axes (L)", &v.gizmoLocal);
+      ImGui::SliderFloat(ui::Label("Handle size"), &app.handleSize, 0.5f, 3.0f, "%.2fx");
+      ImGui::SetItemTooltip("Thickness of overlay lines, handle points and the gizmo");
+      const char* keys[] = {"Ctrl+B", "V", "Unbound"};
+      ImGui::Combo(ui::Label("Bevel shortcut"), &v.bevelShortcut, keys, 3);
+      ImGui::Separator();
+      if (ImGui::BeginMenu("Workplane and measuring")) {
+        PrecisionMenu(app);
+        ImGui::EndMenu();
+      }
       ImGui::EndPopup();
     }
     v.snapMove = std::max(v.snapMove, 0.01f);
     v.snapScale = std::max(v.snapScale, 0.01f);
     v.snapRotateDeg = std::max(v.snapRotateDeg, 1.0f);
-    if (!compact) toolbarWidths_.y = ImGui::GetWindowWidth();
+    cardRight_ = ImGui::GetWindowWidth() + edge;
+    toolbarHeight_ = ImGui::GetWindowHeight() + edge;
   }
-  toolbarHeight_ = ImGui::GetFrameHeight() + pad;
-  ImGui::End();
-  ImGui::PopStyleColor(2);
-  ImGui::PopStyleVar(2);
+  ui::EndCard();
 }
 
 }  // namespace cave

@@ -2,6 +2,7 @@
 #include "Shapes.h"
 #include <carver/Spline.h>
 
+#include <carver/SolidMesh.h>
 #include <carver/Surface.h>
 
 #include <glm/gtx/euler_angles.hpp>
@@ -215,6 +216,7 @@ std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& p
     out.push_back({p.kind, p.op, std::max(p.smooth, 0.0f), glm::transpose(RotationFromEulerDeg(p.rotationDeg)), p.pos, p.size,
                    std::max(p.rounding, 0.0f), {}, {}});
     auto& entry=out.back();
+    entry.mesh=p.mesh;
     const auto scale=PrimitiveStretch(p);
     if (scale!=glm::vec3(1)) {
       entry.stretched=true;
@@ -237,7 +239,7 @@ std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& p
       const auto mask = segments == 1 || cylinder ? glm::vec3(0) : BoxFeature(i);
       compiled.cuts.push_back({mask,begin,uint16_t(compiled.bevelPlanes.size())});
     }
-    if (p.rounding <= 0 && out.back().cuts.empty())
+    if (p.rounding <= 0 && !p.mesh && out.back().cuts.empty())
       out.back().top = TopPlane{{0,1,0},half.y*scale.y}.Transformed(PrimitiveFrame(p));
   }
   // A sculpt gesture can leave thousands of ordered stamps. For a group
@@ -257,9 +259,32 @@ std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& p
   return out;
 }
 
+FieldFloor FloorOf(const std::vector<CompiledPrimitive>& prims)
+{
+  // Exact distances have scale 1. An ellipsoid counts in units of its shortest axis, a stretched primitive at least as
+  // the largest single axis of its box. Joining adds a bulge: after n joins at most blend * sunk, which stays below 1.
+  FieldFloor floor;
+  float blend=0, sunk=0;
+  bool first=true;
+  for (const auto& c:prims) {
+    if (c.kind==PrimitiveKind::Ellipsoid) {
+      const auto size=glm::max(c.size,glm::vec3(.05f));
+      floor.scale=std::min(floor.scale,std::min({size.x,size.y,size.z})/std::max({size.x,size.y,size.z}));
+    }
+    if (c.stretched) floor.scale=std::min(floor.scale,.577f);
+    if (c.op!=CombineOp::Union) continue;
+    if (!first) sunk+=(1-sunk)*(1-sunk)*.25f;
+    first=false;
+    blend=std::max(blend,c.smooth);
+  }
+  floor.slack=blend*sunk;
+  return floor;
+}
+
 static inline float PrimitiveDistance(const CompiledPrimitive& c,glm::vec3 point,bool stretched,
                                       glm::vec3 stretch,glm::vec3 half,float distanceScale)
 {
+  if (c.mesh) return c.mesh->Distance(point);
   auto q=stretched ? point/stretch : point;
   float pd;
   const bool flatCylinder=stretched && c.kind==PrimitiveKind::Cylinder && c.top.Valid();
@@ -391,6 +416,7 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
   h = FnvOf(s.mode, h);
   h = FnvOf(s.floorCut, h);
   h = FnvOf(s.blend, h);
+  if (s.exact) h = FnvOf(s.exact, h);
   if (s.LayerStrength() != 1.f) h = FnvOf(s.LayerStrength(), h);
   h = FnvOf(s.pathRadius, h);
   h = FnvOf(s.closedPath, h);
@@ -417,6 +443,7 @@ uint64_t ShapeKey(const Shape& s, const ShapeFrame& frame)
     const auto stretch=PrimitiveStretch(p);
     if (stretch!=glm::vec3(1)) h=FnvOf(stretch,h);
     h = FnvOf(p.rounding, h);
+    if (p.mesh) h = FnvOf(p.mesh->Key(), h);
     if (!p.relax.empty()) {
       h = FnvOf(uint32_t(p.relax.size()), h);
       h = Fnv(p.relax.data(), p.relax.size()*sizeof(uint32_t), h);
@@ -535,6 +562,7 @@ Shape MakeShapePreset(ShapePreset preset)
 {
   Shape s;
   s.name = ShapePresetName(preset);
+  s.exact = true;
   auto prim = [](PrimitiveKind k, glm::vec3 pos, glm::vec3 size, CombineOp op = CombineOp::Union, float smooth = 0.3f) {
     Primitive p;
     p.kind = k;
@@ -548,11 +576,13 @@ Shape MakeShapePreset(ShapePreset preset)
   case ShapePreset::Landmass:
     s.terrain.kind = TerrainKind::Landmass;
     s.terrain.depth = 16; // room for a default chamber plus cover
+    s.blend = kNewEdges;
     s.closedPath = true;
     s.pathPoints = {{-10,0,-10}, {10,0,-10}, {10,0,10}, {-10,0,10}};
     return s;
   case ShapePreset::SurfacePath:
     s.terrain.kind = TerrainKind::SurfacePath;
+    s.blend = kNewEdges;
     s.pathPoints = {{0,0,-5}, {0,0,0}, {0,0,5}};
     return s;
   case ShapePreset::Skylight:  // up the surface normal, from 1 m inside to well past the ground

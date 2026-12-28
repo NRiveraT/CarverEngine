@@ -98,7 +98,8 @@ std::vector<CheckIssue> CheckWorld(const Scene& scene,const Layout& layout,
   };
   constexpr auto error=Severity::Error, warning=Severity::Warning;
   size_t items=scene.objects.size()+scene.actors.size()+scene.lights.size()+scene.render.fogZones.size()+
-               scene.render.reflectionProbes.size()+layout.shapes.size()+layout.chambers.size()+layout.passages.size();
+               scene.render.reflectionProbes.size()+scene.render.water.bodies.size()+layout.shapes.size()+layout.chambers.size()+
+               layout.passages.size();
   if (items>65536 || scene.organization.size()>4096) {
     report(error,"World check exceeded the item or link limit.",spawn);
     return issues;
@@ -115,6 +116,7 @@ std::vector<CheckIssue> CheckWorld(const Scene& scene,const Layout& layout,
   for (const auto& x:scene.actors) add(K::Actor,x.id,x.transform.position);
   for (const auto& x:scene.render.reflectionProbes) add(K::Reflection,x.id,x.transform.position);
   for (const auto& x:scene.render.fogZones) add(K::Fog,x.id,x.transform.position);
+  for (const auto& x:scene.render.water.bodies) add(K::Water,x.id,x.position);
   for (const auto& x:layout.chambers) add(K::Chamber,x.id,x.pos);
   for (const auto& x:layout.passages) add(K::Passage,x.id,x.points.empty()?spawn:x.points.front().pos);
   for (const auto& x:layout.shapes) {
@@ -178,11 +180,15 @@ std::vector<CheckIssue> CheckWorld(const Scene& scene,const Layout& layout,
     for (const auto& slot:o.overrides) checkMaterial(slot.material,p);
     if (o.brushType==BrushType::Standalone) { checkModel(o.model,p); continue; }
     if (o.brushType==BrushType::Additive) additive.insert(o.booleanScope);
-    else if (!additive.contains(o.booleanScope))
+    else if (!o.cut.Rock() && !additive.contains(o.booleanScope))
       report(warning,o.name+" has no earlier solid in its Boolean scope.",p);
-    if (geometry && scene.geometryError.empty() && !geometry->surfaces.contains(o.id))
+    const bool cutsRock=o.brushType==BrushType::Subtractive && o.cut.Rock();
+    if (geometry && scene.geometryError.empty() && !cutsRock && !geometry->surfaces.contains(o.id) && !geometry->Cuts(o.id))
       report(warning,o.name+" contributes no faces. Check its order and overlap.",p);
   }
+  for (const auto& c:layout.chambers) checkMaterial(c.cut.material,c.pos,c.id);
+  for (const auto& p:layout.passages) checkMaterial(p.cut.material,p.points.empty() ? spawn:p.points.front().pos,p.id);
+  for (const auto& s:layout.shapes) checkMaterial(s.cut.material,s.pos,s.id);
   for (const auto& s:layout.shapes) if (s.Active() && s.IsTerrain()) {
     checkMaterial(s.terrain.material,s.pos,s.id);
     if (s.terrain.kind!=TerrainKind::SurfacePath || !s.terrain.relative || !s.layer.support) continue;

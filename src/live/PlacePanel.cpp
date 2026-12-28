@@ -1,10 +1,12 @@
-// Adding things, three ways (Unreal's Place Actors panel, Blender's Shift+A
-// and its tool shelf): every tool layer lists its PlaceItems; picking one arms
-// App::placing and the owning layer places it on the next click in the view
+// Adding things, three ways: a tool of the card (ToolBar.cpp), Shift+A, or a
+// tile of the Place panel. What there is to place stands in EditTool.h; picking one
+// arms App::placing and the owning layer places it on every click in the view
 // (a ghost follows the cursor). Tiles can also be dragged into the view.
 #include "LiveEditor.h"
 
 #include <engine/scene/Picking.h>
+#include <carver/LandmassResize.h>
+#include <carver/LandLook.h>
 #include <carver_ui/CarverEditor.h>
 #include <engine/scene/ModelUse.h>
 #include <live/EditorUi.h>
@@ -15,24 +17,28 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 
 namespace cave {
 
 namespace {
 
-constexpr const char* kCategories[] = {"Cave", "Shapes", "Lights", "Primitives", "Actors"};
 constexpr const char* kPayload = "CAVE_PLACE";
-
-const char* CategoryIcon(const std::string& c)
-{
-  if (c == "Cave") return ICON_LC_MOUNTAIN;
-  if (c == "Shapes") return ICON_LC_SHAPES;
-  if (c == "Actors") return ICON_LC_GAMEPAD_2;
-  if (c == "Lights") return ICON_LC_LIGHTBULB;
-  return ICON_LC_BOX;
-}
+constexpr float kRoomSink = 0.2f;  // a room's floor lies a little above the ground
 
 Im3d::Vec3 I3(const glm::vec3& v) { return Im3d::Vec3(v.x, v.y, v.z); }
+
+void DrawBox(const glm::vec3& center, const glm::vec3& size, const glm::mat3& axes)
+{
+  const glm::mat4 place = glm::translate(glm::mat4(1), center) * glm::mat4(axes);
+  Im3d::PushColor(Im3d::Color(1, .85f, .3f, .9f));
+  Im3d::PushSize(Px(2.0f));
+  Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&place));
+  Im3d::DrawAlignedBox(I3(size * -0.5f), I3(size * 0.5f));
+  Im3d::PopMatrix();
+  Im3d::PopSize();
+  Im3d::PopColor();
+}
 
 bool Owns(const std::string& placing, const char* prefix) { return placing.rfind(prefix, 0) == 0; }
 
@@ -45,26 +51,53 @@ bool PlacementSurface(const App& app,glm::vec3 ro,glm::vec3 rd,float& t)
     if (!app.EditorHidden({LevelKind::Light,light.id}) &&
         RayHitsSphere(light.position,kLightPickRadius,ro,rd,distance)) t=std::min(t,distance);
   uint32_t id=0;
-  std::vector<std::pair<float,uint32_t>> hits;
+  std::vector<ObjectHit> hits;
   RaycastObjects(app.scene,ro,rd,distance,id,nullptr,&hits);
   for (const auto& hit:hits)
-    if (!app.EditorHidden({LevelKind::Object,hit.second})) t=std::min(t,hit.first);
+    if (!app.EditorHidden({LevelKind::Object,hit.solid})) t=std::min(t,hit.t);
   return t<1e30f;
+}
+
+int ActorPicture(const ActorAsset& actor)
+{
+  constexpr std::pair<const char*, int> pictures[] = {
+    {"Checkpoint", ui::kPicFlag}, {"Spring", ui::kPicSpring}, {"Goal", ui::kPicGate}, {"Danger", ui::kPicFire}, {"Enemy", ui::kPicSpikedBall}};
+  for (const auto& tag : actor.tags)
+    for (auto [name, picture] : pictures) if (tag == name) return picture;
+  return ui::kPicBox;
 }
 
 }  // namespace
 
-void LiveEditor::PlaceItems(App& app, std::vector<PlaceItem>& items)
+// Everything of the table (EditTool.h) that is listed by itself, with the actors and meshes this project has.
+std::vector<PlaceItem> LiveEditor::PlaceItems(const App& app)
 {
-  items.push_back({"scene.playerstart","Actors","Player start",ui::kPicCapsule,"Move the player spawn point"});
-  for (auto& a:app.actorAssets) if (a.kind==ActorKind::Object)
-    items.push_back({"scene.actor."+a.name,"Actors",a.name,ui::kPicBox,"Place an instance of "+a.name});
-  items.push_back({"scene.light.point", "Lights", "Point Light", ui::kPicPointLight, "A light shining all around"});
-  items.push_back({"scene.light.spot", "Lights", "Spot Light", ui::kPicSpotLight, "A light in a cone"});
-  items.push_back({"scene.box", "Primitives", "Box", ui::kPicBox, "A 1 m box"});
-  items.push_back({"scene.sphere", "Primitives", "Sphere", ui::kPicSphere, "A 1 m sphere"});
-  items.push_back({"scene.cylinder", "Primitives", "Cylinder", ui::kPicCylinder, "A 1 m cylinder"});
-  items.push_back({"scene.plane", "Primitives", "Plane", ui::kPicPlane, "A 1 m plane"});
+  std::vector<PlaceItem> items;
+  for (const ItemInfo& item : kItems) {
+    if (item.choiceOf) continue;
+    if (item.id == "scene.actor.") {
+      std::map<std::string, std::vector<const ActorAsset*>> groups;  // what comes with Carver before what was made here
+      for (const auto& a : app.actorAssets)
+        if (a.kind == ActorKind::Object) groups[a.category.empty() ? "\x7f" : a.category].push_back(&a);
+      for (const auto& [name, actors] : groups)
+        for (const auto* a : actors)
+          items.push_back({"scene.actor." + a->name, a->name, &item, item.tip, ActorPicture(*a), name == "\x7f" ? "Actors" : name});
+    } else if (item.id == "scene.model.") {
+      for (const auto& m : app.scene.models)
+        if (m.Geometry()) items.push_back({"scene.model." + m.name, m.name, &item, item.tip, item.pictogram, "Meshes in this level"});
+    } else items.push_back({std::string(item.id), item.label, &item});
+  }
+  return items;
+}
+
+// Whether the pointer says where the next thing goes. Over a card, or while a number is typed, it does not, and the
+// preview would stand at an odd place.
+bool LiveEditor::Aiming(const App& app) const
+{
+  if (app.placeNow || app.placeAtPixels.x >= 0 || layingFootprint_) return true;
+  if (dragging_) return app.CursorInView() && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+  const ImGuiIO& io = ImGui::GetIO();
+  return app.CursorInView() && !io.WantCaptureMouse && !io.WantTextInput;
 }
 
 // Arms (or disarms, when it is already armed) an item.
@@ -85,7 +118,7 @@ void LiveEditor::Arm(App& app, const std::string& id)
   app.placeAtPixels = glm::vec2(-1.0f);
 }
 
-static void MeshPlacement(int& meshPlacement_)
+void LiveEditor::MeshPlacement()
 {
   ImGui::SetNextItemWidth(-1);
   ImGui::Combo("##Mesh placement",&meshPlacement_,"Default (CSG shapes, static models)\0Static mesh\0Stationary mesh\0Movable mesh\0");
@@ -100,113 +133,122 @@ void LiveEditor::PlacementNumbers(App& app)
   const bool carverShape=carver_.ShapePresetFromId(app.placing,preset) && preset>=Preset::Box;
   const bool scene=Owns(app.placing,"scene.");
   if (!scene && !carverShape && app.placing!="cave.chamber") return;
-  const bool primitive=app.placing=="scene.box" || app.placing=="scene.sphere" ||
+  const bool room=app.placing=="scene.room";
+  const bool primitive=room || app.placing=="scene.box" || app.placing=="scene.sphere" ||
                        app.placing=="scene.cylinder" || app.placing=="scene.plane";
-  const bool dimensions=primitive || (carverShape && preset<Preset::Path);
+  const bool land=carverShape && preset==Preset::Landmass;
+  const bool dimensions=primitive || land || (carverShape && preset<Preset::Path);
+  const auto previewShape=[&] {
+    if (land) return carver::MakeLand(carver::LandLooks()[size_t(carver_.nextLandLook_)],{},carver_.layout_.params.voxelSize);
+    return carver::MakeShapePreset(preset);
+  };
   if (p.numericItem!=app.placing) {
     p.numericItem=app.placing;
     p.numeric=false;
-    p.dimensions=glm::vec3(1.f);
+    p.dimensions=room?room_.size:glm::vec3(1.f);
     if (carverShape && dimensions) {
-      const auto shape=carver::MakeShapePreset(preset);
-      if (!shape.primitives.empty()) p.dimensions=2.f*carver::PrimitiveExtent(shape.primitives.front());
+      const auto shape=previewShape();
+      if (land) p.dimensions=carver::MeasureLandmass(shape).size;
+      else if (!shape.primitives.empty()) p.dimensions=2.f*carver::PrimitiveExtent(shape.primitives.front());
     }
   }
   if (!ImGui::CollapsingHeader("Exact placement")) return;
-  ImGui::TextDisabled("%s",dimensions?"World center (m)":"World origin (m)");
+  ImGui::TextDisabled("%s",land?"Top center in world (m)":dimensions?"World center (m)":"World origin (m)");
   ImGui::SetNextItemWidth(-1);
   ImGui::InputFloat3("##place-position",&p.position.x,"%.3f");
   if (p.plane && ImGui::SmallButton("Use workplane origin")) p.position=p.origin;
   if (dimensions) {
-    ImGui::TextDisabled("Local size X, Y, Z (m)");
+    ImGui::TextDisabled("%s",land?"Width X, depth Y, length Z (m)":"Local size X, Y, Z (m)");
     ImGui::SetNextItemWidth(-1);
     ImGui::InputFloat3("##place-size",&p.dimensions.x,"%.3f");
     if (app.placing=="scene.plane") ImGui::SetItemTooltip("Y scales the thickness of a solid plane.");
   }
-  const bool valid=glm::all(glm::lessThanEqual(glm::abs(p.position),glm::vec3(100000.f))) &&
+  const char* landError=nullptr;
+  if (land) {
+    auto preview=previewShape();
+    preview.pos=p.position;
+    landError=carver::ResizeLandmass(preview,p.dimensions);
+  }
+  const bool valid=land ? !landError : glm::all(glm::lessThanEqual(glm::abs(p.position),glm::vec3(100000.f))) &&
     (!dimensions || (glm::all(glm::greaterThanEqual(p.dimensions,glm::vec3(carverShape?.1f:.01f))) &&
                      glm::all(glm::lessThanEqual(p.dimensions,glm::vec3(1000.f)))));
   ImGui::BeginDisabled(!valid || dragging_ || app.gameView || viewCovered_);
   if (ImGui::Button("Place at coordinates",ImVec2(-1,0))) {
     layingFootprint_=false;
     p.numeric=true;
+    afterPlacing_=app.placing;  // the tool stays on
     app.placeNow=true;
     app.placeAtPixels=glm::vec2(-1.f);
   }
   ImGui::EndDisabled();
-  if (!valid) ImGui::TextWrapped("Use positions within 100,000 m and sizes from %g to 1,000 m.",carverShape?.1:.01);
+  if (landError) ImGui::TextWrapped("%s",landError);
+  else if (!valid) ImGui::TextWrapped("Use positions within 100,000 m and sizes from %g to 1,000 m.",carverShape?.1:.01);
 }
 
 void LiveEditor::PlacePanel(App& app)
 {
-  if (!ImGui::Begin("Place")) {
+  if (!app.view.placeOpen) return;
+  if (!ui::BeginPanel("Place", &app.view.placeOpen)) {
     ImGui::End();
     return;
   }
-  MeshPlacement(meshPlacement_);
+  MeshPlacement();
   if (!app.placing.empty()) PlacementNumbers(app);
-  std::vector<PlaceItem> items;
-  app.Tools()->PlaceItems(app, items);
+  const std::vector<PlaceItem> items = PlaceItems(app);
   const ImGuiStyle& style = ImGui::GetStyle();
   const float tile = std::clamp(ImGui::GetFontSize() * 4.2f, 56.0f, 96.0f);
-  // Something armed elsewhere (palette, Shift+A) brings its tab forward.
-  std::string showCategory;
+  // Something armed elsewhere (tool card, Shift+A) brings its tab forward.
   if (app.placing != placePanelArmed_) {
-    for (const PlaceItem& it : items)
-      if (it.id == app.placing) showCategory = it.category;
+    if (!app.placing.empty()) placeTab_ = ToolForItem(app.placing);
     placePanelArmed_ = app.placing;
   }
-  if (!showCategory.empty()) placeCategory_ = showCategory;
-  // Categories: a segmented row (names when they fit, icons alone when narrow).
+  // The tools that place something, by their icons.
   const float avail = ImGui::GetContentRegionAvail().x;
-  constexpr int categoryCount=int(std::size(kCategories));
-  const float segment = (avail - style.ItemSpacing.x * (categoryCount-1)) / categoryCount;
-  float widest = 0.0f;
-  for (const char* category : kCategories) widest = std::max(widest, ImGui::CalcTextSize(category).x);
-  const bool iconsOnly = widest + ImGui::GetFontSize() * 1.8f + style.FramePadding.x * 2.0f > segment;
-  for (int i = 0; i < categoryCount; ++i) {
-    const char* category = kCategories[i];
-    char label[64];
-    if (iconsOnly) std::snprintf(label, sizeof(label), "%s##%s", CategoryIcon(category), category);
-    else std::snprintf(label, sizeof(label), "%s %s", CategoryIcon(category), category);
-    const bool on = placeCategory_ == category;
-    if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(ui::kAccent.x, ui::kAccent.y, ui::kAccent.z, 0.55f));
-    if (i > 0) ImGui::SameLine();
-    if (ImGui::Button(label, ImVec2(segment, 0.0f))) placeCategory_ = category;
-    if (on) ImGui::PopStyleColor();
-    if (iconsOnly) ImGui::SetItemTooltip("%s", category);
+  float x = 0;
+  for (const ToolInfo& info : kTools) {
+    if (!Places(info.tool)) continue;
+    const float width = ui::BarButtonWidth({.name = info.name, .icon = info.icon});
+    if (x > 0 && x + width <= avail) ImGui::SameLine(0, 0);
+    else x = 0;
+    x += width;
+    if (ui::BarButton({.name = info.name, .icon = info.icon, .tip = info.name, .active = placeTab_ == info.tool})) placeTab_ = info.tool;
   }
   ImGui::Spacing();
   // Tiles fill the width.
   const int perRow = std::max(1, static_cast<int>((avail + style.ItemSpacing.x) / (tile + style.ItemSpacing.x)));
   const float size = std::min((avail - style.ItemSpacing.x * (perRow - 1)) / perRow, tile * 1.4f);
+  const std::string armed(ListedAs(app.placing));  // a mountain is armed as a Shape of the Landmass. A copy: a click arms another
   int n = 0;
   for (const PlaceItem& it : items) {
-    if (it.category != placeCategory_) continue;
+    if (it.info->tool != placeTab_) continue;
     if (n++ % perRow != 0) ImGui::SameLine();
-    if (ui::Tile(it.id.c_str(), it.pictogram, it.label.c_str(), app.placing == it.id, size)) Arm(app, it.id);
+    if (ui::Tile(it.id.c_str(), it.pictogram, it.label.c_str(), armed == it.id, size)) {
+      if (armed == it.id) SetTool(app, EditTool::Select);
+      else SetTool(app, it.info->tool, it.id);
+    }
     if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
       ImGui::SetDragDropPayload(kPayload, it.id.c_str(), it.id.size() + 1);
       ImGui::TextUnformatted(it.label.c_str());
       ImGui::EndDragDropSource();
+      if (!dragging_) afterPlacing_ = app.placing;
       carver_.bevelMode_=false;
       precision_.numeric=false;
       app.placing = it.id;  // the ghost follows the cursor while dragging
       dragging_ = true;
     }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s\nDrag into the viewport or click to place.", it.tooltip.c_str());
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s\nDrag into the viewport or click to place.", it.tip.c_str());
   }
   ImGui::Spacing();
   ImGui::PushTextWrapPos(0.0f);
   if (!app.placing.empty()) {
     for (const PlaceItem& it : items)
-      if (it.id == app.placing) {
+      if (it.id == armed) {
         ImGui::TextColored(ui::kWarning, "Placing %s", it.label.c_str());
-        ImGui::TextDisabled("%s", it.tooltip.c_str());
-        ImGui::TextDisabled("Shift+click keeps placing; Esc stops.");
+        ImGui::TextDisabled("%s", it.tip.c_str());
+        ImGui::TextDisabled("Every click places one. Esc ends it.");
       }
   } else {
-    if (placeCategory_ == "Primitives") ImGui::TextWrapped("Drag to place an Additive brush. Set Brush Type in Details. Reorder in the Outliner.");
+    if (placeTab_ == EditTool::Block) ImGui::TextWrapped("Drag to place an Additive brush. Set Brush Type in Details. Reorder in the Outliner.");
     ImGui::TextDisabled("Pick a tile, then click in the view, or drag a tile into the view. "
                         "Shift+A in the view opens the same list at the cursor.");
   }
@@ -232,102 +274,124 @@ void LiveEditor::AddMenu(App& app)
   }
   if (!ImGui::BeginPopup("##addmenu")) return;
   ImGui::TextDisabled("Add");
-  MeshPlacement(meshPlacement_);
+  MeshPlacement();
   ImGui::Separator();
-  std::vector<PlaceItem> items;
-  app.Tools()->PlaceItems(app, items);
-  for (const char* category : kCategories) {
+  // The tools of the card, and what each of them can place.
+  const std::vector<PlaceItem> items = PlaceItems(app);
+  for (const ToolInfo& info : kTools) {
+    if (!Places(info.tool)) continue;
     char label[64];
-    std::snprintf(label, sizeof(label), "%s  %s", CategoryIcon(category), category);
+    std::snprintf(label, sizeof(label), "%s  %s", info.icon, info.name);
     if (!ImGui::BeginMenu(label)) continue;
+    std::string group;
     for (const PlaceItem& it : items) {
-      if (it.category != category) continue;
+      if (it.info->tool != info.tool) continue;
+      if (it.group != group) ImGui::SeparatorText((group = it.group).c_str());
+      ImGui::PushID(it.id.c_str());
       if (ui::PictogramMenuItem(it.pictogram, it.label.c_str())) {
         carver_.bevelMode_=false;
         precision_.numeric=false;
+        afterPlacing_ = app.placing;
         app.placing = it.id;
         app.placeNow = true;
         app.placeAtPixels = addMenuAt_;
       }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", it.tooltip.c_str());
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", it.tip.c_str());
+      ImGui::PopID();
     }
     ImGui::EndMenu();
   }
   ImGui::EndPopup();
 }
 
-// Blender's tool shelf: a vertical strip on the view's left edge.
-void LiveEditor::ToolPalette(App& app)
+// After a click the tool stays on for the next one. What a drop, Shift+A or typed coordinates placed was one thing only.
+void LiveEditor::FinishPlacing(App& app)
 {
-  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking |
-                                 ImGuiWindowFlags_NoBackground;
-  ImGui::SetNextWindowPos(ImVec2(viewRectPoints_.x + 6.0f, viewRectPoints_.y + toolbarHeight_ + 10.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 3.0f));
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.08f, 0.08f, 0.08f, 0.82f));
-  std::vector<PlaceItem> items;
-  app.Tools()->PlaceItems(app, items);
-  const float h = ImGui::GetFrameHeight() * 1.35f;
-  auto pictoButton = [&](const char* id, int pic, const char* tip, bool active) {
-    ImGui::PushID(id);
-    if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(ui::kAccent.x, ui::kAccent.y, ui::kAccent.z, 0.85f));
-    const bool pressed = ImGui::Button("##b", ImVec2(h, h));
-    if (active) ImGui::PopStyleColor();
-    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-    const float pad = h * 0.16f;
-    ui::DrawPictogram(ImGui::GetWindowDrawList(), pic, ImVec2(a.x + pad, a.y + pad), ImVec2(b.x - pad, b.y - pad),
-                      ImGui::GetColorU32(ImGuiCol_Text));
-    ImGui::SetItemTooltip("%s", tip);
-    ImGui::PopID();
-    return pressed;
-  };
-  if (ImGui::Begin("##toolpalette", nullptr, flags)) {
-
-    // One button per cave tool; shapes, lights and primitives open a flyout of their tiles.
-    for (const PlaceItem& it : items)
-      if (it.category == "Cave" && pictoButton(it.id.c_str(), it.pictogram, (it.label + ": " + it.tooltip).c_str(), app.placing == it.id))
-        Arm(app, it.id);
-    ImGui::Separator();
-    struct Flyout {
-      const char* category;
-      int pic;
-    };
-    for (const Flyout& f : {Flyout{"Shapes", ui::kPicRoom}, Flyout{"Lights", ui::kPicPointLight}, Flyout{"Primitives", ui::kPicBox}}) {
-      bool armedHere = false;
-      int armedPic = f.pic;
-      for (const PlaceItem& it : items)
-        if (it.category == f.category && it.id == app.placing) {
-          armedHere = true;
-          armedPic = it.pictogram;
-        }
-      const std::string popup = std::string("##fly") + f.category;
-      if (pictoButton(f.category, armedPic, (std::string(f.category) + " (click to choose)").c_str(), armedHere)) ImGui::OpenPopup(popup.c_str());
-      ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMax().x + 4.0f, ImGui::GetItemRectMin().y), ImGuiCond_Appearing);
-      if (ImGui::BeginPopup(popup.c_str())) {
-        ImGui::TextDisabled("%s", f.category);
-        int n = 0;
-        for (const PlaceItem& it : items) {
-          if (it.category != f.category) continue;
-          if (n++ % 4 != 0) ImGui::SameLine();
-          if (ui::Tile(it.id.c_str(), it.pictogram, it.label.c_str(), app.placing == it.id, 64.0f)) {
-            Arm(app, it.id);
-            ImGui::CloseCurrentPopup();
-          }
-          if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", it.tooltip.c_str());
-        }
-        ImGui::EndPopup();
-      }
-    }
-  }
-  paletteWidth_ = ImGui::GetWindowWidth();
-  ImGui::End();
-  ImGui::PopStyleColor();
-  ImGui::PopStyleVar(2);
+  if (app.placeNow) app.placing.clear();
+  app.clickConsumed = true;
+  app.placeNow = false;
+  app.placeAtPixels = glm::vec2(-1.0f);
 }
 
-// Every frame: Esc stops placing; a tile dragged from the Place panel and
-// released over the view places there.
+// Where an opening goes that is cut by a click on this ray: through the wall it meets, standing on the floor in front
+// of it, or as a window where the click is higher than a door.
+LiveEditor::OpeningSpot LiveEditor::OpeningAt(App& app, glm::vec3 ro, glm::vec3 rd)
+{
+  OpeningSpot spot;
+  float t = 0, rock = 0;
+  uint32_t id = 0;
+  const bool hit = RaycastObjects(app.scene, ro, rd, t, id);
+  if (app.Tools()->RaycastSurface(app, ro, rd, rock) && (!hit || rock < t)) {
+    spot.problem = "This is rock. Use Skylight or Alcove here.";
+    return spot;
+  }
+  const auto wall = std::find_if(app.scene.objects.begin(), app.scene.objects.end(), [&](const Object& o) { return o.id == id; });
+  if (!hit || wall == app.scene.objects.end()) {
+    spot.problem = "Point at a wall";
+    return spot;
+  }
+  if (!LevelItems::IsBrush(*wall)) {
+    spot.problem = "A finished mesh cannot be cut";
+    return spot;
+  }
+  glm::vec3 at{}, n{}, back{}, unused{};
+  if (!PrecisionTarget(app, ro, rd, at, n, false) || std::abs(n.y) > 0.3f) {
+    spot.problem = "Point at an upright wall";
+    return spot;
+  }
+  at = ro + rd * t;
+  n = glm::normalize(glm::vec3(n.x, 0, n.z));
+  if (glm::dot(n, rd) > 0) n = -n;
+  float through = 0;
+  if (!RaycastObjects(app.scene, at - n * 0.01f, -n, through, id)) {
+    spot.problem = "This has no far side to open";
+    return spot;
+  }
+  float drop = 0, ground = 0;
+  const glm::vec3 front = at + n * 0.3f;
+  bool floor = RaycastObjects(app.scene, front, glm::vec3(0, -1, 0), drop, id);
+  if (app.Tools()->RaycastSurface(app, front, glm::vec3(0, -1, 0), ground) && (!floor || ground < drop)) {
+    floor = true;
+    drop = ground;
+  }
+  const auto& [width, door, window] = opening_;
+  const bool standing = floor && drop <= door;
+  spot.size = glm::vec3(width, standing ? door : window, through + 0.1f);
+  spot.position = at - n * (through * 0.5f);
+  if (standing) spot.position.y = at.y - drop + door * 0.5f;
+  spot.rotationDeg = glm::vec3(0, glm::degrees(std::atan2(n.x, n.z)), 0);
+  spot.scope = wall->booleanScope;
+  return spot;
+}
+
+void LiveEditor::PlacePerson(App& app, const std::string& asset, const std::string& name)
+{
+  const auto surface=[&](glm::vec3 from,glm::vec3 way,float t) {
+    float other=0;
+    if (float hit=0;app.Tools()->RaycastSurface(app,from,way,hit)) t=std::min(t,hit);
+    return PlacementSurface(app,from,way,other) ? std::min(t,other) : t;
+  };
+  const float yaw=glm::radians(app.camera.yawDeg);
+  const glm::vec3 ahead(-std::sin(yaw),0,-std::cos(yaw)),eye=app.camera.position,down(0,-1,0);
+  const auto at=eye+ahead*std::max(surface(eye,ahead,4.f)-.5f,.6f);
+  constexpr float deep=1e4f;
+  const float drop=surface(at,down,deep);
+  ActorInstance placed;
+  placed.id=app.scene.NewId();
+  placed.asset=asset;
+  placed.name=name;
+  placed.transform.position=at+down*(drop<deep ? drop : app.Dims().eyeHeight);
+  placed.transform.rotationDeg.y=std::remainder(app.camera.yawDeg+180.f,360.f);  // an actor looks along -Z, as the camera does
+  for (int n=2;std::any_of(app.scene.actors.begin(),app.scene.actors.end(),[&](const auto& a){return a.name==placed.name;});++n)
+    placed.name=name+" "+std::to_string(n);
+  app.scene.actors.push_back(placed);
+  SelectPlaced(app,placed.id);
+  app.MarkCollisionDirty();
+  status_=name+" stands in front of the camera.";
+}
+
+// Every frame. A tile dragged from the Place panel and released over the view
+// places there.
 void LiveEditor::PlacementInput(App& app)
 {
   // Automated captures: --carver-debug placing:<id> arms an item, aimed at the view's centre
@@ -354,17 +418,35 @@ void LiveEditor::PlacementInput(App& app)
       app.placing.clear();
     }
   }
-  if (!app.placing.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && app.LevelShortcuts()) {
-    Arm(app, {});
-  }
-  if (!app.placing.empty() && !Owns(app.placing, "scene.")) return;
-  if (app.placing.empty()) return;
+  cursorNote_.clear();
+  if (!Owns(app.placing, "scene.") || !Aiming(app)) return;
 
-  // Lights and primitives: a click in the view (or a drop / Shift+A pick).
+  // A click in the view, or a drop / Shift+A pick.
   const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().WantCaptureMouse && !app.clickConsumed &&
                      app.CursorInView() && !dragging_;
   glm::vec3 ro, rd;
   app.PlacementRay(ro, rd);
+  const bool over = app.CursorInView() && !ImGui::GetIO().WantCaptureMouse;
+  if (app.placing == "scene.opening") {
+    const OpeningSpot spot = OpeningAt(app, ro, rd);
+    if (spot.problem.empty()) DrawBox(spot.position, spot.size, RotationMatrix(spot.rotationDeg));
+    else if (over) cursorNote_ = spot.problem;
+    if (!click && !app.placeNow) return;
+    if (!spot.problem.empty()) status_ = spot.problem;
+    else {
+      AddObject(app, PrimitiveShape::Box);
+      Object& cut = app.scene.objects.back();
+      cut.name = "Opening " + std::to_string(cut.id);
+      cut.brushType = BrushType::Subtractive;
+      cut.mobility = Object{}.mobility;
+      cut.booleanScope = spot.scope;
+      cut.transform = {.position = spot.position, .rotationDeg = spot.rotationDeg, .scale = spot.size};
+      app.focusOwner = this;
+      app.MarkCollisionDirty();
+    }
+    FinishPlacing(app);
+    return;
+  }
   const bool light = Owns(app.placing, "scene.light.");
   const bool numeric=precision_.numeric && app.placeNow && app.placing==precision_.numericItem;
   glm::vec3 at{};
@@ -387,8 +469,46 @@ void LiveEditor::PlacementInput(App& app)
     // Free placement keeps lights half a metre off the surface.
     at = hit ? ro + rd * std::max(t - (light ? .5f : 0.f), 0.f) : ro + rd * 6.f;
   }
-  const auto& io = ImGui::GetIO();
 
+  if (Owns(app.placing, "scene.water")) {
+    PlaceWater(app, ro, rd, at, precision_.plane != 0, click);  // on the ground, unless a workplane was laid out for it
+    return;
+  }
+  if (app.placing == "scene.stairs") {
+    // They rise away from the camera, along the nearest of the four directions.
+    const glm::vec3 look = app.camera.Forward();
+    const glm::vec2 way = std::abs(look.x) > std::abs(look.z) ? glm::vec2(look.x < 0 ? -1 : 1, 0) : glm::vec2(0, look.z < 0 ? -1 : 1);
+    float yaw = glm::degrees(std::atan2(way.x, way.y));
+    if (arrange_.stairKind) {  // curved ones are built around their middle, but start at the pointer too
+      if (arrange_.sweep > 0) yaw += 180;
+      at -= RotationMatrix({0, yaw, 0}) * glm::vec3(arrange_.radius, 0, 0);
+    }
+    const bool fits = StairsFit(app);
+    for (const Transform& step : StairSteps(at, yaw)) DrawBox(step.position, step.scale, RotationMatrix(step.rotationDeg));
+    if (!fits && over) cursorNote_ = "These numbers make no stairs";
+    if (!click && !app.placeNow) return;
+    if (fits) BuildStairs(app, at, yaw);
+    else status_ = "Stairs: check the object limit, the radius and the number of steps.";
+    app.focusOwner = this;
+    FinishPlacing(app);
+    return;
+  }
+  if (app.placing == "scene.fog" || app.placing == "scene.probe") {
+    const bool fog = app.placing == "scene.fog";
+    const glm::vec3 size = fog ? FogZone{}.transform.scale : glm::vec3(0.5f);
+    const glm::vec3 middle = at + glm::vec3(0, fog ? size.y * 0.5f : 1.5f, 0);  // reflections from the height of the eyes
+    DrawBox(middle, size, glm::mat3(1));
+    if (!click && !app.placeNow) return;
+    const auto& render = app.scene.render;
+    const size_t before = fog ? render.fogZones.size() : render.reflectionProbes.size();
+    if (fog) AddFog(app);
+    else AddReflection(app);
+    if ((fog ? render.fogZones.size() : render.reflectionProbes.size()) == before)
+      status_ = fog ? "This level has as much fog as it can hold." : "This level has as many reflection probes as it can hold.";
+    else (fog ? app.scene.render.fogZones.back().transform : app.scene.render.reflectionProbes.back().transform).position = middle;
+    FinishPlacing(app);
+    return;
+  }
   if (app.placing=="scene.playerstart" || Owns(app.placing,"scene.actor.")) {
     Im3d::DrawSphere(I3(at),.12f,12);
     if (!click && !app.placeNow) return;
@@ -398,7 +518,6 @@ void LiveEditor::PlacementInput(App& app)
       auto name=app.placing.substr(std::string("scene.actor.").size());
       auto* asset=FindActorAsset(app.actorAssets,name);
       if (!asset || asset->kind!=ActorKind::Object) importStatus_="Actor asset unavailable.";
-      else if (app.scene.actors.size()>=ActorWorld::kMaxActors) importStatus_="Actor limit reached.";
       else {
         ActorInstance placed;
         placed.id=app.scene.NewId();
@@ -411,10 +530,7 @@ void LiveEditor::PlacementInput(App& app)
         importStatus_="Placed "+placed.name;
       }
     }
-    if (player || !io.KeyShift || app.placeNow) app.placing.clear();
-    app.clickConsumed=true;
-    app.placeNow=false;
-    app.placeAtPixels=glm::vec2(-1);
+    FinishPlacing(app);
     return;
   }
   if (Owns(app.placing,"scene.model.")) {
@@ -438,23 +554,22 @@ void LiveEditor::PlacementInput(App& app)
       app.MarkCollisionDirty();
       importStatus_="Placed "+object.name;
     }
-    if (!io.KeyShift || app.placeNow) app.placing.clear();
-    app.clickConsumed=true;
-    app.placeNow=false;
-    app.placeAtPixels=glm::vec2(-1);
+    FinishPlacing(app);
     return;
   }
 
   const auto shape = app.placing == "scene.sphere" ? PrimitiveShape::Sphere :
                      app.placing == "scene.cylinder" ? PrimitiveShape::Cylinder :
                      app.placing == "scene.plane" ? PrimitiveShape::Plane : PrimitiveShape::Box;
-  const bool plane = shape == PrimitiveShape::Plane;
+  const bool plane = shape == PrimitiveShape::Plane, room = app.placing == "scene.room";
   const auto axes=WorkAxes(app);
-  glm::vec3 size=numeric?precision_.dimensions:glm::vec3(1);
+  glm::vec3 size=numeric?precision_.dimensions:room?room_.size:glm::vec3(1);
   bool commit = click || app.placeNow;
   if (!light && !app.placeNow && (click || layingFootprint_))
     commit = DragFootprint(app, at, size, click, precise);
-  const auto pos = light || plane || numeric ? at : at + axes[1]*(size.y*.5f);
+  const float inside = 2 * room_.wall + 0.5f;  // half a metre of air between the walls
+  if (room && !numeric) size = glm::vec3(std::max(size.x, inside), std::max(room_.size.y, inside), std::max(size.z, inside));
+  const auto pos = light || plane || numeric ? at : at + axes[1]*(size.y*.5f - (room ? kRoomSink : 0.f));
 
   Im3d::PushColor(Im3d::Color(1, .85f, .3f, .9f));
   Im3d::PushSize(Px(2.0f));
@@ -480,7 +595,6 @@ void LiveEditor::PlacementInput(App& app)
   Im3d::PopColor();
   if (!commit) return;
 
-
   if (light) {
     AddLight(app, app.placing == "scene.light.point" ? LightType::Point : LightType::Spot);
     SelectedLight(app)->position = pos;
@@ -491,14 +605,17 @@ void LiveEditor::PlacementInput(App& app)
     object.transform.rotationDeg = RotationDegFromMatrix(axes);
     object.transform.scale = size;
     handleObjectId_ = object.id;
-
+    if (room) {
+      object.name = "Room " + std::to_string(object.id);
+      object.brushType = BrushType::Additive;  // openings cut it
+      object.mobility = Object{}.mobility;
+      object.profile = BrushProfile::Preset(ProfileKind::Extrude);
+      object.profile.wall = room_.wall;
+      object.profile.shell = true;
+    }
   }
   app.focusOwner = this;
-  app.clickConsumed = true;
-  const bool again = io.KeyShift && !app.placeNow;
-  if (!again) app.placing.clear();
-  app.placeNow = false;
-  app.placeAtPixels = glm::vec2(-1.0f);
+  FinishPlacing(app);
 }
 
 }  // namespace cave

@@ -8,11 +8,12 @@
 namespace cave {
 
 bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction,
-                    float& tHit, uint32_t& id, size_t* firstIndex, std::vector<std::pair<float,uint32_t>>* hits)
+                    float& tHit, uint32_t& id, size_t* firstIndex, std::vector<ObjectHit>* hits, uint32_t* solid)
 {
   const auto geometry = scene.Geometry();
   float best = 1e30f;
-  for (const Object& object : scene.objects) {
+  for (const auto* source : geometry->Solids(scene.objects)) {
+    const auto& object = *source;
     const bool standalone = object.brushType == BrushType::Standalone;
     if (!standalone && !geometry->surfaces.contains(object.id)) continue;
     const auto inverse = standalone ? glm::inverse(ToMatrix(object.transform)) : glm::mat4(1);
@@ -22,19 +23,22 @@ bool RaycastObjects(const Scene& scene, const glm::vec3& origin, const glm::vec3
         object.model.empty() ? &UnitMesh(object.shape) : asset ? asset->Geometry() : nullptr;
     if (!mesh) continue;
     float nearest=1e30f;
+    uint32_t cut=0;
     for (size_t i = 0; i < mesh->indices.size(); i += 3) {
       auto point = [&](size_t j) { return mesh->vertices[mesh->indices[i + j]].position; };
       glm::vec2 uv;
       float t;
       if (glm::intersectRayTriangle(ro, rd, point(0), point(1), point(2), uv, t) && t > 0 && t < nearest) {
         nearest=t;
+        cut=mesh->cutBy.empty() || !mesh->cutBy[i/3] ? object.id : mesh->cutBy[i/3];
         if (t>=best) continue;
         best = t;
-        id = object.id;
+        id = cut;
+        if (solid) *solid=object.id;
         if (firstIndex) *firstIndex=i;
       }
     }
-    if (hits && nearest<1e30f) hits->emplace_back(nearest,object.id);
+    if (hits && nearest<1e30f) hits->push_back({nearest,cut,object.id});
   }
   tHit = best;
   return best < 1e30f;

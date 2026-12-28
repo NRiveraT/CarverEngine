@@ -1,0 +1,728 @@
+{
+ "actors": [],
+ "lights": [],
+ "materials": {
+  "cliff": {
+   "enabled": false,
+   "material": "",
+   "slope": 42.0,
+   "slopeFade": 18.0,
+   "weathering": 0.5
+  },
+  "entries": [
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "8134701158329385308/Material",
+    "baseColor": {
+     "rgb": [
+      0.800070583820343,
+      0.014319990761578083,
+      0.010483628138899803
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "sphere / Material",
+    "normalMap": "",
+    "normalStrength": 0.0,
+    "occlusionStrength": 0.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "571145597863075298/M_UEFN_Mannequin",
+    "baseColor": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Mannequin / M_UEFN_Mannequin",
+    "normalMap": "",
+    "normalStrength": 0.0,
+    "occlusionStrength": 0.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.5527864098548889,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.42,
+      0.7,
+      0.95
+     ]
+    },
+    "baseMap": "locker/cliff_side_diff_1k.jpg",
+    "dampFalloff": 5.800000190734863,
+    "dampHeight": -3.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Strata",
+    "macroVariation": 0.28999999165534973,
+    "metallic": 0.0,
+    "name": "Mountain rock",
+    "normalMap": "locker/cliff_side_nor_dx_1k.jpg",
+    "normalStrength": 1.1200000047683716,
+    "occlusionStrength": 0.8299999833106995,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "locker/cliff_side_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 8.0,
+    "rotationDeg": 3.5,
+    "roughness": 0.8899999856948853,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.07
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.7,
+      0.74,
+      0.78
+     ]
+    },
+    "baseMap": "locker/rocks_ground_08_diff_1k.jpg",
+    "dampFalloff": 5.400000095367432,
+    "dampHeight": -3.0999999046325684,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Scree",
+    "macroVariation": 0.2199999988079071,
+    "metallic": 0.0,
+    "name": "Mountain scree",
+    "normalMap": "locker/rocks_ground_08_nor_dx_1k.jpg",
+    "normalStrength": 1.0399999618530273,
+    "occlusionStrength": 0.8299999833106995,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "locker/rocks_ground_08_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 3.0,
+    "rotationDeg": 19.0,
+    "roughness": 0.9800000190734863,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.5
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.10499999672174454,
+      0.125,
+      0.04500000178813934
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Mountain grass",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.949999988079071,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.8,
+      0.85,
+      0.92
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.03,
+    "metallic": 0.0,
+    "name": "Mountain snow",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.7,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.062,
+      0.098,
+      0.021
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Plain",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.949999988079071,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   }
+  ],
+  "rock": "Mountain rock",
+  "snow": {
+   "elevation": 72.0,
+   "enabled": true,
+   "material": "Mountain snow",
+   "slope": 56.0,
+   "slopeFade": 18.0,
+   "transition": 30.0
+  },
+  "terrainContrast": 0.75
+ },
+ "models": [
+  {
+   "assetId": "8134701158329385308",
+   "completeMaps": true,
+   "name": "sphere",
+   "revision": "2720115648435168597",
+   "scale": 1.0,
+   "slots": [
+    {
+     "count": 2880,
+     "hi": [
+      0.9999997019767761,
+      1.0,
+      0.9999993443489075
+     ],
+     "key": "Material",
+     "lo": [
+      -0.9999990463256836,
+      -1.0,
+      -1.0
+     ],
+     "material": "sphere / Material"
+    }
+   ],
+   "source": "C:\\Dev\\GameEngine\\assets\\models\\sphere.gltf"
+  },
+  {
+   "assetId": "571145597863075298",
+   "completeMaps": true,
+   "name": "Mannequin",
+   "revision": "15803918872209731622",
+   "scale": 1.0,
+   "slots": [
+    {
+     "count": 27972,
+     "hi": [
+      0.5968607664108276,
+      1.655662178993225,
+      0.16109681129455566
+     ],
+     "key": "M_UEFN_Mannequin",
+     "lo": [
+      -0.5968575477600098,
+      -7.645838195458055e-05,
+      -0.15951356291770935
+     ],
+     "material": "Mannequin / M_UEFN_Mannequin"
+    }
+   ],
+   "source": "C:\\Dev\\TemplateMan\\Mannequin.gltf"
+  }
+ ],
+ "nextId": 2,
+ "objects": [
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": false,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 1,
+   "material": "Plain",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Plain",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     -0.55,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3000,
+     1,
+     3000
+    ]
+   }
+  }
+ ],
+ "organization": [],
+ "playerBindings": [],
+ "playerStart": [
+  206,
+  4.9,
+  66
+ ],
+ "render": {
+  "adaptiveFog": true,
+  "adaptiveLighting": false,
+  "ambient": 0.95,
+  "ambientOcclusion": true,
+  "autoBakeProbes": true,
+  "autoExposure": false,
+  "autoExposureRange": 3.0,
+  "autoReflections": true,
+  "bounceSmoothing": 1.0,
+  "clouds": {
+   "enabled": true,
+   "base": 330,
+   "thickness": 70,
+   "size": 300,
+   "coverage": 0.3,
+   "density": 0.75,
+   "reach": 1300.0,
+   "wind": [
+    4.0,
+    2.0
+   ],
+   "quality": 1,
+   "seed": 11
+  },
+  "coloredSun": false,
+  "contactShadowLength": 0.30000001192092896,
+  "contactShadows": true,
+  "exposure": 0.8,
+  "firstBounce": 1.0,
+  "flashlightShafts": 0.3499999940395355,
+  "fogBaseHeight": 0.0,
+  "fogColor": {
+   "rgb": [
+    0.55,
+    0.68,
+    0.8
+   ]
+  },
+  "fogDensity": 0.00055,
+  "fogFalloff": 0.0,
+  "fogHistoryWeight": 0.8799999952316284,
+  "fogLampAnisotropy": 0.30000001192092896,
+  "fogReach": 45.0,
+  "fogSkyDistance": 0.0,
+  "fogStart": 60.0,
+  "fogSteps": 8,
+  "fogSunAnisotropy": 0.6000000238418579,
+  "fogZones": [],
+  "fovDeg": 75.0,
+  "grade": {
+   "bloom": true,
+   "contrast": 1.06,
+   "radius": 1.0,
+   "saturation": 1.04,
+   "strength": 0.04,
+   "threshold": 1.2,
+   "warmth": 0.02
+  },
+  "hybridLighting": false,
+  "indirectIntensity": 1.0,
+  "lightingMode": "Approximate",
+  "localShafts": 0.3499999940395355,
+  "normalizedFog": false,
+  "occlusionRadius": 1.0,
+  "occlusionStrength": 1.2000000476837158,
+  "pathBake": {
+   "bounces": 4,
+   "samples": 64,
+   "smoothing": 1.0,
+   "spacingCm": 25
+  },
+  "plants": {
+   "cover": {
+    "preset": "Alpine",
+    "amount": 1.0,
+    "height": 1.0,
+    "flowers": 1.0,
+    "wild": 0.0,
+    "dry": 0.0,
+    "steepest": 0.0,
+    "heights": [
+     -10000.0,
+     10000.0
+    ],
+    "seed": 7,
+    "rules": 1
+   },
+   "windDeg": 63.4,
+   "windSpeed": 2.9,
+   "gusts": 0.6
+  },
+  "probeBounces": 1,
+  "probeFireflyClamp": 0.0,
+  "probeRays": 96,
+  "probeSpacingCm": 0,
+  "refinementLevel": 1,
+  "reflectionProbes": [],
+  "screenReflections": false,
+  "screenSpaceFog": false,
+  "secondBounce": 1.0,
+  "shadowBias": 0.009999999776482582,
+  "shadowNormalBias": 0.5,
+  "shadowPush": 1.0,
+  "skyAmbientFloor": 0.41,
+  "skyBounce": 0.5,
+  "skyOcclusion": false,
+  "specularAA": {
+   "enabled": true,
+   "threshold": 0.20000000298023224,
+   "variance": 0.15000000596046448
+  },
+  "sun": {
+   "azimuthDeg": 55,
+   "elevationDeg": 27,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.9,
+     0.74
+    ]
+   },
+   "sunIntensity": 3.4,
+   "skyTop": {
+    "rgb": [
+     0.2,
+     0.35,
+     0.6
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.6,
+     0.73,
+     0.86
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.13,
+     0.14,
+     0.075
+    ]
+   }
+  },
+  "sunAngularDiameter": 0.5299999713897705,
+  "sunContainment": true,
+  "sunShadows": true,
+  "sunShafts": 0.4000000059604645,
+  "surfaceLayout": 0,
+  "surfelSpacing": 0.20000000298023224,
+  "volumetricFog": false,
+  "water": {
+   "bodies": [],
+   "windDeg": 0.0
+  }
+ },
+ "rockPaint": [],
+ "scatter": []
+}

@@ -1,9 +1,15 @@
+#ifdef CARVER_OPAQUE
+#define CARVER_LAMP_MASK 1
+#endif
 #include "terrain_vertex.hlsli"
 #include "rock_shell.hlsli"
 // Forward-lit opaque meshes with a triplanar debug look: flat albedo, 1 m grid
 // lines and darker 10 m markers on every surface, sun + point/spot lights,
 // hemisphere ambient, exponential fog.
 #include "common.hlsli"
+#ifdef CARVER_WATER
+#include "water_block.hlsli"
+#endif
 
 struct MeshInstance {
   float4x4 model;
@@ -23,7 +29,7 @@ struct TerrainCoat {
 [[vk::binding(1, 3)]] cbuffer Material : register(b1, space3) {
   float4 albedo;
   float4 materialFlags;  // x: 1 = draw the grid on this surface; y: 1 = unlit, z: solid rock behind the surface, w: static receiver
-  uint4 surfaceOwner; // z bits: 1 = cover, 2 = CSG geometric receiver, 4 = cliff layer, 8 = assigned materials, 16 = relief, 32 = wire, 64 = shell, 128 = base shadow fallback
+  uint4 surfaceOwner; // z bits: 1 = cover, 2 = CSG geometric receiver, 4 = cliff layer, 8 = assigned materials, 16 = relief, 32 = wire, 64 = shell, 128 = base shadow fallback, 256 = casts no shadow
   float4 matTint, matPbr, matEmit, matUV, matFloor, matDamp, matVariation;
   int4 matLayers;
   float4x4 matInverse;
@@ -35,41 +41,72 @@ struct TerrainCoat {
   int4 cliffLayers;
   float4 terrainControl;
   TerrainCoat coat0,coat1;
+#ifdef CARVER_WATER
+  WaterBlock water;
+#endif
 };
 
 // Mirrors cave::GpuLight.
-struct GpuLight {
-  float4 positionRange;   // xyz, w range
-  float4 colorIntensity;  // rgb, w intensity
-  float4 direction;       // xyz spot direction, w cos(outer); w <= -1 for point lights
-  float4 extra;           // x cos(inner), y first face + 1 (zero if disabled), z depth precision, w emitter radius (m)
-};
+#include "local_light.hlsli"
 // Fragment set 2: sampled textures first, then storage buffers (SDL GPU's SPIR-V layout).
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2D<float> shadowMap : register(t0, space2);
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState shadowSampler : register(s0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2DArray<float> sunMap : register(t0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState sunSampler : register(s0, space2);
 [[vk::combinedImageSampler]][[vk::binding(1, 2)]] Texture3D<float4> skyVolume : register(t1, space2);
 [[vk::combinedImageSampler]][[vk::binding(1, 2)]] SamplerState skySampler : register(s1, space2);
 [[vk::combinedImageSampler]][[vk::binding(2, 2)]] Texture2D<float> localAtlas : register(t2, space2);
 [[vk::combinedImageSampler]][[vk::binding(2, 2)]] SamplerState localSampler : register(s2, space2);
 [[vk::combinedImageSampler]][[vk::binding(3, 2)]] Texture3D<float4> surfaceVolume : register(t3, space2);
 [[vk::combinedImageSampler]][[vk::binding(3, 2)]] SamplerState surfaceSampler : register(s3, space2);
+// The resident previews. Colour is stored as sRGB, which only its own array can decode.
 [[vk::combinedImageSampler]][[vk::binding(4, 2)]] Texture2DArray<float4> pages : register(t4, space2);
 [[vk::combinedImageSampler]][[vk::binding(4, 2)]] SamplerState pageSampler : register(s4, space2);
+[[vk::combinedImageSampler]][[vk::binding(11,2)]] Texture2DArray<float4> colorPages : register(t11,space2);
+[[vk::combinedImageSampler]][[vk::binding(11,2)]] SamplerState colorSampler : register(s11,space2);
 [[vk::combinedImageSampler]][[vk::binding(5,2)]] Texture3D<float4> fogField : register(t5,space2);
 [[vk::combinedImageSampler]][[vk::binding(5,2)]] SamplerState fogSampler : register(s5,space2);
-#include "fog_read.hlsli"
+// Streamed maps, addressed by layer-256. The table holds each one as a texture
+// of its own size. Without it they share two arrays (StreamDetail.inl).
+#ifdef CARVER_TABLE
+[[vk::binding(0,4)]] Texture2D<float4> textureTable[] : register(t0,space4);
+[[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
+float4 DetailGrad(float2 uv,int map,float2 dx,float2 dy) {
+  return textureTable[NonUniformResourceIndex(map)].SampleGrad(detailSampler,uv,dx,dy);
+}
+float3 DetailColor(float2 uv,int map,float2 dx,float2 dy) {return DetailGrad(uv,map,dx,dy).rgb;}
+float4 DetailLevel(float2 uv,int map,float lod) {
+  return textureTable[NonUniformResourceIndex(map)].SampleLevel(detailSampler,uv,lod);
+}
+float DetailSide(int map) {
+  uint width,height;
+  textureTable[NonUniformResourceIndex(map)].GetDimensions(width,height);
+  return max(width,height);
+}
+#else
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] Texture2DArray<float4> detailPages : register(t6,space2);
 [[vk::combinedImageSampler]][[vk::binding(6,2)]] SamplerState detailSampler : register(s6,space2);
+[[vk::combinedImageSampler]][[vk::binding(12,2)]] Texture2DArray<float4> detailColors : register(t12,space2);
+[[vk::combinedImageSampler]][[vk::binding(12,2)]] SamplerState detailColorSampler : register(s12,space2);
+float3 DetailColor(float2 uv,int map,float2 dx,float2 dy) {return detailColors.SampleGrad(detailColorSampler,float3(uv,map),dx,dy).rgb;}
+float4 DetailGrad(float2 uv,int map,float2 dx,float2 dy) {return detailPages.SampleGrad(detailSampler,float3(uv,map),dx,dy);}
+float4 DetailLevel(float2 uv,int map,float lod) {return detailPages.SampleLevel(detailSampler,float3(uv,map),lod);}
+float DetailSide(int map) {
+  uint width,height,layers;
+  detailPages.GetDimensions(width,height,layers);
+  return max(width,height);
+}
+#endif
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] Texture2D<float4> transmission : register(t8,space2);
 [[vk::combinedImageSampler]][[vk::binding(8,2)]] SamplerState transmitSampler : register(s8,space2);
 [[vk::combinedImageSampler]][[vk::binding(10,2)]] Texture3D<float4> cloudField : register(t10,space2);
 [[vk::combinedImageSampler]][[vk::binding(10,2)]] SamplerState cloudSampler : register(s10,space2);
-[[vk::combinedImageSampler]][[vk::binding(11,2)]] Texture2D<float4> cloudSun : register(t11,space2);
-[[vk::combinedImageSampler]][[vk::binding(11,2)]] SamplerState cloudSunSampler : register(s11,space2);
-[[vk::combinedImageSampler]][[vk::binding(12,2)]] Texture2DArray<float4> detailColor : register(t12,space2);
-[[vk::combinedImageSampler]][[vk::binding(12,2)]] SamplerState detailColorSampler : register(s12,space2);
-[[vk::binding(14, 2)]] StructuredBuffer<float2> localRanges : register(t14, space2);
-[[vk::binding(13, 2)]] StructuredBuffer<uint4> lightData : register(t13, space2);
+#include "fog_read.hlsli"
+[[vk::combinedImageSampler]][[vk::binding(13,2)]] Texture2D<float2> occlusionMap : register(t13,space2);
+[[vk::combinedImageSampler]][[vk::binding(13,2)]] SamplerState occlusionSampler : register(s13,space2);
+[[vk::combinedImageSampler]][[vk::binding(14,2)]] Texture2D<float4> contactMap : register(t14,space2);
+[[vk::combinedImageSampler]][[vk::binding(14,2)]] SamplerState contactSampler : register(s14,space2);
+[[vk::combinedImageSampler]][[vk::binding(15,2)]] Texture2DArray<float4> lampMap : register(t15,space2);
+[[vk::combinedImageSampler]][[vk::binding(15,2)]] SamplerState lampSampler : register(s15,space2);
+[[vk::binding(16, 2)]] StructuredBuffer<uint4> lightData : register(t16, space2);
 GpuLight ReadLamp(uint i, out bool heightFieldShadows) {
   GpuLight l;
   l.positionRange=asfloat(lightData[4*i]);
@@ -81,43 +118,92 @@ GpuLight ReadLamp(uint i, out bool heightFieldShadows) {
   l.extra.z=abs(l.extra.z);
   return l;
 }
-// Return a sentinel for the unclustered fallback beyond the 64 m cube.
-int Cluster(float3 p) {
-  float3 d=p-frame.cameraPos.xyz;
-  bool fine=all(abs(d)<16);
-  int3 c=int3(floor(d*(fine?.5:.125)+8));
-  return any(c<0)||any(c>=16) ? -1 : (fine?0:4096)+c.x+16*c.y+256*c.z;
-}
-
-uint LightMask(int cell,uint word,uint count) {
-  [branch] if(cell<0 || count<=2) return 0xffffffffu >> (32-min(32u,count-word*32));
-  return lightData[4*count+2*cell+word/4][word%4];
-}
-
+[[vk::binding(19,2)]] StructuredBuffer<uint4> cover : register(t19,space2);
+#include "plant_colour.hlsli"
 // Mirrors LocalShadows::Face. Pixel coordinates keep PCF inside one tile.
-struct LocalFace {
-  float4x4 projection;
-  float4 tile;
-};
 [[vk::binding(2, 3)]] cbuffer LocalMaps : register(b2, space3) {
   float4x4 projections[52];
   float4x4 reflectionVP;
   float4 cloudLayer,cloudGrid,cloudFootprint;
+  float4 distantOrigin,distantScale;
+  float4 occlusionRect; // first and last texel of the view
+  float4 occlusionView; // pixels per texel (0 off), near, far, contact shadows on
+  float4 viewSlices;    // on, first distance, slices per doubling
+  int4 contactLamps;    // light in each of the other contact channels or -1, any
+  float4 contactStrength;
+  int4 maskedLamps[3];  // light in each channel and layer of lampMap or -1
+  float4 plantsGrow;    // whether any do
 };
+
+// Visibility of the pixel from occlusion_blur.hlsl.
+float ScreenOcclusion(float4 pixel) {
+  if (occlusionView.x<=0) return 1;
+  const float d=occlusionView.y*occlusionView.z/lerp(occlusionView.y,occlusionView.z,pixel.z);
+  const float2 at=floor(pixel.xy)/occlusionView.x;
+  const int2 base=int2(at);
+  const float2 f=at-base;
+  float sum=0,total=0,nearest=.1,closest=1;
+  [unroll] for (int k=0;k<4;++k) {
+    const int2 o=int2(k&1,k>>1);
+    const float2 tap=occlusionMap.Load(int3(clamp(base+o,int2(occlusionRect.xy),int2(occlusionRect.zw)),0));
+    const float error=abs(tap.y-d)/d;
+    const float2 side=lerp(1-f,f,o);
+    const float w=side.x*side.y*saturate(1-10*error);
+    sum+=w*tap.x;
+    total+=w;
+    if (error<nearest) {nearest=error; closest=tap.x;}
+  }
+  return total>1e-3 ? sum/total : closest;
+}
+// Light that bounces inside a crevice (Jimenez et al. 2016), so pale surfaces
+// do not turn grey.
+float3 BouncedOcclusion(float visibility,float3 albedo) {
+  const float3 a=2.0404*albedo-.3324,b=-4.7951*albedo+.6417,c=2.7552*albedo+.6903;
+  return max(visibility,((visibility*a+b)*visibility+c)*visibility);
+}
+
+// 8192 camera cells, followed by a packed triplet of distant bins.
+// Intersect their masks before visiting any lamp. Donors and receivers
+// choose independently, including when they straddle a grid boundary.
+int Cluster(float3 p) {
+  float3 d=p-frame.cameraPos.xyz;
+  bool fine=all(abs(d)<16);
+  int3 c=int3(floor(d*(fine?.5:.125)+8));
+  if(all(c>=0) && all(c<16)) return (fine?0:4096)+c.x+16*c.y+256*c.z;
+  float3 b=(p-distantOrigin.xyz)*distantScale.xyz;
+  if(any(b<-.001) || any(b>64.001)) return -2;
+  int3 bin=int3(clamp(b,0.,63.));
+  return 8192+bin.x+64*bin.y+4096*bin.z;
+}
+// The camera's own slices for direct light, 16 x 9 x 24. A surface that does
+// not project into the view uses the world grids.
+static const int ViewCode=1<<20;
+int ViewCluster(float3 p) {
+  [branch] if(viewSlices.x<=0) return Cluster(p);
+  float4 clip=mul(frame.viewProj,float4(p,1));
+  if(!(clip.w>1e-3) || any(abs(clip.xy)>=clip.w)) return Cluster(p);
+  uint2 tile=min(uint2((clip.xy/clip.w*.5+.5)*float2(16,9)),uint2(15,8));
+  uint slice=uint(clamp(floor(log2(clip.w/viewSlices.y)*viewSlices.z),0,23));
+  return ViewCode+tile.x+16*tile.y+144*slice;
+}
+uint MaskWord(uint cell,uint word,uint count) {
+  return lightData[4*count+2*cell+word/4][word%4];
+}
+uint LightMask(int cell,uint word,uint count) {
+  [branch] if(count<=2) return (1u<<count)-1u;
+  if(cell<0) return 0;
+  [branch] if(cell>=ViewCode) return MaskWord(8384+uint(cell-ViewCode),word,count);
+  [branch] if(cell<8192) return MaskWord(cell,word,count);
+  uint b=uint(cell-8192);
+  return MaskWord(8192+(b&63u),word,count) &
+         MaskWord(8256+((b>>6)&63u),word,count) &
+         MaskWord(8320+(b>>12),word,count);
+}
 #include "cloud_read.hlsli"
 
-float CloudSunlight(float3 world)
-{
-  [branch] if(cloudLayer.w<=0. || world.y>=cloudLayer.y) return 1.;
-  float2 base=world.xz+frame.sunDir.xz*((cloudLayer.x-world.y)/max(.08,frame.sunDir.y));
-  float2 uv=(base-cloudFootprint.xy)*cloudFootprint.w;
-  float2 edge=min(uv,1.-uv);
-  float weight=smoothstep(0.,.15,min(edge.x,edge.y));
-  if(weight<=0.) return 1.;
-  float through=cloudSun.SampleLevel(cloudSunSampler,uv,0).r;
-  float below=1.-smoothstep(cloudLayer.x,cloudLayer.y,world.y);
-  return lerp(1.,through,cloudLayer.w*weight*below);
-}
+[[vk::binding(18,2)]] StructuredBuffer<float> cloudSun : register(t18,space2);
+#include "cloud_sun.hlsli"
+float CloudSunlight(float3 world) {return CloudSunlight(world,frame.sunDir.xyz,cloudLayer,cloudFootprint);}
 [[vk::binding(3,3)]] cbuffer Ground : register(b3,space3) { float4 coverGround[256]; };
 LocalFace ReadFace(uint i)
 {
@@ -127,180 +213,43 @@ LocalFace ReadFace(uint i)
   return face;
 }
 
-uint PointFace(float3 v)
-{
-  float3 a = abs(v);
-  if (a.x >= a.y && a.x >= a.z) return v.x >= 0 ? 0 : 1;
-  if (a.y >= a.z) return v.y >= 0 ? 2 : 3;
-  return v.z >= 0 ? 4 : 5;
-}
-
-// Rotate the final PCSS disc in small world cells. No frame seed, extra
-// shadow lookups or post filter. Keep the blocker estimate deterministic.
-uint ShadowCellHash(float3 p)
-{
-  uint3 c=asuint(int3(floor(p*256.0)));
-  uint h=c.x*1597334677u ^ c.y*3812015801u ^ c.z*2798796415u;
-  h=(h^(h>>16))*2246822519u;
-  return h ^ (h>>16);
-}
-float2 ShadowRotation(float3 p)
-{
-  float s=(float(ShadowCellHash(p)>>16)/65535.0-.5)*.85;
-  return float2(sqrt(1-s*s),s);
-}
-float2 RotateShadowTap(float2 v,float2 r)
-{
-  return v.x*r+v.y*float2(-r.y,r.x);
-}
+bool CompactShadows() {return frame.localDebug.w>0;}
+float2 AtlasTexel() {return frame.shadowMaps.zw;}
+#ifdef CARVER_LAMP_MASK
+// occlusion_lamps.hlsl filters for these draws. The filter would slow the whole
+// shader down even where it does not run, so a lamp left over gets the sharp
+// kernel alone.
+#define HARD_SHADOWS
+#endif
 #include "local_pcss.hlsli"
 #include "sun_cover.hlsli"
-[[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float> nearSun : register(t7,space2);
-[[vk::combinedImageSampler]][[vk::binding(7,2)]] SamplerState nearSampler : register(s7,space2);
+// The sun's visibility of the pixel, from occlusion_sun.hlsl.
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] Texture2D<float2> sunImage : register(t7,space2);
+[[vk::combinedImageSampler]][[vk::binding(7,2)]] SamplerState sunImageSampler : register(s7,space2);
 #include "sun_depth.hlsli"
 
-struct SunReceiver {
-  int detail;
-  float2 pixel;
-  float2 size;
-  float3 normal;  // light-space right, up, toward sun
-  float depth;
-};
-
-// Positive gap means a blocker. Both passes evaluate the same plane at
-// the actual stored texel centre, including the receiver's subpixel offset.
-float SunGap(SunReceiver r, float2 offset)
-{
-  float2 centre = floor(r.pixel + offset) + 0.5;
-  if (any(centre < 0) || any(centre >= r.size)) return -1;
-  float2 delta = (centre - r.pixel) * SunStep(r.detail);
-  float dz = SunPlaneOffset(delta.x, delta.y, r.normal.x, r.normal.y, r.normal.z);
-  // Avoid extrapolating a nearly edge-on plane far beyond the receiver.
-  float limit = 4.0 * length(delta);
-  if (dz < -limit) return -1;
-  float stored = r.detail ? TileDepth(centre/r.size,r.detail) : ReadSunDepth(centre,r.size);
-  return SunTapGap(r.depth,stored,frame.sunFilter.z,dz,limit,SunBias(r.detail));
-}
-
-// Compare one texel at the same receiver used by the filtered path.
+// Compare the one texel under the filter's receiver.
 float3 InspectSun(float3 worldPos, float3 n, bool rawDepth)
 {
-  float nl = saturate(dot(n, frame.sunDir.xyz));
   if (frame.shadow.x < 0.5) return float3(1,0,1);
-  if (!rawDepth && nl <= 0) return float3(0,0.2,1);
-  float3 p = worldPos + n * frame.shadow.z * (1.0 - nl);
-  int detail=TileWeight(worldPos,1)>=.5 ? 1 : TileWeight(worldPos,2)>=.5 ? 2 : 0;
-  if(detail) p=worldPos+n*(detail==2 ? frame.middleParams.y : frame.nearParams.z)*(1-nl);
-  float3 c = SunClip(p,detail);
-  if (any(abs(c.xy) >= 1) || c.z < 0 || c.z > 1) return float3(1,0,1);
-  uint w,h;
-  shadowMap.GetDimensions(w,h);
-  SunReceiver r;
-  r.detail=detail;
-  r.size = detail ? frame.nearParams.xx : float2(w,h);
-  r.pixel = (c.xy * float2(0.5,-0.5) + 0.5) * r.size;
-  r.depth = c.z;
-  r.normal = float3(dot(n,normalize(frame.lightViewProj[0].xyz)),
-                    dot(n,normalize(frame.lightViewProj[1].xyz)),nl);
+  if (!rawDepth && dot(n, frame.sunDir.xyz) <= 0) return float3(0,0.2,1);
+  const SunMaps maps = FrameSun();
+  const SunReceiver r = SunSurface(worldPos, n, n);
+  const int layer = PickSunLayer(maps, r.at.xy).layer;
+  SunMap m = SunMapFor(maps, r, SunLayer(layer), layer);
+  if (!InSunMap(maps, m.centre)) return float3(1,0,1);
+  // The last lane of a corner is the texel before it.
+  const float2 corner = floor(m.centre) + 1;
+  const float stored = ReadSunMap(corner, m.layer).w;
+  if (stored >= 1) return float3(1,0.6,0);
   if (rawDepth) {
-    float stored = detail ? TileDepth((floor(r.pixel)+.5)/r.size,detail) : shadowMap.Load(int3(int2(r.pixel),0));
-    if (stored >= 1) return float3(1,0.6,0);
-    float gap = (c.z-stored)*frame.sunFilter.z*10;
+    const float gap = (m.depth - stored) * maps.span * 10;
     return saturate(float3(gap,-gap,-gap));
   }
-  float gap = SunGap(r,float2(0,0));
-  if (gap < 0) return float3(1,0.6,0);
-  return gap > 0 ? float3(0,0,0) : float3(1,1,1);
+  const ShadowTexels t = m.At(corner);
+  return t.usable.w <= 0 ? float3(1,0.6,0) : t.blocked.w > 0 ? float3(0,0,0) : float3(1,1,1);
 }
 
-float2 SunFootprint(float gap,float2 stepXY)
-{
-  return float2(SunRadius(gap, frame.sunFilter.w, stepXY.x),
-                SunRadius(gap, frame.sunFilter.w, stepXY.y));
-}
-
-float FilterCascade(float3 worldPos, float3 n, float3 offsetNormal, int detail, bool smoothFacing, out bool mapped)
-{
-  mapped = false;
-  if (frame.shadow.x < 0.5) return 1.0;
-  // At the terminator a rounded CSG surface can face the light even
-  // when its tessellated facet faces away. Still test the shadow map.
-  // Keep the offset outward and orient the same plane toward the light
-  // for depth correction. Never use the material normal for this test.
-  float facing = dot(n, frame.sunDir.xyz);
-  if (facing <= 0 && !smoothFacing) { mapped = true; return 0; }
-  float nl = saturate(facing);
-  // Interpolate the normal offset across a smooth surface, while
-  // preserving the actual triangle plane for tap depth correction.
-  float bias=detail==0 ? frame.shadow.z : (detail==2 ? frame.middleParams.y : frame.nearParams.z);
-  float3 p=worldPos+offsetNormal*bias*(1-saturate(dot(offsetNormal,frame.sunDir.xyz)));
-  float3 c=SunClip(p,detail);
-  if (any(abs(c.xy) > 1.0) || c.z < 0 || c.z > 1) return 0.0;
-
-  mapped = true;
-  SunReceiver r;
-  uint w, h;
-  shadowMap.GetDimensions(w, h);
-  r.detail=detail;
-  if (facing < 0) { n = -n; nl = -facing; }
-  float2 stepXY=SunStep(detail);
-  r.size = detail ? frame.nearParams.xx : float2(w, h);
-  r.pixel = SunUV(c.xy) * r.size;
-  r.depth = c.z;
-  r.normal = float3(dot(n, normalize(frame.lightViewProj[0].xyz)),
-                    dot(n, normalize(frame.lightViewProj[1].xyz)), nl);
-
-  // Parallel rays give a linear penumbra in metres. If even a blocker
-  // at the near plane fits in the contact kernel, skip the search.
-  float2 radius = SunFootprint(0,stepXY);
-  float2 search = SunFootprint(c.z * frame.sunFilter.z,stepXY);
-  if (any(search > radius)) {
-    float total = 0, count = 0;
-    [loop] for (int i = 0; i < 21; ++i) {
-      float2 offset = 0;
-      if (i < 16)
-        offset = disc[i].xy * sqrt((i + 0.5) / 16.0) * search * 1.2247;
-      else if (i < 20)
-        offset = disc[i - 16].xy;
-      float gap = SunGap(r, offset);
-      if (gap > 0) { total += gap; count += 1; }
-    }
-    // A search with no blockers can consist entirely of rejected taps.
-    // Require actual depth support from the contact kernel.
-    if (count > 0) radius = SunFootprint(total / count,stepXY);
-  }
-
-  int taps = any(radius > 3.0) ? 32 : 16;
-  float2 rotationPCSS=ShadowRotation(worldPos);
-  float prefix = taps == 16 ? 0.37513 : 0.53420;
-  float lit = 0, weight = 0;
-  [loop] for (int j = 0; j < taps; ++j) {
-    float3 tap = disc[j];
-    float u = saturate(tap.z / (prefix * prefix));
-    float2 offset = RotateShadowTap(tap.xy,rotationPCSS) * sqrt(u) * radius * 1.2247;
-    float gap = SunGap(r, offset);
-    if (gap < 0) continue;
-    if (gap == 0) lit += 1.0 - u;
-    weight += 1.0 - u;
-  }
-  return FilteredSun(lit,weight);
-}
-float SunVisibility(float3 worldPos,float3 n,float3 offsetNormal,bool smoothFacing,out bool mapped)
-{
-  float weight=TileWeight(worldPos,1);
-  int layer=1, next=frame.middleXY.w>0 ? 2 : 0;
-  if(weight<=0) {
-    layer=2; next=0;
-    weight=TileWeight(worldPos,2);
-  }
-  if(weight<=0) return FilterCascade(worldPos,n,offsetNormal,0,smoothFacing,mapped);
-  float fine=FilterCascade(worldPos,n,offsetNormal,layer,smoothFacing,mapped);
-  if(weight>=1 && mapped) return fine;
-  bool valid;
-  float coarse=FilterCascade(worldPos,n,offsetNormal,next,smoothFacing,valid);
-  if(!mapped) {mapped=valid; return coarse;}
-  return valid ? lerp(coarse,fine,weight) : fine;
-}
 struct SurfaceBounce {
   uint reconstruction;
   uint projection;
@@ -650,7 +599,8 @@ struct Indirect {
   float3 normal;
 };
 
-Indirect SkyLight(float3 p)
+// Baked GI replaces the reflected light, so it only needs the sky.
+Indirect SkyLight(float3 p,bool reflected=true)
 {
   Indirect result = (Indirect)0;
   result.sky = result.sun = materialFlags.z > 0.5 && frame.skyParams.y > 0.5 ? 0 : 1;
@@ -674,6 +624,7 @@ Indirect SkyLight(float3 p)
   // Both bytes are filtered with the same weights and probe validity.
   float4 plane = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.75), 0);
   result.sky = saturate((256*v.r + plane.a) / (257*v.a));
+  [branch] if (!reflected) return result;
 
   float4 color = skyVolume.SampleLevel(skySampler, uvw + float3(0,0,0.25), 0);
   result.reflected = color.rgb / v.a;
@@ -715,17 +666,7 @@ float3 LocalBounce(GpuLight light, Indirect probe, float2 geometry)
   float cosine = saturate(-dot(probe.normal, dir));
   cosine *= BounceCone(dot(dir, light.direction.xyz), light.direction.w, light.extra.x);
   if (cosine <= 0) return 0;
-  if (light.extra.y >= 1) {
-    Receiver r = (Receiver)0;
-    r.first = (uint)light.extra.y - 1;
-    r.centerFace = ReadFace(r.first + (light.direction.w < -1 ? PointFace(dir) : 0));
-    r.precisionUnit = light.extra.z;
-    r.nearZ = LocalNear(light.positionRange.w);
-    r.farZ = light.positionRange.w;
-    r.direction = dir;
-    r.distanceToLight = max(d - 0.025, 0.001);
-    if (BlockerAt(r, dir, false) != 0) return 0;
-  }
+  if (light.extra.y >= 1 && !LampReaches(light, dir, max(d - 0.025, 0.001))) cosine*=1.-LocalShadowStrength(light.extra.y);
   float attenuation = BounceAttenuation(d, light.positionRange.w, separation);
   return light.colorIntensity.rgb * light.colorIntensity.w * probe.tint * cosine * facing * attenuation;
 }
@@ -748,14 +689,14 @@ struct VSOut {
   float2 traced : TEXCOORD9;
 };
 
-#include "cluster_detail.hlsli"
+#include "clusters.hlsli"
 VSOut VSMain(VSIn v, uint id : SV_InstanceID,uint vertex:SV_VertexID)
 {
   VSOut o;
   o.localPos.xyz=v.position;
   o.objectId=objects[id].identity.x;
   uint3 address=objects[id].identity.yzw;
-  o.detail=(address.z>>31)!=0u ? ClusterParentLevel(false) : 0u;
+  o.detail=0;
   TerrainLight(vertex,address.x,address.y,address.z&0x3fffffffu,o.anchorA,o.anchorB,o.traced);
   float4 wp = mul(objects[id].model, float4(v.position, 1.0));
   o.localNormal = v.normal;
@@ -789,16 +730,19 @@ struct Surface {
   float3 base, normal, emission;
   float roughness, metal, ao, legacy, height;
 };
+// Layers from 256 on are streamed detail, the others previews. Data maps, read here, and
+// colour maps are counted separately.
 float4 PageRGBA(int layer,float2 uv,float2 dx,float2 dy)
 {
   if (layer<0) return 1;
-  if (layer>=256) return detailPages.SampleGrad(detailSampler,float3(uv,layer-256),dx,dy);
+  if (layer>=256) return DetailGrad(uv,layer-256,dx,dy);
   return pages.SampleGrad(pageSampler,float3(uv,layer),dx,dy);
 }
 float3 PageColor(int layer,float2 uv,float2 dx,float2 dy)
 {
-  [branch] if (layer>=512) return detailColor.SampleGrad(detailColorSampler,float3(uv,layer-512),dx,dy).rgb;
-  return PageRGBA(layer,uv,dx,dy).rgb;
+  if (layer<0) return 1;
+  if (layer>=256) return DetailColor(uv,layer-256,dx,dy);
+  return colorPages.SampleGrad(colorSampler,float3(uv,layer),dx,dy).rgb;
 }
 #include "coverage.hlsli"
 #include "terrain_relief.hlsli"
@@ -814,6 +758,7 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
   if (mode==0) return r;
   float3 p=i.worldPos;
   float3 projected=p;
+  bool reliefStone=mode==1 && abs(layerEmit.w)>0 && abs(layerEmit.w)<1;
   bool warpStone=(surfaceOwner.z&16u)!=0u && mode==1 && layerEmit.w<0 && layerVariation.y<0;
   float strength=layerVariation.y;
   float variation=1;
@@ -853,13 +798,13 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
     dx=mul(rot,dx); dy=mul(rot,dy);
     base+=w*PageColor(layerPages.x,uv,dx,dy);
     orm+=w*PageRGBA(layerPages.z,uv,dx,dy);
-    emission+=w*PageColor(layerPages.w,uv,dx,dy);
+    [branch] if (any(layerEmit.rgb!=0)) emission+=w*PageColor(layerPages.w,uv,dx,dy);
     if (layerPages.y>=0) {
       float3 map;
       if (layerPages.y>=256) {
-        map.xy=detailPages.SampleGrad(detailSampler,float3(uv,layerPages.y-256),dx,dy).ag*2-1;
+        map.xy=DetailGrad(uv,layerPages.y-256,dx,dy).ag*2-1;
         map.z=sqrt(saturate(1-dot(map.xy,map.xy)));
-      } else map=PageColor(layerPages.y,uv,dx,dy)*2-1;
+      } else map=PageRGBA(layerPages.y,uv,dx,dy).rgb*2-1;
       float handed=sign(dx.x*dy.y-dx.y*dy.x);
       float3 t=(dpdx*dy.y-dpdy*dx.y)*handed;
       float3 b=(dpdy*dx.x-dpdx*dy.x)*handed;
@@ -875,13 +820,12 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
         [branch] if (nearWeight>0) {
           const float2x2 turn=float2x2(.8,.6,-.6,.8);
           float2 fineUV=mul(turn,uv)*scale+float2(.219,.573);
-          float2 fine=detailPages.SampleGrad(detailSampler,float3(fineUV,layerPages.y-256),
-                                             mul(turn,dx)*scale,mul(turn,dy)*scale).ag*2-1;
+          float2 fine=DetailGrad(fineUV,layerPages.y-256,mul(turn,dx)*scale,mul(turn,dy)*scale).ag*2-1;
           // Rotate the height derivative back to the coarse tangent frame.
           slope+=mul(fine,turn)*(.24*nearWeight)/sqrt(max(.09,1-dot(fine,fine)));
         }
       }
-      if (mode==1 && layerEmit.w<0) {
+      if (reliefStone) {
         // PlaneUV projects world axes. Rotate slopes back into those axes
         // and remove the smooth normal component. Triangle-local tangent
         // frames can disagree across a perfectly smooth shared edge.
@@ -903,7 +847,7 @@ Surface ReadLayer(VSOut i,float3 n,float3 face,float3 dpdx,float3 dpdy,float3 we
   r.roughness=max(.045,layerPbr.x*orm.g);
   // A dark damp tint on relief stone also smooths the low-lying
   // recesses. Keep exposed grain and the authored roughness variation.
-  if (mode==1 && layerEmit.w<0) {
+  if (reliefStone) {
     float damp=1-smoothstep(0,layerVariation.x,p.y-layerDamp.w);
     float film=damp*saturate(1-dot(layerDamp.rgb,float3(.213,.715,.072)));
     r.roughness=max(.09,r.roughness*(1-film*(1-.65*orm.a)));
@@ -961,6 +905,11 @@ Surface ReadSurface(VSOut i,float3 n,float3 face,out float4 coverage,out RockRel
 {
   relief=(RockReliefHit)0;
   float3 dx=ddx(i.worldPos),dy=ddy(i.worldPos);
+#ifdef CARVER_GLASS
+  // Glass has one material: no layers, no relief, nothing grows on it.
+  coverage=0;
+  return ReadLayer(i,n,face,dx,dy,0,(RockDetail)0,false,matTint,matPbr,matEmit,matUV,matFloor,matDamp,matVariation,matLayers);
+#else
   float3 weather=0;
   bool explicitLayers=(surfaceOwner.z&8u)!=0u;
   bool layered=explicitLayers || (surfaceOwner.z&4u)!=0u || snowLimits.x<snowLimits.y;
@@ -1017,8 +966,35 @@ Surface ReadSurface(VSOut i,float3 n,float3 face,out float4 coverage,out RockRel
     coverage.w=TerrainBlendWeight(a.y,r.height,s.height,contrast);
     r=BlendCoat(r,s,a.y,n,contrast);
   }
+  [branch] if (plantsGrow.x>0 && n.y>.3 && matVariation.w>0 && matVariation.w<1) {
+    const float2 plants=PlantCoverAt(i.worldPos);
+    [branch] if (plants.x>.01) {
+      const PlantLand land=ReadPlantLand(uint(plants.y));
+      // Some ground shows between the last tufts.
+      const float share=saturate(plants.x*1.25+(PlantNoise(i.worldPos.xz/.3,31u)-.5)*.6*saturate(4*plants.x*(1-plants.x)));
+      const float4 below=MeadowGround(ReadPlantStyle(land.look),land,share,r.base,i.worldPos,n,frame.cameraPos.xyz,frame.sunDir.xyz,sqrt(length(dx)*length(dy)));
+      r.base=lerp(r.base,below.rgb,share);
+      r.ao*=lerp(1,below.w,share);
+      r.roughness=lerp(r.roughness,.95,share);
+    }
+  }
   return r;
+#endif
 }
+// Screen-space normal filtering (Filament-style GGX). Measure the
+// final unit normal once so curvature and normal maps contribute together
+// without counting the underlying mesh twice. GGX alpha is perceptual
+// roughness squared, and independent variances add in alpha-square space.
+float FilterSpecularRoughness(float roughness,float3 normal)
+{
+  float3 dx=ddx(normal),dy=ddy(normal);
+  float variance=frame.skyTop.w*(dot(dx,dx)+dot(dy,dy));
+  float limit=frame.skyHorizon.w;
+  float kernel=min(2*variance,limit*limit);
+  float alpha=roughness*roughness;
+  return sqrt(sqrt(saturate(alpha*alpha+kernel)));
+}
+
 // GGX with Smith visibility, in the engine's unit-Lambert light convention.
 float3 DirectBRDF(Surface m,float3 v,float3 l)
 {
@@ -1039,12 +1015,12 @@ float3 DirectBRDF(Surface m,float3 v,float3 l)
 // Split-sum GGX approximation. The environment excludes the solar disk,
 // already integrated by DirectBRDF with visibility and colored transmission.
 #include "reflections.hlsli"
-float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,float3 world,float3 planeNormal,float bakedCoverage)
+float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,float3 world,float3 planeNormal,float bakedCoverage,float audit)
 {
   float nv=saturate(dot(m.normal,view));
   // Inspect the incoming environment before Fresnel, AO and diffuse.
   // The material sample view retains the actual roughness and mip blend.
-  float rough=(frame.lightAudit.x==-4 || frame.lightAudit.x==-5) ? 0 : m.roughness;
+  float rough=(audit==-4 || audit==-5) ? 0 : m.roughness;
   float3 r=reflect(-view,m.normal);
   // Filter the analytic horizon over a vertical footprint that grows
   // with the lobe. Fade toward the spherical mean at maximum roughness.
@@ -1056,7 +1032,7 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
   float3 env=frame.skyTop.rgb*top+frame.ground.rgb*bottom+frame.skyHorizon.rgb*(1-top-bottom);
   float3 mean=(8*frame.skyTop.rgb+11*frame.ground.rgb+5*frame.skyHorizon.rgb)/24;
   float3 radiance=lerp(env,mean,width)*frame.params.y*saturate(skyVisibility)+bounce;
-  if(frame.lightAudit.x==-5) radiance=0;
+  if(audit==-5) radiance=0;
   // Probe mip levels follow perceptual roughness, including fractional LODs.
   float probeWeight=0,screenWeight=0;
   [branch] if(frame.lightAudit.z>0 && rough<1)
@@ -1064,9 +1040,9 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
   [branch] if(frame.lightAudit.w>0 && rough<.38)
     radiance=ScreenReflection(world+m.normal*.03,r,rough,radiance,screenWeight);
 
-  if(frame.lightAudit.x<=-4) return radiance;
-  if(frame.lightAudit.x==-1) return float3(1-probeWeight,probeWeight,0);
-  if(frame.lightAudit.x==-2) return rough>=.38 ? float3(.15,.15,.15) : float3(1-screenWeight,screenWeight,screenWeight);
+  if(audit<=-4) return radiance;
+  if(audit==-1) return float3(1-probeWeight,probeWeight,0);
+  if(audit==-2) return rough>=.38 ? float3(.15,.15,.15) : float3(1-screenWeight,screenWeight,screenWeight);
   float3 f0=lerp(float3(.04,.04,.04),m.base,m.metal);
   float4 fit=rough*float4(-1,-.0275,-.572,.022)+float4(1,.0425,1.04,-.04);
   float a=min(fit.x*fit.x,exp2(-9.28*nv))*fit.x+fit.y;
@@ -1074,10 +1050,14 @@ float3 IndirectBRDF(Surface m,float3 view,float skyVisibility,float3 bounce,floa
   float3 spec=saturate(f0*ab.x+ab.y);
   float visibility=saturate(pow(nv+m.ao,exp2(-16*rough-1))-1+m.ao);
   float3 diffuse=(1-spec)*m.base*(1-m.metal)*m.ao;
+  if (occlusionView.x>0) diffuse=(1-spec)*m.base*(1-m.metal)*BouncedOcclusion(m.ao,m.base);
   return diffuse*(lerp(frame.ground.rgb,frame.skyTop.rgb,m.normal.y*.5+.5)*frame.params.y*skyVisibility+bounce)
          +spec*visibility*radiance;
 }
 
+#ifdef CARVER_OPAQUE
+[earlydepthstencil] // no cutouts here, and the depth prepass is complete
+#endif
 float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
 {
 
@@ -1092,8 +1072,32 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   float3 rasterPosition=i.worldPos;
   if ((surfaceOwner.z&192u)!=0u) i.worldPos=i.localPos.xyz;
   float3 shadowPosition=shell ? rasterPosition : i.worldPos;
-  float opacity=SurfaceOpacity(i,int(surfaceOwner.w)-1);
-  [branch] if (frame.lightAudit.x==9) {
+  // Uniform for the draw. Reflection hit/coverage and material environment
+  // views follow the actual lobe. Raw material diagnostics retain the input.
+  // Match the eligibility check in FrameUniforms. Only the view selectors
+  // are constants here. Quality settings and material data remain live.
+#ifdef CARVER_PROBE_LIT
+  const float audit=0,mode=0,sunView=0,fogView=0;
+  const bool staticGI=true;
+#elif defined(CARVER_LIT)
+  const float audit=0,mode=0,sunView=0,fogView=0;
+  const bool staticGI=frame.surfaceMin.w==7;
+#else
+  const float audit=frame.lightAudit.x,mode=frame.skyParams.z;
+  const float sunView=frame.shadow.w,fogView=frame.fogVolume.y;
+  const bool staticGI=frame.surfaceMin.w==7;
+#endif
+  bool filterSpecular=frame.skyTop.w>0 && frame.skyHorizon.w>0 && frame.sunColor.w>0 &&
+      sunView==0 && mode==0 && fogView==0 && materialFlags.y<.5 &&
+      ((audit>=-2 && audit<=0) || audit==-6);
+#ifdef CARVER_OPAQUE
+  float opacity=1; // cutouts and glass keep their own draws
+#else
+  float opacity=Coverage(i,int(surfaceOwner.w)-1);
+  // Clip only after quad derivatives when filtering alpha-tested surfaces.
+  [branch] if (!filterSpecular) opacity=SurfaceOpacity(opacity);
+#endif
+  [branch] if (audit==9) {
     float shade=.65+.35*abs(dot(normalize(i.normal),float3(.36,.8,.48)));
     if (materialFlags.z<.5) return float4(float3(.075,.085,.10)*shade,opacity);
     // Interpolate the final signed vertex shift. The selected range
@@ -1102,14 +1106,13 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     float3 pole=value<0 ? float3(.015,.32,1) : float3(1,.25,.015);
     return float4(lerp(float3(.30,.32,.35),pole,saturate(abs(value)))*shade,opacity);
   }
-  if (frame.lightAudit.x==7 || frame.lightAudit.x==8) {
-    uint level=i.detail&7u;
-    float3 color=level==1 ? float3(.06,.85,.31) :
-                 level==2 ? float3(.055,.29,1) :
-                 level==4 ? float3(.65,.21,.92) :
-                 level==3 ? float3(1,.52,.045) : float3(.24,.26,.30);
-    if(level && frame.lightAudit.x==8) {
-      uint id=(i.detail>>3)+1u;
+  if (audit==7 || audit==8) {
+    // Green is full detail, and every level above is a step around the colour wheel.
+    uint level=i.detail&15u;
+    float3 color=float3(.24,.26,.30);
+    if(level) color=.5+.42*cos(6.2831853*(float3(.62,.33,.0)+.137*(level-1)));
+    if(level && audit==8) {
+      uint id=i.detail+1u;
       id=(id^(id>>16))*0x7feb352du;
       id=(id^(id>>15))*0x846ca68bu;
       float3 rgb=float3(id&255u,(id>>8)&255u,(id>>16)&255u)/255.0;
@@ -1119,16 +1122,14 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     return float4(color*shade,opacity);
   }
   // Compare identical air samples before integration, filtering or tonemapping.
-  if (frame.fogVolume.y==6 && frame.fogVolume.x>0) {
+  if (fogView==6 && frame.fogVolume.x>0) {
     uint w,h,d;
     fogField.GetDimensions(w,h,d);
     float2 uv=(i.pos.xy-frame.fogViewport.xy)*frame.fogViewport.zw;
     uint2 cell=min(uint2(uv*float2(w,h)),uint2(w-1,h-1));
     float4 compute=fogField.Load(int4(cell,0,0));
-    uint sw,sh;
-    shadowMap.GetDimensions(sw,sh);
     float3 checkPosition=frame.cameraPos.xyz+FogRay((float2(cell)+.5)/float2(w,h))*frame.fogVolume.z;
-    float4 raster=AirShadow(checkPosition,float2(sw,sh));
+    float4 raster=AirShadow(checkPosition);
     if (any(abs(compute-raster)>.001)) return float4(1,0,1,1);
     if (raster.w==0) return float4(.1,.25,.8,1);
     if (raster.y>=1) return float4(1,.7,0,1);
@@ -1153,19 +1154,28 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // Keep the original smooth normal offset even at a displaced edge.
   float3 offset=shadowPosition-i.worldPos;
   float3 localPlane=shell && any(abs(offset)+fwidth(offset)>0) ? shadowPlane : receiverNormal;
-  if (frame.shadow.w > 5.5) {
+  const float2 shadowNoise=ShadowNoise(shadowPosition,shadowPlane,min(length(ddx(shadowPosition)),length(ddy(shadowPosition))));
+  if (sunView > 5.5) {
     float3 side = frontFace ? float3(0.1,0.9,0.75) : float3(1,0.35,0.08);
     return float4(side * (surfaceOwner.y != 0u ? 0.45 : 1.0),1);
   }
-  if (frame.shadow.w > 3.5) return float4(InspectSun(shadowPosition,shadowPlane,frame.shadow.w > 4.5),1);
+  if (sunView > 3.5) return float4(InspectSun(shadowPosition,shadowPlane,sunView > 4.5),1);
   float4 layerWeights;
   RockReliefHit relief;
   Surface surface=ReadSurface(i,n,pageNormal,layerWeights,relief);
-  if (frame.lightAudit.x==-7 || frame.lightAudit.x==-10 || frame.lightAudit.x==-11) {
+  // All material layers have reconverged. Do this before per-light branches,
+  // reflection eligibility, and GI lookups so every path uses the same width.
+  [branch] if (filterSpecular) {
+    surface.roughness=FilterSpecularRoughness(surface.roughness,surface.normal);
+#ifndef CARVER_OPAQUE
+    opacity=SurfaceOpacity(opacity);
+#endif
+  }
+  if (audit==-7 || audit==-10 || audit==-11) {
     float4 w=layerWeights;
     float exposed=(1-w.z)*(1-w.w);
-    if (frame.lightAudit.x==-7) return float4(w.yyy*exposed,1);
-    if (frame.lightAudit.x==-11) return float4(w.xxx*(1-w.y)*exposed,1);
+    if (audit==-7) return float4(w.yyy*exposed,1);
+    if (audit==-11) return float4(w.xxx*(1-w.y)*exposed,1);
     float3 color=DetailPageColor(matLayers);
     if (w.x>0) color=lerp(color,DetailPageColor(cliffLayers),w.x);
     if (w.y>0) color=lerp(color,DetailPageColor(snowLayers),w.y);
@@ -1173,8 +1183,9 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     if (w.w>0) color=lerp(color,DetailPageColor(coat1.layers),w.w);
     return float4(color,1);
   }
-  if (frame.lightAudit.x==-8) return float4(.5+.5*surface.normal,1);
-  if (frame.lightAudit.x==-9) return float4(surface.roughness.xxx,1);
+  if (audit==-12) return float4(ScreenOcclusion(i.pos).xxx,1);
+  if (audit==-8) return float4(.5+.5*surface.normal,1);
+  if (audit==-9) return float4(surface.roughness.xxx,1);
   // Keep draft views on the regular culling, depth and material paths.
   // Camera rays are parallel, so omit the eye-dependent lighting passes.
   if (frame.sunColor.w<0) {
@@ -1185,12 +1196,10 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     }
     return float4(draft,opacity);
   }
-  if (materialFlags.y > 0.5 && frame.lightAudit.x>-4) return float4(surface.base, 1.0);
+  if (materialFlags.y > 0.5 && audit>-4) return float4(surface.base, opacity);
   // skyParams.z = 1 sky visibility, 2 surfel bounce, 3 probe bounce,
   // 4 probe bounce plus ambient sky. Never decode a surfel atlas as probes.
-  float mode = frame.skyParams.z;
   SurfaceBounce surfaceLight = (SurfaceBounce)0;
-  const bool staticGI=frame.surfaceMin.w==7;
   [branch] if(staticGI) {
     [branch] if((mode<.5 && frame.surfaceScale.w>0) || mode>4.5 || (mode>1.5 && mode<2.5))
       surfaceLight=StaticDiffuse(i.worldPos,vertexNormal);
@@ -1210,7 +1219,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     // Only the projected contribution needs a chart normal.
     float3 chartNormal=(frame.surfaceMin.w > 1.5 && frame.surfaceMin.w < 3.5) || frame.surfaceMin.w > 4.5 ? pageNormal : receiverNormal;
     surfaceLight = SampleSurface(i.worldPos,chartNormal,i.objectId,i.anchorA,i.anchorB,i.traced,
-        i.anchorA.a>0 && (i.objectId!=0 || ClusterIsParent(i.detail)));
+        i.anchorA.a>0 && (i.objectId!=0 || (i.detail&15u)>1u));
   }
   if (mode==18 || mode==19) {
     if(frame.surfaceMin.w<4.5 || materialFlags.w<.5) return float4(.25,.25,.25,1);
@@ -1288,7 +1297,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   }
 
   // Scale the normal bias with the probe spacing near thin walls.
-  Indirect vol = SkyLight(i.worldPos + n * frame.skyParams.w);
+  Indirect vol = SkyLight(i.worldPos + n * frame.skyParams.w,!staticGI || mode>2.5);
   float skySeen = max(vol.sky, frame.skyParams.x);
   if (mode > 2.5) {
     if (vol.validity < 0.001) return float4(1,0,1,1);
@@ -1302,7 +1311,7 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
     return float4(ToDisplay(indirect,frame.params.x),1);
   }
   // Debug view: square root, so the few percent of sky under a skylight shows.
-  if (frame.skyParams.z > 0.5) { float s = sqrt(skySeen); return float4(s, s, s, 1.0); }
+  if (mode > 0.5) { float s = sqrt(skySeen); return float4(s, s, s, 1.0); }
 
   float3 sky = lerp(frame.ground.rgb, frame.skyTop.rgb, n.y * 0.5 + 0.5);
   // The probe sky already includes AO. Limit it with near-field surface
@@ -1312,50 +1321,72 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   surface.base=base;
   n=surface.normal;
   float3 viewDir=normalize(frame.cameraPos.xyz-shadowPosition);
-  float ndotl = saturate(dot(n, frame.sunDir.xyz));
-  bool mapped = false;
-  float pcss = 0;
-  bool blocked=surfaceOwner.y!=0u;
-  if (!blocked && (surfaceOwner.z&1u)!=0u && ndotl>0 && frame.shadow.w<1.5)
-    blocked=Contained(shadowPosition,frame.sunDir.xyz,frame.sunFilter.w);
-  // Smooth Carver cuts carry interpolated SDF normals. At grazing angles
-  // they can face the sun while a single facet faces away. Test the map
-  // there too, with a stable receiver plane at the terminator.
-  bool brush=(surfaceOwner.z&2u)!=0u;
-  float facing=dot(vertexNormal,frame.sunDir.xyz);
-  float alignment=dot(vertexNormal,shadowPlane);
-  float curved=0;
-  if (brush || materialFlags.z>.5) {
-    float3 slope=fwidth(i.normal);
-    if (dot(slope,slope)>1e-12)
-      curved=brush ? 1.0 : smoothstep(.866,.94,alignment);
-  }
-  if ((!blocked && ndotl > 0) || frame.shadow.w > 1.5) {
-    bool smoothFacing = (brush || curved>0) && alignment>.866 && facing>0;
-    float3 offsetNormal=shadowPlane;
-    if(!brush && curved>0) offsetNormal=normalize(lerp(shadowPlane,vertexNormal,curved));
-    float3 plane=shadowPlane;
-    if (!brush && smoothFacing) {
-      // Use the interpolated field normal only where the facet slope
-      // exceeds the correction limit. Never use the material normal.
-      float facet=SunFacetWeight(dot(shadowPlane,frame.sunDir.xyz));
-      plane=normalize(lerp(vertexNormal,shadowPlane,facet));
-    }
-    pcss = SunVisibility(shadowPosition, plane, offsetNormal, smoothFacing, mapped);
-  }
-  if (frame.shadow.w > 2.5) return float4(vol.sun.xxx,1);
-  if (frame.shadow.w > 1.5) return mapped ? float4(pcss.xxx,1) : float4(1,0,1,1);
-  // Carver can prove an entire chunk has no path to exterior air.
-  // Keep raw PCSS available in debug. Local lights still reach the interior.
-  float sun = blocked ? 0.0 : ndotl * pcss;
-  // Ease only the grazing terminator. Flat cut planes retain their
-  // exact response and a steep normal discontinuity gets no smoothing.
-  sun *= lerp(1.0,smoothstep(0,.2,facing),curved);
+  float3 direct=0;
   float reliefStart=-1;
-  [branch] if (sun>0 && frame.sunDir.w>0 && frame.shadow.x>0 && relief.weight>0 && frame.lightAudit.x==0)
-    sun*=ReliefVisibility(relief,vertexNormal,frame.sunDir.xyz,1e6,reliefStart);
-  if (frame.shadow.w > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
-  float3 direct = CloudSunlight(shadowPosition) * SunTint(shadowPosition) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
+  // A disabled sun contributes nothing, including on exposed cut surfaces.
+  // The uniform condition preserves quad derivatives and the shadow views.
+  [branch] if (frame.sunDir.w!=0 || sunView!=0) {
+    float ndotl = saturate(dot(n, frame.sunDir.xyz));
+    float pcss = 0;
+    bool blocked=surfaceOwner.y!=0u;
+#ifdef CARVER_LAMP_MASK
+    const bool ask=frame.shadow.x<.5; // occlusion_sun.hlsl has asked where there are maps
+#else
+    const bool ask=true;
+#endif
+    if (!blocked && ask && (surfaceOwner.z&1u)!=0u && ndotl>0 && sunView<1.5)
+      blocked=Contained(shadowPosition,frame.sunDir.xyz,frame.sunFilter.w);
+    // Smooth Carver cuts carry interpolated SDF normals. At grazing angles
+    // they can face the sun while a single facet faces away. Test the map
+    // there too, with a stable receiver plane at the terminator.
+    bool brush=(surfaceOwner.z&2u)!=0u;
+    float facing=dot(vertexNormal,frame.sunDir.xyz);
+    float alignment=dot(vertexNormal,shadowPlane);
+    // How far a facet of half a metre can turn away from the sun before the surface does.
+    float curved=0,fade=0;
+    if (brush || materialFlags.z>.5) {
+      float3 across=ddx(i.normal),down=ddy(i.normal),stepX=ddx(i.worldPos),stepY=ddy(i.worldPos);
+      float bend=sqrt(max(dot(across,across)/max(dot(stepX,stepX),1e-12),dot(down,down)/max(dot(stepY,stepY),1e-12)));
+      fade=min(.2,.5*bend)*(brush ? 1.0 : smoothstep(.866,.94,alignment));
+      curved=saturate(5*fade);
+    }
+    if ((!blocked && ndotl > 0) || sunView > 1.5) {
+      bool smoothFacing = (brush || curved>0) && alignment>.866 && facing>0;
+      if (frame.shadow.x<.5) pcss=1;
+      else if (dot(shadowPlane,frame.sunDir.xyz)>0 || smoothFacing) {
+#ifdef CARVER_LAMP_MASK
+        // These draws follow the complete depth pass, so the pixel is this surface.
+        const float2 image=sunImage.Load(int3(i.pos.xy,0));
+        pcss=(surfaceOwner.z&256u)!=0u ? image.y : image.x;
+#else
+        float3 offsetNormal=shadowPlane;
+        if(!brush && curved>0) offsetNormal=normalize(lerp(shadowPlane,vertexNormal,curved));
+        float3 plane=shadowPlane;
+        if (!brush && smoothFacing) {
+          // Use the interpolated field normal only where the facet slope
+          // exceeds the correction limit. Never use the material normal.
+          float facet=SunFacetWeight(dot(shadowPlane,frame.sunDir.xyz));
+          plane=normalize(lerp(vertexNormal,shadowPlane,facet));
+        }
+        const ShadowEdge edge=SunShadow(FrameSun(),SunSurface(shadowPosition,plane,offsetNormal),shadowNoise,CompactShadows() ? 8 : 16);
+        pcss=(surfaceOwner.z&256u)!=0u ? edge.open : edge.lit;
+#endif
+      }
+    }
+    if (sunView > 2.5) return float4(vol.sun.xxx,1);
+    if (sunView > 1.5) return frame.shadow.x>.5 ? float4(pcss.xxx,1) : float4(1,0,1,1);
+    // Carver can prove an entire chunk has no path to exterior air.
+    // Keep raw PCSS available in debug. Local lights still reach the interior.
+    float sun = blocked ? 0.0 : ndotl * pcss;
+    // Ease only the grazing terminator. Flat cut planes retain their
+    // exact response and a steep normal discontinuity gets no smoothing.
+
+    [branch] if (sun>0 && frame.sunDir.w>0 && frame.shadow.x>0 && relief.weight>0 && audit==0)
+      sun*=ReliefVisibility(relief,vertexNormal,frame.sunDir.xyz,1e6,reliefStart,false);
+    [branch] if (occlusionView.w>0 && sun>0) sun*=contactMap.Load(int3(i.pos.xy,0)).x;
+    if (sunView > 0.5) return float4(lerp(float3(0.05, 0.08, 0.2), float3(1.0, 0.95, 0.8), sun), 1.0);  // debug view
+    direct = CloudSunlight(shadowPosition) * SunTint(SunSurface(shadowPosition,shadowPlane,shadowPlane)) * frame.sunColor.rgb * frame.sunDir.w * sun * DirectBRDF(surface,viewDir,frame.sunDir.xyz);
+  }
   // The bake applies ambient occlusion to sky and reflected sunlight only.
   float3 fallback = frame.sunColor.rgb * frame.sunDir.w * vol.reflected * frame.skyVolumeScale.w;
   float3 bounce=staticGI ? surfaceLight.irradiance :
@@ -1370,11 +1401,23 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // receiver and donor grid coordinates for those frames.
   int cell=-1,donor=-1;
   [branch] if(count>2) {
-    cell=Cluster(shadowPosition);
+    cell=ViewCluster(shadowPosition);
     donor=bounceEnabled ? Cluster(vol.position) : cell;
   }
   uint overlap=0,litCount=0,shadowCount=0,occupancy=0;
-  bool traceLocal=relief.weight>0 && !frame.localDebug.z && frame.lightAudit.x==0;
+  bool inspectRelief=audit==10;
+  float reliefLoss=-1;
+  bool traceLocal=relief.weight>0 && !frame.localDebug.z && (audit==0 || inspectRelief);
+  float3 lampContact=1;
+  [branch] if(contactLamps.w>0)
+    lampContact=lerp(1,contactMap.Load(int3(i.pos.xy,0)).yzw,contactStrength.xyz);
+#ifdef CARVER_LAMP_MASK
+  // These draws follow the complete depth pass, so the pixel is this surface.
+  float4 lampShadow[3]={(float4)1,(float4)1,(float4)1};
+  [branch] if(maskedLamps[0].x>=0) lampShadow[0]=lampMap.Load(int4(i.pos.xy,0,0));
+  [branch] if(maskedLamps[1].x>=0) lampShadow[1]=lampMap.Load(int4(i.pos.xy,1,0));
+  [branch] if(maskedLamps[2].x>=0) lampShadow[2]=lampMap.Load(int4(i.pos.xy,2,0));
+#endif
   // Visit each index once. A donor-only bit cannot trigger direct PCSS.
   [loop] for(uint word=0;word*32<count;++word) {
     uint surfaceBits=LightMask(cell,word,count);
@@ -1414,20 +1457,43 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
       float visibility = 1;
       [branch] if (!frame.localDebug.z && L.extra.y>=1) {
         ++shadowCount;
-        visibility=LocalVisibility(L,shadowPosition,localPlane,receiverNormal,saturate(dot(receiverNormal,l)));
+#ifdef CARVER_LAMP_MASK
+        const bool4 first=int(li)==maskedLamps[0],second=int(li)==maskedLamps[1],third=int(li)==maskedLamps[2];
+        [branch] if(any(first|second|third))
+          visibility=dot(select(first,lampShadow[0],(float4)0)+select(second,lampShadow[1],(float4)0)+select(third,lampShadow[2],(float4)0),1);
+        else
+#endif
+        visibility=LocalShadow(L,shadowPosition,localPlane,receiverNormal,saturate(dot(receiverNormal,l)),shadowNoise,float2(CopyError(frame,shadowPosition),frame.lightAudit.y)).lit;
       }
-      if (visibility<=0) continue;
+      float strength=LocalShadowStrength(L.extra.y);
+      if (visibility<=0 && strength>=1) continue;
       // Trace only opted-in contributors that survive range, cone and PCSS.
       // The centre height is shared by the sun and all overlapping lights.
-      [branch] if(traceLocal && heightFieldShadows && dot(vertexNormal,l)>0)
-        visibility*=ReliefVisibility(relief,vertexNormal,l,sqrt(d2),reliefStart);
+      [branch] if(traceLocal && visibility>0 && heightFieldShadows && dot(vertexNormal,l)>0) {
+        float micro=ReliefVisibility(relief,vertexNormal,l,sqrt(d2),reliefStart,true);
+        if(inspectRelief) reliefLoss=max(reliefLoss,strength*(1-micro));
+        visibility*=micro;
+      }
+      if(contactLamps.w>0) {
+        const bool3 match=int(li)==contactLamps.xyz;
+        visibility*=dot(select(match,lampContact,(float3)0),1)+(any(match) ? 0 : 1);
+      }
+      // Blend combined PCSS and relief once so the transition ends at
+      // exactly the unshadowed result when the CPU releases the faces.
+      visibility=lerp(1.,visibility,strength);
       direct+=L.colorIntensity.rgb * L.colorIntensity.w * cosine * atten * spot * visibility * DirectBRDF(surface,viewDir,l);
     }
   }
-  if(frame.lightAudit.x>0) {
-    uint modeId=uint(frame.lightAudit.x);
+  if(inspectRelief) {
+    if(relief.missingHeight) return float4(1,.80,.12,1);
+    if(relief.weight<=0) return float4(.19,.19,.19,1);
+    if(reliefLoss<0) return float4(.14,.29,.78,1);
+    return float4(lerp(float3(.03,.72,.65),float3(1,.32,.04),saturate(reliefLoss)),1);
+  }
+  if(audit>0) {
+    uint modeId=uint(audit);
     float value=modeId==1?overlap:modeId==2?litCount:modeId==3?shadowCount:
-                modeId==4?shadowSamples/16.0:modeId==5?occupancy:boundsHits;
+                modeId==4?shadowSamples/16.0:occupancy;
     float u=saturate(value/8);
     return float4(saturate(float3(2*u-1,1-abs(2*u-1),min(8*u,2-4*u))),1);
   }
@@ -1435,15 +1501,19 @@ float4 PSMain(VSOut i, bool frontFace : SV_IsFrontFace) : SV_Target0
   // Use the continuous air-facing normal for probe visibility on rock.
   // Material normal maps still steer reflection rays independently.
   float3 probeNormal=materialFlags.z>.5 ? vertexNormal : pageNormal;
-  if(frame.lightAudit.x<=-4)
-    return float4(clamp(IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage),0,60000),1);
-  // Unassigned Carver surfaces still have the default rough dielectric
-  // response from ReadSurface. Respect the same debug views as painted rock.
+  // Raw reflection inspection also shades unassigned surfaces. Share this
+  // call so the compiler emits one reflection and SSR traversal.
   bool legacy=matPbr.w==0 && materialFlags.z==0;
-  float3 ambient=legacy ? base*(sky*frame.params.y*skyVisibility+bounce)
-                             : IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage);
-  if(frame.lightAudit.x==-3) return float4(surface.roughness,surface.metal,legacy?1:0,1);
-  if(frame.lightAudit.x<0) return float4(legacy?float3(.15,.15,.15):ambient,1);
+  // Material maps hold the detail and the depth image the shape. Both see the
+  // same creases, so take the darker one instead of the product.
+  float opening=ScreenOcclusion(i.pos);
+  if (occlusionView.x>0) surface.ao=min(surface.ao,opening);
+  float3 ambient;
+  [branch] if (legacy && audit>-4) ambient=base*(sky*frame.params.y*skyVisibility+bounce)*BouncedOcclusion(opening,base);
+  else ambient=IndirectBRDF(surface,viewDir,skyVisibility,bounce,i.worldPos,probeNormal,surfaceLight.coverage,audit);
+  if(audit<=-4) return float4(clamp(ambient,0,60000),1);
+  if(audit==-3) return float4(surface.roughness,surface.metal,legacy?1:0,1);
+  if(audit<0) return float4(legacy?float3(.15,.15,.15):ambient,1);
   float3 color=direct+ambient+surface.emission;
   float dist = length(frame.cameraPos.xyz - i.worldPos);
   color = Fogged(color,-viewDir,dist,i.pos.xy);

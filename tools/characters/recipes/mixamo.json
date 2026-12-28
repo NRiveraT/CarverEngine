@@ -1,0 +1,21 @@
+{
+ "name": "Runner",
+ "gender": "male",
+ "age": 19,
+ "height": 1.95,
+ "build": {
+  "muscle": 0.6,
+  "weight": 0.2
+ },
+ "ethnicity": {
+  "african": 1
+ },
+ "skin": "young_african_male",
+ "hair": "afro01",
+ "eyes": "brown",
+ "clothes": [
+  "male_casualsuit04",
+  "shoes06"
+ ],
+ "rig": "mixamo"
+}

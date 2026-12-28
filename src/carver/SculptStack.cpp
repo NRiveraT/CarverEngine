@@ -17,10 +17,12 @@ Aabb WorldBox(const ShapeFrame& frame,const Aabb& box)
 void SculptStack::Add(uint32_t id,const ShapeFrame& frame,const SculptLayer& layer)
 {
   if (!layer.enabled || layer.blocks.empty()) return;
-  if (layer.blocks.size()>SculptLayer::limit-boxes_.size() ||
-      !entries_.emplace(id,Entry{frame,SculptField(layer)}).second)
+  if (layer.blocks.size()>SculptLayer::limit-boxes_.size() || Has(id))
     throw std::invalid_argument("Invalid or duplicate sculpt layer.");
-  const auto& field=entries_.at(id).field;
+  const auto at=std::lower_bound(ids_.begin(),ids_.end(),id)-ids_.begin();
+  ids_.insert(ids_.begin()+at,id);
+  entries_.insert(entries_.begin()+at,{id,frame,SculptField(layer)});
+  const auto& field=entries_[size_t(at)].field;
   for (const auto& block:layer.blocks) {
     boxes_.push_back(WorldBox(frame,field.LocalBox(block)));
     bounds_.Expand(boxes_.back());
@@ -32,7 +34,7 @@ void SculptStack::Add(uint32_t id,const ShapeFrame& frame,const SculptLayer& lay
 void SculptStack::Finish(float voxelSize)
 {
   if (boxes_.empty()) return;
-  for (const auto& [id,e]:entries_) {
+  for (const auto& e:entries_) {
     for (const auto& b:e.field.Data().blocks) if (e.field.LocalPitch(b)<=.25001f*voxelSize)
       fineBoxes_.push_back(WorldBox(e.frame,e.field.LocalBox(b)));
   }
@@ -95,19 +97,15 @@ void SculptStack::Dirty(const SculptStack* previous,std::vector<Aabb>& dirty,flo
     entry.field.ChangesSince(old,local,0.f);
     for (const auto& box:local) dirty.push_back(WorldBox(entry.frame,box).Inflated(pad));
   };
-  for (const auto& [id,entry]:entries_) {
+  for (const auto& entry:entries_) {
     const SculptField* old=nullptr;
-    if (previous) {
-      const auto it=previous->entries_.find(id);
-      if (it!=previous->entries_.end()) {
-        const auto& prior=it->second;
-        if (entry.frame.origin==prior.frame.origin && entry.frame.rot==prior.frame.rot) old=&prior.field;
-        else emit(prior,nullptr);
-      }
+    if (const auto* prior=previous?previous->Find(entry.id):nullptr) {
+      if (entry.frame.origin==prior->frame.origin && entry.frame.rot==prior->frame.rot) old=&prior->field;
+      else emit(*prior,nullptr);
     }
     emit(entry,old);
   }
-  if (previous) for (const auto& [id,prior]:previous->entries_)
-    if (!entries_.contains(id)) emit(prior,nullptr);
+  if (previous) for (const auto& prior:previous->entries_)
+    if (!Has(prior.id)) emit(prior,nullptr);
 }
 } // namespace cave::carver

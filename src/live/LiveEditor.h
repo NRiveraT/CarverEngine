@@ -3,20 +3,36 @@
 // any field in a reflection-generated inspector, tune render and player
 // settings, undo/redo, save. Works on the live world; F1 toggles Edit/Play.
 
+#include <carver/NewLevel.h>
 #include <engine/App.h>
+#include <live/AxisDrag.h>
+#include <live/EditTool.h>
 #include <live/History.h>
 #include <live/LevelSelection.h>
+#include <engine/scene/WaterPlace.h>
 
 #include <imgui.h>
 
+#include <functional>
+#include <optional>
 #include <string>
 
 namespace cave {
 
 void MobilityRow(Mobility& value,bool skeletal=false,bool csg=false);
 bool MeshSlot(Scene& scene,std::string& model,PrimitiveShape& shape,bool allowModels=true);
+// Pool, lake, sea and the like: values of a water that belong together (WaterEditor.inl). True: it was set to one.
+bool WaterKindCombo(const char* label,WaterBody& body);
+void WaterKindCombo(const char* label,int& kind);
+// The place in the one order, and what a cut does: what it opens and how its inside looks (engine/scene/Cut.h).
+void OrderSection(App& app,carver::Layout& layout,LevelKey key,std::string& status);
+// Levels from before the one order: lets their cuts work on everything.
+void OldCutsSection(App& app,carver::Layout& layout);
+bool MatchesLevelMaterial(const SurfaceMaterial& m,std::string_view ref);
 void MaterialPicker(const char* label,std::string& slot,MaterialLibrary& library,bool inherit=false,bool actor=false);
+std::string LevelName(const App& app);  // the open level's file without its extensions
 class CarverEditor;
+
 class LiveEditor : public ToolLayer {
 public:
   explicit LiveEditor(CarverEditor& carver) : carver_(carver) {}
@@ -33,13 +49,28 @@ public:
   std::string openFragment,openEvent;
   int openActorIndex=-2;
   std::string openLevel;
+  // Somebody to open in the window People: a person file, or empty for the player of this level.
+  std::optional<std::string> openPerson;
+  // Puts an instance of this actor on the ground in front of the camera, looking at it, and selects it.
+  void PlacePerson(App& app, const std::string& asset, const std::string& name);
+  // Her mesh was made again: the level shows the new one. That is no change of the level.
+  void PersonMade(App& app);
+  // The player of this level from now on, empty: the usual one. A person who has no player file yet gets it first.
+  // What stood in the way, empty: nothing did.
+  std::string ChoosePlayer(App& app, const std::string& stem);
+  // While a player file cannot be read: why, and the ways out. In World Settings and in the Player window.
+  void PlayerTrouble(App& app);
   void Update(App& app, float dt) override;
+  void Documents(App& app, std::vector<Document>& out) override;
+  std::optional<std::function<void()>> Recover(App& app, const RecoveryCopy& copy) override;
+  bool Editing(App&) override { return EditingLevel(); }
+  void WorkMessage(App&, const std::string& text) override { status_ = text; }
+  void State(App& app, std::map<std::string, std::string>& all) override;
   void SetupImGui(App& app) override;
   bool Undo(App& app) override;
   bool Redo(App& app) override;
   void OutlinerItems(App& app, OutlinerBuilder& out) override;
   bool DetailsPanel(App& app) override;
-  void PlaceItems(App& app, std::vector<PlaceItem>& items) override;
 
 private:
   using Kind=LevelKind;
@@ -49,9 +80,34 @@ private:
   void AddReflection(App&,bool duplicate=false);
   FogZone* SelectedFog(App&);
   void AddFog(App&,bool duplicate=false);
+  // Water as a thing of the level (WaterEditor.inl): put down with the Water tool, held by its dots, its values in Details.
+  WaterBody* SelectedWater(App&);
+  WaterGround LevelGround(App&);
+  glm::vec3 WaterHandle(App&,const WaterBody&);
+  void PlaceWater(App&,glm::vec3 ro,glm::vec3 rd,glm::vec3 at,bool exact,bool click);
+  void WaterDots(App&,WaterBody&);
+  void WaterDetails(App&,WaterBody&);
+  void WaterSettings(App&);
+  struct WaterGhost {
+    glm::vec3 place{1e30f};  // what the spot was found for
+    bool sea=false;
+    WaterSpot spot;
+    double next=0;           // not looked for again before this time
+    glm::vec3 press{};       // where the button went down, on the surface of the spot
+  } waterGhost_;
+  int waterKind_[2]={1,2};   // of the next water and the next sea: a calm lake, an open sea
+  uint32_t seaHeld_=0;       // the sea whose handle is placed
+  glm::vec3 seaOffset_{};    // from its stored place to where it is held
   ActorInstance* SelectedActor(App& app);
   using Selection=LevelKey;
   LevelSelection selected_;
+  // A protected Carver row can drive Details but never any edit command.
+  LevelKey inspecting_;
+  int inspectionPart_=-1;
+  bool revealInspection_=false, inspectionOutline_=true;
+  void InspectCarver(App&,LevelKey);
+  void CarverInspectionPanel(App&);
+  const char* InspectionReason(const App&,LevelKey) const;
   OperationMove pendingOrder_;
   Selection hover_;
   std::vector<Selection> candidates_;
@@ -67,10 +123,13 @@ private:
   void PickLevel(App&);
   void Highlight(App&,LevelKey,bool);
   void LevelTree(App&);
+  void OpenThing(App&,LevelKey);
   void LevelGizmo(App&);
   bool CanSelectLevel(const App&,LevelKey) const;
   void ArrangePanel(App&);
-  void SelectionDimensions(App&);
+  void SelectionBar(App&);
+  void EditSelected(App&,const std::function<void()>& body);  // moving one of several moves all of them
+  bool MountainBar(App&);
   struct ArrangeSettings {
     int axis=0, side=1, copies=3, steps=10, stairKind=0;
     float degrees=0, rise=.18f, tread=.32f, width=1.6f, radius=3.f, sweep=90.f;
@@ -95,11 +154,9 @@ private:
   int pivotMode_=0;
   glm::vec3 customPivot_{};
   struct DragState {
-    bool active=false, cancelled=false;
-    glm::vec3 pivot{}, startPivot{}, axis{}, scale{1.f};
+    bool active=false;
+    glm::vec3 pivot{}, axis{}, scale{1.f};
     glm::mat3 axes{1.f};
-    LevelSelection start;
-    json before;
   } levelDrag_;
   carver::Layout recordedLayout_;
 
@@ -111,9 +168,11 @@ private:
   FileAction fileAction_ = FileAction::None;
   char sceneName_[128]{};
   std::string fileError_;
+  carver::NewLevel newLevel_ = carver::NewLevel::Yard;  // chosen in the dialog
   void SceneDialog(App& app);
-  bool ChangeScene(App& app);
-
+  void LeaveLevel(App& app, FileAction action, const std::string& name);
+  bool ChangeScene(App& app, FileAction action, const std::string& name);
+  bool WorkDialogs(App& app);
 
   friend class CarverEditor;
   struct PrecisionState {
@@ -143,26 +202,67 @@ private:
   bool layingFootprint_ = false;
   glm::vec3 footprint_{}, footprintEnd_{};
   std::vector<std::string> sceneList_;
-  bool discardWarning_ = false;
   bool DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin, bool precise);
+  float SnapMove(const App& app, float distance) const;  // to the steps of the view, unless Ctrl says otherwise
 
   uint32_t handleObjectId_ = 0;
   void BlockTool(App& app);
   struct FaceDrag {
+    static constexpr int waterMove=3, waterCorner=4; // 0, 1, 2 follow the local axes
     int axis = -1;
     float sign = 1;
     bool mirrored = false;
-    glm::vec2 start{}, pixelsPerMeter{};
+    AxisDrag mouse;
     glm::vec3 center{}, size{};
+    glm::vec2 corner{};       // signed X and Z sides at mouse-down
+    uint32_t waterId=0;       // never carry a water drag over to a block
   } drag_;
-  // The editor frame, Unreal-style: a toolbar under the menus, a status bar,
-  // and a dock space (Carver left, the 3D view in the middle, Outliner and
-  // Details/World Settings right, Output Log below). The first run, or
-  // View > Reset layout, builds the default docking.
-  void Toolbar(App& app);
+  // The editor's frame (PanelLayout.cpp): one bar at the top, a status bar, and between them the panels around the
+  // level. The first start builds the new screen and keeps an earlier arrangement as "My old panels".
+  void TopBar(App& app);
   void StatusBar(App& app);
   void DockSpace(App& app);
-  void BuildDefaultLayout(unsigned int dockId);
+  void BuildDefaultLayout(App& app, unsigned int dockId);
+  bool KeepOldPanels(App& app);
+  void NewPanels(App& app);   // which panels are open at the start
+  void CleanView(App& app);   // no outlines and dots but those of the thing you work on
+  void PanelFrame(App& app);  // Ctrl+Space
+  std::string savedAt_;              // the time of the last save in this session
+  // The tools (EditTool.h, ToolBar.cpp). SetTool is the only way to change the tool, ActiveTool the only answer.
+  EditTool ActiveTool(const App& app) const;
+  void SetTool(App& app, EditTool tool, const std::string& item = {});
+  void ToolKeys(App& app);           // Esc, and keys 1 to 0
+  // Esc takes back one step (EscSteps.h), and nothing else in the level view reads the key. A cancelled drag of any
+  // kind goes back to the level as it was last recorded, which is always the one from before the drag.
+  void EscKey(App& app);
+  bool Dragging(const App& app) const;
+  void CancelDrag(App& app);
+  bool DrawingOutline() const;       // of a block, in Details (CsgProfiles.inl)
+  void DropOutline();
+  bool cancelled_ = false;           // until the button is released, so that the drag does not begin again
+  unsigned int heldItem_ = 0;        // the field that was being dragged when this frame began
+  LevelSelection dragSelection_;     // from before the button went down
+  glm::vec3 dragPivot_{};
+  // A setting of a tool is not in the level, so it is put back by itself.
+  struct { unsigned int item = 0; std::function<void()> undo; } heldSetting_;
+  void ToolCard(App& app);
+  void HintLine(App& app);
+  void ToolCursor(App& app);
+  std::string lastItem_[size_t(EditTool::Count)];  // each tool goes on with what it placed last
+  std::string cursorNote_;           // why a click would do nothing here, beside the pointer
+  std::string afterPlacing_;         // goes on after a drop or Shift+A placed something else in between
+  bool popupOpen_ = false, crosshair_ = false;     // popupOpen_: when this frame began
+  std::optional<std::pair<EditTool, std::string>> playedWith_;  // the tool and its thing when Play began
+  bool chooseObject_ = false;        // the list of the Object tool opens in this frame
+  // The values of the active tool or the selected thing, at the top middle (ValueBar.cpp).
+  void ValueBar(App& app);
+  void ToolItems(App& app, EditTool tool);
+  void ObjectList(App& app);
+  ImVec2 BarPlace(EditTool tool) const;
+  void MeasureBar(EditTool tool);
+  template <class T> bool ToolNumber(const char* name, float width, T& value, float speed, T low, T high, const char* format);
+  float barWidth_[size_t(EditTool::Count)]{};  // of this bar for each tool, 0: not drawn yet
+  float cardRight_ = 0;                        // the view card's width (last frame)
   void ViewportOverlay(App& app);
   void DrawIndirectView(App& app);
   void DrawSurfels(App& app);
@@ -180,34 +280,53 @@ private:
   int probeChannel_ = 0, probeRadius_ = 3, probeSlice_ = 0, probeFilter_ = 0;
   bool probeNormals_ = true, probeFollow_ = true;
   glm::ivec3 probeCenter_{};
-  // Viewport toolbar (Viewport.cpp): menu, view mode, Show flags, transform
-  // tools, snapping, camera speed; App::view is kept in imgui.ini.
+  // The view card (Viewport.cpp): camera, view mode, Show flags, snapping and
+  // workplanes; App::view is kept in imgui.ini.
   void ViewportToolbar(App& app);
   void RegisterViewSettings(App& app);
-  // Adding things (PlacePanel.cpp): the Place panel, Shift+A menu, the tool
-  // palette on the view's left edge, and placing lights and primitives.
+  // Adding things (PlacePanel.cpp): the Place panel, Shift+A menu, and
+  // placing lights, primitives, built rooms, openings and stairs.
+  static std::vector<PlaceItem> PlaceItems(const App& app);
+  bool Aiming(const App& app) const;
   void Arm(App& app, const std::string& id);
+  struct { glm::vec3 size{4, 3, 4}; float wall = 0.25f; } room_;        // a click gives this size, a drag the floor
+  struct OpeningSize { float width = 1.25f, door = 2.25f, window = 1.25f; } opening_;
   int meshPlacement_ = 0;
+  void MeshPlacement();
   void PlacePanel(App& app);
   void AddMenu(App& app);
-  void ToolPalette(App& app);
   void PlacementInput(App& app);
-  void LogPanel();
+  void FinishPlacing(App& app);  // after a click the tool stays on, after a drop it does not
+  struct OpeningSpot { glm::vec3 position{}, size{}, rotationDeg{}; int scope = 0; std::string problem; };
+  OpeningSpot OpeningAt(App& app, glm::vec3 origin, glm::vec3 ray);
+  bool StairsFit(const App& app) const;
+  std::vector<Transform> StairSteps(glm::vec3 base, float yawDeg) const;
+  void BuildStairs(App& app, glm::vec3 base, float yawDeg);
+  void LogPanel(App& app);
   void ScenePanel(App& app);
   void InspectorPanel(App& app);
   void SettingsPanel(App& app);
+  void LevelPlayer(App& app);
+  std::vector<std::string> players_, persons_;  // to choose from, read when the list opens. persons_: those without a player file
+  std::string template_, templateName_;         // the template character, read when the panel comes up: his file and what he is called
+  std::string playerStatus_;
   void AssetsPanel(App& app);
-  bool restoredPanels_=false;
   std::string importStatus_;
   void SunGizmo(App& app);
   void Viewport(App& app);
   void Shortcuts(App& app);
   bool EditingLevel() const;
-  void CommitIfSettled(App& app,bool saving=false);
+  void CommitIfSettled(App& app);
+  void Commit(App& app);
   void ApplyState(App& app, const nlohmann::json& state);
   void Record(App& app, const nlohmann::json& state);
 
-  void Save(App& app);
+  // The level as its two files hold it.
+  Scene savedScene_;
+  carver::Layout savedLayout_;
+  void MarkLevelSaved(const App& app);
+  bool LevelSaved(const App& app) const;
+  std::string SaveLevel(App& app);  // an error, or empty
   void AddLight(App& app, LightType type);
   void AddObject(App& app, PrimitiveShape shape);
   void DeleteSelection(App& app);
@@ -220,29 +339,28 @@ private:
   bool initialized_ = false;
   Selection selection_;
   SnapshotHistory history_;
-  std::string savedState_;
   std::string status_;
   bool flying_ = false;
   bool showDemo_ = false;
-  bool showPerformance_ = false;
+  bool showRenderSettings_=false,syncFailed_=false;
+  int pendingRenderPercent_=0;
+  void RenderSettingsPanel(App& app);
   bool showCalibration_ = false;
-  Scene savedScene_, recordedScene_;
+  Scene recordedScene_;
   void PerformancePanel(App& app);
-  bool showLog_ = true;
   bool resetLayout_ = false;
   bool viewCovered_ = false;
   glm::vec4 viewRectPoints_{0.0f};  // the 3D view in ImGui points (for overlays)
   int placementFocus_=-1;
-  float toolbarHeight_ = 0.0f;      // the viewport toolbar's height in points
-  ImVec2 toolbarWidths_{0.0f, 0.0f};  // its left and right groups with labels (last frame)
+  float toolbarHeight_ = 0.0f;      // the view card's height in points
   std::string viewState_;           // App::view as last seen (ini dirty check)
   bool sunGizmo_ = false;           // World Settings > Sun & Sky: the sun arrow in the view
   bool dragging_ = false;           // a Place tile is being dragged
   glm::vec2 addMenuAt_{-1.0f};      // where Shift+A was pressed (pixels)
-  std::string placeCategory_ = "Cave";  // the Place panel's category
+  EditTool placeTab_ = EditTool::Room;  // of the Place panel
   bool debugPlaced_ = false;        // --carver-debug placenow done
   std::string placePanelArmed_;     // App::placing as the Place panel last saw it
-  float paletteWidth_ = 0.0f;       // the tool palette's width in points (last frame)
+  float paletteWidth_ = 0.0f;       // the tool card's width in points (last frame)
   int frame_ = 0;                   // edit frames drawn (automated captures open menus on one)
   ImGuiTextFilter outlinerFilter_, logFilter_;
 };

@@ -16,6 +16,7 @@ using cave::from_json;
 // Two local weights fit the unused half2 texture coordinates of a Carver
 // vertex. The underlying rock, cliff and snow stack occupies the remainder.
 struct TerrainPalette {
+  bool operator==(const TerrainPalette&) const = default;
   std::array<std::string,2> names;
   bool overflow=false;
   bool Active() const {return !overflow && !names[0].empty();}

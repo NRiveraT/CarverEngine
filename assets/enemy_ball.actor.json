@@ -1,0 +1,653 @@
+{
+  "version": 1,
+  "name": "Enemy Ball",
+  "kind": "Object",
+  "category": "Game",
+  "tags": [
+    "Enemy"
+  ],
+  "input": {
+    "bindings": []
+  },
+  "components": [
+    {
+      "type": "MeshPart",
+      "componentId": 351005001,
+      "name": "Ball",
+      "shape": "Sphere",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "albedo": {
+        "rgb": [
+          0.06,
+          0.06,
+          0.07
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.5,
+      "collisionBox": true,
+      "roundCollision": true,
+      "simulatePhysics": true,
+      "massKg": 60,
+      "friction": 0.8,
+      "angularDamping": 0.15,
+      "linearDamping": 0.05
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351005002,
+      "name": "Band 1",
+      "shape": "Cylinder",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.215,
+        0.07,
+        1.215
+      ],
+      "albedo": {
+        "rgb": [
+          0.4,
+          0.06,
+          0.03
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.07,
+          0.015
+        ]
+      },
+      "glowStrength": 1.6
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351005003,
+      "name": "Band 2",
+      "shape": "Cylinder",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.215,
+        0.07,
+        1.215
+      ],
+      "albedo": {
+        "rgb": [
+          0.4,
+          0.06,
+          0.03
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        90,
+        0,
+        0
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.07,
+          0.015
+        ]
+      },
+      "glowStrength": 1.6
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351005004,
+      "name": "Band 3",
+      "shape": "Cylinder",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.215,
+        0.07,
+        1.215
+      ],
+      "albedo": {
+        "rgb": [
+          0.4,
+          0.06,
+          0.03
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        90
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.07,
+          0.015
+        ]
+      },
+      "glowStrength": 1.6
+    },
+    {
+      "type": "PlayerLight",
+      "componentId": 351005005,
+      "name": "Glow",
+      "lightType": "Point",
+      "offset": [
+        0,
+        0.2,
+        0
+      ],
+      "color": {
+        "rgb": [
+          1,
+          0.2,
+          0.06
+        ]
+      },
+      "intensity": 7,
+      "range": 4,
+      "toggleAction": "",
+      "castShadows": false,
+      "startEnabled": true
+    }
+  ],
+  "logic": {
+    "rules": [],
+    "variables": [
+      {
+        "id": 351005900,
+        "name": "Strength",
+        "type": "Number",
+        "initial": {
+          "number": 1
+        }
+      }
+    ],
+    "slots": [],
+    "behaviors": [
+      {
+        "name": "Chase",
+        "nodes": [
+          {
+            "op": "Tick",
+            "x": 20,
+            "y": 20
+          },
+          {
+            "op": "Branch",
+            "x": 770,
+            "y": 20
+          },
+          {
+            "op": "SelfPosition",
+            "x": 20,
+            "y": 201.50000000000003
+          },
+          {
+            "op": "PlayerPosition",
+            "x": 20,
+            "y": 366.5
+          },
+          {
+            "op": "Distance",
+            "x": 270,
+            "y": 201.50000000000003
+          },
+          {
+            "op": "AtMost",
+            "x": 520,
+            "y": 201.50000000000003,
+            "alternate": 0,
+            "value": 12
+          },
+          {
+            "op": "Function",
+            "x": 270,
+            "y": 531.5,
+            "binding": "Subtract vectors"
+          },
+          {
+            "op": "Function",
+            "x": 520,
+            "y": 531.5,
+            "binding": "Normalize"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 531.5,
+            "binding": "Scale vector",
+            "second": {
+              "number": 5.5
+            }
+          },
+          {
+            "op": "SelfActor",
+            "x": 520,
+            "y": 696.4999999999999
+          },
+          {
+            "op": "ActorVelocity",
+            "x": 770,
+            "y": 696.4999999999999
+          },
+          {
+            "op": "Function",
+            "x": 1020,
+            "y": 531.5,
+            "binding": "Subtract vectors"
+          },
+          {
+            "op": "Function",
+            "x": 1020,
+            "y": 366.5,
+            "binding": "Multiply vectors",
+            "second": {
+              "pose": {
+                "position": [
+                  130,
+                  0,
+                  130
+                ]
+              }
+            }
+          },
+          {
+            "op": "GetVariable",
+            "x": 1020,
+            "y": 201.50000000000003,
+            "componentId": 351005900,
+            "target": "Strength",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 1270,
+            "y": 366.5,
+            "binding": "Scale vector"
+          },
+          {
+            "op": "AddForce",
+            "x": 1270,
+            "y": 20
+          }
+        ],
+        "wires": [
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 2,
+            "to": 4,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 4,
+            "pin": 1,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 4,
+            "to": 5,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 5,
+            "to": 1,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 6,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 2,
+            "to": 6,
+            "pin": 1,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 7,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 7,
+            "to": 8,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 9,
+            "to": 10,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 8,
+            "to": 11,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 10,
+            "to": 11,
+            "pin": 1,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 11,
+            "to": 12,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 12,
+            "to": 14,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 13,
+            "to": 14,
+            "pin": 1,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 15,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 14,
+            "to": 15,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          }
+        ]
+      },
+      {
+        "name": "Hurt",
+        "nodes": [
+          {
+            "op": "Hit",
+            "x": 20,
+            "y": 20,
+            "value": 1.5
+          },
+          {
+            "op": "FilterActor",
+            "x": 270,
+            "y": 20,
+            "binding": "Player",
+            "target": "Player"
+          },
+          {
+            "op": "Function",
+            "x": 270,
+            "y": 218.0,
+            "binding": "Multiply",
+            "second": {
+              "number": 6
+            }
+          },
+          {
+            "op": "DamagePlayer",
+            "x": 520,
+            "y": 20
+          },
+          {
+            "op": "Function",
+            "x": 520,
+            "y": 218.0,
+            "binding": "Scale vector",
+            "second": {
+              "number": 640
+            }
+          },
+          {
+            "op": "AddImpulse",
+            "x": 770,
+            "y": 20
+          },
+          {
+            "op": "Tween",
+            "x": 770,
+            "y": 399.49999999999994,
+            "value": 1.6,
+            "easing": 1
+          },
+          {
+            "op": "SetVariable",
+            "x": 1020,
+            "y": 218.0,
+            "componentId": 351005900,
+            "target": "Strength",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 1020,
+            "y": 399.49999999999994,
+            "binding": "Mix",
+            "first": {
+              "number": 0.05
+            },
+            "second": {
+              "number": 1.6
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1270,
+            "y": 218.0,
+            "componentId": 351005002,
+            "target": "Band 1",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          },
+          {
+            "op": "WriteField",
+            "x": 1270,
+            "y": 383.00000000000006,
+            "componentId": 351005003,
+            "target": "Band 2",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          },
+          {
+            "op": "WriteField",
+            "x": 1270,
+            "y": 548.0,
+            "componentId": 351005004,
+            "target": "Band 3",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          }
+        ],
+        "wires": [
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 0,
+            "to": 2,
+            "pin": 0,
+            "signal": 1,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 3,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 2,
+            "to": 3,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 0,
+            "to": 4,
+            "pin": 0,
+            "signal": 3,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 5,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 4,
+            "to": 5,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 6,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 7,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 7,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 8,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 8,
+            "to": 9,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 9,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 8,
+            "to": 10,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 10,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 8,
+            "to": 11,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 11,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          }
+        ]
+      }
+    ]
+  }
+}

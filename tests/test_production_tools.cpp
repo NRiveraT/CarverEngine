@@ -198,11 +198,12 @@ TEST_CASE("37I nested copies charge each terrain path growth and retain its cont
 {
   Scene scene;
   auto layout=carver::NewWorld();
-  for (int i=0;i<8;++i) {
+  constexpr auto most=carver::TerrainField::maxPoints;
+  for (size_t i=0;i<carver::TerrainField::maxTotalPoints/most;++i) {
     auto& shape=layout.shapes.emplace_back();
     shape.id=layout.NewId();
     shape.terrain.kind=carver::TerrainKind::SurfacePath;
-    shape.pathPoints.resize(i<3?126:128);
+    shape.pathPoints.resize(i<3?most-2:most);
     if (i>0 && i<3)
       LevelHierarchy{scene}.Edit({LevelKind::Shape,shape.id}).prototype={LevelKind::Shape,shape.id-1};
   }
@@ -214,7 +215,7 @@ TEST_CASE("37I nested copies charge each terrain path growth and retain its cont
   layout.shapes[0].pathPoints.emplace_back(1,0,2);
   layout.shapes[0].terrain.overrides.resize(127);
   layout.shapes[0].terrain.overrides.back().bezier=true;
-  // 1,023 after the direct edit. Leave space for exactly one child.
+  // One below the limit after the direct edit. Leave space for exactly one child.
   CHECK(LinkedMembers::Refresh(scene,initial,scene,layout)>0);
   CHECK(layout.shapes[1].pathPoints.size()==127);
   CHECK(layout.shapes[2].pathPoints.size()==126);

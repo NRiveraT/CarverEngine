@@ -35,7 +35,8 @@ void FindCuts(BrushIsland& island, const manifold::MeshGL64& mesh, const std::ma
         if (inserted) continue;
         const auto other = it->second;
         edges.erase(it);
-        if (other.owner == owner || std::abs(glm::dot(normal,other.normal)) > .9999) continue;
+        // The cuts of the rock have no bevels of their own.
+        if (other.owner == owner || ((owner | other.owner) & kOtherSide) || std::abs(glm::dot(normal,other.normal)) > .9999) continue;
         auto a = position(u), b = position(v);
         if (glm::distance(a,b) < .001) continue;
         const auto t = glm::normalize(b-a);

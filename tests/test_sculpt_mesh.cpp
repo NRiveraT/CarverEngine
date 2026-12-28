@@ -176,7 +176,7 @@ TEST_CASE("AlpineStudy sculpt resolves half and quarter cells and keeps dirty wo
   CHECK(sculpted.collisionHash!=original);
   const auto& vertices=sculpted.mesh.vertices;
   CHECK(std::any_of(vertices.begin(),vertices.end(),[](const auto& v){return v.position.y>.01f;}));
-  const auto coarse=BuildChunk(*mesher.LastSdf(),level.params,key,nullptr,false,false,false);
+  const auto coarse=BuildChunk(*mesher.LastSdf(),level.params,key,nullptr,false,false,false,nullptr,true);
   // Collision simplification also checks the actual field, so compare
   // the render surface here rather than assuming identical reductions.
   REQUIRE_FALSE(coarse.mesh.vertices.empty());

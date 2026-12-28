@@ -1,0 +1,13 @@
+{
+  "name": "Dockhand",
+  "gender": "male",
+  "age": 52,
+  "height": 1.84,
+  "build": {"muscle": 0.72, "weight": 0.66},
+  "ethnicity": {"caucasian": 1},
+  "skin": "middleage_caucasian_male",
+  "hair": "short02",
+  "eyes": "blue",
+  "clothes": ["male_casualsuit05", "shoes03"],
+  "rig": "game_engine"
+}

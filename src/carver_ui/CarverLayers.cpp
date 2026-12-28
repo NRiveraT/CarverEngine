@@ -1,5 +1,6 @@
 #include "CarverEditor.h"
 
+#include <live/EditorUi.h>
 #include <live/LevelCommands.h>
 #include <imgui.h>
 
@@ -32,7 +33,7 @@ const char* StrengthHelp(const Shape& s)
 void CarverEditor::LayerPanel(App& app)
 {
   ImGui::SetNextWindowSize(ImVec2(390, 450), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Terrain Layers", &showLayers_)) {
+  if (!ui::BeginPanel("Terrain Layers", &showLayers_)) {
     ImGui::End();
     return;
   }

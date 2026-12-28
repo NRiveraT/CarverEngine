@@ -1,4 +1,5 @@
 #pragma once
+#include <carver/LandWork.h>
 #include <carver/ProbeUpdates.h>
 #include <carver/BakePages.h>
 #include <carver/PaintField.h>
@@ -11,13 +12,17 @@
 #include <carver/Checks.h>
 #include <carver/Surfels.h>
 #include <carver/Shapes.h>
+#include <carver/SharedCuts.h>
 #include <carver/Spline.h>
 #include <carver/SkyVisibility.h>
 #include <carver/Layout.h>
 #include <carver/PassageGeometry.h>
+#include <carver/PlantPlaces.h>
 #include <engine/App.h>
+#include <live/AxisDrag.h>
 #include <carver/TerrainScatter.h>
 #include <engine/TerrainScatterDraw.h>
+#include "RockClusters.h"
 
 #include <array>
 #include <atomic>
@@ -56,6 +61,8 @@ class CarverEditor : public ToolLayer {
     float radius=1.f, depth=.35f, spacing=.45f, soft=.15f, target=0, terrace=.5f;
     int iterations=6, mode=0, strokeTool=0, space=0;
     float smoothStrength=.8f;
+    static constexpr int kSmooth=10;  // of kSculptBrushes, also with Shift
+    float& Strength(int brush) { return brush==kSmooth?smoothStrength:depth; }
     std::unique_ptr<carver::SculptDraft> draft;
     size_t blockBudget=0;
     float preserve=.2f;
@@ -63,7 +70,7 @@ class CarverEditor : public ToolLayer {
     uint64_t nextPreview=0;
     bool dragging=false, continuous=false, previewWanted=false, exhausted=false;
     Dab first{}, last{};
-    glm::vec2 cursor{};
+    glm::vec2 cursor{}, noted{};  // noted: where the message belongs to
     std::vector<carver::Shape> layers;
     size_t stamps=0;
     std::string message;
@@ -79,6 +86,7 @@ class CarverEditor : public ToolLayer {
   void CancelSculpt();
   void PollSculptPreview(App& app);
   bool SculptTool(App& app);
+  static constexpr const char* kSculptBrushes[]={"Raise","Lower","Inflate","Deflate","Fill","Cut","Flatten","Plane","Terrace","Noise","Smooth"};
   bool bevelMode_=false;
   bool viewportCovered_=false;
   bool reloaded_=false;
@@ -106,13 +114,21 @@ private:
     std::vector<carver::ScatterPlacement> placements;
     std::string error;
   };
-  std::array<ScatterCache,ScatterData::maxRules> scatterCache_;
+  std::vector<ScatterCache> scatterCache_; // one per rule
   std::vector<DrawItem> scatterRanges_; // scratch only, cleared before returning
   int scatterPaint_=-1;
   float scatterRadius_=2.f;
-  bool scatterInclude_=false;
+  bool scatterInclude_=true, openScatter_=false;  // open: World Settings scrolls to it in the next frame
+  void StartScatter(App&);
   unsigned scatterDrawn_=0, scatterLimited_=0;
 public:
+  // The Edges slider of the selected landmass, solid path, room or passage. Once turned, that rock has exact edges.
+  bool HasEdges();
+  void EdgesRow(const char* label);
+  // What breaks the walls of the selected landmass, room or passage into blocks. Null when nothing like that is selected.
+  carver::RockSet* SelectedRockSet();
+  void RockSetRow(const char* label);
+  void RockSetRows(); // the same with its values
   carver::PaintStamp brush;
   std::string BakeStatus() const;
   std::string tileEstimate;
@@ -145,7 +161,11 @@ public:
     surfelRepack_=false;
   }
   const std::string& SurfelError() const { return surfelError_; }
+  int IssueCount() const { return int(checks_.issues.size()+worldIssues_.size()); }
   void Update(App& app, float dt) override;
+  // The layout is half of the level. The live editor lists, saves and restores both halves as one.
+  void Documents(App&, std::vector<Document>&) override {}
+  std::optional<std::function<void()>> Recover(App&, const RecoveryCopy&) override { return std::nullopt; }
   void AddDrawItems(App& app, std::vector<DrawItem>& items) override;
   void AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bool reuse) override;
   // Panels owned by the live editor (CarverDetails.cpp).
@@ -154,15 +174,15 @@ public:
   void WorldSettings(App& app) override;
   void FileMenuItems(App& app) override;
   // Placing from the Place panel, Shift+A and the palette (CarverPlace.cpp).
-  void PlaceItems(App& app, std::vector<PlaceItem>& items) override;
   bool RaycastSurface(App& app, const glm::vec3& ro, const glm::vec3& rd, float& t) override;
   std::string Status(App& app) override;
+  void State(App& app, std::map<std::string, std::string>& all) override;
+  std::string Working(App& app) override;
   const carver::Layout& LayoutData() const { return layout_; }
   void InitialLayout(carver::Layout&& data, std::string message) {
     layout_ = std::move(data);
     levelMessage_ = std::move(message);
   }
-  bool Unsaved() const { return json(layout_).dump() != savedState_; }
   void ResetLevelLighting(App& app) {
     CancelFinal();
     missingTiles_.clear();
@@ -189,7 +209,8 @@ public:
   }
   void SwitchLayout(App& app, const carver::Layout& layout) {
     scatterPaint_=-1;
-    scatterCache_={};
+    scatterCache_.clear();
+    plants_=std::make_unique<carver::PlantPlaces>();
     levelMessage_.clear();
     ResetLevelLighting(app);
     path_ = app.options.carverPath;
@@ -197,8 +218,9 @@ public:
     SelectShape(0);
     pathCache_.clear();
     ApplyLayout(json(layout));
-    savedState_ = json(layout_).dump();
     requestedRevision_ = 0;
+    density_ = {};
+    coarser_ = 0;
     status_ = "Loaded " + path_;
   }
 
@@ -219,20 +241,37 @@ private:
   bool Load(App& app);
   void ApplyBuild(App& app);
   void ChamberSection(App& app);
+  static void SizeChamber(carver::Chamber& c, float radius, float height);  // sculpted detail keeps its place
   void ShellSection(carver::RockShell& shell);
   int pathPoint_ = -1;
   struct PointGesture {
     carver::SurfacePathDrag drag;
     glm::vec3 origin{}, press{};
+    uint32_t passage = 0;  // instead of a shape: a point of this passage
     bool direct = false, cancelled = false;
-    bool Active() const { return drag.shape || cancelled; }
+    bool Active() const { return drag.shape || passage || cancelled; }
   } pointGesture_;
   bool StartPointDrag(carver::Shape&, int index, bool duplicate);
   bool PickPathPoint(App&);
+  bool PickPassagePoint(App&);
   void UpdatePointDrag(App&);
   glm::vec3 PointWorld(const carver::Shape&,const carver::ShapeFrame&,int) const;
   glm::vec3 PointLocal(const carver::Shape&,const carver::ShapeFrame&,glm::vec3) const;
   void TerrainSection(App&,carver::Shape&);
+  // Solved mountains (CarverMountain.cpp).
+  static const land::Preset* MountainFromId(const std::string& id);
+  static std::string MountainId(const land::Preset&);  // what arms it
+  glm::vec3 MountainSpot(const App&, float size, bool hit, glm::vec3 at) const;
+  void AddMountain(App&, const land::Preset&, glm::vec3 at);
+  void ViewMountain(App&, const land::Preset&, glm::vec3 at);  // the camera steps back until all of it is in view
+  bool LandShapeRow(App&, carver::Shape&);  // "Shape" in Details. True when the land is another one now
+  int nextLandLook_ = 0; // tool choice only, never serialized into the level
+  static int LandLookCombo(const char* label,int current,bool placing);
+  bool LandLookRow(App&, carver::Shape&);
+  void Say(std::string text);  // in the status line of the editor
+  void UpdateMountains(App&, bool dragging);
+  void MountainSection(App&, carver::Shape&);
+  carver::LandWork landWork_;
   void TerrainOutline(const carver::Shape&,const carver::ShapeFrame&,bool selected) const;
   void RemoveTerrainPoint(carver::Shape&);
   void InsertTerrainPoint(App&,carver::Shape&);
@@ -241,6 +280,7 @@ private:
   bool PlaceUpdate(App& app);
   void SelectPassage(uint32_t id);
   void ExteriorSettings();
+  void RockDensity(App& app);
   void ChecksPanel(App& app);
   void FocusSelection(App& app);
   void PassageSection(App& app);
@@ -255,6 +295,7 @@ private:
   void HoverHint(App& app);
   void Shortcuts(App& app);
   void ApplyLayout(const json& state);
+  void TakeLayout(carver::Layout l);  // in place of the one there is: undo, a cancelled drag
   bool SaveLevel(App& app, std::string& error);
   void DragBench(App& app, float dt);
 
@@ -310,26 +351,27 @@ private:
   struct TangentDrag {
     uint32_t id=0;
     int index=-1, side=0;
-    glm::vec3 before{};
-    bool cancelled=false;
   } tangentDrag_;
   void ShapeHandles(App& app, carver::Shape& s);
   void ShapeFaces(App& app);
+  void LandmassFaces(App& app, carver::Shape& s);
   struct FaceDrag {
     uint32_t shape=0;
     int index=-1,axis=-1;
     float sign=1;
     bool mirror=false;
-    glm::vec2 start{},projected{};
+    AxisDrag mouse;
     carver::Primitive before;
     carver::SculptLayer sculpt;
+    std::unique_ptr<carver::Shape> land;
+    glm::ivec3 sides{0};
+    glm::vec3 grip{0};
   } face_;
   // Shape presets for the Place list; a preset's shape where a ray meets the
   // cave (wall presets attach to the surface, the rest stand on the floor).
-  static void ShapePlaceItems(std::vector<PlaceItem>& items);
   static bool ShapePresetFromId(const std::string& id, carver::ShapePreset& out);
   carver::Shape ShapeAtRay(const App& app, carver::ShapePreset preset, const glm::vec3& ro, const glm::vec3& rd) const;
-  void DrawShapeGhost(const carver::Shape& s) const;
+  void DrawShapeGhost(const carver::Shape& s, int onlyPrimitive = -1) const;
   void AddShape(App& app, carver::Shape s);  // new id, selected
   carver::Shape* SelectedShape();
   void SelectShape(uint32_t id);
@@ -340,6 +382,9 @@ private:
   // The sky visibility volume (CarverSky.cpp): baked in the background from
   // each settled build and the sun's direction, then handed to App::skyVolume.
   void UpdateSkyVolume(App& app);
+  void UpdatePlants(App& app); // on the last finished rock (CarverPlants.cpp)
+  void LandPlants(carver::Shape& land);
+  void LevelPlants(App& app);
   void ChecksSection(App& app);
   void ChecksOverlay(App& app);
   void GoToIssue(App& app, const carver::CheckIssue& issue);
@@ -357,7 +402,11 @@ private:
   mutable std::unordered_map<uint32_t, PassageCache> pathCache_;
   PickHit hover_;  // this frame, for highlighting
   carver::CaveMesher mesher_;
+  std::unique_ptr<carver::PlantPlaces> plants_=std::make_unique<carver::PlantPlaces>();
+  std::unordered_map<carver::ChunkKey, uint64_t, carver::ChunkKeyHash> rockRevision_; // counts up with every build of a chunk
+  uint64_t rockBuilds_ = 0;
   std::unordered_map<carver::ChunkKey, GpuMesh, carver::ChunkKeyHash> gpuChunks_;
+  RockClusters rockClusters_;
   std::unordered_map<carver::ChunkKey, GpuMesh, carver::ChunkKeyHash> gpuRaw_;  // debug: before simplification
   std::unordered_map<carver::ChunkKey, Clock::time_point, carver::ChunkKeyHash> rebuiltAt_;
   size_t requestedRevision_ = 0;  // layout state of the last build started
@@ -366,7 +415,7 @@ private:
   double uploadMs_ = 0.0;
   std::string status_;
 
-  std::string savedState_, levelMessage_;
+  std::string levelMessage_;
 
   uint32_t chamber_ = 0;   // selected chamber id
   int footprintPoint_ = -1;
@@ -388,6 +437,15 @@ private:
   uint32_t shape_ = 0;      // selected shape id
   int primitive_ = -1;      // its selected primitive; -1 = the whole shape
   uint32_t connectFrom_ = 0;  // placing a passage: the chamber clicked first
+  struct {
+    std::vector<glm::vec3> points;  // clicked so far
+    uint32_t passage = 0;           // there from the second click on
+    glm::vec2 size{2.f, 2.5f};      // width and height, kept for the next tunnel
+    bool Started() const { return !points.empty(); }
+  } tunnel_;
+  void EndTunnel() { tunnel_.points.clear(); tunnel_.passage = 0; }
+  void SizeTunnel();
+  void DrawTunnel(App& app, bool now, bool hit, glm::vec3 at);
   bool scrollToShape_ = false;  // a shape was picked in 3D: bring its settings into view
   struct ShapeView {
     bool valid = false;
@@ -399,8 +457,17 @@ private:
   size_t shapeViewRevision_ = 0;
   std::shared_ptr<const carver::CaveSdf> shapeSdf_;
 
+  carver::CutSharing cutSharing_;
   carver::Layout buildingLayout_, builtLayout_;  // the layout of the running build, and of the applied one
   uint64_t buildCount_ = 0;                      // builds applied
+  // World Settings > Density: the size looked at, what it would cost, and for which state of the level that was measured.
+  struct Density {
+    float wanted = 0;
+    size_t revision = 0;
+    bool measured = false;
+    carver::CaveMesher::Forecast cost;
+  } density_;
+  float coarser_ = 0;  // a level that is too much for this computer is shown with this voxel size, the level itself stays
   struct CheckJob {
     std::future<carver::CheckReport> result;
     std::shared_ptr<std::atomic<bool>> cancel;

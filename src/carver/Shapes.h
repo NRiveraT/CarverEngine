@@ -86,10 +86,14 @@ struct CompiledPrimitive {
   glm::vec3 stretch{1},half{0};
   float distanceScale=1.f;
   bool stretched=false;
+  std::shared_ptr<const SolidMesh> mesh;
   static constexpr size_t groupSize=8;
   float groupReach=0; // optional sphere union bound stored at group heads
 };
 std::vector<CompiledPrimitive> CompilePrimitives(const std::vector<Primitive>& prims);
+// Outside its bounds a shape's field is nowhere below scale * (distance to them) - slack.
+struct FieldFloor { float scale = 1, slack = 0; };
+FieldFloor FloorOf(const std::vector<CompiledPrimitive>& prims);
 // Convert a signed offset from the original primitive metric after resizing.
 float PrimitiveSculptGain(const CompiledPrimitive& c,glm::vec3 point,glm::vec3 ratio,float delta);
 // The combined primitives at a point in the shape's frame (1e9 when empty).

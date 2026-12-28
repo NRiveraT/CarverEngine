@@ -1,0 +1,7 @@
+{
+  "name": "Gardener",
+  "body": "gardener/gardener.glb",
+  "walkSpeed": 1.4,
+  "runSpeed": 3.3,
+  "jumpHeight": 0.8
+}

@@ -6,20 +6,21 @@ struct MeshPreview {
   float time=0,zoom=1;
   glm::vec2 orbit{-12,24};
   bool playing=false;
+  BodyMotion body;  // changes of move look as in Play
 
   void Draw(const ModelAsset& asset,const MeshData& mesh,MaterialLibrary& library,const JointPose* board=nullptr,Gpu* gpu=nullptr) {
     if (revision!=asset.revision) {
       *this=MeshPreview{};
       revision=asset.revision;
-      if (mesh.skin && !mesh.skin->clips.empty()) pose.clip=mesh.skin->clips.back().name;
+      if (mesh.skin) pose.clip=mesh.skin->clips.empty()?FirstMove(*mesh.skin):mesh.skin->clips.back().name;
     }
     if (board) pose=*board;
-    else if (mesh.skin && !mesh.skin->clips.empty()) {
+    else if (mesh.skin && !FirstMove(*mesh.skin).empty()) {
       if (ImGui::BeginCombo("Animation",pose.clip.empty()?"Rest pose":pose.clip.c_str())) {
         if (ImGui::Selectable("Rest pose",pose.clip.empty())) {pose.clip.clear();time=0;playing=false;}
-        for (auto& clip:mesh.skin->clips)
-          if (ImGui::Selectable(clip.name.c_str(),pose.clip==clip.name)) {
-            pose.clip=clip.name;
+        for (const auto& name:MovesOf(*mesh.skin))
+          if (ImGui::Selectable(name.c_str(),pose.clip==name)) {
+            pose.clip=name;
             time=0;
             playing=true;
           }
@@ -53,7 +54,8 @@ struct MeshPreview {
     dl->PushClipRect(p,end,true);
     std::vector<glm::mat4> palette;
     if (!board) pose.loop=playing;
-    bool skin=mesh.skin && mesh.skin->Pose(pose,palette,time);
+    if (board) body.Begin({glm::mat4(1),{},playing?ImGui::GetIO().DeltaTime:0.f});
+    bool skin=mesh.skin && mesh.skin->Pose(pose,palette,time,nullptr,{},board && playing?&body:nullptr);
     glm::vec3 lo(1e10f),hi(-1e10f);
     for (auto& slot:asset.slots) {lo=glm::min(lo,slot.lo);hi=glm::max(hi,slot.hi);}
     auto rot=RotationMatrix({orbit.x,0,0})*RotationMatrix({0,orbit.y,0});

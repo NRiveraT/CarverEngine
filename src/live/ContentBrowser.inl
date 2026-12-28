@@ -1,12 +1,11 @@
 // Model conversion owns no editor pointers. A completed job publishes on
 // the UI thread and only attaches to the level that initiated the request.
 #include "MeshPreview.inl"
-#include "AnimEditor.inl"
 struct ContentBrowser {
   MeshPreview preview;
   std::string textureKey;
   bool focusTexture=false,newFragment=false,newEvent=false;
-  enum Kind { All, Mesh, Material, Texture, Actor, Level, Board, Fragment, EventAsset, Favorite };
+  enum Kind { All, Mesh, Material, Texture, Actor, Level, Board, Fragment, EventAsset, Favorite, LevelMaterials };
   struct Entry {
     Kind kind;
     std::string label,key;
@@ -17,7 +16,7 @@ struct ContentBrowser {
   std::set<std::string> favorites;
   std::vector<std::string> levels;
   std::string source,name,id,target,previousLabel,selection,focusMesh,editName,details;
-  float scale=1, size=104;
+  float scale=1, size=104, materialSize=36;
   int node=-1;
   bool advanced=false,analysis=false,initialized=false,ready=false,preserve=true;
   bool pickQuick=false,focusEditor=false;
@@ -69,7 +68,7 @@ struct ContentBrowser {
     status.clear();
     try {
       task=std::async(std::launch::async,ConvertContent,std::filesystem::path(source),name,scale,id,
-                      analysis,std::ref(progress),analysis?-1:node);
+                      analysis,std::ref(progress),analysis?-1:node,false);
     } catch (const std::exception& e) {status=e.what();}
   }
   void Poll(App& app,std::string& status) {
@@ -179,7 +178,8 @@ struct ContentBrowser {
     ImGui::SameLine();
     if (ImGui::Button("+ Fragment")) newFragment=true;
     ImGui::SameLine();
-    if (ImGui::Button("+ Anim Board")) BoardEditor().Open();
+    if (ImGui::Button("+ States")) BoardEditor().Open(app,{});
+    ImGui::SetItemTooltip("Which move a person plays when");
     ImGui::SameLine();
     if (ImGui::Button("+ Material")) {
       auto& m=NewMaterial(app.scene.materials);
@@ -244,11 +244,30 @@ struct ContentBrowser {
     }
   }
 
+  static const char* Layer(const MaterialLibrary& library,const SurfaceMaterial& material) {
+    auto matches=[&](const std::string& value) {
+      return MatchesLevelMaterial(material,value);
+    };
+    if (matches(library.rock)) return "Terrain base";
+    if (library.cliff.enabled && matches(library.cliff.material)) return "Cliff faces";
+    if (library.snow.enabled && matches(library.snow.material)) return "Snow cover";
+    return nullptr;
+  }
+  void EditMaterial(MaterialLibrary& library,const Entry& e,std::string& status) {
+    if (e.index>=0) Surfaces().Edit(library.entries[e.index].name);
+    else if (UseSurface(library,e.key,status)) {
+      if (const auto* found=library.Parent(e.key)) Surfaces().Edit(found->name);
+    }
+  }
   std::vector<Entry> Entries(App& app) {
     auto list=catalog;
     auto& scene=app.scene;
     auto merge=[&](Kind kind,const std::string& key,const std::string& name,int index) {
-      for (auto& e:list) if (e.kind==kind && e.key==key) {e.index=index;return;}
+      for (auto& e:list) if (e.kind==kind && e.key==key && e.index<0) {
+        e.index=index;
+        if (kind==Material) e.label=name; // The level copy can have a different name.
+        return;
+      }
       list.push_back({kind,name,key,index});
     };
     int i=0;
@@ -277,6 +296,16 @@ struct ContentBrowser {
     for (auto& [id,b]:Fragments().assets) list.push_back({Fragment,b.name,"fragment/"+id});
     for (auto& [id,b]:Boards().entries) list.push_back({Board,b.name,"board/"+id});
     for(auto& level:levels) list.push_back({Level,level,"level/"+level});
+    if (folder==LevelMaterials || (folder==Material && package.empty())) {
+      // The current level stays above reusable project copies, with the
+      // actual terrain layers at the top even after a project rename.
+      auto end=std::stable_partition(list.begin(),list.end(),[](const Entry& e) {
+        return e.kind==Material && e.index>=0;
+      });
+      std::stable_partition(list.begin(),end,[&](const Entry& e) {
+        return Layer(scene.materials,scene.materials.entries[e.index])!=nullptr;
+      });
+    }
     return list;
   }
 
@@ -325,7 +354,7 @@ struct ContentBrowser {
           if(z<=0) continue;
           c*=.16f+std::max(0.f,glm::dot(glm::vec3(q,std::sqrt(z)),glm::vec3(-.45f,-.6f,.65f)));
         }
-        if (e.kind==Material || e.key.starts_with("s:")) c=glm::sqrt(glm::max(c,glm::vec3(0)));
+        if (e.kind==Material || IsColorPage(e.key)) c=glm::sqrt(glm::max(c,glm::vec3(0)));
         auto a=point(float(x)/n,float(y)/n),b=point(float(x+1)/n,float(y+1)/n);
         dl->AddRectFilled(a,{b.x+.35f,b.y+.35f},ImGui::GetColorU32({c.r,c.g,c.b,1}));
       }
@@ -364,6 +393,7 @@ struct ContentBrowser {
         }
       }
       if (e.kind==Material) {
+        if (ImGui::MenuItem("Edit material")) EditMaterial(scene.materials,e,status);
         if (ImGui::MenuItem("Create material instance")) {
           auto& library=scene.materials;
           if (e.index>=0) CreateInstance(library,library.entries[e.index]);
@@ -375,7 +405,7 @@ struct ContentBrowser {
           m.name+=" copy "+m.assetId.substr(0,4);
           if (SaveSurface(m,status)) initialized=false;
         }
-        if (ImGui::MenuItem("Rename...")) {renameKey=e.key;editName=e.label;}
+        if (ImGui::MenuItem(e.index<0 ? "Rename project material..." : "Rename in level...")) {renameKey=e.key;editName=e.label;}
       }
       if (ImGui::MenuItem("Inspect references")) {
         inspectTexture=-1;
@@ -387,15 +417,20 @@ struct ContentBrowser {
         }
         if (e.kind==Material && e.index>=0) {
           auto& selected=scene.materials.entries[e.index];
-          auto& name=selected.name;
+          auto uses=[&](const std::string& ref){return MatchesLevelMaterial(selected,ref);};
           if (!selected.assetId.empty()) for (auto& child:scene.materials.entries)
             if (child.parentId==selected.assetId) details+="\nInstance / "+child.name;
-          if (name==scene.materials.rock) details+="\nCarver base";
-          for(auto& m:scene.models) for(auto& slot:m.slots) if(slot.material==name) details+="\n"+m.name+" / "+slot.key;
+          if (auto role=Layer(scene.materials,selected)) details+="\n"+std::string(role);
+          for (auto& stamp:scene.rockPaint) if (uses(stamp.materialId)) {
+            details+="\nTerrain paint";
+            break;
+          }
+          for (auto& rule:scene.scatter.rules) if (uses(rule.material)) details+="\nScatter / "+rule.model;
+          for(auto& m:scene.models) for(auto& slot:m.slots) if(uses(slot.material)) details+="\n"+m.name+" / "+slot.key;
           for(auto& o:scene.objects) {
-            if(o.material==name) details+="\n"+o.name;
-            for(int f=0;f<6;f++) if(o.faceMaterials.At(f)==name) details+="\n"+o.name+" / face "+std::to_string(f);
-            for(auto& slot:o.overrides) if(slot.material==name) details+="\n"+o.name+" / "+slot.key;
+            if(uses(o.material)) details+="\n"+o.name;
+            for(int f=0;f<6;f++) if(uses(o.faceMaterials.At(f))) details+="\n"+o.name+" / face "+std::to_string(f);
+            for(auto& slot:o.overrides) if(uses(slot.material)) details+="\n"+o.name+" / "+slot.key;
           }
         }
         if(e.kind==Texture) for(auto& entry:scene.materials.entries) {
@@ -417,7 +452,7 @@ struct ContentBrowser {
     auto entries=Entries(app);
     if (std::exchange(newEvent,false)) owner.openEvent="new";
     if (std::exchange(newFragment,false)) owner.openFragment="new";
-    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","Anim Boards","Fragments","Events","Favorites"};
+    const char* titles[]={"Content","Meshes","Materials","Textures","Actors","Levels","States","Fragments","Events","Favorites","Level materials"};
     if (!renameKey.empty()) {
       ImGui::InputText("##rename",&editName);
       ImGui::SameLine();
@@ -434,7 +469,7 @@ struct ContentBrowser {
             } else if(e.kind==Material && e.index>=0) {
               auto& m=scene.materials.entries[e.index];
               if (!RenameLevelMaterial(scene,m,editName)) status="Name is already in use.";
-              else if(m.assetId==e.key && e.key.find('/')==std::string::npos && SaveSurface(m,status)) initialized=false;
+              else status="Renamed in this level. Save to project to update the shared material.";
             }
           } catch(const std::exception& ex) {status=ex.what();}
         }
@@ -452,7 +487,7 @@ struct ContentBrowser {
           auto* draw=ImGui::GetWindowDrawList();
           for(int y=0;y<64;y++) for(int x=0;x<64;x++) {
             auto c=pages->Sample(inspectTexture,{(x+.5f)/64,(y+.5f)/64});
-            if(pages->names[inspectTexture].starts_with("s:")) c=glm::sqrt(c);
+            if(IsColorPage(pages->names[inspectTexture])) c=glm::sqrt(c);
             draw->AddRectFilled({p.x+4*x,p.y+4*y},{p.x+4*x+4,p.y+4*y+4},ImGui::GetColorU32(ImVec4(c.r,c.g,c.b,1)));
           }
           ImGui::Dummy({256,256});
@@ -466,6 +501,12 @@ struct ContentBrowser {
     if (ImGui::BeginChild("Folders",{145,-footer},ImGuiChildFlags_Borders|ImGuiChildFlags_ResizeX)) {
       ImGui::TextDisabled("PROJECT");
       if (ImGui::Selectable("All content",folder==All)) {folder=All;package.clear();}
+      if (ImGui::Selectable("Level materials",folder==LevelMaterials)) {
+        folder=LevelMaterials;
+        package.clear();
+        filter.Clear();
+      }
+      ImGui::SetItemTooltip("Show every material in the current level, including imported slots and terrain layers.");
       if (ImGui::TreeNodeEx("Imports",ImGuiTreeNodeFlags_DefaultOpen)) {
         for (auto& entry:entries) if (entry.kind==Mesh && entry.index>=0) {
           ImGui::PushID(entry.key.c_str());
@@ -497,13 +538,14 @@ struct ContentBrowser {
         dependencies.insert(entry.key);
         for(auto& slot:model.slots) for(auto& material:entries) {
           if(material.kind!=Material || material.index<0) continue;
-          auto m=scene.materials.Effective(scene.materials.entries[material.index]);
-          if (m.name!=slot.material) continue;
+          const auto& entryMaterial=scene.materials.entries[material.index];
+          if (!MatchesLevelMaterial(entryMaterial,slot.material)) continue;
+          auto m=scene.materials.Effective(entryMaterial);
           dependencies.insert(material.key);
-          dependencies.insert("s:"+m.baseMap);
-          dependencies.insert("l:"+m.normalMap);
-          dependencies.insert("l:"+m.ormMap);
-          dependencies.insert("s:"+m.emissionMap);
+          dependencies.insert(PageName(m.baseMap,true));
+          dependencies.insert(PageName(m.normalMap,false));
+          dependencies.insert(PageName(m.ormMap,false));
+          dependencies.insert(PageName(m.emissionMap,true));
         }
       }
       if (dependencies.empty()) package.clear();
@@ -511,30 +553,55 @@ struct ContentBrowser {
       ImGui::SameLine();
       ImGui::TextDisabled("/   %s%s",crumb.c_str(),titles[folder]);
 
-      const float pitch=size+10;
-      int cols=std::max(1,int(ImGui::GetContentRegionAvail().x/pitch));
+      if (folder==LevelMaterials || folder==Material) {
+        const auto found=std::find_if(entries.begin(),entries.end(),[&](const Entry& e) {
+          return e.kind==Material && e.key==selection && (folder!=LevelMaterials || e.index>=0) &&
+                 (package.empty() || dependencies.contains(e.key)) && filter.PassFilter(e.label.c_str());
+        });
+        if (found!=entries.end()) {
+          if (ImGui::SmallButton("Edit material")) EditMaterial(scene.materials,*found,status);
+          ImGui::SameLine();
+          ImGui::TextUnformatted(found->label.c_str());
+        } else ImGui::TextDisabled("Double-click a material to edit it.");
+      }
+      // A shallow browser dock still needs to show the material name and layer.
+      const bool rows=folder==LevelMaterials || folder==Material;
+      const float line=ImGui::GetTextLineHeight();
+      const float thumb=rows ? materialSize : size;
+      const float available=std::max(1.f,ImGui::GetContentRegionAvail().x);
+      const float pitch=thumb+(rows ? 11*line : 0.f)+10;
+      const int cols=std::max(1,int((available+10)/pitch));
+      const float width=rows ? std::floor((available+10)/cols)-10 : size;
+      const float height=rows ? std::max(thumb,2*line+6) : thumb+2*line+8;
       for(auto& e:entries) {
         if(!package.empty() && !dependencies.contains(e.key)) continue;
-        if(folder==Favorite ? !favorites.contains(e.key) : folder!=All && e.kind!=folder) continue;
+        if (folder==LevelMaterials) {
+          if (e.kind!=Material || e.index<0) continue;
+        } else if(folder==Favorite ? !favorites.contains(e.key) : folder!=All && e.kind!=folder) continue;
         if(!filter.PassFilter(e.label.c_str())) continue;
         if(shown++%cols) ImGui::SameLine(0,10);
         ImGui::PushID(e.key.c_str());
         auto p=ImGui::GetCursorScreenPos();
-        float height=size+ImGui::GetTextLineHeight()*2+8;
-        ImGui::InvisibleButton("asset",{size,height});
+        ImGui::InvisibleButton("asset",{width,height});
         bool hovered=ImGui::IsItemHovered();
         bool activate=hovered && ImGui::IsMouseDoubleClicked(0);
         if(hovered && ImGui::IsMouseClicked(0)) selection=e.key;
         if (ImGui::IsItemVisible()) {
           auto* dl=ImGui::GetWindowDrawList();
-          Thumbnail(scene,e,p,size);
+          Thumbnail(scene,e,p,thumb);
           const char* kind=e.kind==Mesh ? ((e.index>=0 ? IsSkinned(scene,scene.models[e.index].name) : e.skeletal)
               ? "Skeletal mesh" : "Static mesh") : titles[e.kind];
-          dl->PushClipRect(p,{p.x+size,p.y+height},true);
-          dl->AddText({p.x+3,p.y+size+3},IM_COL32(225,233,240,255),e.label.c_str());
-          dl->AddText({p.x+3,p.y+size+4+ImGui::GetTextLineHeight()},IM_COL32(114,192,189,255),kind);
+          if (e.kind==Material) {
+            const auto* role=e.index>=0 ? Layer(scene.materials,scene.materials.entries[e.index]) : nullptr;
+            kind=role ? role : e.index>=0 ? "Level material" : "Project material";
+          }
+          const float x=p.x+(rows ? thumb+6 : 3);
+          const float y=p.y+(rows ? std::floor((height-2*line)*.5f) : thumb+3);
+          dl->PushClipRect(p,{p.x+width,p.y+height},true);
+          dl->AddText({x,y},IM_COL32(225,233,240,255),e.label.c_str());
+          dl->AddText({x,y+line+1},IM_COL32(114,192,189,255),kind);
           dl->PopClipRect();
-          if(selection==e.key || hovered) dl->AddRect(p,{p.x+size,p.y+height},selection==e.key?IM_COL32(82,220,195,255):IM_COL32(92,134,160,255),5);
+          if(selection==e.key || hovered) dl->AddRect(p,{p.x+width,p.y+height},selection==e.key?IM_COL32(82,220,195,255):IM_COL32(92,134,160,255),5);
           if (hovered) ImGui::SetTooltip("%s\n%s",e.label.c_str(),e.kind==Texture?e.key.c_str():kind);
         }
         if ((e.kind==Material || e.kind==Mesh || e.kind==Texture || e.kind==Actor) && ImGui::BeginDragDropSource()) {
@@ -565,20 +632,22 @@ struct ContentBrowser {
         }
         Context(app,e,status);
         if (activate) try {
-          if(e.kind==Mesh) {
+          if(auto person=e.kind==Mesh?PersonOf(e.index<0?e.key:scene.models[e.index].assetId):"";!person.empty()) owner.openPerson=person;
+          else if(e.kind==Mesh) {
             if(e.index<0) {
               auto a=ReadContent(e.key);
               if(AttachContent(scene,a,status)) {app.MarkCollisionDirty();focusEditor=true;focusMesh=a.model.name;}
             } else {focusEditor=true;focusMesh=scene.models[e.index].name;}
           } else if(e.kind==Material) {
-            if(e.index>=0 || UseSurface(scene.materials,e.key,status)) {
-              editor.selected=e.index>=0?scene.materials.entries[e.index].name:scene.materials.entries.back().name;
-              editor.filter.Clear();editor.open=true;
-            }
-          } else if(e.kind==Actor) owner.openActorIndex=e.index;
+            EditMaterial(scene.materials,e,status);
+          } else if(e.kind==Actor) {
+            auto person=PersonOf(e.index<0?app.playerAsset:app.actorAssets[e.index]);
+            if (!person.empty()) owner.openPerson=person;
+            else owner.openActorIndex=e.index;
+          }
           else if(e.kind==EventAsset) owner.openEvent=e.key.substr(6);
           else if(e.kind==Fragment) owner.openFragment=e.key.substr(9);
-          else if(e.kind==Board) BoardEditor().Open(e.key.substr(6));
+          else if(e.kind==Board) BoardEditor().Open(app,e.key.substr(6));
           else if(e.kind==Level) {owner.openLevel=e.label;openLevel=true;}
           else {textureKey=e.key;focusTexture=true;}
         } catch(const std::exception& ex) {status=ex.what();}
@@ -589,7 +658,8 @@ struct ContentBrowser {
     ImGui::EndChild();
     ImGui::Text("%d assets",shown);ImGui::SameLine();
     ImGui::SetNextItemWidth(110);
-    ImGui::SliderFloat("Thumbnail",&size,72,170,"%.0f");
+    if (folder==LevelMaterials || folder==Material) ImGui::SliderFloat("Thumbnail",&materialSize,30,96,"%.0f");
+    else ImGui::SliderFloat("Thumbnail",&size,72,170,"%.0f");
   }
   std::string dragMaterial,dragProject,dragMesh;
 };
@@ -598,7 +668,7 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
 {
   auto& c=Content();
   c.Poll(app,status);
-  BoardEditor().Draw(app.scene,app.gpu);
+  BoardEditor().Draw(app);
   if (!c.textureKey.empty()) {
     bool open=true;
     if (std::exchange(c.focusTexture,false)) ImGui::SetNextWindowFocus();
@@ -614,7 +684,7 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
         float d=size/96;
         for (int y=0;y<96;++y) for (int x=0;x<96;++x) {
           auto rgb=pages->Sample(layer,{(x+.5f)/96,(y+.5f)/96});
-          if (c.textureKey.starts_with("s:")) rgb=glm::sqrt(rgb);
+          if (IsColorPage(c.textureKey)) rgb=glm::sqrt(rgb);
           dl->AddRectFilled({origin.x+x*d,origin.y+y*d},{origin.x+(x+1)*d,origin.y+(y+1)*d},
                             ImGui::GetColorU32(ImVec4(rgb.x,rgb.y,rgb.z,1)));
         }
@@ -672,7 +742,7 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
               if (changed && !rig.MotionFile(asset.assetId,true)) status="Root motion settings could not be saved.";
               ImGui::PopID();
             }
-            ImGui::Text("%u joint bindings   /   %u clips",unsigned(rig.joints.size()),unsigned(rig.clips.size()));
+            ImGui::Text("%u joint bindings   /   %u clips",unsigned(rig.joints.size()),unsigned(MovesOf(rig).size()));
             bool busy;
             {std::lock_guard lock(picker.mutex);busy=picker.open;}
             ImGui::BeginDisabled(busy || c.task.valid() || asset.assetId.empty());
@@ -683,15 +753,18 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            if (ImGui::Button("Create Anim Board")) {
-              auto& editor=BoardEditor();
-              editor.Open();
-              editor.draft.modelName=asset.name;
-              editor.draft.modelId=asset.assetId;
-              editor.draft.name=asset.name+" Motion";
-              if (!rig.clips.empty()) editor.draft.output.clip=rig.clips.front().name;
+            if (ImGui::Button("Create states")) {
+              AnimBoard fresh;
+              fresh.modelName=asset.name;
+              fresh.modelId=asset.assetId;
+              fresh.name=asset.name+" Motion";
+              if (const auto move=FirstMove(rig);!move.empty()) {
+                auto& first=fresh.layers.emplace_back().states.emplace_back();
+                first.name=first.moves.emplace_back().clip=move;
+              }
+              BoardEditor().Open(app,{},std::move(fresh));
             }
-            ImGui::TextWrapped("Assign a saved Anim Board on an actor Mesh or standalone skeletal mesh.");
+            ImGui::TextWrapped("Choose the states of a mesh in its Details.");
             for (const auto& clip:rig.clips) ImGui::Text("%s   %.2f s",clip.name.c_str(),clip.duration);
             if (!status.empty()) ImGui::TextWrapped("%s",status.c_str());
           }
@@ -702,13 +775,10 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
         ImGui::SeparatorText("Material slots");
         for (auto& slot:asset.slots) {
           ImGui::PushID(&slot);
-          ImGui::BeginDisabled(slot.material.empty());
-          if (ImGui::SmallButton("Edit")) {
-            auto& browser=Surfaces();
-            browser.selected=slot.material;
-            browser.filter.Clear();
-            browser.open=true;
-          }
+          auto& entries=scene.materials.entries;
+          auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& m){return MatchesLevelMaterial(m,slot.material);});
+          ImGui::BeginDisabled(found==entries.end());
+          if (ImGui::SmallButton("Edit") && found!=entries.end()) Surfaces().Edit(found->name);
           ImGui::EndDisabled();
           ImGui::SameLine();
           MaterialPicker(slot.key.c_str(),slot.material,scene.materials);
@@ -744,7 +814,8 @@ static void UpdateContent(App& app,CarverEditor& carver,std::string& status,bool
     float distance=1e30f,caveDistance=1e30f;
     uint32_t id=0;
     size_t index=0;
-    bool hit=RaycastObjects(scene,ro,rd,distance,id,&index);
+    uint32_t cut=0;
+    bool hit=RaycastObjects(scene,ro,rd,distance,cut,&index,nullptr,&id);
     if (carver.RaycastSurface(app,ro,rd,caveDistance) && (!hit || caveDistance<distance)) {
       if (carver.painting) {
         carver.brush.materialId=material;

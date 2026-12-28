@@ -17,6 +17,10 @@ struct SurfaceBrush {
   float radius=1.f, strength=.35f, soft=.15f, preserve=.2f, plane=0.f;
 };
 
+// Raise and Lower move the ground up and down. Along a wall that would do nothing, so a stroke that begins on one
+// pulls it out or pushes it in.
+inline glm::vec3 RaiseAxis(glm::vec3 begun,glm::vec3 here) { return std::abs(begun.y)<.35f ? here : glm::vec3(0,1,0); }
+
 namespace surface_detail {
 // Level-set mean curvature flow: |grad f| div(grad f / |grad f|).
 // Contract the Hessian with the tangent projector I - nn^T. Including

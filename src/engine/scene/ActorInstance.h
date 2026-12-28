@@ -3,6 +3,7 @@
 
 #include <engine/reflect/Reflect.h>
 #include <engine/scene/Object.h>
+#include <engine/scene/Material.h>
 
 #include <cstdint>
 #include <string>
@@ -32,6 +33,8 @@ struct ActorDraw {
   bool castShadows = true;
   JointPose pose;
   bool affectsGI=true, visibleInReflectionProbes=true;
+  SurfaceLook look;
+  bool onBody=false;  // a part of the player's body, not something that goes with his view
   bool operator==(const ActorDraw&) const = default;
 };
 
@@ -45,7 +48,8 @@ struct ActorInstance {
   Mobility mobility = Mobility::Movable;
   bool castShadows = true;
   bool affectsGI=true, visibleInReflectionProbes=true;
+  std::vector<std::string> tags;  // in addition to those of its asset
 };
-BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings, mobility, castShadows, affectsGI, visibleInReflectionProbes))
+BOOST_DESCRIBE_STRUCT(ActorInstance, (), (id, name, asset, transform, enabled, bindings, mobility, castShadows, affectsGI, visibleInReflectionProbes, tags))
 
 }  // namespace cave

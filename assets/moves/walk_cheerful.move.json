@@ -1,0 +1,10 @@
+{
+  "base": "walk",
+  "speed": 1.45,
+  "seconds": 0.98,
+  "corrections": [
+    { "name": "light and upright", "by": "AI", "add": { "spine.bend": -5, "head.bend": -7 }, "scale": { "hips.up": 1.6, "legs.foot": 1.2 } },
+    { "name": "swinging arms", "by": "AI", "add": { "arms.out": 5, "arms.elbow": 18 }, "scale": { "arms.forward": 1.6, "spine.twist": 1.4 } },
+    { "name": "head sways", "by": "AI", "scale": { "head.side": 2 } }
+  ]
+}

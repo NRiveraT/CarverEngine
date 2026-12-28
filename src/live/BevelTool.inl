@@ -27,7 +27,7 @@ const char* FeatureName(Feature type)
 void DrawBevelHandles(App& app, const std::vector<BevelHandle>& handles, std::vector<int>& selected, bool cutsOnly)
 {
   const auto& io = ImGui::GetIO();
-  auto* draw = ImGui::GetForegroundDrawList();
+  auto* draw = ImGui::GetBackgroundDrawList();
   const auto rect = app.viewRect;
   const auto fb = io.DisplayFramebufferScale;
   draw->PushClipRect({rect.x/fb.x,rect.y/fb.y},{(rect.x+rect.z)/fb.x,(rect.y+rect.w)/fb.y},true);

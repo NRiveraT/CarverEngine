@@ -146,6 +146,15 @@ static bool BoxesOverlap(const glm::mat4& box,const glm::mat4& other)
 }
 
 struct Participant { int slot; glm::mat4 box; };
+static bool TooFarApart(const glm::mat4& box,const glm::mat4& other)
+{
+  auto reach=[](const glm::mat4& m) {
+    return .5f*std::sqrt(glm::dot(m[0],m[0])+glm::dot(m[1],m[1])+glm::dot(m[2],m[2]));
+  };
+  const glm::vec3 between(other[3]-box[3]);
+  const float limit=reach(box)+reach(other);
+  return glm::dot(between,between)>limit*limit;
+}
 static void SnapshotOverlaps(ActorState& self,const LogicContext& context,std::vector<Participant>& bodies)
 {
   for (int b=0;b<int(self.behaviors.size());++b) {
@@ -155,11 +164,11 @@ static void SnapshotOverlaps(ActorState& self,const LogicContext& context,std::v
       // Build once per step on demand. Reserve the first entry as a sentinel
       // so a world without participants does not repeatedly scan the scene.
       bodies.push_back({0,glm::mat4(1)});
-      for (int j=0;j<int(context.actors->size()) && j<int(ActorWorld::kMaxActors);++j) {
+      for (int j=0;j<int(context.actors->size());++j) {
         auto& actor=(*context.actors)[j];
         if (!actor.alive || !actor.collisionEnabled || (actor.holder!=-2 && actor.parentComponent<0)) continue;
         const auto& parts=actor.asset.components;
-        for (int k=0;k<int(parts.size()) && bodies.size()<=1024;++k) {
+        for (int k=0;k<int(parts.size());++k) {
           const auto* m=std::get_if<MeshPart>(&parts[k]);
           if (m && (m->collisionBox || m->overlapBox))
             bodies.push_back({j+1,ToMatrix(actor.Pose())*PartTransform(parts,k)});
@@ -179,7 +188,8 @@ static void SnapshotOverlaps(ActorState& self,const LogicContext& context,std::v
       if (owner->asset.kind!=ActorKind::Player && context.hasPlayer && CapsuleInBox(world,context))
         sensor.current.set(0);
       for (const auto& p:bodies) {
-        if (!p.slot || sensor.current[p.slot] || &(*context.actors)[p.slot-1]==owner) continue;
+        if (!p.slot || TooFarApart(world,p.box)) continue;
+        if (sensor.current[p.slot] || &(*context.actors)[p.slot-1]==owner) continue;
         if (BoxesOverlap(world,p.box)) sensor.current.set(p.slot);
       }
     }
@@ -191,6 +201,7 @@ static bool MatchActor(const BehaviorNode& n,int slot,const LogicContext& contex
   const ActorState* a=slot && context.actors && slot<=int(context.actors->size()) ?
                       &(*context.actors)[slot-1] : nullptr;
   bool match=n.binding=="Any" || (n.binding=="Player" && !slot) ||
+             (n.binding=="Tag" && (a ? a->HasTag(n.target) : !slot && n.target=="Player")) ||
              (n.binding=="Class" && a && a->asset.name==n.targetAsset) ||
              (n.binding=="Instance" && a && a->instance==n.instanceId && a->asset.name==n.targetAsset);
   return match!=n.excludeMatch;
@@ -205,8 +216,8 @@ static bool PassActor(const BehaviorNode& n,int slot,const BehaviorRuntime::Sens
   const bool entering=sensor.current[slot];
   auto& before=entering ? sensor.previous : sensor.current;
   auto& after=entering ? sensor.current : sensor.previous;
-  for (int j=0;j<int(before.size());++j)
-    if ((before[j] || (j<slot && after[j])) && MatchActor(n,j,context)) return false;
+  for (int j:before.slots) if (MatchActor(n,j,context)) return false;
+  for (int j:after.slots) if (j<slot && MatchActor(n,j,context)) return false;
   return true;
 }
 

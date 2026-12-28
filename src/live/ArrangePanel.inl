@@ -174,35 +174,13 @@ void LiveEditor::ArrangePanel(App& app)
       ImGui::DragFloat("Sweep",&a.sweep,1.f,-(a.stairKind==1?180.f:1080.f),
                        a.stairKind==1?180.f:1080.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);
     }
-    const int count=std::clamp(a.steps,2,128);
-    const float turn=a.stairKind?glm::radians(a.sweep/float(count)):0;
-    const float run=a.stairKind?2.f*(a.radius+a.width*.5f)*std::tan(std::abs(turn)*.5f):a.tread;
-    const bool safe=scene.objects.size()+count<=4096 && run>.01f && run<100.f &&
-                    (!a.stairKind || (a.radius>a.width*.5f && std::abs(turn)<=glm::radians(45.f)));
-    ImGui::Text("Total rise %.2f m",count*a.rise);
+    const bool safe=StairsFit(app);
+    ImGui::Text("Total rise %.2f m",float(a.steps)*a.rise);
     if (!safe) ImGui::TextWrapped("Check the object limit, radius, sweep and number of steps.");
     ImGui::BeginDisabled(!safe);
     if (ImGui::Button("Create stairs")) {
       const glm::vec3 base=valid || pivotMode_==3?pivot:SpawnPoint(app);
-      uint32_t id=1;
-      while (groups.contains(id)) ++id;
-      LevelSelection steps;
-      for (int i=0;i<count;++i) {
-        Object o;
-        o.id=scene.NewId();
-        o.name="Stair "+std::to_string(i+1);
-        o.booleanScope=id;
-        o.transform.rotationDeg.y=glm::degrees(turn*(i+.5f));
-        const auto axes=RotationMatrix(o.transform.rotationDeg);
-        const float height=a.stairKind==2?a.rise:(i+1)*a.rise;
-        const auto offset=a.stairKind ? axes*glm::vec3(a.radius,0,0) : glm::vec3(0,0,run*(i+.5f));
-        o.transform.position=base+offset+glm::vec3(0,(i+1)*a.rise-height*.5f,0);
-        o.transform.scale={a.width,height,run};
-        steps.Pick({Kind::Object,o.id},true);
-        scene.objects.push_back(std::move(o));
-      }
-      tree.Group(steps,false);
-      RestoreSelection(app,std::move(steps));
+      BuildStairs(app,base,0);
       finish("Stairs created as editable brushes");
     }
     ImGui::SetItemTooltip("Start at the selection pivot or in front of the camera. Curved stairs use the pivot as the center.");
@@ -245,44 +223,50 @@ void LiveEditor::ArrangePanel(App& app)
   ImGui::EndPopup();
 }
 
-// Local dimensions stay editable in the viewport. The face tools and the
-// numeric fields both write primitive extents, never a compound scale factor.
-void LiveEditor::SelectionDimensions(App& app)
+// The steps from the point their lower edge starts at. Curved ones turn around `base`.
+std::vector<Transform> LiveEditor::StairSteps(glm::vec3 base,float yawDeg) const
 {
-  if (!app.pointerMode || selected_.keys.size()!=1 || !app.placing.empty() || flying_ ||
-      carver_.bevelMode_ || carver_.scatterPaint_>=0 || carver_.sculpt_.active || carver_.painting || precision_.tool!=PrecisionState::None) return;
-  auto* o=SelectedObject(app);
-  auto* shape=selected_.Primary().kind==Kind::Shape?carver_.SelectedShape():nullptr;
-  carver::Primitive* prim=nullptr;
-  if (shape && shape->pathPoints.empty() && shape->Editable()) {
-    const int i=shape->primitives.size()==1?0:carver_.primitive_;
-    if (i>=0 && size_t(i)<shape->primitives.size()) prim=&shape->primitives[i];
+  const auto& a=arrange_;
+  const int count=std::clamp(a.steps,2,128);
+  const float turn=a.stairKind?a.sweep/float(count):0;
+  const float run=a.stairKind?2.f*(a.radius+a.width*.5f)*std::tan(glm::radians(std::abs(turn))*.5f):a.tread;
+  std::vector<Transform> steps(count);
+  for (int i=0;i<count;++i) {
+    auto& t=steps[i];
+    t.rotationDeg.y=yawDeg+turn*(i+.5f);
+    const auto axes=RotationMatrix(t.rotationDeg);
+    const float height=a.stairKind==2?a.rise:(i+1)*a.rise;
+    t.position=base+axes*(a.stairKind?glm::vec3(a.radius,0,0):glm::vec3(0,0,run*(i+.5f)))+glm::vec3(0,(i+1)*a.rise-height*.5f,0);
+    t.scale={a.width,height,run};
   }
-  if (o && (!o->model.empty() || o->shape==PrimitiveShape::Plane)) return;
-  if (!o && !prim) return;
-  auto dims=o?o->transform.scale:2.f*carver::PrimitiveExtent(*prim);
-  const auto& v=viewRectPoints_;
-  if (v.z<330 || v.w<160) return;
-  ImGui::SetNextWindowPos({v.x+10,v.y+v.w-12},ImGuiCond_Always,{0,1});
-  ImGui::SetNextWindowBgAlpha(.85f);
-  if (ImGui::Begin("##local_dimensions",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|
-                   ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoFocusOnAppearing)) {
-    ImGui::PushID(int(selected_.Primary().kind));
-    ImGui::PushID(int(selected_.Primary().id));
-    ImGui::PushID(prim?carver_.primitive_:-1);
-    ImGui::SetNextItemWidth(222.f);
-    if (ImGui::DragFloat3("Size (m)",&dims.x,.01f,prim?.1f:.01f,1000.f,"%.3f",ImGuiSliderFlags_AlwaysClamp) &&
-        glm::all(glm::lessThanEqual(glm::abs(dims),glm::vec3(1000.f)))) {
-      if (prim) carver::ResizePrimitive(*shape,*prim,dims*.5f);
-      else {
-        auto old=o->transform;
-        o->transform.scale=dims;
-        LevelCommands{app.scene,carver_.layout_}.TransformSet(selected_,old.position,{},glm::mat3(1.f),
-            dims/glm::max(old.scale,glm::vec3(.001f)),false,RotationMatrix(old.rotationDeg),selected_.Primary());
-      }
-    }
-    ImGui::SetItemTooltip("Local X, Y and Z. Ctrl-click a number to type its exact size.");
-    ImGui::PopID();ImGui::PopID();ImGui::PopID();
+  return steps;
+}
+
+bool LiveEditor::StairsFit(const App& app) const
+{
+  const auto& a=arrange_;
+  const int count=std::clamp(a.steps,2,128);
+  const float run=StairSteps({},0).front().scale.z;
+  return app.scene.objects.size()+count<=4096 && run>.01f && run<100.f &&
+         (!a.stairKind || (a.radius>a.width*.5f && std::abs(a.sweep/float(count))<=45.f));
+}
+
+void LiveEditor::BuildStairs(App& app,glm::vec3 base,float yawDeg)
+{
+  auto& scene=app.scene;
+  uint32_t scope=1;
+  for (const auto& o:scene.objects) if (LevelItems::IsBrush(o)) scope=std::max(scope,o.booleanScope+1);
+  LevelSelection steps;
+  for (const auto& t:StairSteps(base,yawDeg)) {
+    Object o;
+    o.id=scene.NewId();
+    o.name="Stair "+std::to_string(steps.keys.size()+1);
+    o.booleanScope=scope;
+    o.transform=t;
+    steps.Pick({Kind::Object,o.id},true);
+    scene.objects.push_back(std::move(o));
   }
-  ImGui::End();
+  LevelHierarchy{scene}.Group(steps,false);
+  RestoreSelection(app,std::move(steps));
+  app.MarkCollisionDirty();
 }

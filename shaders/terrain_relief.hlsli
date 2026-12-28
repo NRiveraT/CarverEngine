@@ -8,9 +8,9 @@ struct ReliefTrace {
 };
 float ReliefDepthAt(ReliefTrace r,float t)
 {
-  float h=detailPages.SampleLevel(detailSampler,float3(r.uv0+t*r.step0,r.layer),r.lod).a;
+  float h=DetailLevel(r.uv0+t*r.step0,int(r.layer),r.lod).a;
   [branch] if (r.second>0)
-    h=lerp(h,detailPages.SampleLevel(detailSampler,float3(r.uv1+t*r.step1,r.layer),r.lod).a,r.second);
+    h=lerp(h,DetailLevel(r.uv1+t*r.step1,int(r.layer),r.lod).a,r.second);
   return 1-h;
 }
 // Retain the actual camera hit and projection choices. UV scale, rotation,
@@ -20,6 +20,7 @@ struct RockReliefHit {
   float3 slope;
   int axes; // bits 0..1, 2..3 select projections, bit 4 selects cliff
   float lod,second,weight;
+  bool missingHeight;
 };
 // Parallax can change material coordinates, never coverage. A fit to a
 // single triangle cannot determine whether a ray actually leaves the mesh.
@@ -33,6 +34,7 @@ float3 RockIntersection(float3 p,float3 n,float3 eye,float3 weather,RockDetail w
   [branch] if (distance2>=144 || distance2<1e-8) return 0;
   bool useCliff=coverage.x>.5;
   float3 info=useCliff ? cliffInfo : baseInfo;
+  relief.missingHeight=info.x<0 && info.z<256;
   [branch] if (info.x>=0 || info.z<256) return 0;
   float4 uv=useCliff ? cliffUV : baseUV;
   float3 weights=RockWeights(n,info.y<0);
@@ -69,12 +71,10 @@ float3 RockIntersection(float3 p,float3 n,float3 eye,float3 weather,RockDetail w
   r.step1=mul(rot,PlaneUV(ray,b));
   // Project a pixel onto the smooth tangent plane, independent of which
   // triangle owns the pixel. Match the active cache at any page size.
-  uint width,height,layers;
-  detailPages.GetDimensions(width,height,layers);
   float footprint=sqrt(distance2)/max(1,pixelScale*max(.25,facing));
   float3 stretch=abs(warp.slope);
   if (info.y<0) footprint*=1+max(stretch.x,max(stretch.y,stretch.z));
-  r.lod=log2(max(1,footprint*abs(uv.x)*max(width,height)));
+  r.lod=log2(max(1,footprint*abs(uv.x)*DetailSide(int(info.z)-256)));
   r.layer=info.z-256;
   // A runner-up that trades places with the third axis fades to zero
   // first. At a tie for first both axes contribute exactly half.
@@ -109,7 +109,7 @@ float3 RockIntersection(float3 p,float3 n,float3 eye,float3 weather,RockDetail w
 
 // Direct illumination only. Trace toward the light from the visible
 // relief hit. The normal here is the same unperturbed normal used by POM.
-float ReliefVisibility(RockReliefHit hit,float3 n,float3 lightDir,float lightDistance,inout float start)
+float ReliefVisibility(RockReliefHit hit,float3 n,float3 lightDir,float lightDistance,inout float start,bool localLight)
 {
   float nl=dot(n,lightDir);
   [branch] if (hit.weight<=0 || nl<=0 || nl>=1 || lightDistance<=0) return 1;
@@ -137,11 +137,24 @@ float ReliefVisibility(RockReliefHit hit,float3 n,float3 lightDir,float lightDis
   float reach=RockTraceReach(depth,start,nl,lightDistance);
   [branch] if (reach<1e-5) return 1;
   float horizon=0;
-  // One shared centre lookup and three steps per light. Concentrate the
-  // three blocker samples near contact and soften the angular threshold.
+  // One shared centre lookup. Start with three samples toward the light.
   [loop] for (int k=1;k<=3;++k) {
     float t=reach*(k*(k+.5)/14.0);
     horizon=max(horizon,RockBlockerSlope(depth,start,ReliefDepthAt(r,t),t));
+  }
+  // Grazing rays can skip a narrow ridge between the hit and the first
+  // sample. Interleave three nearer taps only for opted-in local lights.
+  // Fade the refinement to avoid a lighting step as a light moves.
+  float refine=1-smoothstep(.35,.55,nl);
+  [branch] if(localLight && refine>0 && horizon<nl+.05) {
+    float fine=horizon;
+    const float between[3]={.035,.215,.535};
+    [loop] for (int j=0;j<3;++j) {
+      float t=reach*between[j];
+      fine=max(fine,RockBlockerSlope(depth,start,ReliefDepthAt(r,t),t));
+      if(fine>=nl+.05) break;
+    }
+    return lerp(RockHorizonVisibility(horizon,nl,hit.weight),RockHorizonVisibility(fine,nl,hit.weight),refine);
   }
   return RockHorizonVisibility(horizon,nl,hit.weight);
 }

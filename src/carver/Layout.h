@@ -4,11 +4,14 @@
 
 #include <engine/reflect/Reflect.h>
 #include <engine/scene/Bevel.h>
+#include <engine/scene/Plants.h>
+#include <engine/scene/Cut.h>
 
 #include <glm/glm.hpp>
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -93,6 +96,26 @@ BOOST_DESCRIBE_STRUCT(SculptLayer, (), (enabled, spacing, blocks, grids, lifts))
 void to_json(json& j, const SculptLayer& layer);
 void from_json(const json& j, SculptLayer& layer);
 
+// Edges: the radius of every edge of a rock, 0 is razor sharp. The mesh then has its points exactly on the edges. Rock of
+// older levels, where nobody has set it, keeps its averaged edges: chambers and passages say so with a negative value,
+// shapes with `exact` off, because a shape keeps the radius in `blend`.
+constexpr float kEdgesUnset = -1;
+constexpr float kNewEdges = .15f, kNewRoomEdges = .4f; // of rock that is placed now
+
+// Breaks the walls of one rock into blocks, see RockSet.h. The radius of their edges is that of the rock itself.
+enum class RockPattern { None, Blocks, Ledges, Columns, Boulders };
+BOOST_DESCRIBE_ENUM(RockPattern, None, Blocks, Ledges, Columns, Boulders)
+
+struct RockSet {
+  RockPattern pattern = RockPattern::None;
+  float depth = .8f;  // metres that a block stands back at most
+  float size = 2.5f;  // metres across a block
+  float tilt = 8;     // degrees that its beds lean
+  bool On() const { return pattern != RockPattern::None && depth > 0; }
+  bool operator==(const RockSet&) const = default;
+};
+BOOST_DESCRIBE_STRUCT(RockSet, (), (pattern, depth, size, tilt))
+
 struct Chamber {
   uint32_t id = 0;
   std::string name = "Chamber";
@@ -110,8 +133,12 @@ struct Chamber {
   std::vector<WallPath> wallPaths;
   RockShell shell;
   SculptLayer sculpt;
+  uint32_t order = 0;  // place in the one order, see engine/scene/Cut.h
+  CutRule cut;
+  float edges = kEdgesUnset;   // radius of its floor corner and openings, metres
+  RockSet set;
 };
-BOOST_DESCRIBE_STRUCT(Chamber, (), (id, name, pos, up, yawDeg, radius, height, autoDomeStart, domeStart, footprint, wallPaths, shell, sculpt))
+BOOST_DESCRIBE_STRUCT(Chamber, (), (id, name, pos, up, yawDeg, radius, height, autoDomeStart, domeStart, footprint, wallPaths, shell, sculpt, edges, set, order, cut))
 
 struct PassagePoint {
   glm::vec3 pos{0.0f};  // on the passage floor (the centreline of the cut capsule)
@@ -167,9 +194,14 @@ struct Passage {
   std::vector<PassageWallPath> wallPaths;
   RockShell shell;
   SculptLayer sculpt;
+  uint32_t order = 0;
+  CutRule cut;
+  float edges = kEdgesUnset;   // as for a chamber
+  RockSet set;
 };
-BOOST_DESCRIBE_STRUCT(Passage, (), (id, name, from, to, fromAttach, toAttach, points, width, height, wallPaths, shell, sculpt))
+BOOST_DESCRIBE_STRUCT(Passage, (), (id, name, from, to, fromAttach, toAttach, points, width, height, wallPaths, shell, sculpt, edges, set, order, cut))
 
+// DualContouring: all rock of the level has exact edges. SurfaceNets: only rock whose Edges were set.
 enum class MesherKind { SurfaceNets, DualContouring };
 BOOST_DESCRIBE_ENUM(MesherKind, SurfaceNets, DualContouring)
 
@@ -233,6 +265,7 @@ BOOST_DESCRIBE_ENUM(PrimitiveKind, Sphere, Box, Capsule, Cylinder, Cone, Ellipso
 enum class CombineOp { Union, Subtract, Intersect };
 BOOST_DESCRIBE_ENUM(CombineOp, Union, Subtract, Intersect)
 
+class SolidMesh;
 struct Primitive {
   PrimitiveKind kind = PrimitiveKind::Sphere;
   CombineOp op = CombineOp::Union;
@@ -246,6 +279,8 @@ struct Primitive {
   glm::vec3 stretch{1.f};
   // Smooth stroke samples only. Unset on all Boolean primitives.
   std::vector<uint32_t> relax;
+  // The solid itself, for a cut that comes from a building and has no formula. `size` is its box. Not saved.
+  std::shared_ptr<const SolidMesh> mesh;
   bool operator==(const Primitive&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(Primitive, (), (kind, op, smooth, pos, rotationDeg, size, rounding, bevels, stretch, relax))
@@ -279,9 +314,12 @@ struct MountainRelief {
   float height = 8.f, scale = 6.f, azimuth = 0.f, ridge = .65f;
   float fracture = .65f, erosion = .4f, strata = .8f;
   int seed = 17;
+  std::string land;          // file of a solved mountain, see LandStore.h. It replaces the generated relief
+  std::string plan;          // the text this mountain is made from, see land/LandPlan.h. Kept beside the level as <land>.txt too
+  std::string turf, scree;   // materials of its grown ground and of its loose stone
   bool operator==(const MountainRelief&) const = default;
 };
-BOOST_DESCRIBE_STRUCT(MountainRelief, (), (enabled, height, scale, azimuth, ridge, fracture, erosion, strata, seed))
+BOOST_DESCRIBE_STRUCT(MountainRelief, (), (enabled, height, scale, azimuth, ridge, fracture, erosion, strata, seed, land, plan, turf, scree))
 
 struct TerrainSettings {
   TerrainKind kind = TerrainKind::None;
@@ -296,6 +334,9 @@ struct TerrainSettings {
   float slopeLimit = 0; // advisory degrees, zero disables warnings
   MountainRelief relief;
   bool refine = false; // local 2:1 surface extraction
+  float join = 0; // metres over which this land flows into the land before it
+  PlantCover plants; // what grows on it. Never part of the rock
+  RockSet set; // of the walls of a landmass
   // Landscape generation uses the footprint and units at first transform.
   // Stretch the result, keeping drainage and fracture locations stable.
   bool domainLocked = false;
@@ -309,7 +350,7 @@ struct TerrainSettings {
     domainLocked=true;
   }
 };
-BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material, slopeLimit, relief, refine, domainLocked, domainOrigin, domainRotation, domainScale))
+BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material, slopeLimit, relief, refine, join, plants, set, domainLocked, domainOrigin, domainRotation, domainScale))
 
 // The stable shape ID and its slot in Layout::shapes are the layer identity
 // and order. Visibility only hides editing guides. Enable controls the field.
@@ -331,7 +372,8 @@ struct Shape {
   // passages before their floor cut, so floors meet with the same cove.
   // Off: it cuts through floors too (shafts, openings, holes in the floor).
   bool floorCut = true;
-  float blend = 0.5f;  // how smoothly it joins the cave, metres
+  float blend = 0.5f;  // how smoothly it joins the cave, metres. Land and solid paths: Edges, the radius of their own
+  bool exact = false;  // see kEdgesUnset
   // Optional: sits on a chamber's or passage's surface and follows it
   // (as a passage end does; aroundDeg for passages, 90 = ceiling). The frame
   // there: y = the surface normal, into the rock (alignToNormal: skylights,
@@ -350,6 +392,8 @@ struct Shape {
   TerrainSettings terrain;
   ShapeLayer layer;
   SculptLayer sculpt;
+  uint32_t order = 0;
+  CutRule cut;  // carve only
   float LayerStrength() const { return layer.strength > 0 ? glm::min(layer.strength, 1.f) : 0.f; }
   bool Active() const { return layer.enabled && LayerStrength() > 0; }
   bool Editable() const { return layer.visible && !layer.locked; }
@@ -359,7 +403,7 @@ struct Shape {
   bool IsSmooth() const { return !primitives.empty() && !primitives.front().relax.empty(); }
   bool OrderedBrush() const { return !IsTerrain() && !JoinsRoom() && !IsSmooth(); }
 };
-BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath, terrain, layer, sculpt))
+BOOST_DESCRIBE_STRUCT(Shape, (), (id, name, mode, floorCut, blend, exact, attach, aroundDeg, alignToNormal, pos, rotationDeg, primitives, pathPoints, pathRadius, closedPath, terrain, layer, sculpt, order, cut))
 
 // Legacy is a compatibility policy for existing cave, fill-first and
 // landmass scenes. New editor levels explicitly opt into Empty.
@@ -385,6 +429,7 @@ struct Layout {
   std::vector<Chamber> chambers;
   std::vector<Passage> passages;
   std::vector<Shape> shapes;
+  std::vector<Shape> fromBuildings;  // the cuts of the scene that reach the rock, from ShareCuts. Not saved
   Exterior exterior;
   CarverParams params;
   uint32_t nextId = 1;

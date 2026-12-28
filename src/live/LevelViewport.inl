@@ -3,6 +3,9 @@
 void LiveEditor::SelectLevel(App& app,LevelKey key,bool add,bool toggle)
 {
   if (key && !CanSelectLevel(app,key)) return;
+  inspecting_={};
+  inspectionPart_=-1;
+  revealInspection_=false;
   LevelHierarchy{app.scene}.Pick(selected_,key,add,toggle);
   std::erase_if(selected_.keys,[&](LevelKey k){return !CanSelectLevel(app,k);});
   const auto active=selected_.Primary();
@@ -22,6 +25,23 @@ void LiveEditor::SelectLevel(App& app,LevelKey key,bool add,bool toggle)
   } else app.focusOwner=active ? this : nullptr;
 }
 
+void LiveEditor::InspectCarver(App& app,LevelKey key)
+{
+  if (!key.Carver() || CanSelectLevel(app,key)) return;
+  SelectLevel(app,{});
+  inspecting_=key;
+  revealInspection_=true;
+}
+
+const char* LiveEditor::InspectionReason(const App& app,LevelKey key) const
+{
+  if (app.EditorHidden(key)) return "Hidden in viewport";
+  if (app.editorLocked.contains(key)) return "Locked in editor";
+  if (key.kind==Kind::Shape) if (const auto* s=carver_.layout_.FindShape(key.id))
+    return s->layer.locked ? "Layer locked" : "Editing guides hidden";
+  return "Protected";
+}
+
 void LiveEditor::SyncLevelSelection(App& app)
 {
   LevelItems items{app.scene,carver_.layout_,carver_.shapeSdf_.get()};
@@ -29,6 +49,10 @@ void LiveEditor::SyncLevelSelection(App& app)
   if (app.focusOwner==&carver_) {
     auto& c=carver_;
     active=items.CarverKey(c.shape_ ? c.shape_ : c.passage_ ? c.passage_ : c.chamber_);
+  }
+  if (inspecting_ && (active || items.CarverKey(inspecting_.id)!=inspecting_ || CanSelectLevel(app,inspecting_))) {
+    inspecting_={};
+    revealInspection_=false;
   }
   if ((active && !CanSelectLevel(app,active)) ||
       std::any_of(selected_.keys.begin(),selected_.keys.end(),[&](auto k){return !CanSelectLevel(app,k);})) {
@@ -44,13 +68,27 @@ void LiveEditor::SyncLevelSelection(App& app)
     carver_.ClearPoint();
 }
 
+// A double click: a person opens in People, another actor in its own window.
+void LiveEditor::OpenThing(App& app,LevelKey key)
+{
+  std::string person;
+  if (key.kind==Kind::Object) for (const auto& o:app.scene.objects) if (o.id==key.id) person=PersonOf(o.modelId);
+  if (key.kind==Kind::Actor) for (const auto& a:app.scene.actors) if (a.id==key.id)
+    if (const auto* asset=FindActorAsset(app.actorAssets,a.asset)) person=PersonOf(*asset);
+  if (!person.empty()) openPerson=person;
+  else if (key.kind==Kind::Actor) openActor=key.id;
+}
+
 void LiveEditor::LevelTree(App& app)
 {
   LevelItems items{app.scene,carver_.layout_,carver_.shapeSdf_.get()};
   if (outlinerFilter_.PassFilter(app.playerAsset.name.c_str())) {
     ImGui::TableNextRow();ImGui::TableNextColumn();
     if (ImGui::Selectable((std::string(ICON_LC_PERSON_STANDING "  ")+app.playerAsset.name).c_str(),
-                          false,ImGuiSelectableFlags_SpanAllColumns)) openActorIndex=-1;
+                          false,ImGuiSelectableFlags_SpanAllColumns)) {
+      if (auto person=PersonOf(app.playerAsset);!person.empty()) openPerson=person;
+      else openActorIndex=-1;
+    }
     ImGui::TableNextColumn();ImGui::TextDisabled("Player asset");
   }
   LevelHierarchy tree{app.scene};
@@ -58,14 +96,18 @@ void LiveEditor::LevelTree(App& app)
   std::map<LevelKey,std::vector<Row>> children;
   std::map<std::string,std::vector<Row>> roots;
   // Global operation indices survive filtering, folders and parent links.
-  std::vector<LevelKey> csg, shapes;
-  auto stack = [&](LevelKey key) -> auto& { return key.Carver() ? shapes : csg; };
+  std::map<int,LevelKey> order;
   for (auto& row:items.Rows()) {
-    if (row.rank) stack(row.key).push_back(row.key);
+    if (row.rank) order[row.rank]=row.key;
     auto* r=tree.Find(row.key);
     if (outlinerFilter_.IsActive()) {
-      if (outlinerFilter_.PassFilter(row.name.c_str()) || outlinerFilter_.PassFilter(row.type.c_str()))
-        roots[""].push_back(row);
+      std::string search=row.name+" "+row.type;
+      if (!row.parts.empty()) search+=" "+row.parts;
+      if (row.key.kind==Kind::Shape) if (const auto* s=items.layout.FindShape(row.key.id)) {
+        if (s->IsTerrain()) search+=" "+s->terrain.material;
+        else if (!s->IsSmooth()) search+=" "+inspect::ValueText(s->mode);
+      }
+      if (outlinerFilter_.PassFilter(search.c_str())) roots[""].push_back(row);
     } else if (r && r->parent) children[r->parent].push_back(row);
     else roots[r ? r->folder : ""].push_back(row);
   }
@@ -76,25 +118,22 @@ void LiveEditor::LevelTree(App& app)
     auto payload = ImGui::GetDragDropPayload();
     if (payload && payload->IsDataType("LEVEL_LINK")) {
       const auto k = *static_cast<const LevelKey*>(payload->Data);
-      const auto& sourceStack = stack(k);
-      const bool brushes = brush && std::find(sourceStack.begin(),sourceStack.end(),k) != sourceStack.end();
+      const bool ordered = brush && std::any_of(order.begin(),order.end(),[&](const auto& o){return o.second==k;});
       const float y = (ImGui::GetMousePos().y - lo.y) / std::max(1.f,hi.y-lo.y);
-      const RowDrop zone = OutlinerDrop(k,target,brushes,y);
+      const RowDrop zone = OutlinerDrop(ordered,y);
       const bool attach = zone == RowDrop::Parent;
       const auto flags = ImGuiDragDropFlags_AcceptBeforeDelivery |
                          (attach ? 0 : ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
       if (const auto* drop = ImGui::AcceptDragDropPayload("LEVEL_LINK",flags)) {
         if (!attach) {
           const float edge = y < .5f ? lo.y : hi.y;
-          auto color = zone == RowDrop::Incompatible ? IM_COL32(239,115,88,255) : IM_COL32(87,226,197,255);
-          ImGui::GetWindowDrawList()->AddLine({lo.x,edge},{hi.x,edge},color,3.f);
+          ImGui::GetWindowDrawList()->AddLine({lo.x,edge},{hi.x,edge},IM_COL32(87,226,197,255),3.f);
         }
         if (drop->IsDelivery()) {
           LevelSelection moving;
           if (selected_.Has(k)) moving=selected_;
           else tree.Pick(moving,k,false,false);
-          if (zone == RowDrop::Incompatible) status_="Carver and CSG have separate operation orders";
-          else if (!attach) reorder = {k,target,zone == RowDrop::After,std::move(moving)};
+          if (!attach) reorder = {k,target,zone == RowDrop::After,std::move(moving)};
           else if (!tree.ParentTo(moving,target)) status_="Cannot attach an item to itself or its descendant";
           else {
             if (folder) for (auto child:moving.keys) tree.Edit(child).folder=*folder;
@@ -112,36 +151,45 @@ void LiveEditor::LevelTree(App& app)
     const bool branch=children.contains(k);
     auto flags=ImGuiTreeNodeFlags_SpanAllColumns|ImGuiTreeNodeFlags_OpenOnArrow|
       (branch?0:ImGuiTreeNodeFlags_Leaf|ImGuiTreeNodeFlags_NoTreePushOnOpen)|
-      (selected_.Has(k)?ImGuiTreeNodeFlags_Selected:0);
+      (selected_.Has(k) || inspecting_==k ? ImGuiTreeNodeFlags_Selected : 0);
     auto* r=tree.Find(k);
     const bool editable=CanSelectLevel(app,k);
-    if (!editable) ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    const bool inspectable=!editable && k.Carver();
+    const bool disabled=!editable && !inspectable;
+    if (disabled) ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     auto icon=k.Carver()?ICON_LC_SHAPES:k.kind==Kind::Light?ICON_LC_LIGHTBULB:
-              k.kind==Kind::Fog?ICON_LC_CLOUD_FOG:k.kind==Kind::Reflection?ICON_LC_APERTURE:ICON_LC_BOX;
-    const bool legacy = k.Carver() && !items.layout.orderedShapes;
-    const char* system = k.Carver() ? "Carver" : "CSG";
+              k.kind==Kind::Fog?ICON_LC_CLOUD_FOG:k.kind==Kind::Reflection?ICON_LC_APERTURE:
+              k.kind==Kind::Water?ICON_LC_WAVES:ICON_LC_BOX;
+    if (inspectable) icon=app.EditorHidden(k)?ICON_LC_EYE_OFF:ICON_LC_LOCK;
     const bool open = row.rank ?
-      ImGui::TreeNodeEx("##level",flags,"%s  %s%d  %s",icon,legacy ? "~" : "#",row.rank,row.name.c_str()) :
+      ImGui::TreeNodeEx("##level",flags,"%s  #%d  %s",icon,row.rank,row.name.c_str()) :
       ImGui::TreeNodeEx("##level",flags,"%s  %s",icon,row.name.c_str());
-    if (!editable) ImGui::PopStyleColor();
+    if (disabled) ImGui::PopStyleColor();
+    if (inspectable) {
+      if (revealInspection_ && inspecting_==k && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(.5f);
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s\n%s%s%s\n%s. Click for read-only details.",row.name.c_str(),
+          row.type.c_str(),row.parts.empty()?"":" / ",row.parts.c_str(),InspectionReason(app,k));
+      if (!ImGui::IsItemToggledOpen() && (ImGui::IsItemClicked() ||
+          (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter)))) InspectCarver(app,k);
+    }
     if (editable) {
     if (row.rank && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
-      ImGui::SetTooltip("%s %d  /  %s\n%s\nDrop on an edge to reorder or the center to parent.",
-          system,row.rank,row.type.c_str(),legacy ? "Legacy rules. Reorder to enable top-to-bottom evaluation."
-                                                  : "Operations run from first to last across folders.");
+      ImGui::SetTooltip("Placed %d of %d  /  %s\nA cut opens what was placed before it, rock and buildings alike.\n"
+                        "Drop on an edge to reorder or the center to parent.",row.rank,int(order.size()),row.type.c_str());
     }
     const auto& io=ImGui::GetIO();
     if (!ImGui::IsItemToggledOpen() && (ImGui::IsItemClicked() ||
          (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter)))) {
       if (!selected_.Has(k) || io.KeyShift || io.KeyCtrl) SelectLevel(app,k,io.KeyShift,io.KeyCtrl);
-      if (ImGui::IsMouseDoubleClicked(0) && k.kind==Kind::Actor) openActor=k.id;
+      if (ImGui::IsMouseDoubleClicked(0)) OpenThing(app,k);
     }
     if (ImGui::IsItemHovered() && !ImGui::IsMouseDoubleClicked(0) && ImGui::IsMouseReleased(0) && !ImGui::IsMouseDragPastThreshold(0)
         && !io.KeyCtrl && !io.KeyShift && !ImGui::IsItemToggledOpen()) SelectLevel(app,k);
     if (ImGui::BeginDragDropSource()) {
       ImGui::SetDragDropPayload("LEVEL_LINK",&k,sizeof(k));
       ImGui::TextUnformatted(row.name.c_str());
-      if (row.rank) ImGui::Text("Top / bottom   Reorder %s brushes",system);
+      if (row.rank) ImGui::TextUnformatted("Top / bottom   Change the order");
       ImGui::TextUnformatted("Center   Attach to parent");
       ImGui::EndDragDropSource();
     }
@@ -154,30 +202,49 @@ void LiveEditor::LevelTree(App& app)
         app.focusOwner=k.Carver()?static_cast<ToolLayer*>(&carver_):this;
         carver_.multi_=false;carver_.ClearPoint();}
       if (row.rank) {
-        auto& keys = stack(k);
         ImGui::Separator();
-        ImGui::TextDisabled("%s order   %d / %d",system,row.rank,int(keys.size()));
+        ImGui::TextDisabled("Placed %d of %d",row.rank,int(order.size()));
         if (ImGui::MenuItem("Move earlier",nullptr,false,row.rank > 1))
-          reorder = {k,keys[row.rank-2],false};
-        if (ImGui::MenuItem("Move later",nullptr,false,row.rank < int(keys.size())))
-          reorder = {k,keys[row.rank],true};
+          reorder = {k,order[row.rank-1],false};
+        if (ImGui::MenuItem("Move later",nullptr,false,row.rank < int(order.size())))
+          reorder = {k,order[row.rank+1],true};
+        if (ImGui::MenuItem("Apply last",nullptr,false,row.rank < int(order.size())))
+          reorder = {k,order[int(order.size())],true};
       }
       ImGui::EndPopup();
     }
     }
     ImGui::TableNextColumn();
-    if (!editable) ImGui::TextDisabled(app.EditorHidden(k)?"Hidden":"Protected");
-    else if (row.scope && row.rank) {
+    if (editable && row.scope && row.rank) {
       ImGui::TextColored({.96f,.75f,.4f,1.f},"C%u",row.scope);ImGui::SameLine();
     }
     r=tree.Find(k);
     if (editable && r && r->prototype) {ImGui::TextDisabled("Link #%u",r->prototype.id);ImGui::SameLine();}
     if (editable && r && r->group) {ImGui::TextColored({.49f,.81f,.75f,1},"G%u",r->group);ImGui::SameLine();}
     auto motion=app.Motion().nodes.find(k);
-    if (!editable) {} else if (motion!=app.Motion().nodes.end() && motion->second.blocked) {
+    if (disabled) ImGui::TextDisabled(app.EditorHidden(k)?"Hidden":"Protected");
+    else if (editable && motion!=app.Motion().nodes.end() && motion->second.blocked) {
       ImGui::TextColored({1,.7f,.25f,1},"Fixed in Play");
       ImGui::SetItemTooltip("Select the child to inspect its attachment in Details.");
-    } else ImGui::TextDisabled("%s",row.type.c_str());
+    } else {
+      if (inspectable) ImGui::TextUnformatted(row.type.c_str());
+      else ImGui::TextDisabled("%s",row.type.c_str());
+      if (!row.parts.empty()) {
+        ImGui::SetItemTooltip("%s  /  %s",row.type.c_str(),row.parts.c_str());
+        ImGui::SameLine();
+        const float space=ImGui::GetContentRegionAvail().x;
+        auto label=row.parts;
+        if (ImGui::CalcTextSize(label.c_str()).x>space) {
+          if (const auto* s=items.layout.FindShape(k.id);s && s->primitives.size()>1)
+            label=std::to_string(s->primitives.size())+" parts";
+        }
+        if (ImGui::CalcTextSize(label.c_str()).x<=space) {
+          if (inspecting_==k) ImGui::TextUnformatted(label.c_str());
+          else ImGui::TextDisabled("%s",label.c_str());
+          ImGui::SetItemTooltip("%s  /  %s",row.type.c_str(),row.parts.c_str());
+        }
+      }
+    }
     if (open && branch) {
       for (auto& child:children.at(k)) self(self,child);
       ImGui::TreePop();
@@ -185,7 +252,7 @@ void LiveEditor::LevelTree(App& app)
     ImGui::PopID();ImGui::PopID();
   };
   ImGui::TableNextRow();ImGui::TableNextColumn();
-  ImGui::Selectable("World root",false,ImGuiSelectableFlags_SpanAllColumns);
+  if (ImGui::Selectable("World root",false,ImGuiSelectableFlags_SpanAllColumns) && inspecting_) SelectLevel(app,{});
   const std::string empty;
   accept({},&empty);
   for (auto& [name,rows]:roots) {
@@ -201,12 +268,13 @@ void LiveEditor::LevelTree(App& app)
     if (LevelCommands{app.scene,items.layout}.Reorder(move)) {
       pickDirty_=true;
       app.MarkCollisionDirty();
-      status_ = move.source.Carver() ? "Carver order updated" : "CSG order updated";
+      status_ = "Order updated";
     } else status_="Operation order unchanged";
   };
   constexpr auto title = "Use Outliner order for Carver?";
   if (reorder.source) {
-    if (reorder.source.Carver() && !items.layout.orderedShapes && !reorder.moving.Has(reorder.target)) {
+    if (reorder.source.kind==Kind::Shape && !items.layout.orderedShapes && !reorder.moving.Has(reorder.target) &&
+        LevelCommands{app.scene,items.layout}.SamePlace(reorder.source,reorder.target)) {
       pendingOrder_ = std::move(reorder);
       ImGui::OpenPopup(title);
     } else apply(reorder);
@@ -286,6 +354,21 @@ void LiveEditor::Highlight(App& app,LevelKey k,bool hover)
     }
     return;
   }
+  if (k.kind==Kind::Water) if (const auto* body=app.scene.render.water.Find(k.id)) {
+    // A sea has no rim: a square marks where it is held, or what the pointer is over.
+    glm::vec3 shift(0);
+    if (body->Endless()) {
+      glm::vec3 ro,rd;
+      app.CursorRay(ro,rd);
+      const auto under=hover ? AtHeight(ro,rd,body->position.y,app.camera.farZ) : std::nullopt;
+      shift=(under ? *under : WaterHandle(app,*body))-body->position;
+    }
+    auto rim=body->Corners();
+    for (auto& corner:rim) corner+=shift;
+    for (size_t i=0;i<4;i++) edge(rim[i],rim[(i+1)%4]);
+    if (hover) quad(rim[0],rim[1],rim[2],rim[3]);
+    return;
+  }
   // Tint transformed primitives directly. Large imported meshes and actor
   // assemblies get bounds so selection never allocates another mesh.
   if (k.kind==Kind::Object) for (auto& o:app.scene.objects) if (o.id==k.id && o.model.empty()) {
@@ -337,6 +420,11 @@ void LiveEditor::PickLevel(App& app)
   auto& io=ImGui::GetIO();
   LevelItems items{app.scene,carver_.layout_,carver_.shapeSdf_.get()};
   for (auto k:selected_.keys) Highlight(app,k,false);
+  if (inspecting_ && inspectionOutline_ && !app.EditorRockHidden()) {
+    if (inspecting_.kind==Kind::Shape) {
+      if (const auto* shape=items.layout.FindShape(inspecting_.id)) carver_.DrawShapeGhost(*shape,inspectionPart_);
+    } else Highlight(app,inspecting_,false);
+  }
   const bool click=ImGui::IsMouseClicked(0);
   if (!LevelPickAllowed(carver_.HasPoint(),carver_.bevelMode_,click,io.KeyShift,io.KeyCtrl,io.KeyAlt,app.clickConsumed) ||
       !app.CursorInView() || io.WantCaptureMouse || flying_ || !app.placing.empty() ||
@@ -388,9 +476,13 @@ void LiveEditor::PickLevel(App& app)
     std::vector<std::pair<float,LevelKey>> hits;
     std::vector<std::pair<float,uint32_t>> meshHits;
     uint32_t id=0;float t=1e30f;
-    RaycastObjects(app.scene,ro,rd,t,id,nullptr,&meshHits);
-    for (auto [d,key]:meshHits) hits.push_back({d,{Kind::Object,key}});
-    meshHits.clear();
+    std::vector<ObjectHit> objectHits;
+    RaycastObjects(app.scene,ro,rd,t,id,nullptr,&objectHits);
+    for (const auto& h:objectHits) {
+      if (app.EditorHidden({Kind::Object,h.solid})) continue;
+      if (const auto key=items.ObjectKey(h.id)) hits.push_back({h.t,key});
+      if (h.solid!=h.id) hits.push_back({h.t+.001f,items.ObjectKey(h.solid)});  // what was cut comes next with Tab
+    }
     bool geometryOnly=DiagnosticFor(app.view.mode) && !io.KeyAlt;
     PickActor(app.scene,app.actorAssets,ro,rd,t,id,geometryOnly,&meshHits);
     for (auto [d,key]:meshHits) hits.push_back({d,{Kind::Actor,key}});
@@ -401,6 +493,8 @@ void LiveEditor::PickLevel(App& app)
         if (e.bounds.Distance(ro+rd*t)<.1f && items.CarverKey(e.id))
           hits.push_back({t+.01f,items.CarverKey(e.id)});
     }
+    for (const auto& body:app.scene.render.water.bodies)
+      if (const auto far=WaterHit(body,ro,rd,app.camera.farZ)) hits.push_back({*far,{Kind::Water,body.id}});
     if (!geometryOnly) {
       auto helper=[&](auto k,auto pos){if (RayHitsSphere(pos,kLightPickRadius,ro,rd,t)) hits.push_back({t,k});};
       if (app.view.show.lightIcons) for (auto& l:app.scene.lights) helper(LevelKey{Kind::Light,l.id},l.position);
@@ -427,6 +521,8 @@ void LiveEditor::PickLevel(App& app)
       };
       for (auto& z:app.scene.render.reflectionProbes) volume({Kind::Reflection,z.id},ToMatrix(z.transform));
       for (auto& z:app.scene.render.fogZones) volume({Kind::Fog,z.id},ToMatrix(z.transform));
+      // The rim of water, where it shows over the ground or is seen from the side.
+      for (const auto& body:app.scene.render.water.bodies) if (body.enabled && !body.Endless()) volume({Kind::Water,body.id},WaterBox(body));
       for (const auto& a:app.scene.actors) if (a.enabled) {
         const auto* asset=FindActorAsset(app.actorAssets,a.asset);
         if (!asset) continue;
@@ -457,9 +553,8 @@ void LiveEditor::PickLevel(App& app)
     if (carver_.bevelMode_ && hover_ && hover_==selected_.Primary()) return;
     marquee_=!hover_ || io.KeyShift;
     marqueeStart_=io.MousePos;
+    if (hover_.kind==Kind::Water) seaHeld_=0;  // a sea is held where it is picked
     SelectLevel(app,hover_,io.KeyShift,io.KeyCtrl);
-    if (ImGui::IsMouseDoubleClicked(0)) {
-      if (hover_.kind==Kind::Actor) openActor=hover_.id;
-    }
+    if (ImGui::IsMouseDoubleClicked(0)) OpenThing(app,hover_);
   }
 }

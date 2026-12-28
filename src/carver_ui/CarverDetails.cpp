@@ -58,6 +58,7 @@ bool CarverEditor::DetailsPanel(App& app)
   if (!SelectedChamber() && !SelectedPassage() && !SelectedShape()) return false;
   ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
   ImGui::PushTextWrapPos(0.0f);
+  OrderSection(app,layout_,shape_ ? LevelKey{LevelKind::Shape,shape_}:passage_ ? LevelKey{LevelKind::Passage,passage_}:LevelKey{LevelKind::Chamber,chamber_},status_);
   if (SelectedChamber()) ChamberSection(app);
   else if (SelectedPassage()) PassageSection(app);
   else ShapeSection(app);
@@ -66,8 +67,85 @@ bool CarverEditor::DetailsPanel(App& app)
   return true;
 }
 
+// One voxel size for all rock of the level. A click on a size only looks at it: what it costs is measured on this
+// computer, on a sample of the level, before anything changes.
+void CarverEditor::RockDensity(App& app)
+{
+  struct Choice { float size; const char* name; };
+  static constexpr Choice choices[]={{1,"1 m"},{.5f,"50 cm"},{.25f,"25 cm"},{.125f,"12.5 cm"}};
+  auto& now=layout_.params.voxelSize;
+  auto& d=density_;
+  if (d.wanted==now) d={};
+  const auto name=[](float size) {
+    char text[32];
+    std::snprintf(text,sizeof text,size>=1 ? "%g m" : "%g cm",size>=1 ? size : size*100);
+    return std::string(text);
+  };
+  ImGui::TextUnformatted("Density");
+  ImGui::SetItemTooltip("The size of the voxels that all rock of this level is made of. Smaller shows finer breaks and costs more.");
+  const float shown=d.wanted ? d.wanted : now;
+  const float width=(ImGui::GetContentRegionAvail().x-3*ImGui::GetStyle().ItemInnerSpacing.x)/4;
+  for (const auto& c:choices) {
+    if (&c!=choices) ImGui::SameLine(0,ImGui::GetStyle().ItemInnerSpacing.x);
+    const bool on=std::abs(shown-c.size)<1e-4f;
+    if (on) ImGui::PushStyleColor(ImGuiCol_Button,ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    if (ImGui::Button(c.name,{width,0})) { d={}; if (std::abs(now-c.size)>1e-4f) d.wanted=c.size; }
+    if (on) ImGui::PopStyleColor();
+  }
+  if (coarser_>now)
+    ImGui::TextColored(ui::kWarning,"At %s this level needs more than this computer allows. It is shown at %s. The level itself is unchanged.",
+                       name(now).c_str(),name(coarser_).c_str());
+  if (!d.wanted) {
+    if (std::none_of(std::begin(choices),std::end(choices),[&](const Choice& c){return std::abs(now-c.size)<1e-4f;}))
+      ImGui::TextDisabled("This level uses %s.",name(now).c_str());
+    return;
+  }
+  const auto built=mesher_.Built();
+  std::string stop=d.measured ? d.cost.error : "";
+  if (d.measured && stop.empty() && app.gpu.memory.Available()) {
+    // The old rock stays until the new one is there.
+    const auto& card=app.gpu.memory.local;
+    const uint64_t limit=card.budget-card.budget/10, left=card.used<limit ? limit-card.used : 0;
+    if (d.cost.bytes+d.cost.bytes/4>left)
+      stop="This rock needs "+std::to_string(d.cost.bytes>>20)+" MB of graphics memory and "+std::to_string(left>>20)+" MB are free. Choose a coarser density or make the rock smaller.";
+  }
+  const auto million=[](uint64_t n) {
+    char text[32];
+    if (n<10000) std::snprintf(text,sizeof text,"%llu",static_cast<unsigned long long>(n));
+    else if (n<1000000) std::snprintf(text,sizeof text,"%.0f thousand",n*1e-3);
+    else std::snprintf(text,sizeof text,"%.1f million",n*1e-6);
+    return std::string(text);
+  };
+  const auto megabytes=[](size_t n) { char text[32]; std::snprintf(text,sizeof text,"%.1f MB",double(n)/(1<<20)); return std::string(text); };
+  const auto time=[](double s) { char text[32]; std::snprintf(text,sizeof text,"%.1f s",s); return std::string(text); };
+  if (ImGui::BeginTable("##Density forecast",3,ImGuiTableFlags_SizingStretchSame|ImGuiTableFlags_RowBg)) {
+    const auto row=[&](const char* what,const std::string& a,const std::string& b,const char* help) {
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(what);
+      if (help) ImGui::SetItemTooltip("%s",help);
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(a.c_str());
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(b.c_str());
+    };
+    const bool has=d.measured && d.cost.triangles;
+    const std::string wait=d.measured ? "-" : "measuring";
+    row("","Now "+name(builtLayout_.params.voxelSize),"With "+name(d.wanted),nullptr);
+    row("Triangles",million(built.triangles),has ? "about "+million(d.cost.triangles) : wait,"All rock of the level, near and far.");
+    row("Memory",megabytes(built.bytes),has ? "about "+megabytes(d.cost.bytes) : wait,"The mesh of the rock. The graphics card holds a copy of it.");
+    row("Build time",time(built.seconds),has ? "about "+time(d.cost.seconds) : wait,"All rock at once, on this computer. An edit only builds the part that it touches.");
+    ImGui::EndTable();
+  }
+  if (!stop.empty()) ImGui::TextColored(ui::kWarning,"%s Nothing has changed.",stop.c_str());
+  ImGui::BeginDisabled(!d.measured || !stop.empty());
+  if (ImGui::Button("Apply density")) { now=d.wanted; coarser_=0; d={}; }
+  ImGui::EndDisabled();
+  ImGui::SetItemTooltip("Builds all rock again. Ctrl+Z brings the old density back.");
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel##density")) d={};
+}
+
 void CarverEditor::WorldSettings(App& app)
 {
+  LevelPlants(app);
   ScatterControls(app);
   if (ImGui::CollapsingHeader("Terrain materials")) {
     auto& library=app.scene.materials;
@@ -115,6 +193,7 @@ void CarverEditor::WorldSettings(App& app)
     ImGui::PopID();
   }
   if (ImGui::CollapsingHeader("Carver world",ImGuiTreeNodeFlags_DefaultOpen)) {
+    RockDensity(app);
     if (ImGui::Button("Terrain Layers")) showLayers_ = true;
     int mode=int(layout_.background);
     const char* options[]={"Legacy (preserve layout)","Empty (finite solids)","Rock (solid)"};
@@ -136,9 +215,25 @@ void CarverEditor::WorldSettings(App& app)
       if (ImGui::Button("Use Outliner order")) layout_.EnableShapeOrder();
     }
   }
+  OldCutsSection(app,layout_);
   if (ImGui::CollapsingHeader("Cave Generation")) {
     ImGui::PushID("generation");
-    inspect::Members(layout_.params);
+    auto& p=layout_.params;
+    const auto& d=inspect::Defaults<CarverParams>();
+    const auto row=[](const char* name,auto& value,const auto& usual) { ImGui::PushID(name); inspect::Inspect(name,value,usual); ImGui::PopID(); };
+    row("blend",p.blend,d.blend);
+    row("floorFillet",p.floorFillet,d.floorFillet);
+    row("domeClearance",p.domeClearance,d.domeClearance);
+    row("noiseAmp",p.noiseAmp,d.noiseAmp);
+    row("noiseFreq",p.noiseFreq,d.noiseFreq);
+    row("noiseOctaves",p.noiseOctaves,d.noiseOctaves);
+    row("floorNoise",p.floorNoise,d.floorNoise);
+    row("seed",p.seed,d.seed);
+    row("simplify",p.simplify,d.simplify);
+    if (p.simplify) {
+      row("simplifyError",p.simplifyError,d.simplifyError);
+      row("simplifyRegularize",p.simplifyRegularize,d.simplifyRegularize);
+    }
     ImGui::PopID();
   }
   if (layout_.background!=Background::Empty && ImGui::CollapsingHeader("Cave Exterior")) ExteriorSettings();
@@ -193,7 +288,7 @@ void CarverEditor::FocusSelection(App& app)
   glm::vec3 dir = target - app.camera.position;
   if (glm::length(dir) < 0.01f) dir = app.camera.Forward();
   dir = glm::normalize(dir);
-  float back = std::clamp(size * 2.0f, 3.0f, 25.0f);
+  float back = std::clamp(size * 2.0f, 3.0f, std::max(25.0f, size * 1.2f));
   if (const auto sdf = mesher_.LastSdf()) {
     float t = 0.0f;
     if (sdf->Raycast(target, -dir, back, t)) back = std::max(t - 0.4f, 1.0f);

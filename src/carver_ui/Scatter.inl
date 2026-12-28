@@ -5,6 +5,7 @@ void CarverEditor::DrawScatter(App& app,std::vector<DrawItem>& items)
   const auto& rules=app.scene.scatter.rules;
   const auto sdf=mesher_.LastSdf();
   if (!sdf || rules.empty() || rules.size()>ScatterData::maxRules) return;
+  scatterCache_.resize(rules.size());
   TerrainScatterDraw pass(app,items,scatterRanges_);
   bool refreshed=false;
   for (size_t i=0;i<rules.size();++i) {
@@ -30,9 +31,12 @@ void CarverEditor::DrawScatter(App& app,std::vector<DrawItem>& items)
 
 void CarverEditor::ScatterControls(App& app)
 {
-  if (!ImGui::CollapsingHeader("Terrain scatter")) return;
+  if (openScatter_) ImGui::SetNextItemOpen(true);
+  const bool shown=ImGui::CollapsingHeader("Terrain scatter");
+  if (std::exchange(openScatter_,false)) ImGui::SetScrollHereY(0);
+  if (!shown) return;
   auto& rules=app.scene.scatter.rules;
-  ImGui::TextWrapped("Decorative meshes follow the highest upward-facing surface within the altitude range. They receive lighting and have no collision or shadows.");
+  ImGui::TextWrapped("Decorative meshes follow the highest upward-facing surface within the altitude range. They have no collision.");
   ImGui::Text("%u visible    %u limited",scatterDrawn_,scatterLimited_);
   ImGui::BeginDisabled(rules.size()>=ScatterData::maxRules);
   if (ImGui::Button("Add scatter rule")) {
@@ -42,7 +46,7 @@ void CarverEditor::ScatterControls(App& app)
     r.seed+=int(rules.size()-1)*97;
   }
   ImGui::EndDisabled();
-  for (int i=0;i<int(rules.size()) && i<int(ScatterData::maxRules);++i) {
+  for (int i=0;i<int(rules.size());++i) {
     auto& r=rules[i];
     ImGui::PushID(i);
     ImGui::Checkbox("##enabled",&r.enabled);
@@ -98,28 +102,22 @@ void CarverEditor::ScatterControls(App& app)
     ImGui::Checkbox("Only in painted areas",&r.paintedOnly);
     ImGui::SetItemTooltip("Start with an empty mask. Paint an area to enable it.");
     if (ImGui::Button(scatterPaint_==i?"Stop painting":"Paint mask")) {
-      if (scatterPaint_==i) scatterPaint_=-1;
-      else {
-        painting=false;
-        sculpt_.active=false;
-        bevelMode_=false;
-        if (precisionEditor_) precisionEditor_->Arm(app,{});
-        scatterPaint_=i;
-      }
+      const bool stop=scatterPaint_==i;
+      precisionEditor_->SetTool(app,stop?EditTool::Select:EditTool::Scatter);
+      if (!stop) scatterPaint_=i;
     }
     if (scatterPaint_==i) {
       ImGui::SameLine();
       ImGui::Checkbox("Include",&scatterInclude_);
       number("Brush radius (m)",scatterRadius_,.1f,.1f,128);
       ImGui::SetItemTooltip("Press [ or ] to resize the brush.");
-      ImGui::TextWrapped("Drag to paint. The last stroke wins. Escape stops painting.");
+      ImGui::TextWrapped("Drag to paint. The last stroke wins. Esc ends it.");
     }
     if (!r.stamps.empty()) {
       ImGui::Text("Mask circles %zu / %zu",r.stamps.size(),ScatterData::maxStamps);
       if (ImGui::SmallButton("Remove last circle")) r.stamps.pop_back();
     }
-    const auto& cache=scatterCache_[i];
-    if (r.enabled && !cache.error.empty()) ImGui::TextWrapped("%s",cache.error.c_str());
+    if (r.enabled && size_t(i)<scatterCache_.size() && !scatterCache_[i].error.empty()) ImGui::TextWrapped("%s",scatterCache_[i].error.c_str());
     if (!ValidScatter(r)) ImGui::TextColored(ui::kWarning,"Invalid size or range");
     const bool erase=ImGui::SmallButton("Remove rule");
     ImGui::TreePop();
@@ -132,13 +130,19 @@ void CarverEditor::ScatterControls(App& app)
   }
 }
 
+void CarverEditor::StartScatter(App& app)
+{
+  const auto& rules=app.scene.scatter.rules;
+  scatterPaint_=0;
+  for (int i=0;i<int(rules.size());++i) if (rules[i].enabled) { scatterPaint_=i; break; }
+}
+
 bool CarverEditor::PaintScatter(App& app)
 {
   if (scatterPaint_<0) return false;
   auto& rules=app.scene.scatter.rules;
-  if (scatterPaint_>=int(rules.size()) || !app.placing.empty() || painting || sculpt_.active ||
-      (app.LevelShortcuts() && ImGui::IsKeyPressed(ImGuiKey_Escape,false))) { scatterPaint_=-1; return false; }
-  auto& rule=rules[scatterPaint_];
+  if (!app.placing.empty() || painting || sculpt_.active) { scatterPaint_=-1; return false; }
+  scatterPaint_=std::min(scatterPaint_,std::max(int(rules.size())-1,0));
   if (!app.CursorInView() || ImGui::GetIO().WantCaptureMouse || ImGui::IsMouseDown(1)) return true;
   if (app.LevelShortcuts()) ui::BrushResize(scatterRadius_,.1f,128.f);
   const auto sdf=mesher_.LastSdf();
@@ -155,8 +159,34 @@ bool CarverEditor::PaintScatter(App& app)
   Im3d::PushColor(scatterInclude_?Im3d::Color(.1f,1.f,.45f,1.f):Im3d::Color(1.f,.35f,.3f,1.f));
   Im3d::DrawCircle(I3(p+normal*.02f),I3(normal),scatterRadius_,48);
   Im3d::PopColor();
-  if (!ImGui::IsMouseDown(0)) return true;
+  if (!ImGui::IsMouseDown(0) || precisionEditor_->cancelled_) return true;
   app.clickConsumed=true;
+  const auto ground=carver::dressing::ScatterXZ(p);
+  const auto reaches=[&](const ScatterRule& r) { return glm::distance(r.center,ground)<=r.radius; };
+  if (ImGui::IsMouseClicked(0) && (rules.empty() || !reaches(rules[scatterPaint_]))) {
+    // A rule covers one circle of the level. The first stroke, and one outside that circle, go on in another rule for
+    // the same thing (stones in a new level), which puts it only where you paint.
+    ScatterRule next=rules.empty()?ScatterRule{}:rules[scatterPaint_];
+    int found=-1;
+    for (int i=0;i<int(rules.size());++i)
+      if (rules[i].enabled && rules[i].paintedOnly && rules[i].model==next.model && rules[i].material==next.material && reaches(rules[i])) found=i;
+    if (found<0) {
+      if (rules.size()>=ScatterData::maxRules) {
+        status_="This level has as many scatter rules as it can hold";
+        return true;
+      }
+      next.stamps.clear();
+      next.enabled=next.paintedOnly=true;
+      next.center=ground;
+      next.radius=30.f*next.spacing;  // what the limit of cells allows
+      next.seed+=int(rules.size())*97;
+      found=int(rules.size());
+      rules.push_back(std::move(next));
+    }
+    scatterPaint_=found;
+  }
+  if (rules.empty()) return true;
+  auto& rule=rules[scatterPaint_];
   if (rule.stamps.size()>=ScatterData::maxStamps) {status_="Scatter mask limit reached"; return true;}
   if (ImGui::IsMouseClicked(0) || rule.stamps.empty() ||
       glm::distance(rule.stamps.back().center,p)>scatterRadius_*.5f)

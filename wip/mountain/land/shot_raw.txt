@@ -1,0 +1,10 @@
+raw_300 exit 0
+C:/carver-scratch/wt/work/mountain/land/out/raw_300.png
+Carver build: 1261.0 ms (sdf 17173.7, extract 6371.9, simplify 10138.7 ms CPU), upload 66.4 ms, 780/722 chunks, 1373596 -> 454486 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.48 ms over 30 frames (no vsync); last frame: 457 draws, 454078 triangles, 28 culled
+Draws 457, triangles 454078, clusters 3939, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 64 sent, 58 in view, 19 drawn. Clusters 3847, 3724, 1295. Triangles 454498, 444627, 153611
+Process memory 697 MiB, peak 729 MiB, streamed textures 6 at 2048 px, 1 MiB
+Plants: 0 drawn of 0 asked about in view, 0 planned, 0 triangles. On
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

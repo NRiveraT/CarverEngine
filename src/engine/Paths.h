@@ -22,4 +22,8 @@ std::string ResolveLevelPath(const std::string& path, const std::filesystem::pat
 // source folder the build was configured from (CAVE_SOURCE_DIR), else empty.
 std::filesystem::path ProjectRoot();
 
+// Where this computer keeps what belongs to no project: render settings and
+// copies of unsaved work. Empty when the system names no such folder.
+std::filesystem::path LocalDataFolder();
+
 }  // namespace cave

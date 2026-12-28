@@ -3,13 +3,15 @@
 [[vk::binding(1,0)]] StructuredBuffer<float4> columns : register(t1,space0);
 [[vk::binding(0,1)]] RWByteAddressBuffer streamOut : register(u0,space1);
 [[vk::binding(0,2)]] cbuffer Params : register(b0,space2) {
-  uint count; uint joints; float unitScale; uint pad;
+  uint count; uint joints; float unitScale;
+  uint first; // place of the body in the page
+  uint bone;  // place of its bones in columns, in matrices
 };
 [numthreads(64,1,1)]
 void CSMain(uint3 tid:SV_DispatchThreadID) {
   uint i=tid.x;
   if (i>=count) return;
-  uint src=i*44,dst=i*28;
+  uint src=i*44,dst=(first+i)*28;
   float3 p=asfloat(source.Load3(src)), n=asfloat(source.Load3(src+12));
   uint4 skin=source.Load4(src+28);
   float3 x=0,y=0,z=0,t=0;
@@ -19,6 +21,7 @@ void CSMain(uint3 tid:SV_DispatchThreadID) {
     uint j=(skin[k/2]>>shift)&65535;
     float w=float((skin[2+k/2]>>shift)&65535);
     if (w==0 || j>=joints) continue;
+    j+=bone;
     sum+=w;
     x+=columns[j*4].xyz*w;
     y+=columns[j*4+1].xyz*w;

@@ -39,15 +39,11 @@ void ActorWorld::InstallParents(const LogicContext& context)
     child->Rebase(n.offset);
   }
   if (!context.scene) return;
-  size_t reserved=0;
-  for (const auto& actor:actors_) for (auto& part:actor.asset.components)
-    if (auto* mesh=std::get_if<MeshPart>(&part);mesh && mesh->collisionBox) ++reserved;
-  // Movable standalone colliders use one bounded kinematic box. Model bounds
+  // Movable standalone colliders use one kinematic box. Model bounds
   // include local centre offsets, so a mesh need not have a centred pivot.
   for (const auto& object:context.scene->objects) {
     LevelKey key{LevelKind::Object,object.id};
     if (!object.collides || !motion_.Moving(key)) continue;
-    if (reserved+motion_.colliders.size()>=1024) {AppendLog(log_,"Kinematic collider limit reached");break;}
     Transform box;
     if (object.shape==PrimitiveShape::Plane) box.scale.y=kPlaneThickness;
     if (!object.model.empty()) {

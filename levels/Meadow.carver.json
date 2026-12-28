@@ -1,0 +1,1390 @@
+{
+ "background": "Empty",
+ "chambers": [],
+ "nextId": 100,
+ "orderedShapes": true,
+ "passages": [],
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 1,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "Valley floor",
+   "pathPoints": [
+    [
+     -84.0,
+     0.0,
+     -84.0
+    ],
+    [
+     0.0,
+     0.0,
+     -88.0
+    ],
+    [
+     84.0,
+     0.0,
+     -84.0
+    ],
+    [
+     88.0,
+     0.0,
+     0.0
+    ],
+    [
+     84.0,
+     0.0,
+     84.0
+    ],
+    [
+     0.0,
+     0.0,
+     88.0
+    ],
+    [
+     -84.0,
+     0.0,
+     84.0
+    ],
+    [
+     -88.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 7,
+    "frequency": 0.026,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 1.05,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": false,
+     "erosion": 0.4,
+     "fracture": 0.65,
+     "height": 8.0,
+     "ridge": 0.65,
+     "scale": 6.0,
+     "seed": 17,
+     "strata": 0.8
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 2,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "West ridge",
+   "pathPoints": [
+    [
+     34.50491309723452,
+     0.0,
+     0.0
+    ],
+    [
+     33.282260914823524,
+     0.0,
+     36.42702752979283
+    ],
+    [
+     21.93534556671511,
+     0.0,
+     62.51375757633221
+    ],
+    [
+     7.190969944697737,
+     0.0,
+     71.60385879309054
+    ],
+    [
+     -7.754121477430719,
+     0.0,
+     77.21142260423649
+    ],
+    [
+     -23.494828864625394,
+     0.0,
+     66.95814440093886
+    ],
+    [
+     -32.39636384438548,
+     0.0,
+     35.45742402070442
+    ],
+    [
+     -32.36685031004418,
+     0.0,
+     9.008627188790254e-15
+    ],
+    [
+     -32.19316847730781,
+     0.0,
+     -35.23502917651375
+    ],
+    [
+     -23.19834635644526,
+     0.0,
+     -66.11319597805554
+    ],
+    [
+     -7.563338887575469,
+     0.0,
+     -75.31171092010564
+    ],
+    [
+     7.246120863112669,
+     0.0,
+     -72.15302234193926
+    ],
+    [
+     22.79406680157788,
+     0.0,
+     -64.96103568912008
+    ],
+    [
+     31.51651458803548,
+     0.0,
+     -34.49443977017064
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    -57.0,
+    -1.3,
+    -4.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 5,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 84,
+     "enabled": true,
+     "erosion": 0.45,
+     "fracture": 0.62,
+     "height": 16,
+     "ridge": 0.95,
+     "scale": 26,
+     "seed": 31,
+     "strata": 0
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 3,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "East ridge",
+   "pathPoints": [
+    [
+     30.187690343984865,
+     0.0,
+     0.0
+    ],
+    [
+     30.05738521858198,
+     0.0,
+     32.21826755484796
+    ],
+    [
+     21.28169505808964,
+     0.0,
+     59.39876467594508
+    ],
+    [
+     7.120964338367672,
+     0.0,
+     69.44289824010929
+    ],
+    [
+     -7.136328564597083,
+     0.0,
+     69.59272856475205
+    ],
+    [
+     -20.625288039975423,
+     0.0,
+     57.56668476435064
+    ],
+    [
+     -28.46818292946948,
+     0.0,
+     30.514814504056652
+    ],
+    [
+     -32.04615415449903,
+     0.0,
+     8.73522641164517e-15
+    ],
+    [
+     -29.204895319832584,
+     0.0,
+     -31.304490543109303
+    ],
+    [
+     -20.989260803296006,
+     0.0,
+     -58.582559320297435
+    ],
+    [
+     -7.397041177715703,
+     0.0,
+     -72.13517065579879
+    ],
+    [
+     7.026766899380547,
+     0.0,
+     -68.52429468317044
+    ],
+    [
+     22.287580528357672,
+     0.0,
+     -62.206264462795566
+    ],
+    [
+     29.854266041173197,
+     0.0,
+     -32.00054575517416
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    57.0,
+    -1.3,
+    8.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 5,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 97,
+     "enabled": true,
+     "erosion": 0.5,
+     "fracture": 0.55,
+     "height": 12.5,
+     "ridge": 0.95,
+     "scale": 23,
+     "seed": 57,
+     "strata": 0
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 4,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "North crag",
+   "pathPoints": [
+    [
+     54.22624316303556,
+     0.0,
+     0.0
+    ],
+    [
+     51.4838655025684,
+     0.0,
+     12.396661452068725
+    ],
+    [
+     38.46505368749505,
+     0.0,
+     24.11682585509266
+    ],
+    [
+     12.204251829322796,
+     0.0,
+     26.735160472674348
+    ],
+    [
+     -12.069110074011062,
+     0.0,
+     26.43911311431544
+    ],
+    [
+     -38.490914453169545,
+     0.0,
+     24.13304004232137
+    ],
+    [
+     -56.76938066513561,
+     0.0,
+     13.66934642687609
+    ],
+    [
+     -58.019039802051836,
+     0.0,
+     3.5526415691592835e-15
+    ],
+    [
+     -55.77822006693832,
+     0.0,
+     -13.43068753324913
+    ],
+    [
+     -37.651151188034696,
+     0.0,
+     -23.606525128568737
+    ],
+    [
+     -12.787411460782321,
+     0.0,
+     -28.012655115221477
+    ],
+    [
+     12.390196648103641,
+     0.0,
+     -27.142499213196377
+    ],
+    [
+     37.420887651985744,
+     0.0,
+     -23.462154457861082
+    ],
+    [
+     51.50343837824103,
+     0.0,
+     -12.40137435213921
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    10.0,
+    -1.4,
+    -64.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 5,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 4,
+     "enabled": true,
+     "erosion": 0.35,
+     "fracture": 0.78,
+     "height": 31,
+     "ridge": 0.72,
+     "scale": 14,
+     "seed": 27,
+     "strata": 1.5
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 5,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "South rise",
+   "pathPoints": [
+    [
+     62.761990508316146,
+     0.0,
+     0.0
+    ],
+    [
+     59.88076753156525,
+     0.0,
+     10.594699480951311
+    ],
+    [
+     34.75245649830353,
+     0.0,
+     18.446248169594984
+    ],
+    [
+     3.96437712773771e-15,
+     0.0,
+     19.840655539176392
+    ],
+    [
+     -34.565802721372705,
+     0.0,
+     18.347174255461006
+    ],
+    [
+     -60.936321065665105,
+     0.0,
+     10.781458484565434
+    ],
+    [
+     -59.07983241535841,
+     0.0,
+     2.217236492856425e-15
+    ],
+    [
+     -58.26611450715106,
+     0.0,
+     -10.309019048571075
+    ],
+    [
+     -35.252596048086815,
+     0.0,
+     -18.711717122996355
+    ],
+    [
+     -1.1558885557048179e-14,
+     0.0,
+     -19.283051650960157
+    ],
+    [
+     35.10928080961109,
+     0.0,
+     -18.635646861444158
+    ],
+    [
+     56.20563600922952,
+     0.0,
+     -9.944458750292801
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    -4.0,
+    -1.3,
+    74.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 5,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 2,
+     "enabled": true,
+     "erosion": 0.5,
+     "fracture": 0.4,
+     "height": 8,
+     "ridge": 1,
+     "scale": 22,
+     "seed": 71,
+     "strata": 0
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 6,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "Knoll",
+   "pathPoints": [
+    [
+     23.944555069712557,
+     0.0,
+     0.0
+    ],
+    [
+     22.667030482387037,
+     0.0,
+     11.37984013107444
+    ],
+    [
+     12.49615118623189,
+     0.0,
+     18.820842394448455
+    ],
+    [
+     1.361343171467988e-15,
+     0.0,
+     19.33254015224504
+    ],
+    [
+     -11.646612284911502,
+     0.0,
+     17.541325403063116
+    ],
+    [
+     -22.183812799618725,
+     0.0,
+     11.137243731749681
+    ],
+    [
+     -22.90421870774751,
+     0.0,
+     2.439093750209906e-15
+    ],
+    [
+     -22.47808801174345,
+     0.0,
+     -11.28498275169406
+    ],
+    [
+     -12.300020596712162,
+     0.0,
+     -18.525444006651394
+    ],
+    [
+     -4.384820359708331e-15,
+     0.0,
+     -20.75639154062637
+    ],
+    [
+     12.123896721692441,
+     0.0,
+     -18.26017835451222
+    ],
+    [
+     22.606183044994438,
+     0.0,
+     -11.349292057719573
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    23.0,
+    -1.2,
+    18.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 4,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 35,
+     "enabled": true,
+     "erosion": 0.5,
+     "fracture": 0.35,
+     "height": 6.4,
+     "ridge": 1,
+     "scale": 20,
+     "seed": 13,
+     "strata": 0
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.7,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 7,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "Path crag",
+   "pathPoints": [
+    [
+     -6.5,
+     0.0,
+     -3.4
+    ],
+    [
+     -1.8,
+     0.35,
+     -4.6
+    ],
+    [
+     3.6,
+     0.2,
+     -3.8
+    ],
+    [
+     6.4,
+     -0.5,
+     -0.6
+    ],
+    [
+     4.2,
+     -0.7,
+     2.6
+    ],
+    [
+     0.4,
+     -0.2,
+     3.3
+    ],
+    [
+     -3.9,
+     0.1,
+     3.7
+    ],
+    [
+     -7.2,
+     -0.3,
+     0.8
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    -19.0,
+    3.4,
+    9.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 5.6,
+    "frequency": 0.22,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.45,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": false,
+     "erosion": 0.4,
+     "fracture": 0.65,
+     "height": 8.0,
+     "ridge": 0.65,
+     "scale": 6.0,
+     "seed": 17,
+     "strata": 0.8
+    },
+    "skirt": 1.1,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.6,
+   "exact": true,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 8,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "Path crag step",
+   "pathPoints": [
+    [
+     -3.6,
+     0.0,
+     -2.4
+    ],
+    [
+     1.4,
+     0.2,
+     -2.9
+    ],
+    [
+     4.3,
+     -0.2,
+     -0.5
+    ],
+    [
+     2.6,
+     -0.3,
+     2.3
+    ],
+    [
+     -1.6,
+     0.1,
+     2.7
+    ],
+    [
+     -4.2,
+     0.0,
+     0.5
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    -12.4,
+    1.7,
+    11.2
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 3.8,
+    "frequency": 0.25,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.35,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": false,
+     "erosion": 0.4,
+     "fracture": 0.65,
+     "height": 8.0,
+     "ridge": 0.65,
+     "scale": 6.0,
+     "seed": 17,
+     "strata": 0.8
+    },
+    "skirt": 0.9,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "closedPath": false,
+   "floorCut": false,
+   "id": 20,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Fill",
+   "name": "Footpath",
+   "pathPoints": [
+    [
+     6.0,
+     0.02,
+     86.0
+    ],
+    [
+     5.352,
+     0.02,
+     83.926
+    ],
+    [
+     4.37,
+     0.02,
+     80.963
+    ],
+    [
+     3.0,
+     0.02,
+     78.0
+    ],
+    [
+     1.516,
+     0.02,
+     76.023
+    ],
+    [
+     -0.312,
+     0.02,
+     74.062
+    ],
+    [
+     -2.109,
+     0.02,
+     72.07
+    ],
+    [
+     -3.5,
+     0.02,
+     70.0
+    ],
+    [
+     -4.469,
+     0.02,
+     67.82
+    ],
+    [
+     -5.188,
+     0.02,
+     65.562
+    ],
+    [
+     -5.562,
+     0.02,
+     63.273
+    ],
+    [
+     -5.5,
+     0.02,
+     61.0
+    ],
+    [
+     -4.844,
+     0.02,
+     58.727
+    ],
+    [
+     -3.688,
+     0.02,
+     56.438
+    ],
+    [
+     -2.312,
+     0.02,
+     54.18
+    ],
+    [
+     -1.0,
+     0.02,
+     52.0
+    ],
+    [
+     0.379,
+     0.02,
+     49.977
+    ],
+    [
+     1.906,
+     0.02,
+     48.062
+    ],
+    [
+     3.23,
+     0.02,
+     46.117
+    ],
+    [
+     4.0,
+     0.02,
+     44.0
+    ],
+    [
+     4.062,
+     0.02,
+     41.641
+    ],
+    [
+     3.625,
+     0.02,
+     39.125
+    ],
+    [
+     2.875,
+     0.02,
+     36.547
+    ],
+    [
+     2.0,
+     0.02,
+     34.0
+    ],
+    [
+     0.926,
+     0.02,
+     31.523
+    ],
+    [
+     -0.406,
+     0.02,
+     29.062
+    ],
+    [
+     -1.785,
+     0.02,
+     26.57
+    ],
+    [
+     -3.0,
+     0.02,
+     24.0
+    ],
+    [
+     -3.868,
+     0.02,
+     21.88
+    ],
+    [
+     -4.724,
+     0.02,
+     19.72
+    ],
+    [
+     -5.496,
+     0.02,
+     17.52
+    ],
+    [
+     -6.112,
+     0.02,
+     15.28
+    ],
+    [
+     -6.5,
+     0.02,
+     13.0
+    ],
+    [
+     -6.684,
+     0.02,
+     10.632
+    ],
+    [
+     -6.712,
+     0.02,
+     8.176
+    ],
+    [
+     -6.548,
+     0.02,
+     5.704
+    ],
+    [
+     -6.156,
+     0.02,
+     3.288
+    ],
+    [
+     -5.5,
+     0.02,
+     1.0
+    ],
+    [
+     -4.5,
+     0.02,
+     -1.144
+    ],
+    [
+     -3.18,
+     0.02,
+     -3.192
+    ],
+    [
+     -1.66,
+     0.02,
+     -5.168
+    ],
+    [
+     -0.06,
+     0.02,
+     -7.096
+    ],
+    [
+     1.5,
+     0.02,
+     -9.0
+    ],
+    [
+     3.14,
+     0.02,
+     -10.864
+    ],
+    [
+     4.94,
+     0.02,
+     -12.672
+    ],
+    [
+     6.72,
+     0.02,
+     -14.448
+    ],
+    [
+     8.3,
+     0.02,
+     -16.216
+    ],
+    [
+     9.5,
+     0.02,
+     -18.0
+    ],
+    [
+     10.496,
+     0.02,
+     -20.273
+    ],
+    [
+     11.094,
+     0.02,
+     -22.562
+    ],
+    [
+     11.27,
+     0.02,
+     -24.82
+    ],
+    [
+     11.0,
+     0.02,
+     -27.0
+    ],
+    [
+     10.094,
+     0.02,
+     -29.094
+    ],
+    [
+     8.625,
+     0.02,
+     -31.125
+    ],
+    [
+     6.969,
+     0.02,
+     -33.094
+    ],
+    [
+     5.5,
+     0.02,
+     -35.0
+    ],
+    [
+     3.759,
+     0.02,
+     -37.667
+    ],
+    [
+     2.13,
+     0.02,
+     -40.222
+    ],
+    [
+     1.0,
+     0.02,
+     -42.0
+    ]
+   ],
+   "pathRadius": 1.6,
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "terrain": {
+    "depth": 1.0,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "SurfacePath",
+    "material": "Meadow / Path",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 0.9,
+     "right": 0.9,
+     "width": 1.5
+    },
+    "reach": 3.0,
+    "refine": false,
+    "relative": true,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": false,
+     "erosion": 0.4,
+     "fracture": 0.65,
+     "height": 8.0,
+     "ridge": 0.65,
+     "scale": 6.0,
+     "seed": 17,
+     "strata": 0.8
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4,
+ "params": {
+  "blend": 0.45,
+  "domeClearance": 0.5,
+  "floorFillet": 0.4,
+  "floorNoise": 0.1,
+  "mesher": "SurfaceNets",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.12,
+  "noiseOctaves": 3,
+  "seed": 914,
+  "simplify": true,
+  "simplifyError": 0.3,
+  "simplifyRegularize": "Full",
+  "voxelSize": 0.5
+ }
+}

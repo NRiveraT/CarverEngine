@@ -10,12 +10,11 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace cave::ui {
 
 namespace {
-
-ImVec4 Gray(float v, float a = 1.0f) { return ImVec4(v, v, v, a); }
 
 // Reset column state: how many ResetColumns are alive, and where the last
 // Label put its row's reset slot (local x; < 0: none).
@@ -38,81 +37,197 @@ void ApplyStyle()
   s.WindowBorderSize = 1;
   s.ChildBorderSize = 1;
   s.PopupBorderSize = 1;
-  s.FrameBorderSize = 1;
+  s.FrameBorderSize = 0;
   s.TabBorderSize = 0;
   s.TabBarBorderSize = 1;
   s.TabBarOverlineSize = 2;
   s.WindowRounding = 0;
-  s.ChildRounding = 3;
-  s.FrameRounding = 3;
-  s.PopupRounding = 3;
+  s.ChildRounding = 5;
+  s.FrameRounding = 5;
+  s.PopupRounding = 6;
   s.ScrollbarRounding = 6;
-  s.GrabRounding = 2;
-  s.TabRounding = 3;
+  s.GrabRounding = 4;
+  s.TabRounding = 5;
   s.WindowTitleAlign = ImVec2(0.0f, 0.5f);
   s.WindowMenuButtonPosition = ImGuiDir_None;  // no collapse arrow on tabs
   s.SeparatorTextBorderSize = 1;
   s.SeparatorTextPadding = ImVec2(0, 2);
-  s.DockingSeparatorSize = 3;
+  s.DockingSeparatorSize = 2;
   s.DisplaySafeAreaPadding = ImVec2(0, 0);
-  s.FontSizeBase = 15.0f;  // a little denser than ImGui's default look
+  s.FontSizeBase = 15.0f;
 
   ImVec4* c = s.Colors;
-  c[ImGuiCol_Text] = Gray(0.86f);
+  c[ImGuiCol_Text] = kText;
   c[ImGuiCol_TextDisabled] = kTextDim;
-  c[ImGuiCol_WindowBg] = Gray(0.141f);  // panels
-  c[ImGuiCol_ChildBg] = Gray(0.0f, 0.0f);
-  c[ImGuiCol_PopupBg] = Gray(0.10f, 0.98f);
-  c[ImGuiCol_Border] = Gray(0.06f);
-  c[ImGuiCol_BorderShadow] = Gray(0.0f, 0.0f);
-  c[ImGuiCol_FrameBg] = Gray(0.059f);  // input fields: near black
-  c[ImGuiCol_FrameBgHovered] = Gray(0.09f);
-  c[ImGuiCol_FrameBgActive] = Gray(0.11f);
-  c[ImGuiCol_TitleBg] = Gray(0.08f);
-  c[ImGuiCol_TitleBgActive] = Gray(0.08f);
-  c[ImGuiCol_TitleBgCollapsed] = Gray(0.08f);
-  c[ImGuiCol_MenuBarBg] = Gray(0.08f);
-  c[ImGuiCol_ScrollbarBg] = Gray(0.0f, 0.0f);
-  c[ImGuiCol_ScrollbarGrab] = Gray(0.28f);
-  c[ImGuiCol_ScrollbarGrabHovered] = Gray(0.36f);
-  c[ImGuiCol_ScrollbarGrabActive] = Gray(0.44f);
-  c[ImGuiCol_CheckMark] = ImVec4(0.85f, 0.85f, 0.85f, 1.0f);
-  c[ImGuiCol_CheckboxSelectedBg] = kAccent;
-  c[ImGuiCol_SliderGrab] = Gray(0.40f);
+  c[ImGuiCol_WindowBg] = kPanel;
+  c[ImGuiCol_ChildBg] = Rgb(0, 0.0f);
+  c[ImGuiCol_PopupBg] = Rgb(0x202327, 0.98f);
+  c[ImGuiCol_Border] = kLine;
+  c[ImGuiCol_BorderShadow] = Rgb(0, 0.0f);
+  c[ImGuiCol_FrameBg] = kField;
+  c[ImGuiCol_FrameBgHovered] = Rgb(0x30353b);
+  c[ImGuiCol_FrameBgActive] = Rgb(0x363c43);
+  c[ImGuiCol_TitleBg] = kPanel;
+  c[ImGuiCol_TitleBgActive] = kPanel;
+  c[ImGuiCol_TitleBgCollapsed] = kPanel;
+  c[ImGuiCol_MenuBarBg] = kPanel;
+  c[ImGuiCol_ScrollbarBg] = Rgb(0, 0.0f);
+  c[ImGuiCol_ScrollbarGrab] = Rgb(0x3d434b);
+  c[ImGuiCol_ScrollbarGrabHovered] = Rgb(0x4d545d);
+  c[ImGuiCol_ScrollbarGrabActive] = Rgb(0x5d656f);
+  c[ImGuiCol_CheckMark] = Rgb(0xf2f5f8);
+  c[ImGuiCol_CheckboxSelectedBg] = kSelectedRow;
+  c[ImGuiCol_SliderGrab] = Rgb(0x59616b);
   c[ImGuiCol_SliderGrabActive] = kAccent;
-  c[ImGuiCol_Button] = Gray(0.22f);
-  c[ImGuiCol_ButtonHovered] = Gray(0.30f);
-  c[ImGuiCol_ButtonActive] = kAccent;
-  c[ImGuiCol_Header] = Gray(0.19f);  // collapsing headers (Details categories), selected rows
-  c[ImGuiCol_HeaderHovered] = Gray(0.25f);
-  c[ImGuiCol_HeaderActive] = Gray(0.29f);
-  c[ImGuiCol_Separator] = Gray(0.06f);
+  c[ImGuiCol_Button] = Rgb(0x2e3339);
+  c[ImGuiCol_ButtonHovered] = Rgb(0x3a4047);
+  c[ImGuiCol_ButtonActive] = kSelectedRow;
+  c[ImGuiCol_Header] = Rgb(0x24272c);  // collapsing headers (Details categories), selected rows
+  c[ImGuiCol_HeaderHovered] = Rgb(0x2b3037);
+  c[ImGuiCol_HeaderActive] = Rgb(0x343a42);
+  c[ImGuiCol_Separator] = kLine;
   c[ImGuiCol_SeparatorHovered] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.6f);
   c[ImGuiCol_SeparatorActive] = kAccent;
-  c[ImGuiCol_ResizeGrip] = Gray(0.0f, 0.0f);
+  c[ImGuiCol_ResizeGrip] = Rgb(0, 0.0f);
   c[ImGuiCol_ResizeGripHovered] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.6f);
   c[ImGuiCol_ResizeGripActive] = kAccent;
-  c[ImGuiCol_InputTextCursor] = Gray(0.95f);
-  c[ImGuiCol_Tab] = Gray(0.08f);
-  c[ImGuiCol_TabHovered] = Gray(0.22f);
-  c[ImGuiCol_TabSelected] = Gray(0.141f);  // the selected tab joins its panel
+  c[ImGuiCol_InputTextCursor] = Rgb(0xf2f5f8);
+  c[ImGuiCol_Tab] = kPanel;
+  c[ImGuiCol_TabHovered] = Rgb(0x2b3037);
+  c[ImGuiCol_TabSelected] = kPanel;  // the selected tab joins its panel
   c[ImGuiCol_TabSelectedOverline] = kAccent;
-  c[ImGuiCol_TabDimmed] = Gray(0.08f);
-  c[ImGuiCol_TabDimmedSelected] = Gray(0.141f);
-  c[ImGuiCol_TabDimmedSelectedOverline] = Gray(0.0f, 0.0f);
+  c[ImGuiCol_TabDimmed] = kPanel;
+  c[ImGuiCol_TabDimmedSelected] = kPanel;
+  c[ImGuiCol_TabDimmedSelectedOverline] = kAccent;
   c[ImGuiCol_DockingPreview] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.55f);
-  c[ImGuiCol_DockingEmptyBg] = Gray(0.05f);
-  c[ImGuiCol_PlotLines] = Gray(0.6f);
+  c[ImGuiCol_DockingEmptyBg] = Rgb(0x141518);
+  c[ImGuiCol_PlotLines] = kTextDim;
   c[ImGuiCol_PlotHistogram] = kAccent;
-  c[ImGuiCol_TableHeaderBg] = Gray(0.19f);
-  c[ImGuiCol_TableBorderStrong] = Gray(0.06f);
-  c[ImGuiCol_TableBorderLight] = Gray(0.10f);
-  c[ImGuiCol_TableRowBg] = Gray(0.0f, 0.0f);
-  c[ImGuiCol_TableRowBgAlt] = Gray(1.0f, 0.025f);
-  c[ImGuiCol_TextLink] = ImVec4(0.35f, 0.65f, 1.0f, 1.0f);
+  c[ImGuiCol_TableHeaderBg] = Rgb(0x24272c);
+  c[ImGuiCol_TableBorderStrong] = kLine;
+  c[ImGuiCol_TableBorderLight] = Rgb(0x282c31);
+  c[ImGuiCol_TableRowBg] = Rgb(0, 0.0f);
+  c[ImGuiCol_TableRowBgAlt] = Rgb(0xffffff, 0.015f);
+  c[ImGuiCol_TextLink] = Rgb(0x6fb6ff);
   c[ImGuiCol_TextSelectedBg] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.45f);
   c[ImGuiCol_NavCursor] = kAccent;
-  c[ImGuiCol_ModalWindowDimBg] = Gray(0.0f, 0.5f);
+  c[ImGuiCol_ModalWindowDimBg] = Rgb(0, 0.5f);
+}
+
+bool BeginPanel(const char* name, bool* open)
+{
+  static int last = -1, before = -1;  // frames in which panels were drawn
+  const int frame = ImGui::GetFrameCount();
+  if (last != frame) before = std::exchange(last, frame);
+  return ImGui::Begin(name, open, before + 1 < frame ? ImGuiWindowFlags_NoFocusOnAppearing : 0);
+}
+
+// The shadow goes to the background list: under every window, over the level.
+bool BeginCard(const char* name, ImVec2 pos, ImVec2 pivot, ImGuiWindowFlags more)
+{
+  const float unit = ImGui::GetFontSize();
+  ImGui::SetNextWindowPos(pos, ImGuiCond_Always, pivot);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(unit * 0.45f, unit * 0.45f));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, unit * 0.55f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, Rgb(0x17191c, 0.94f));
+  // Only while a number is typed does Tab go on to the next field. Otherwise the keys belong to the level.
+  const ImGuiWindowFlags keys = ImGui::GetIO().WantTextInput ? ImGuiWindowFlags_NoNavFocus : ImGuiWindowFlags_NoNav;
+  const bool open = ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                 ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | keys | more);
+  if (open && ImGui::GetCurrentWindow()->HiddenFramesCanSkipItems <= 0) {
+    const ImVec2 a = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    ImDrawList* under = ImGui::GetBackgroundDrawList();
+    for (int i = 1; i <= 9; ++i) {
+      const float grow = i * unit * 0.11f, down = unit * 0.25f;
+      under->AddRectFilled(ImVec2(a.x - grow, a.y - grow + down), ImVec2(a.x + size.x + grow, a.y + size.y + grow + down),
+                           IM_COL32(0, 0, 0, 6), unit * 0.55f + grow);
+    }
+  }
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));  // of the menus this card opens
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 4));
+  return open;
+}
+
+void EndCard()
+{
+  ImGui::PopStyleVar(2);
+  ImGui::End();
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(5);
+}
+
+namespace {
+constexpr float kIconColumn = 1.75f, kBarPad = 0.6f;  // in font heights
+
+ImVec2 KeySize(const char* key)
+{
+  const float unit = ImGui::GetFontSize();
+  const float text = ImGui::CalcTextSize(key).x * 0.8f;
+  return ImVec2(std::max(text + unit * 0.55f, unit * 1.3f), unit * 1.3f);
+}
+}  // namespace
+
+float BarButtonWidth(const BarItem& item)
+{
+  const float unit = ImGui::GetFontSize();
+  const bool picture = item.icon || item.pictogram >= 0;
+  float w = unit * kBarPad * 2.0f;
+  if (item.text) w += ImGui::CalcTextSize(item.text).x + (picture ? unit * (kIconColumn - 0.15f) : 0.0f);
+  else if (picture) w += unit * 1.1f;
+  if (item.key) w += KeySize(item.key).x + unit * 0.6f;
+  return w;
+}
+
+bool BarButton(const BarItem& item)
+{
+  const float unit = ImGui::GetFontSize();
+  const ImVec2 size(item.width > 0 ? item.width : BarButtonWidth(item), item.height > 0 ? item.height : unit * 2.0f);
+  const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + size.x, a.y + size.y);
+  const bool pressed = ImGui::InvisibleButton(item.name, size);
+  const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+  const bool off = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  if (item.active) draw->AddRectFilled(a, b, ImGui::GetColorU32(hovered ? Rgb(0x58abff) : kAccent), unit * 0.35f);
+  else if (hovered || held) draw->AddRectFilled(a, b, ImGui::GetColorU32(held ? Rgb(0x3a4047) : Rgb(0x2b2f35)), unit * 0.35f);
+  const ImU32 color = item.active ? IM_COL32_WHITE : ImGui::GetColorU32(off || item.dim ? ImGuiCol_TextDisabled : ImGuiCol_Text, off ? 0.55f : 1.0f);
+  const float middle = (a.y + b.y) * 0.5f;
+  float x = a.x + unit * kBarPad;
+  if (item.icon || item.pictogram >= 0) {
+    const float box = item.text ? unit * 1.1f : size.x - unit * kBarPad * 2.0f;  // the icon stands in the middle of this
+    const float center = x + box * 0.5f;
+    if (item.pictogram >= 0) {
+      const float half = unit * 0.62f;
+      DrawPictogram(draw, item.pictogram, ImVec2(center - half, middle - half), ImVec2(center + half, middle + half), color);
+    } else {
+      const ImVec2 glyph = ImGui::CalcTextSize(item.icon);
+      draw->AddText(ImVec2(std::floor(center - glyph.x * 0.5f), std::floor(middle - glyph.y * 0.5f)), color, item.icon);
+    }
+    x += unit * (kIconColumn - 0.15f);
+  }
+  if (item.text) draw->AddText(ImVec2(std::floor(x), std::floor(middle - ImGui::GetTextLineHeight() * 0.5f)), color, item.text);
+  if (item.key) {
+    const ImVec2 box = KeySize(item.key);
+    const ImVec2 at(b.x - box.x - unit * 0.5f, std::floor(middle - box.y * 0.5f));
+    draw->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y), item.active ? IM_COL32(255, 255, 255, 60) : ImGui::GetColorU32(kField), unit * 0.25f);
+    const float small = unit * 0.8f, w = ImGui::CalcTextSize(item.key).x * 0.8f;
+    draw->AddText(ImGui::GetFont(), small, ImVec2(at.x + (box.x - w) * 0.5f, middle - small * 0.5f),
+                  item.active ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_TextDisabled), item.key);
+  }
+  if (item.tip && *item.tip) ImGui::SetItemTooltip("%s", item.tip);
+  return pressed;
+}
+
+void BarDivider(float height)
+{
+  const float unit = ImGui::GetFontSize(), h = height > 0 ? height : unit * 2.0f;
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  ImGui::Dummy(ImVec2(unit * 0.7f, h));
+  const float x = std::floor(at.x + unit * 0.35f);
+  ImGui::GetWindowDrawList()->AddLine(ImVec2(x, at.y + h * 0.18f), ImVec2(x, at.y + h * 0.82f), ImGui::GetColorU32(kLine));
 }
 
 std::string DisplayName(const char* label)
@@ -264,7 +379,7 @@ bool IconButton(const char* icon, const char* tooltip, bool active)
   const size_t glyphBytes = lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
   const bool square = shown == glyphBytes;
   if (active) {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_Button, kSelectedRow);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccent);
   }
   const bool pressed = ImGui::Button(icon, square ? ImVec2(h, h) : ImVec2(0.0f, h));
@@ -407,6 +522,94 @@ void DrawPictogram(ImDrawList* dl, int pic, ImVec2 min, ImVec2 max, ImU32 color)
     p.Line(0.56f, 0.22f, 0.82f, 0.84f);
     p.Ellipse(0.5f, 0.84f, 0.32f, 0.07f);
     break;
+  case kPicStairs:
+    p.Poly({{0.1f, 0.88f}, {0.1f, 0.68f}, {0.36f, 0.68f}, {0.36f, 0.48f}, {0.62f, 0.48f}, {0.62f, 0.28f}, {0.9f, 0.28f}, {0.9f, 0.88f}}, true);
+    break;
+  case kPicBuiltRoom:  // walls seen from above, with a floor in them
+    p.Poly({{0.1f, 0.4f}, {0.5f, 0.18f}, {0.9f, 0.4f}, {0.5f, 0.62f}}, true);
+    p.Poly({{0.1f, 0.4f}, {0.1f, 0.68f}, {0.5f, 0.9f}, {0.9f, 0.68f}, {0.9f, 0.4f}}, false);
+    p.Line(0.5f, 0.62f, 0.5f, 0.9f);
+    break;
+  case kPicDoor:
+    p.Poly({{0.08f, 0.88f}, {0.28f, 0.88f}, {0.28f, 0.12f}, {0.72f, 0.12f}, {0.72f, 0.88f}, {0.92f, 0.88f}}, false);
+    p.Dot(0.6f, 0.52f, 0.05f);
+    break;
+  case kPicFog:
+    p.dl->AddBezierCubic(p.P(0.1f, 0.35f), p.P(0.35f, 0.15f), p.P(0.6f, 0.5f), p.P(0.9f, 0.3f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.1f, 0.55f), p.P(0.35f, 0.35f), p.P(0.6f, 0.7f), p.P(0.9f, 0.5f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.1f, 0.75f), p.P(0.35f, 0.55f), p.P(0.6f, 0.9f), p.P(0.9f, 0.7f), color, p.w);
+    break;
+  case kPicProbe:  // a mirror ball
+    p.Circle(0.5f, 0.5f, 0.38f);
+    p.Arc(0.5f, 0.5f, 0.25f, 1.05f * kPi, 1.45f * kPi);
+    break;
+  case kPicPlayer:
+    p.Circle(0.5f, 0.24f, 0.12f);
+    p.Poly({{0.28f, 0.52f}, {0.5f, 0.44f}, {0.72f, 0.52f}}, false);
+    p.Line(0.5f, 0.42f, 0.5f, 0.64f);
+    p.Poly({{0.34f, 0.9f}, {0.5f, 0.64f}, {0.66f, 0.9f}}, false);
+    break;
+  case kPicLand:
+    p.Poly({{0.06f, 0.85f}, {0.34f, 0.3f}, {0.5f, 0.56f}, {0.62f, 0.4f}, {0.94f, 0.85f}}, true);
+    break;
+  case kPicMountain:  // a peak with snow
+    p.Poly({{0.04f, 0.86f}, {0.42f, 0.14f}, {0.62f, 0.5f}, {0.72f, 0.36f}, {0.96f, 0.86f}}, true);
+    p.Poly({{0.29f, 0.39f}, {0.38f, 0.48f}, {0.44f, 0.38f}, {0.54f, 0.47f}}, false);
+    break;
+  case kPicHills:
+    p.dl->AddBezierCubic(p.P(0.04f, 0.72f), p.P(0.2f, 0.3f), p.P(0.42f, 0.3f), p.P(0.6f, 0.62f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.42f, 0.84f), p.P(0.55f, 0.5f), p.P(0.78f, 0.46f), p.P(0.96f, 0.84f), color, p.w);
+    p.Line(0.04f, 0.84f, 0.96f, 0.84f);
+    break;
+  case kPicRoad:
+    p.dl->AddBezierCubic(p.P(0.2f, 0.9f), p.P(0.25f, 0.5f), p.P(0.5f, 0.6f), p.P(0.5f, 0.12f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.7f, 0.9f), p.P(0.7f, 0.6f), p.P(0.85f, 0.55f), p.P(0.8f, 0.12f), color, p.w);
+    break;
+  case kPicFlag:
+    p.Line(0.28f, 0.1f, 0.28f, 0.9f);
+    p.Poly({{0.28f, 0.14f}, {0.84f, 0.3f}, {0.28f, 0.5f}}, false);
+    p.Line(0.14f, 0.9f, 0.42f, 0.9f);
+    break;
+  case kPicSpring:
+    p.Line(0.2f, 0.36f, 0.8f, 0.36f);
+    p.Poly({{0.3f, 0.36f}, {0.7f, 0.48f}, {0.3f, 0.6f}, {0.7f, 0.72f}, {0.3f, 0.86f}}, false);
+    p.Line(0.2f, 0.88f, 0.8f, 0.88f);
+    p.Line(0.5f, 0.26f, 0.5f, 0.06f);
+    p.Poly({{0.38f, 0.17f}, {0.5f, 0.05f}, {0.62f, 0.17f}}, false);
+    break;
+  case kPicGate:
+    p.Line(0.2f, 0.9f, 0.2f, 0.22f);
+    p.Line(0.8f, 0.9f, 0.8f, 0.22f);
+    p.Line(0.08f, 0.22f, 0.92f, 0.22f);
+    p.Line(0.5f, 0.38f, 0.5f, 0.78f);
+    p.Line(0.33f, 0.48f, 0.67f, 0.68f);
+    p.Line(0.33f, 0.68f, 0.67f, 0.48f);
+    break;
+  case kPicFire:
+    p.dl->AddBezierCubic(p.P(0.5f, 0.08f), p.P(0.58f, 0.34f), p.P(0.82f, 0.42f), p.P(0.78f, 0.66f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.78f, 0.66f), p.P(0.74f, 0.98f), p.P(0.26f, 0.98f), p.P(0.22f, 0.66f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.22f, 0.66f), p.P(0.2f, 0.5f), p.P(0.3f, 0.44f), p.P(0.34f, 0.34f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.34f, 0.34f), p.P(0.42f, 0.5f), p.P(0.52f, 0.3f), p.P(0.5f, 0.08f), color, p.w);
+    break;
+  case kPicWater:  // a pond with two waves on it
+    p.Ellipse(0.5f, 0.56f, 0.43f, 0.28f);
+    p.dl->AddBezierCubic(p.P(0.24f, 0.5f), p.P(0.33f, 0.4f), p.P(0.42f, 0.6f), p.P(0.51f, 0.5f), color, p.w);
+    p.dl->AddBezierCubic(p.P(0.46f, 0.66f), p.P(0.55f, 0.56f), p.P(0.64f, 0.76f), p.P(0.73f, 0.66f), color, p.w);
+    break;
+  case kPicSea:  // waves up to the horizon
+    p.Line(0.06f, 0.28f, 0.94f, 0.28f);
+    for (const float y : {0.52f, 0.78f}) {
+      p.dl->AddBezierCubic(p.P(0.06f, y), p.P(0.2f, y - 0.17f), p.P(0.36f, y + 0.17f), p.P(0.5f, y), color, p.w);
+      p.dl->AddBezierCubic(p.P(0.5f, y), p.P(0.64f, y - 0.17f), p.P(0.8f, y + 0.17f), p.P(0.94f, y), color, p.w);
+    }
+    break;
+  case kPicSpikedBall:
+    p.Circle(0.5f, 0.5f, 0.25f, 24);
+    for (int k = 0; k < 8; ++k) {
+      const float a = k * kPi / 4.0f, x = std::cos(a), y = std::sin(a);
+      p.Line(0.5f + x * 0.25f, 0.5f + y * 0.25f, 0.5f + x * 0.42f, 0.5f + y * 0.42f);
+    }
+    break;
   case kPicBox:  // an isometric cube
     p.Poly({{0.5f, 0.12f}, {0.86f, 0.3f}, {0.86f, 0.7f}, {0.5f, 0.88f}, {0.14f, 0.7f}, {0.14f, 0.3f}}, true);
     p.Poly({{0.14f, 0.3f}, {0.5f, 0.48f}, {0.86f, 0.3f}}, false);
@@ -491,7 +694,7 @@ bool PictogramMenuItem(int pictogram, const char* label, bool selected)
 {
   const float h = ImGui::GetTextLineHeight();
   char padded[160];
-  std::snprintf(padded, sizeof(padded), "      %s", label);  // room for the pictogram
+  std::snprintf(padded, sizeof(padded), "        %s", label);  // room for the pictogram
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const bool clicked = ImGui::MenuItem(padded, nullptr, selected);
   DrawPictogram(ImGui::GetWindowDrawList(), pictogram, ImVec2(at.x, at.y), ImVec2(at.x + h * 1.3f, at.y + h * 1.1f),

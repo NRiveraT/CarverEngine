@@ -68,7 +68,7 @@ bool ReprojectMountain(const Shape& before,Shape& after,int oldSeed,int newSeed,
         const glm::vec2 q(p.x,p.z);
         const float top=a->Top(q);
         tile.top[i]=top;
-        tile.edge[i]=SdPolygon(a->outline,a->Domain(q));
+        tile.edge[i]=a->Outside(a->Domain(q));
         const float base=prior==previous.end()?0.f:prior->second->values[i];
         tile.lift.values[i]=base+(b->Top(q)-top)/grid.y.y;
       }

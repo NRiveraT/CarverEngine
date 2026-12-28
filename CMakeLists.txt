@@ -70,11 +70,14 @@ FetchContent_Declare(doctest GIT_REPOSITORY https://github.com/doctest/doctest.g
 # Editor icons: Lucide's icon font and IconFontCppHeaders' codepoint macros.
 # The header (generated from lucide-static "latest") was checked against
 # lucide-static 1.92.0: all of its 1962 codepoints match.
+# Carver's own Vulkan backend (src/engine/gpu/vk). Same versions as GameEngine.
+FetchContent_Declare(volk GIT_REPOSITORY https://github.com/zeux/volk.git GIT_TAG vulkan-sdk-1.4.341.0 GIT_SHALLOW TRUE SOURCE_SUBDIR no-cmake-here)
+FetchContent_Declare(VMA GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE SOURCE_SUBDIR no-cmake-here)
 FetchContent_Declare(IconFontCppHeaders GIT_REPOSITORY https://github.com/juliettef/IconFontCppHeaders.git
   GIT_TAG 210b5a399a64270674560d633638952d1e8d804d SOURCE_SUBDIR no-cmake-here)
 
 FetchContent_MakeAvailable(SDL3 glm json meshoptimizer JoltPhysics imgui im3d par
-                           boost_describe boost_mp11 enkiTS FastNoiseLite doctest IconFontCppHeaders)
+                           boost_describe boost_mp11 enkiTS FastNoiseLite doctest IconFontCppHeaders volk VMA)
 if(CAVE_TOOLS)
   set(LUCIDE_TTF "${CMAKE_BINARY_DIR}/bin/fonts/lucide.ttf")
   file(DOWNLOAD https://unpkg.com/lucide-static@1.92.0/font/lucide.ttf "${LUCIDE_TTF}"
@@ -91,12 +94,27 @@ add_library(imgui STATIC
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
+# Tells src/engine/ScriptHooks.cpp where buttons and fields are, only while a script of an automated run asks.
+target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE)
+# ImGui's SDL GPU backend draws through the same call table as the renderer.
+if(MSVC)
+  set(_force_include "/FI${CMAKE_SOURCE_DIR}/src/engine/gpu/GpuApi.h")
+else()
+  set(_force_include "-include${CMAKE_SOURCE_DIR}/src/engine/gpu/GpuApi.h")
+endif()
+set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp PROPERTIES COMPILE_OPTIONS "${_force_include}")
 
 add_library(im3d STATIC ${im3d_SOURCE_DIR}/im3d.cpp)
 target_include_directories(im3d PUBLIC ${im3d_SOURCE_DIR})
 
 add_library(enkiTS STATIC ${enkits_SOURCE_DIR}/src/TaskScheduler.cpp)
 target_include_directories(enkiTS PUBLIC ${enkits_SOURCE_DIR}/src)
+
+# Vulkan entry points and allocator. The SDK already needed for dxc has the headers.
+find_path(VULKAN_HEADERS vulkan/vulkan.h HINTS "$ENV{VULKAN_SDK}/Include" REQUIRED)
+add_library(volk STATIC ${volk_SOURCE_DIR}/volk.c)
+target_include_directories(volk PUBLIC ${volk_SOURCE_DIR} ${vma_SOURCE_DIR}/include ${VULKAN_HEADERS})
+target_compile_definitions(volk PUBLIC VK_NO_PROTOTYPES)
 
 add_library(headeronly INTERFACE)
 target_include_directories(headeronly INTERFACE
@@ -111,15 +129,46 @@ target_include_directories(headeronly INTERFACE
 # ---------------------------------------------------------------------------
 find_program(DXC dxc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
 file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/shaders/*.hlsl")
+# Every shader depends on every header. A list by hand would leave stale shaders
+# behind the first time someone forgets an entry.
+file(GLOB SHADER_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/shaders/*.hlsli")
 set(SHADER_OUT "${CMAKE_BINARY_DIR}/bin/shaders")
 set(SHADER_OUTPUTS)
 foreach(src IN LISTS SHADER_SOURCES)
   get_filename_component(name ${src} NAME_WE)
   set(stages vert frag)
-  if(name MATCHES "^(cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|scene_depth|local_bounds|scene_grid|skin_pose)$")
+  set(shader_dependencies)
+  set(shader_options)
+  if(name MATCHES "^(air|cloud_(noise|light)|fog(_integrate|_march|_resolve)?|scene_cull|cluster_(cull|pack)|scene_depth|scene_grid|skin_pose|exposure|water_waves|plant_(place|push|count))$")
     set(stages comp)
-  elseif(name MATCHES "^(scene_mesh|rock_shadow)$")
+  elseif(name MATCHES "^water_(scene|foam|lace|line|flow|coast|sheet|wet|ripple)$")
+    set(stages frag)
+  elseif(name STREQUAL "water_vertex")
     set(stages vert)
+  elseif(name MATCHES "^water(_under)?$")
+    set(stages frag)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl ${CMAKE_SOURCE_DIR}/shaders/water.hlsl)
+  elseif(name MATCHES "^fsr_(easu|rcas)$")
+    set(stages frag)
+    # The unmodified GPUOpen math header uses HLSL 2018 vector conditionals.
+    set(shader_options -HV 2018)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_a.h ${CMAKE_SOURCE_DIR}/third_party/ffx-fsr/ffx_fsr1.h)
+  elseif(name MATCHES "^occlusion")
+    set(stages frag)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/occlusion_lamps.hlsl ${CMAKE_SOURCE_DIR}/shaders/occlusion_sun.hlsl)
+  elseif(name MATCHES "^smaa_")
+    if(NOT name STREQUAL "smaa_motion")
+      set(stages frag)
+    endif()
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/third_party/smaa/SMAA.hlsl)
+  elseif(name MATCHES "^mesh_((probe_)?lit|((probe_)?lit_)?opaque|lit_cutout|submerged)$")
+    set(stages frag)
+    set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/mesh.hlsl)
+  elseif(name MATCHES "^(scene_(mesh|multi|shadow)|rock_shadow)$")
+    set(stages vert)
+    if(name STREQUAL "scene_multi")
+      set(shader_dependencies ${CMAKE_SOURCE_DIR}/shaders/scene_mesh.hlsl)
+    endif()
   endif()
   foreach(stage IN LISTS stages)
     if(stage STREQUAL "comp")
@@ -135,17 +184,21 @@ foreach(src IN LISTS SHADER_SOURCES)
     set(out "${SHADER_OUT}/${name}.${stage}.spv")
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-      COMMAND ${DXC} -spirv -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/shaders/reflections.hlsli ${CMAKE_SOURCE_DIR}/shaders/reflection_layout.hlsli ${CMAKE_SOURCE_DIR}/shaders/material_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_projection.hlsli ${CMAKE_SOURCE_DIR}/shaders/coverage.hlsli ${CMAKE_SOURCE_DIR}/shaders/common.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_light.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/fog_interval.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/cloud_interval.hlsli ${CMAKE_SOURCE_DIR}/shaders/cloud_read.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/atmosphere.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_cover.hlsli ${CMAKE_SOURCE_DIR}/shaders/sun_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/fog_read.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/static_probes.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/local_pcss.hlsli ${CMAKE_SOURCE_DIR}/shaders/shadow_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/tile_depth.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_vertex.hlsli ${CMAKE_SOURCE_DIR}/shaders/terrain_relief.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_shell.hlsli
-              ${CMAKE_SOURCE_DIR}/shaders/rock_math.hlsli ${CMAKE_SOURCE_DIR}/shaders/rock_detail.hlsli ${CMAKE_SOURCE_DIR}/shaders/cluster_detail.hlsli
+      COMMAND ${DXC} -spirv ${shader_options} -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${out} ${src}
+      DEPENDS ${src} ${shader_dependencies} ${SHADER_HEADERS}
       COMMENT "dxc ${name}.${stage}"
       VERBATIM)
     list(APPEND SHADER_OUTPUTS ${out})
+    # The surface shaders once more, for a backend with a texture table.
+    if(stage STREQUAL "frag" AND name MATCHES "^mesh(_|$)")
+      set(table "${SHADER_OUT}/${name}_table.${stage}.spv")
+      add_custom_command(OUTPUT ${table}
+        COMMAND ${DXC} -spirv -fspv-target-env=vulkan1.2 -D CARVER_TABLE=1 -T ${profile} -E ${entry} -I ${CMAKE_SOURCE_DIR}/shaders -Fo ${table} ${src}
+        DEPENDS ${out}
+        COMMENT "dxc ${name}_table.${stage}"
+        VERBATIM)
+      list(APPEND SHADER_OUTPUTS ${table})
+    endif()
   endforeach()
 endforeach()
 add_custom_target(shaders ALL DEPENDS ${SHADER_OUTPUTS})
@@ -160,27 +213,73 @@ foreach(opt MANIFOLD_TEST MANIFOLD_CROSS_SECTION MANIFOLD_STRICT BUILD_SHARED_LI
 endforeach()
 FetchContent_Declare(manifold GIT_REPOSITORY https://github.com/elalish/manifold.git GIT_TAG 798d83c8d7fabcddd23c1617097b95ba40f2597c)
 FetchContent_MakeAvailable(manifold)
+
+# Headers that nearly every file reads, compiled once for all targets. Saves about a third of the build time.
+# The compiled form is 258 MB, so there is one of it. It fits only targets with these settings, therefore they stand here.
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/common_headers.cpp" CONTENT "// Empty on purpose: this target exists for its precompiled headers.\n")
+add_library(common_headers STATIC "${CMAKE_BINARY_DIR}/common_headers.cpp")
+target_include_directories(common_headers PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(common_headers PUBLIC
+  GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL NOMINMAX _CRT_SECURE_NO_WARNINGS
+  $<$<BOOL:${CAVE_TOOLS}>:CAVE_TOOLS=1>)
+target_link_libraries(common_headers PUBLIC manifold SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json
+  meshoptimizer Jolt imgui im3d enkiTS headeronly)
+if(MSVC)
+  # 4605: a target may define more than the headers were compiled with, for example a path. None of these headers reads it.
+  target_compile_options(common_headers PUBLIC /W3 /utf-8 /permissive- /Zc:preprocessor /bigobj /wd4605)
+endif()
+target_precompile_headers(common_headers PRIVATE
+  <algorithm> <array> <atomic> <bit> <chrono> <cmath> <cstdint> <cstdio> <cstring> <filesystem> <fstream> <functional>
+  <future> <limits> <map> <memory> <mutex> <optional> <random> <set> <span> <sstream> <stdexcept> <string> <thread>
+  <unordered_map> <utility> <vector>
+  <glm/glm.hpp> <glm/gtc/matrix_transform.hpp> <glm/gtc/packing.hpp> <glm/gtc/quaternion.hpp>
+  <nlohmann/json.hpp> <SDL3/SDL.h> <imgui.h>)
+function(cave_common_headers target)
+  target_precompile_headers(${target} REUSE_FROM common_headers)
+endfunction()
+
+# Mountains kilometres wide, a height field beside the voxel rock.
+file(GLOB PEAKS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/peaks/*.cpp")
+add_library(peaks STATIC ${PEAKS_SOURCES})
+target_link_libraries(peaks PUBLIC common_headers)
+cave_common_headers(peaks)
+# Puts measured or generated land into the file that a level reads.
+add_executable(PeaksFile "${CMAKE_SOURCE_DIR}/tools/peaks/main.cpp")
+target_link_libraries(PeaksFile PRIVATE peaks)
+cave_common_headers(PeaksFile)
+
 add_library(engine STATIC ${ENGINE_SOURCES} ${GAME_SOURCES})
+include(src/engine/gpu/GpuTimers.cmake)
 if(WIN32)
   target_link_libraries(engine PUBLIC dxgi)
 endif()
-target_include_directories(engine PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_compile_definitions(engine PUBLIC
-  GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL NOMINMAX _CRT_SECURE_NO_WARNINGS
-  $<$<BOOL:${CAVE_TOOLS}>:CAVE_TOOLS=1>)
+# clusterlod.h, which src/engine/scene/ClusterTree.cpp compiles.
+target_include_directories(engine PRIVATE ${meshoptimizer_SOURCE_DIR}/demo)
 # Fallback for finding levels/ when the exe has been moved out of the tree.
 target_compile_definitions(engine PRIVATE CAVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(engine PUBLIC manifold SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json
-  meshoptimizer Jolt imgui im3d enkiTS headeronly)
+target_link_libraries(engine PUBLIC common_headers peaks PRIVATE volk)
+cave_common_headers(engine)
+
+# Mountains and erosion: plain C++ without any other library.
+file(GLOB LAND_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/land/*.cpp")
+add_library(land STATIC ${LAND_SOURCES})
+target_include_directories(land PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(land PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
 if(MSVC)
-  target_compile_options(engine PUBLIC /W3 /utf-8 /permissive- /Zc:preprocessor /bigobj)
+  target_compile_options(land PRIVATE /W3 /utf-8 /permissive- /fp:precise)
+  # Runs only on processors that have it, see HasAvx2()
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/src/land/LandKernelsAvx2.cpp PROPERTIES COMPILE_OPTIONS /arch:AVX2)
+else()
+  target_compile_options(land PRIVATE -ffp-contract=off)
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/src/land/LandKernelsAvx2.cpp PROPERTIES COMPILE_OPTIONS -mavx2)
 endif()
 
 # Carver core: no GPU dependencies, unit-testable.
 file(GLOB_RECURSE CARVER_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/carver/*.cpp")
 if(CARVER_SOURCES)
   add_library(carver STATIC ${CARVER_SOURCES})
-  target_link_libraries(carver PUBLIC engine)
+  target_link_libraries(carver PUBLIC engine land)
+  cave_common_headers(carver)
 endif()
 
 set(APP_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp" "${CMAKE_SOURCE_DIR}/src/runtime/RegionPlayer.cpp"
@@ -195,6 +294,7 @@ if(CAVE_TOOLS)
   target_include_directories(CarverEngine PRIVATE ${iconfontcppheaders_SOURCE_DIR})
 endif()
 target_link_libraries(CarverEngine PRIVATE engine $<TARGET_NAME_IF_EXISTS:carver>)
+cave_common_headers(CarverEngine)
 add_dependencies(CarverEngine shaders)
 set_target_properties(CarverEngine PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
@@ -202,24 +302,48 @@ if(CAVE_TESTS)
   enable_testing()
   file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
   list(FILTER TEST_SOURCES EXCLUDE REGEX "/fence_model/")
-  add_executable(CarverEngineTests ${TEST_SOURCES})
-  target_link_libraries(CarverEngineTests PRIVATE engine $<TARGET_NAME_IF_EXISTS:carver>)
-  add_test(NAME CarverEngineTests COMMAND CarverEngineTests)
-  add_test(NAME PlaySmoke COMMAND CarverEngineTests --test-case=35F*)
-  set_tests_properties(PlaySmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 60)
+  # The three small programs share their files with the large one, so each file is compiled once.
+  add_library(test_main OBJECT tests/test_main.cpp)
   # Isolated CPU checks. No app entry point, renderer startup or shader target.
-  add_executable(TerrainTests tests/test_main.cpp tests/test_carver.cpp tests/test_shapes.cpp tests/test_terrain.cpp
+  add_library(terrain_tests OBJECT tests/test_carver.cpp tests/test_shapes.cpp tests/test_terrain.cpp
     tests/test_terrain_columns.cpp tests/test_material_coverage.cpp
     tests/test_terrain_subdivision.cpp tests/test_terrain_refinement.cpp
     tests/test_sculpt_preview.cpp tests/test_sculpt_relax.cpp
     tests/test_sculpt_field.cpp tests/test_surface_brush.cpp tests/test_sculpt_mesh.cpp
     tests/test_sculpt_spaces.cpp tests/test_compound_projection.cpp)
+  add_library(lighting_tests OBJECT tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_shadow_filter.cpp
+    tests/test_depth_pyramid.cpp tests/test_device_render.cpp tests/test_gpu_pass_meter.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
+  # Actors, logic board and the runtime actor world: engine only, no Carver or lighting code.
+  add_library(gameplay_tests OBJECT tests/test_actor.cpp tests/test_gameplay.cpp tests/test_player_logic.cpp)
+  foreach(group test_main terrain_tests lighting_tests gameplay_tests)
+    get_target_property(shared ${group} SOURCES)
+    foreach(file ${shared})
+      list(REMOVE_ITEM TEST_SOURCES "${CMAKE_SOURCE_DIR}/${file}")
+    endforeach()
+  endforeach()
+  foreach(group terrain_tests lighting_tests)
+    target_link_libraries(${group} PRIVATE carver)
+  endforeach()
+  foreach(group test_main gameplay_tests)
+    target_link_libraries(${group} PRIVATE engine)
+  endforeach()
+  foreach(group terrain_tests lighting_tests gameplay_tests)
+    cave_common_headers(${group})
+  endforeach()
+  add_executable(CarverEngineTests ${TEST_SOURCES} $<TARGET_OBJECTS:test_main> $<TARGET_OBJECTS:terrain_tests>
+    $<TARGET_OBJECTS:lighting_tests> $<TARGET_OBJECTS:gameplay_tests>)
+  target_link_libraries(CarverEngineTests PRIVATE engine $<TARGET_NAME_IF_EXISTS:carver>)
+  target_include_directories(CarverEngineTests PRIVATE ${iconfontcppheaders_SOURCE_DIR})  # the table of tools names its icons
+  cave_common_headers(CarverEngineTests)
+  add_test(NAME CarverEngineTests COMMAND CarverEngineTests)
+  add_test(NAME PlaySmoke COMMAND CarverEngineTests --test-case=35F*)
+  set_tests_properties(PlaySmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 60)
+  add_executable(TerrainTests $<TARGET_OBJECTS:test_main> $<TARGET_OBJECTS:terrain_tests>)
   target_link_libraries(TerrainTests PRIVATE carver)
   add_test(NAME TerrainTests COMMAND TerrainTests)
-  add_executable(WorldLightingTests tests/test_main.cpp tests/test_irradiance.cpp tests/test_local_shadows.cpp tests/test_world_lighting.cpp tests/test_sky_visibility.cpp)
+  add_executable(WorldLightingTests $<TARGET_OBJECTS:test_main> $<TARGET_OBJECTS:lighting_tests>)
   target_link_libraries(WorldLightingTests PRIVATE carver)
-  # Actors, logic board and the runtime actor world: engine only, no Carver or lighting code.
-  add_executable(GameplayTests tests/test_main.cpp tests/test_actor.cpp tests/test_gameplay.cpp tests/test_player_logic.cpp)
+  add_executable(GameplayTests $<TARGET_OBJECTS:test_main> $<TARGET_OBJECTS:gameplay_tests>)
   target_link_libraries(GameplayTests PRIVATE engine)
   add_test(NAME GameplayTests COMMAND GameplayTests)
 endif()

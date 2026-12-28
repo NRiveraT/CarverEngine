@@ -1,0 +1,939 @@
+{
+  "version": 1,
+  "name": "Goal",
+  "kind": "Object",
+  "category": "Game",
+  "tags": [
+    "Goal"
+  ],
+  "input": {
+    "bindings": []
+  },
+  "components": [
+    {
+      "type": "MeshPart",
+      "componentId": 351003001,
+      "name": "Left foot",
+      "shape": "Box",
+      "offset": [
+        -1.25,
+        0.2,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.4,
+        0.62
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003002,
+      "name": "Left post",
+      "shape": "Box",
+      "offset": [
+        -1.25,
+        1.6,
+        0
+      ],
+      "scale": [
+        0.34,
+        2.4,
+        0.34
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003003,
+      "name": "Left band",
+      "shape": "Box",
+      "offset": [
+        -1.25,
+        2.35,
+        0
+      ],
+      "scale": [
+        0.37,
+        0.09,
+        0.37
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.4
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003004,
+      "name": "Right foot",
+      "shape": "Box",
+      "offset": [
+        1.25,
+        0.2,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.4,
+        0.62
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003005,
+      "name": "Right post",
+      "shape": "Box",
+      "offset": [
+        1.25,
+        1.6,
+        0
+      ],
+      "scale": [
+        0.34,
+        2.4,
+        0.34
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003006,
+      "name": "Right band",
+      "shape": "Box",
+      "offset": [
+        1.25,
+        2.35,
+        0
+      ],
+      "scale": [
+        0.37,
+        0.09,
+        0.37
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.4
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003007,
+      "name": "Beam",
+      "shape": "Box",
+      "offset": [
+        0,
+        2.95,
+        0
+      ],
+      "scale": [
+        3.3,
+        0.34,
+        0.46
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003008,
+      "name": "Beam band",
+      "shape": "Box",
+      "offset": [
+        0,
+        3.15,
+        0
+      ],
+      "scale": [
+        3.4,
+        0.08,
+        0.5
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.4
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003009,
+      "name": "Star",
+      "shape": "Sphere",
+      "offset": [
+        0,
+        4.35,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.9,
+      "castShadows": false
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003010,
+      "name": "Ray 1",
+      "shape": "Box",
+      "offset": [
+        0.86,
+        0.0,
+        0
+      ],
+      "scale": [
+        1.0,
+        0.17,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003011,
+      "name": "Ray 2",
+      "shape": "Box",
+      "offset": [
+        0.495,
+        0.495,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.12,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        45
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003012,
+      "name": "Ray 3",
+      "shape": "Box",
+      "offset": [
+        0.0,
+        0.86,
+        0
+      ],
+      "scale": [
+        1.0,
+        0.17,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        90
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003013,
+      "name": "Ray 4",
+      "shape": "Box",
+      "offset": [
+        -0.495,
+        0.495,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.12,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        135
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003014,
+      "name": "Ray 5",
+      "shape": "Box",
+      "offset": [
+        -0.86,
+        0.0,
+        0
+      ],
+      "scale": [
+        1.0,
+        0.17,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        180
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003015,
+      "name": "Ray 6",
+      "shape": "Box",
+      "offset": [
+        -0.495,
+        -0.495,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.12,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        225
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003016,
+      "name": "Ray 7",
+      "shape": "Box",
+      "offset": [
+        -0.0,
+        -0.86,
+        0
+      ],
+      "scale": [
+        1.0,
+        0.17,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        270
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003017,
+      "name": "Ray 8",
+      "shape": "Box",
+      "offset": [
+        0.495,
+        -0.495,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.12,
+        0.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.9,
+          0.55,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "rotationDeg": [
+        0,
+        0,
+        315
+      ],
+      "glow": {
+        "rgb": [
+          1,
+          0.5,
+          0.08
+        ]
+      },
+      "glowStrength": 0.6,
+      "castShadows": false,
+      "parentId": 351003009
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003018,
+      "name": "Floor light",
+      "shape": "Cylinder",
+      "offset": [
+        0,
+        0.05,
+        0
+      ],
+      "scale": [
+        1.5,
+        0.06,
+        1.5
+      ],
+      "albedo": {
+        "rgb": [
+          0.6,
+          0.4,
+          0.12
+        ]
+      },
+      "mobility": "Movable",
+      "glow": {
+        "rgb": [
+          1,
+          0.6,
+          0.15
+        ]
+      },
+      "glowStrength": 0.5,
+      "castShadows": false
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351003019,
+      "name": "Area",
+      "shape": "Box",
+      "offset": [
+        0,
+        1.3,
+        0
+      ],
+      "scale": [
+        2.1,
+        2.4,
+        0.9
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable",
+      "visible": false,
+      "triggerBox": true
+    },
+    {
+      "type": "PlayerLight",
+      "componentId": 351003020,
+      "name": "Shine",
+      "lightType": "Point",
+      "offset": [
+        0,
+        2.2,
+        0.8
+      ],
+      "color": {
+        "rgb": [
+          1,
+          0.72,
+          0.3
+        ]
+      },
+      "intensity": 10,
+      "range": 7,
+      "toggleAction": "",
+      "castShadows": false,
+      "startEnabled": true
+    }
+  ],
+  "logic": {
+    "rules": [],
+    "variables": [],
+    "slots": [],
+    "behaviors": [
+      {
+        "name": "Turn",
+        "nodes": [
+          {
+            "op": "BeginPlay",
+            "x": 20,
+            "y": 20
+          },
+          {
+            "op": "Tween",
+            "x": 270,
+            "y": 20,
+            "value": 5,
+            "repeats": -1
+          },
+          {
+            "op": "Function",
+            "x": 520,
+            "y": 20,
+            "binding": "Lerp vector",
+            "first": {
+              "pose": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "second": {
+              "pose": {
+                "position": [
+                  0,
+                  360,
+                  0
+                ]
+              }
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 770,
+            "y": 20,
+            "componentId": 351003009,
+            "target": "Star",
+            "binding": "MeshPart.rotationDeg",
+            "type": "Vector"
+          }
+        ],
+        "wires": [
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 2,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 2,
+            "to": 3,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 3,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          }
+        ]
+      },
+      {
+        "name": "Reached",
+        "nodes": [
+          {
+            "op": "OverlapBegin",
+            "x": 20,
+            "y": 20,
+            "componentId": 351003019,
+            "target": "Area"
+          },
+          {
+            "op": "FilterActor",
+            "x": 270,
+            "y": 20,
+            "binding": "Player",
+            "target": "Player"
+          },
+          {
+            "op": "Print",
+            "x": 520,
+            "y": 20,
+            "target": "Goal reached"
+          },
+          {
+            "op": "Tween",
+            "x": 520,
+            "y": 201.50000000000003,
+            "value": 2.5
+          },
+          {
+            "op": "RestartLevel",
+            "x": 1020,
+            "y": 20
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 201.50000000000003,
+            "binding": "Mix",
+            "first": {
+              "number": 0.9
+            },
+            "second": {
+              "number": 14
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 201.50000000000003,
+            "componentId": 351003009,
+            "target": "Star",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 366.5,
+            "binding": "Mix",
+            "first": {
+              "number": 10
+            },
+            "second": {
+              "number": 140
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 366.5,
+            "componentId": 351003020,
+            "target": "Shine",
+            "binding": "PlayerLight.intensity",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 531.5,
+            "binding": "Lerp vector",
+            "first": {
+              "pose": {
+                "position": [
+                  0.5,
+                  0.5,
+                  0.5
+                ]
+              }
+            },
+            "second": {
+              "pose": {
+                "position": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 531.5,
+            "componentId": 351003009,
+            "target": "Star",
+            "binding": "MeshPart.scale",
+            "type": "Vector"
+          }
+        ],
+        "wires": [
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 2,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 3,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 4,
+            "pin": 2,
+            "signal": 3,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 5,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 5,
+            "to": 6,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 6,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 7,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 7,
+            "to": 8,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 8,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 9,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 9,
+            "to": 10,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 10,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          }
+        ]
+      }
+    ]
+  }
+}

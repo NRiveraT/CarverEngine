@@ -190,7 +190,8 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
   for (const SdfElement& e : sdf.Elements()) {
     if (e.id & kExteriorIdBit) continue;
     const Shape* s = L.FindShape(e.id);
-    if (s && (s->mode == ShapeMode::Fill || (s->terrain.kind == TerrainKind::SurfacePath && s->terrain.solidPath))) continue;
+    // Rock that is added makes no space: a land is walked on, not in. What is cut into it has a box of its own.
+    if (s && (s->mode == ShapeMode::Fill || s->terrain.kind == TerrainKind::Landmass || (s->terrain.kind == TerrainKind::SurfacePath && s->terrain.solidPath))) continue;
     box.Expand(e.inflated);
   }
   if (!box.Valid()) {
@@ -502,15 +503,20 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
     issue(IssueKind::Touches, Severity::Warning,
           nameOf(pair.first) + " runs into " + nameOf(pair.second) + ", which it isn't attached to.", {pair.first, pair.second}, at);
   }
-  // Openings to the outside: only through shapes made for it.
+  // Openings to the outside: only through what is made for it. That is a shape that opens, a tunnel with a free end and
+  // a cut of the buildings.
+  std::set<uint32_t> planned;
   for (const Shape& s : L.shapes) {
     CaveSdf::ShapeInfo info;
-    if (sdf.FindShape(s.id, info) && info.opens) ++r.openings;
+    if (sdf.FindShape(s.id, info) && info.opens) planned.insert(s.id);
   }
+  r.openings = int(planned.size());
+  for (const Passage& p : L.passages)
+    if (openingsBy.contains(p.id) && (p.fromAttach.kind == AttachKind::None || p.toAttach.kind == AttachKind::None)) planned.insert(p.id);
+  for (const Shape& s : L.fromBuildings) planned.insert(s.id);
   for (const auto& [owner, at] : openingsBy) {
     if ((sdf.StandaloneSolids() || sdf.EmptyWorld())) continue;  // intentional through-cuts need no exterior patch
-    CaveSdf::ShapeInfo info;
-    if (owner && sdf.FindShape(owner, info) && info.opens) continue;
+    if (planned.contains(owner)) continue;
     issue(IssueKind::UnplannedOpening, Severity::Warning, nameOf(owner) + " opens to the outside.", {owner}, at);
   }
   if (cancelled()) return r;
@@ -536,11 +542,6 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
       uint32_t a = 0, b = 0;
     };
     std::map<std::pair<int, int>, Thin> thin;
-    std::set<uint32_t> openingShapes;
-    for (const Shape& s : L.shapes) {
-      CaveSdf::ShapeInfo info;
-      if (sdf.FindShape(s.id, info) && info.opens) openingShapes.insert(s.id);
-    }
     int significant = 0;
     for (int c : componentCells) significant += c >= kMinPieceCells;
     bool anyOutside = false;
@@ -571,7 +572,7 @@ CheckReport RunChecks(const CheckInput& in, const std::atomic<bool>* cancel)
               // The rim of a planned opening is thin by nature.
               if (la == kOutside || lb == kOutside) {
                 if (la == kOutside) continue;  // each cave-outside pair once, from the cave side
-                if (openingShapes.count(g.owner[a])) continue;
+                if (planned.contains(g.owner[a])) continue;
               }
               const glm::vec3 pa = g.Center(ca), pb = g.Center(cb);
               const float len = glm::distance(pa, pb);

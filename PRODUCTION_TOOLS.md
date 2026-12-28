@@ -6,7 +6,7 @@ AlpineStudy is an editable terrain study with local refinement, procedural stone
 
 ## Start at the valley
 
-Open **AlpineStudy** in the editor. Use **File → Save scene as** to keep a separate working copy. The scene and its Carver layout must stay together. For the same framing on each launch use the following arguments with the built executable.
+Open **AlpineStudy** in the editor. Use **File → Save level as** to keep a separate working copy. The scene and its Carver layout must stay together. For the same framing on each launch use the following arguments with the built executable.
 
 ```powershell
 CarverEngine.exe levels/AlpineStudy.scene.json --camera 0,1.75,24,0,10
@@ -40,7 +40,7 @@ CarverEngine.exe levels/AlpineStudy.scene.json --camera 0,1.75,24,0,10
 - Generated stone stores relative height in the alpha channel of the packed occlusion, roughness and metallic map. Enable **ORM height** on imported materials only if the map includes that channel. White is high. Flat or missing height preserves the mask when both materials are flat. The blend combines normal slopes and squared roughness. It does not displace geometry.
 - Enable **Paint Carver surfaces** in **World Settings**. Select a material and drag. Press `[` or `]` to resize, including while painting a scatter mask. Release to keep a paint stroke or press **Escape** during the drag to cancel. Small stamps can fall between vertices. Choose a radius of several terrain cells for a visible falloff.
 - Each chunk supports two assigned or painted materials over the rock, cliff and snow stack. Chunks with more assignments fall back to hard material ranges. The panel reports their count. Reducing the number of distinct materials on that chunk restores blending.
-- Rebuild lighting after changing the surface. **File → Cook terrain regions** writes version 4 with the same coverage on coarse and detailed terrain. Recook older packages.
+- Rebuild lighting after changing the surface. **File → Cook terrain regions** writes version 5 with the same coverage on coarse and detailed terrain. Recook older packages.
 
 ## Work the cliff face
 
@@ -96,19 +96,19 @@ CarverEngine.exe levels/AlpineStudy.scene.json --check-world
 CarverEngine.exe levels/AlpineStudy.scene.json --cook-regions
 ```
 
-The first command prints errors and warnings and returns a nonzero exit code on failure. The report is limited to 256 findings and marks an incomplete report as an error. The second builds the saved layout and writes a verified **.scene.json.regions** package with terrain, collision, paint assignments and lighting signatures.
+The first command prints errors and warnings and returns a nonzero exit code on failure. The report is limited to 256 findings and marks an incomplete report as an error. The second builds the saved layout and writes a verified **.scene.json.regions** package with terrain, collision, paint assignments and lighting signatures. A level with a mountain is cooked from the finished land of that mountain. While the land is not made, or its **.land** file belongs to another text, nothing is written, the package of before stays and the message names the mountain.
 
 ## Run with streamed terrain
 
 1. Reopen the study with the updated editor. An older executable can strip new fields when saving. Wait for terrain generation to finish and use **File → Save all**. The study uses Static Probes with automatic baking off. Bake once for the new terrain and materials if you want indirect lighting.
-2. Use **File → Cook terrain regions** to reuse the completed terrain instead of running the second command above. Cook again after changes to the terrain, paint or terrain materials. Keep the scene, layout, region package and any saved lighting files together.
+2. Use **File → Cook terrain regions** to reuse the completed terrain instead of running the second command above. Cook again after changes to the terrain, paint or terrain materials, after changing a cut of a building that reaches the rock, such as a door, and after a mountain was made anew. Keep the scene, layout, region package, the **.land** files of its mountains and any saved lighting files together.
 3. Start standalone Play with the command below. **F3** shows residency, evictions, failures, memory and saved lighting status. **Escape** exits. Ordinary **F1** Play in the editor keeps the editable mesh.
 
 ```powershell
 CarverEngine.exe levels/AlpineStudy.scene.json --stream-regions
 ```
 
-The runtime keeps a coarse surface for each region. It prioritizes the player's feet before nearby camera detail, then loads up to four regions and 4 MiB of mesh data per batch. The target radius here is 32 m with extra retention for regions already loaded. At most 192 detailed regions share the 96 MiB mesh budget with the coarse cover. Cluster data has a separate 4 MiB limit. Render and collision switch together. If a detail page is damaged or cannot fit, its coarse surface remains. A stale package or damaged base prevents launch.
+The runtime keeps a coarse surface for each region. It prioritizes the player's feet before nearby camera detail, then loads up to four regions and 4 MiB of mesh data per batch. The target radius here is 32 m with extra retention for regions already loaded. At most 192 detailed regions share the 96 MiB mesh budget with the coarse cover. Cluster data has a separate 4 MiB limit. Render and collision switch together. If a detail page is damaged or cannot fit, its coarse surface remains. A stale package, a damaged base or a mountain without its finished land prevents launch.
 
 The layout, model dependencies, coarse cover and lighting remain level-wide. Scatter uses the coarse surface for stable placement. Check ground contact across detail changes. Streamed Play reads matching saved GI, sky and reflection data without starting a bake. Missing or stale caches are reported in F3. Lighting uses the full cooked terrain signature even when only the coarse surface is loaded. Use Static Probes or simple ambient lighting for streaming. Surface bakes and local fog zones still require ordinary Play.
 

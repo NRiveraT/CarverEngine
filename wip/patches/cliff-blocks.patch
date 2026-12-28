@@ -1,0 +1,937 @@
+diff --git a/src/carver/CaveMesh.cpp b/src/carver/CaveMesh.cpp
+index e2cfe98..94a77f1 100644
+--- a/src/carver/CaveMesh.cpp
++++ b/src/carver/CaveMesh.cpp
+@@ -422,6 +422,8 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
+   bool turn = TurnMesher();
+   const bool dc = params.mesher == MesherKind::DualContouring && !turn;
+   static const bool sharp = std::getenv("CL_SHARP") != nullptr;
++  // Blocks and ledges of cliff rock have edges in the middle of cells. A vertex placed by the slopes around it keeps them.
++  const bool cliffs = turn && params.mesher == MesherKind::DualContouring && sdf.CliffNear(chunkSamples);
+   std::vector<unsigned char> sculptLocks;
+   auto makeVertex = [&](glm::vec3 cellMin, float step, const float (&cd)[8], bool edited) -> int {
+     int mask=0;
+@@ -452,7 +454,7 @@ ChunkMesh BuildChunk(const CaveSdf& sdf, const CarverParams& params, const Chunk
+     mass /= static_cast<float>(count);
+ 
+     glm::vec3 pos = mass;  // Surface Nets
+-    if (dc) {
++    if (dc || (cliffs && !sdf.Drawn(mass))) {
+       // QEF with a bias toward the mass point, solved relative to it.
+       glm::mat3 AtA(0.0f);
+       glm::vec3 Atb(0.0f);
+diff --git a/src/carver/CliffField.h b/src/carver/CliffField.h
+new file mode 100644
+index 0000000..c5249ca
+--- /dev/null
++++ b/src/carver/CliffField.h
+@@ -0,0 +1,121 @@
++#pragma once
++#include <carver/Layout.h>
++#include <carver/RockBlocks.h>
++#include <FastNoiseLite.h>
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++// Cliff rock: which blocks of a steep side weather has left standing. A pure function of the position, so every chunk, every
++// query and every zoom sees the same rock. It only takes rock away: the drawn shape stays the outermost line, no bounds grow.
++namespace cave::carver::cliff {
++
++inline uint32_t Hash(int a, int b, int c, uint32_t seed) {
++  uint32_t h = uint32_t(a) * 0x8da6b343u ^ uint32_t(b) * 0xd8163841u ^ uint32_t(c) * 0xcb1ab31fu ^ seed * 0x9e3779b9u;
++  h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12; h *= 0x297a2d39u; h ^= h >> 15;
++  return h;
++}
++inline float Unit(uint32_t h) { return float(h >> 8) * (1.f / 16777216.f); }
++inline float Smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
++
++struct Frame { // compiled once per landmass
++  glm::mat3 toRock{1}, toLand{1}; // the beds lie flat in the frame of the rock
++  std::shared_ptr<const rock::BlockTile> tile, stones;
++  float scale = 1, step = 0, most = 0; // step: the farthest a front row can stand back. most: behind this everything is solid.
++  float share = 1;                // small rocks step back less, so that something is left of them
++  uint32_t seed = 0;
++  FastNoiseLite perlin;
++  Frame() = default;
++  explicit Frame(const CliffRock& c) {
++    if (!c.enabled) return;
++    const float a = glm::radians(c.azimuth), t = glm::radians(c.tilt);
++    const glm::vec3 dip(std::cos(a), 0, std::sin(a));
++    const auto up = glm::normalize(glm::vec3(0, std::cos(t), 0) + dip * std::sin(t));
++    const glm::vec3 side(-dip.z, 0, dip.x);
++    toLand = glm::mat3(side, up, glm::cross(side, up));
++    toRock = glm::transpose(toLand);
++    seed = uint32_t(c.seed);
++    scale = c.size;
++    tile = rock::BlockTile::Get(rock::Joints(int(c.joints)), seed);
++    if (c.scree > 0) stones = rock::BlockTile::Get(rock::Joints::Polyhedral, 1);
++    step = c.depth + c.bays + c.caves;
++    most = step + 2.2f * scale;
++    perlin.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
++    perlin.SetSeed(c.seed);
++    perlin.SetFrequency(1);
++  }
++  // Hardness of the rock, 0 to 1. Paris and others 2019, "Terrain Amplification with Implicit 3D Features": strata, each with a
++  // height, a thickness and a strength, plus noise along the same direction. Ported from GeoStrata, GeoNoise1D and GeoBlend of
++  // https://github.com/aparis69/Implicit-Volumetric-Terrains, MIT licence, Copyright 2019 Axel Paris.
++  float Hardness(float y, float layer) const {
++    float h = .5f, amp = .35f, f = .5f / layer;
++    for (int i = 0; i < 3; ++i, amp *= .5f, f *= 2) h += amp * perlin.GetNoise(y * f, .5f);
++    const int k = int(std::floor(y / layer));
++    for (int i = k - 1; i <= k + 1; ++i) {
++      const uint32_t r = Hash(i, 3, 7, seed);
++      const float z = (float(i) + .5f + .5f * (Unit(r) - .5f)) * layer, radius = layer * (.3f + .5f * Unit(r * 0x9e3779b9u)), e = (i & 1 ? .75f : -.75f) * (.5f + .5f * Unit(r * 0x85ebca6bu));
++      const float d = (y - z) / radius;
++      if (d * d < 1) { const float q = 1 - d * d; h += e * q * q * q; } // CubicSmoothCompact
++    }
++    return std::clamp(h, 0.f, 1.f);
++  }
++  // Hollows in the weakest beds. Paris and others 2019, ErodeWithPrimitives in sea-scene.cpp (MIT, see above): balls with a
++  // cubic falloff, spread evenly, kept where the hardness at their centre is low, and summed. The paper throws darts on the
++  // finished surface; here the balls sit in shifted cells of the rock, so that a single point can be asked without a list.
++  float Hollow(glm::vec3 q, float layer) const {
++    const float cell = layer, radius = 1.1f * layer; // paper: 2 m apart, 8 m wide, strata 10 m
++    const glm::vec3 x = q / cell, at = glm::floor(x);
++    float sum = 0;
++    for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
++      const glm::ivec3 id = glm::ivec3(at) + glm::ivec3(i, j, k);
++      const uint32_t r = Hash(id.x, id.y, id.z, seed + 77);
++      const glm::vec3 c = (glm::vec3(id) + glm::vec3(Unit(r), Unit(r * 0x9e3779b9u), Unit(r * 0x85ebca6bu))) * cell, d = q - c;
++      const float t = glm::dot(d, d) / (radius * radius);
++      if (t >= 1 || Hardness(c.y, layer) > .12f) continue;
++      sum += (1 - t) * (1 - t) * (1 - t);
++    }
++    return std::min(1.6f * sum, 1.f);
++  }
++  // How far behind the drawn side the front of a block with this centre may stand and still be there. q: frame of the rock, metres.
++  float Back(const CliffRock& c, glm::vec3 q, uint32_t own) const {
++    const float soft = 1 - Hardness(q.y, c.layer);
++    // Bays: slow noise that hardly changes with height, so they run up the wall as chimneys and buttresses.
++    const float bay = perlin.GetNoise(q.x * .055f, q.y * .018f, q.z * .055f) + .4f * perlin.GetNoise(q.x * .13f + 9, q.y * .05f, q.z * .13f);
++    return c.depth * std::clamp(.8f * soft + .35f * (Unit(own) - .3f), 0.f, 1.f) + c.bays * Smooth(-.35f, .45f, bay) + (c.caves > 0 ? c.caves * Hollow(q, c.layer) : 0.f);
++  }
++};
++
++// The deepest Gullies can cut: every size at its full depth.
++inline float MostCut(float strength) { return .16f * strength * 9.f * (1 + .52f + .2704f + .1406f); }
++
++// Metres of rock that running water takes away at q. slope: gradient of the land, metres per metre.
++// Written from the description of Rune Skovbo Johansen 2026, "Fast and Gorgeous Erosion Filter" (after Clay John 2018): stripes
++// that run downhill, put together from cells, and each size follows the slope that the larger one left. No code of the filter
++// was used, and the numbers are our own: four sizes from 9 m down, the fifth would be finer than two voxels.
++inline float Gullies(glm::vec2 q, glm::vec2 slope, float strength, float size, uint32_t seed) {
++  float cut = 0, amount = .16f * strength;
++  for (int octave = 0; octave < 4 && size > .9f; ++octave, size *= .52f) {
++    const float steep = glm::length(slope);
++    if (steep < 1e-4f) break;
++    const float power = Smooth(.12f, .7f, steep);
++    if (power <= 0) break;
++    const glm::vec2 level = glm::vec2(-slope.y, slope.x) / steep, x = q / size;
++    const glm::ivec2 cell(glm::floor(x));
++    float c = 0, s = 0;
++    for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
++      const glm::ivec2 at = cell + glm::ivec2(i, j);
++      const uint32_t h = Hash(at.x, at.y, 41 + octave, seed);
++      const glm::vec2 away = x - glm::vec2(at) - glm::vec2(.2f + .6f * Unit(h), .2f + .6f * Unit(h * 0x9e3779b9u));
++      const float r2 = glm::dot(away, away), weight = std::max(std::exp(-2.2f * r2) - .04f, 0.f);
++      const float phase = glm::dot(away, level) * 6.2831853f;
++      c += weight * std::cos(phase);
++      s += weight * std::sin(phase);
++    }
++    const float length = std::max(std::sqrt(c * c + s * s), .05f), deep = amount * size * power;
++    cut += deep * (.5f - .5f * c / length);
++    slope += level * (deep * .5f * -s / length * 6.2831853f / size);
++  }
++  return cut;
++}
++
++} // namespace cave::carver::cliff
+diff --git a/src/carver/Layout.h b/src/carver/Layout.h
+index 2a15761..3005c93 100644
+--- a/src/carver/Layout.h
++++ b/src/carver/Layout.h
+@@ -283,6 +283,28 @@ struct MountainRelief {
+ };
+ BOOST_DESCRIBE_STRUCT(MountainRelief, (), (enabled, height, scale, azimuth, ridge, fracture, erosion, strata, seed))
+ 
++// How rock is cracked: the four classes of Paris and others 2020.
++enum class RockJoints { Equidimensional, Tabular, Rhombohedral, Polyhedral };
++BOOST_DESCRIBE_ENUM(RockJoints, Equidimensional, Tabular, Rhombohedral, Polyhedral)
++
++// Broken rock on the steep sides of a landmass. Level tops are left alone.
++struct CliffRock {
++  bool enabled = false;
++  RockJoints joints = RockJoints::Tabular;
++  float size = 1;                 // 1: blocks of about 3 m
++  float depth = 1.6f;             // metres the softest rows of blocks stand back
++  float layer = 5;                // metres from one hard bed to the next
++  float bays = 2.5f;              // metres, depth of the large bays
++  float rough = .25f;             // metres, uneven faces
++  float tilt = 5, azimuth = 30;   // how the beds lie
++  float caves = 1.5f;             // metres, depth of the hollows in the weakest beds
++  float gullies = .5f;            // water channels on slopes
++  float scree = 4;                // metres the fallen rocks reach out from the foot
++  int seed = 5;
++  bool operator==(const CliffRock&) const = default;
++};
++BOOST_DESCRIBE_STRUCT(CliffRock, (), (enabled, joints, size, depth, layer, bays, rough, tilt, azimuth, caves, gullies, scree, seed))
++
+ struct TerrainSettings {
+   TerrainKind kind = TerrainKind::None;
+   float depth = 6, skirt = 0, noise = 0, frequency = .12f;
+@@ -295,6 +317,7 @@ struct TerrainSettings {
+   std::string material;
+   float slopeLimit = 0; // advisory degrees, zero disables warnings
+   MountainRelief relief;
++  CliffRock cliff;
+   bool refine = false; // local 2:1 surface extraction
+   float join = 0; // metres over which this land flows into the land before it
+   // Landscape generation uses the footprint and units at first transform.
+@@ -310,7 +333,7 @@ struct TerrainSettings {
+     domainLocked=true;
+   }
+ };
+-BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material, slopeLimit, relief, refine, join, domainLocked, domainOrigin, domainRotation, domainScale))
++BOOST_DESCRIBE_STRUCT(TerrainSettings, (), (kind, depth, skirt, noise, frequency, grading, reach, relative, solidPath, profile, overrides, material, slopeLimit, relief, cliff, refine, join, domainLocked, domainOrigin, domainRotation, domainScale))
+ 
+ // The stable shape ID and its slot in Layout::shapes are the layer identity
+ // and order. Visibility only hides editing guides. Enable controls the field.
+diff --git a/src/carver/RockBlocks.cpp b/src/carver/RockBlocks.cpp
+new file mode 100644
+index 0000000..1cffe77
+--- /dev/null
++++ b/src/carver/RockBlocks.cpp
+@@ -0,0 +1,264 @@
++#include "RockBlocks.h"
++#include <manifold/manifold.h>
++#include <algorithm>
++#include <cmath>
++#include <map>
++#include <mutex>
++#include <queue>
++
++// Paris and others 2020, ported from https://github.com/aparis69/Rock-fracturing, MIT licence, see the header.
++// Changed here: the box repeats (the paper describes it, the published code leaves it out), random numbers are fixed, faces of
++// the hull that point almost the same way become one plane (0.5 m voxels cannot show them), and tabular rock gets the upright
++// joints of single beds that the paper names in words.
++namespace cave::carver::rock {
++namespace {
++
++constexpr float L = BlockTile::size;
++
++struct Random {
++  uint64_t state;
++  explicit Random(uint64_t seed) : state(seed * 0x9e3779b97f4a7c15ull + 0x1234567ull) {}
++  uint32_t Next() { // splitmix64
++    uint64_t z = (state += 0x9e3779b97f4a7c15ull);
++    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull; z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
++    return uint32_t((z ^ (z >> 31)) >> 32);
++  }
++  float Unit() { return float(Next() >> 8) * (1.f / 16777216.f); }
++  float Range(float a, float b) { return a + (b - a) * Unit(); }
++  glm::vec3 Point() { const float x = Unit(), y = Unit(), z = Unit(); return glm::vec3(x, y, z) * L; }
++};
++
++glm::vec3 Shortest(glm::vec3 d) { return d - L * glm::round(d / L); } // to the nearest copy
++
++// PoissonSamplingBox: throwing darts, with distances that wrap around.
++std::vector<glm::vec3> Poisson(Random& random, float r, int tries) {
++  std::vector<glm::vec3> set;
++  const float c = 4 * r * r;
++  for (int i = 0; i < tries; ++i) {
++    const auto t = random.Point();
++    bool hit = false;
++    for (const auto& s : set) if (const auto d = Shortest(t - s); glm::dot(d, d) < c) { hit = true; break; }
++    if (!hit) set.push_back(t);
++  }
++  return set;
++}
++
++struct Crack { glm::vec3 centre, axis; float radius; float lo = -1e9f, hi = 1e9f; }; // lo, hi: the bed it ends in
++
++// GenerateFractures
++std::vector<Crack> Cracks(Joints kind, Random& random) {
++  std::vector<Crack> set;
++  const auto add = [&](glm::vec3 c, glm::vec3 axis, float r) { set.push_back({c, glm::normalize(axis), r}); };
++  if (kind == Joints::Equidimensional || kind == Joints::Rhombohedral) {
++    const bool straight = kind == Joints::Equidimensional;
++    const glm::vec3 axes[3] = {straight ? glm::vec3(1, 0, 0) : glm::vec3(.5f, .5f, 0), straight ? glm::vec3(0, 1, 0) : glm::vec3(0, .5f, .5f),
++                               straight ? glm::vec3(0, 0, 1) : glm::vec3(.5f, 0, .5f)};
++    for (const auto& p : Poisson(random, 3, 1000)) { const int a = int(random.Next() % 3); add(p, axes[a], random.Range(10, 15) * .5f); }
++  } else if (kind == Joints::Polyhedral) {
++    for (const auto& p : Poisson(random, 1, 1000)) {
++      const float r = random.Range(2, 12) * .5f, z = random.Range(-1, 1), a = random.Range(0, 6.2831853f), s = std::sqrt(1 - z * z);
++      add(p, {s * std::cos(a), z, s * std::sin(a)}, r);
++    }
++  } else {
++    // Ten beds, of unequal thickness, each with two families of upright joints that end at its borders.
++    constexpr int beds = 10;
++    float at[beds + 1], sum = 0;
++    at[0] = 0;
++    for (int i = 0; i < beds; ++i) at[i + 1] = sum += random.Range(.45f, 1.7f);
++    for (auto& y : at) y *= L / sum;
++    for (int i = 0; i < beds; ++i) {
++      set.push_back({{L * .5f, at[i], L * .5f}, {0, 1, 0}, 1e6f});
++      const float middle = .5f * (at[i] + at[i + 1]);
++      for (int family = 0; family < 2; ++family) {
++        const int count = 4 + int(random.Next() % 3);
++        const float start = random.Unit();
++        for (int k = 0; k < count; ++k) {
++          const float s = (float(k) + start + random.Range(-.3f, .3f)) * L / float(count), other = random.Range(0, L), lean = random.Range(-.12f, .12f);
++          // The second family is not persistent: it stops somewhere.
++          Crack c{family ? glm::vec3(other, middle, s) : glm::vec3(s, middle, other), glm::normalize(family ? glm::vec3(lean, 0, 1) : glm::vec3(1, 0, lean)),
++                  family ? random.Range(4, 8) : 1e6f, at[i], at[i + 1]};
++          set.push_back(c);
++        }
++      }
++    }
++  }
++  return set;
++}
++
++// Does the line from a to b, which may leave the box, cross a crack or one of its copies?
++bool Crosses(const glm::vec3& a, const glm::vec3& b, const Crack& crack) {
++  // Every copy of the crack that the line can reach.
++  const auto lo = glm::min(a, b), hi = glm::max(a, b);
++  const float r = std::min(crack.radius, 1e5f);
++  const bool endless = crack.radius > 1e5f;
++  glm::ivec3 from, to;
++  for (int i = 0; i < 3; ++i) {
++    const float wide = endless ? (std::abs(crack.axis[i]) > .5f ? L * .5f : 0.f) : r * std::sqrt(std::max(1 - crack.axis[i] * crack.axis[i], 0.f));
++    from[i] = int(std::ceil((lo[i] - wide - crack.centre[i]) / L - 1e-4f));
++    to[i] = int(std::floor((hi[i] + wide - crack.centre[i]) / L + 1e-4f));
++    if (endless && std::abs(crack.axis[i]) <= .5f) from[i] = to[i] = 0;
++  }
++  if (endless) { // a plane: only its own axis repeats, and the bed it belongs to
++    from = glm::ivec3(glm::floor((lo - crack.centre) / L)) ; to = glm::ivec3(glm::ceil((hi - crack.centre) / L));
++    int main = std::abs(crack.axis.y) > .5f ? 1 : std::abs(crack.axis.x) > .5f ? 0 : 2;
++    for (int i = 0; i < 3; ++i) if (i != main && (i != 1 || crack.lo < -1e8f)) from[i] = to[i] = 0;
++  }
++  for (int z = from.z; z <= to.z; ++z) for (int y = from.y; y <= to.y; ++y) for (int x = from.x; x <= to.x; ++x) {
++    const auto shift = L * glm::vec3(x, y, z), c = crack.centre + shift;
++    // A leaning endless joint has to meet itself at the border of the box, so its lean is dropped there.
++    const auto axis = endless ? glm::vec3(std::abs(crack.axis.x) > .5f, std::abs(crack.axis.y) > .5f, std::abs(crack.axis.z) > .5f) : crack.axis;
++    const float da = glm::dot(a - c, axis), db = glm::dot(b - c, axis);
++    if ((da < 0) == (db < 0)) continue;
++    const auto p = a + (b - a) * (da / (da - db));
++    if (p.y < crack.lo + shift.y || p.y > crack.hi + shift.y) continue;
++    if (endless || glm::dot(p - c, p - c) < r * r) return true;
++  }
++  return false;
++}
++bool Crosses(const glm::vec3& a, const glm::vec3& b, const std::vector<Crack>& cracks) {
++  for (const auto& c : cracks) if (Crosses(a, b, c)) return true;
++  return false;
++}
++
++// ComputeBlockClusters: points that no crack separates hang together. Clusters may leave the box on one side; their copy comes in on the other.
++std::vector<std::vector<glm::vec3>> Clusters(const std::vector<glm::vec3>& set, const std::vector<Crack>& cracks) {
++  constexpr float near2 = 2.5f * 2.5f, most2 = 10.5f * 10.5f;
++  const int n = int(set.size());
++  std::vector<std::vector<int>> graph(n);
++  for (int i = 0; i < n; ++i) for (int j = i + 1; j < n; ++j) {
++    const auto d = Shortest(set[j] - set[i]);
++    if (glm::dot(d, d) < near2 && !Crosses(set[i], set[i] + d, cracks)) { graph[i].push_back(j); graph[j].push_back(i); }
++  }
++  std::vector<bool> visited(n);
++  std::vector<std::vector<glm::vec3>> clusters;
++  for (int j = 0; j < n; ++j) {
++    if (visited[j]) continue;
++    std::queue<std::pair<int, glm::vec3>> queue;
++    queue.push({j, set[j]});
++    std::vector<glm::vec3> cluster;
++    while (!queue.empty()) {
++      const auto [i, q] = queue.front();
++      queue.pop();
++      if (visited[i]) continue;
++      bool linked = true;
++      for (const auto& p : cluster)
++        if (glm::dot(q - p, q - p) > most2 || Crosses(p, q, cracks)) { linked = false; break; }
++      if (!linked) continue;
++      cluster.push_back(q);
++      visited[i] = true;
++      for (const int k : graph[i]) if (!visited[k]) queue.push({k, q + Shortest(set[k] - set[i])});
++    }
++    if (cluster.size() > 5) clusters.push_back(std::move(cluster));
++  }
++  return clusters;
++}
++
++float SmoothMin(float a, float b, float r) { // SmoothingPolynomial
++  const float h = std::max(r - std::abs(a - b), 0.f) / r;
++  return std::min(a, b) - h * h * r * .25f;
++}
++
++std::shared_ptr<const BlockTile> Make(Joints kind, uint32_t seed) {
++  auto tile = std::make_shared<BlockTile>();
++  Random random(uint64_t(seed) * 4 + uint64_t(kind));
++  const auto samples = Poisson(random, .5f, 10000);
++  const auto cracks = Cracks(kind, random);
++  // ComputeBlockSDF
++  struct Bounds { glm::vec3 lo, hi; };
++  std::vector<Bounds> bounds;
++  for (const auto& cluster : Clusters(samples, cracks)) {
++    std::vector<manifold::vec3> points;
++    for (const auto& p : cluster) points.emplace_back(p.x, p.y, p.z);
++    const auto mesh = manifold::Manifold::Hull(points).GetMeshGL64();
++    if (mesh.NumTri() < 4) continue;
++    const auto corner = [&](size_t i) { const auto v = mesh.GetVertPos(i); return glm::vec3(v.x, v.y, v.z); };
++    struct Face { glm::vec3 n; float area; };
++    std::vector<Face> faces, sides;
++    for (size_t t = 0; t < mesh.NumTri(); ++t) {
++      const auto v = mesh.GetTriVerts(t);
++      const auto n = glm::cross(corner(v[1]) - corner(v[0]), corner(v[2]) - corner(v[0]));
++      if (const float a = glm::length(n); a > 1e-5f) faces.push_back({n / a, a});
++    }
++    std::stable_sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) { return a.area > b.area; });
++    for (const auto& f : faces) {
++      Face* best = nullptr;
++      float close = .8f; // 37 degrees
++      for (auto& s : sides) if (const float d = glm::dot(glm::normalize(s.n), f.n); d > close) { close = d; best = &s; }
++      if (best) { best->n += f.n * f.area; best->area += f.area; } else sides.push_back({f.n * f.area, f.area});
++    }
++    BlockTile::Block b{};
++    b.firstPlane = uint32_t(tile->planes.size());
++    b.firstTip = uint32_t(tile->tips.size());
++    Bounds box{glm::vec3(1e9f), glm::vec3(-1e9f)};
++    std::vector<glm::vec3> corners;
++    for (size_t i = 0; i < mesh.NumVert(); ++i) { corners.push_back(corner(i)); box.lo = glm::min(box.lo, corners.back()); box.hi = glm::max(box.hi, corners.back()); }
++    b.centre = .5f * (box.lo + box.hi);
++    // The points stop short of the cracks by about half their spacing. The planes move out by that, so that neighbours touch.
++    constexpr float grow = .5f;
++    // Few points reach into a corner, so the hull cuts it off with small faces. The large faces and the box around them meet there instead.
++    float whole = 0;
++    for (const auto& s : sides) whole += s.area;
++    std::erase_if(sides, [&](const Face& s) {
++      const auto n = glm::abs(glm::normalize(s.n));
++      return s.area < .07f * whole || std::max({n.x, n.y, n.z}) > .985f;
++    });
++    for (int i = 0; i < 6; ++i) { glm::vec3 n(0); n[i / 2] = i & 1 ? 1.f : -1.f; sides.push_back({n, 1}); }
++    for (const auto& s : sides) {
++      const auto n = glm::normalize(s.n);
++      float at = -1e9f;
++      for (const auto& c : corners) at = std::max(at, glm::dot(c, n));
++      tile->planes.push_back({n, at + grow});
++    }
++    b.planes = uint32_t(tile->planes.size()) - b.firstPlane;
++    for (int k = 0; k < 14; ++k) {
++      const glm::vec3 way = k < 6 ? glm::vec3(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0, k == 4 ? 1 : k == 5 ? -1 : 0)
++                                  : glm::vec3(k & 1 ? 1 : -1, k & 2 ? 1 : -1, (k - 6) & 4 ? 1 : -1);
++      glm::vec3 far = corners[0];
++      for (const auto& c : corners) if (glm::dot(c, way) > glm::dot(far, way)) far = c;
++      if (std::find(tile->tips.begin() + b.firstTip, tile->tips.end(), far) == tile->tips.end()) tile->tips.push_back(far);
++    }
++    b.tips = uint32_t(tile->tips.size()) - b.firstTip;
++    b.hash = random.Next();
++    tile->blocks.push_back(b);
++    bounds.push_back({box.lo - glm::vec3(2 * grow), box.hi + glm::vec3(2 * grow)});
++  }
++  // The paper reads the blocks through a tree of spheres. A box that repeats can have a table of cells, which needs no walk.
++  constexpr int n = BlockTile::cells;
++  constexpr float cell = L / n, half = .8660254f * cell;
++  for (int z = 0; z < n; ++z) for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
++    tile->first.push_back(uint32_t(tile->entries.size()));
++    const auto middle = (glm::vec3(x, y, z) + .5f) * cell;
++    for (size_t i = 0; i < tile->blocks.size(); ++i) {
++      const float r = half + BlockTile::reach;
++      const auto from = glm::ivec3(glm::ceil((middle - r - bounds[i].hi) / L)), to = glm::ivec3(glm::floor((middle + r - bounds[i].lo) / L));
++      for (int c = from.z; c <= to.z; ++c) for (int b = from.y; b <= to.y; ++b) for (int a = from.x; a <= to.x; ++a)
++        if (tile->Inside(tile->blocks[i], middle - L * glm::vec3(a, b, c)) > -r) tile->entries.push_back({uint16_t(i), int8_t(a), int8_t(b), int8_t(c)});
++    }
++  }
++  tile->first.push_back(uint32_t(tile->entries.size()));
++  return tile;
++}
++
++} // namespace
++
++float BlockTile::Inside(const Block& b, const glm::vec3& q) const {
++  float d = 1e9f;
++  for (uint32_t i = b.firstPlane, end = b.firstPlane + b.planes; i < end; ++i) {
++    const auto& p = planes[i];
++    const float e = p.w - (p.x * q.x + p.y * q.y + p.z * q.z);
++    if (e < -2 * reach - 2) return e;
++    d = i == b.firstPlane ? e : SmoothMin(d, e, smooth);
++  }
++  return d;
++}
++
++std::shared_ptr<const BlockTile> BlockTile::Get(Joints kind, uint32_t seed) {
++  static std::mutex mutex;
++  static std::map<std::pair<Joints, uint32_t>, std::shared_ptr<const BlockTile>> kept;
++  const std::lock_guard lock(mutex);
++  auto& tile = kept[{kind, seed}];
++  if (!tile) { if (kept.size() > 64) { kept.clear(); return kept[{kind, seed}] = Make(kind, seed); } tile = Make(kind, seed); }
++  return tile;
++}
++
++} // namespace cave::carver::rock
+diff --git a/src/carver/RockBlocks.h b/src/carver/RockBlocks.h
+new file mode 100644
+index 0000000..c5b0d28
+--- /dev/null
++++ b/src/carver/RockBlocks.h
+@@ -0,0 +1,48 @@
++#pragma once
++#include <glm/glm.hpp>
++#include <cstdint>
++#include <memory>
++#include <vector>
++
++// A box of broken rock that repeats in all three directions.
++// Paris, Peytavie, Guerin, Dischler, Galin 2020, "Modeling Rocky Scenery using Implicit Blocks", The Visual Computer 36(10).
++// Generator ported from https://github.com/aparis69/Rock-fracturing (blocks.cpp), MIT licence, Copyright 2019 Axel Paris:
++//
++//   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
++//   files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
++//   modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
++//   is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be
++//   included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++//   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
++//   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
++//   IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++//   DEALINGS IN THE SOFTWARE.
++namespace cave::carver::rock {
++
++// The four classes of jointed rock in the paper. Y is the direction across the beds.
++enum class Joints : uint8_t { Equidimensional, Tabular, Rhombohedral, Polyhedral };
++
++struct BlockTile {
++  static constexpr float size = 20;    // the edge of the box, as in the code of the paper. One unit is a metre at scale 1.
++  static constexpr float reach = 1;    // a cell lists every block that is closer than this
++  static constexpr int cells = 20;
++  static constexpr float smooth = .25f; // radius of the block edges, the paper's value
++  struct Block {
++    glm::vec3 centre;
++    uint32_t firstPlane, planes, firstTip, tips;
++    uint32_t hash;
++  };
++  struct Entry { uint16_t block; int8_t x, y, z; }; // the copy of the block, in whole boxes
++  std::vector<Block> blocks;
++  std::vector<glm::vec4> planes; // outward normal and distance
++  std::vector<glm::vec3> tips;   // the outermost corners
++  std::vector<uint32_t> first;   // per cell, the start of its entries
++  std::vector<Entry> entries;
++
++  // How deep a point lies in a block. q: seen from the box the block was made in.
++  float Inside(const Block& b, const glm::vec3& q) const;
++  // The same rock for the same numbers on every computer. Made once and kept.
++  static std::shared_ptr<const BlockTile> Get(Joints kind, uint32_t seed);
++};
++
++} // namespace cave::carver::rock
+diff --git a/src/carver/Sdf.cpp b/src/carver/Sdf.cpp
+index ea6ce4c..d7f75dc 100644
+--- a/src/carver/Sdf.cpp
++++ b/src/carver/Sdf.cpp
+@@ -658,7 +658,7 @@ CaveSdf::CaveSdf(const Layout& layout, SdfCache* cache) : params_(layout.params)
+   const auto finer=[&](float frequency) { return frequency*params_.voxelSize>.2f; };
+   if (land_) for (const auto& form : land_->Forms()) {
+     const auto& cfg=form.settings;
+-    if (cfg.kind==TerrainKind::Landmass && (cfg.relief.enabled || (cfg.noise>0 && finer(cfg.frequency)))) rough_.insert(form.id);
++    if (cfg.kind==TerrainKind::Landmass && (cfg.relief.enabled || cfg.cliff.enabled || (cfg.noise>0 && finer(cfg.frequency)))) rough_.insert(form.id);
+   }
+   if (params_.noiseAmp>0 && finer(params_.noiseFreq*float(1<<std::clamp(params_.noiseOctaves-1,0,8)))) {
+     for (const auto& c : chambers_) rough_.insert(c.id);
+@@ -1627,7 +1627,11 @@ const TerrainField::Form* CaveSdf::SurfaceForm(glm::vec3 p) const
+ 
+ bool CaveSdf::Drawn(const glm::vec3& sample) const
+ {
+-  if (rough_.empty() || !rough_.contains(ElementAt(sample))) return true;
++  if (rough_.empty()) return true;
++  const uint32_t owner=ElementAt(sample);
++  if (!rough_.contains(owner)) return true;
++  // Broken rock has no line of its own where it stands in the ground.
++  if (const auto* form=land_ ? land_->Find(owner) : nullptr; form && form->settings.cliff.enabled) return false;
+   const auto p=smooth_.empty()?sample:SmoothPoint(sample);
+   const float reach=1.75f*params_.voxelSize; // the longest side of a grid triangle
+   const Near* near=Near::At(p);
+@@ -1638,6 +1642,12 @@ bool CaveSdf::Drawn(const glm::vec3& sample) const
+   return false;
+ }
+ 
++bool CaveSdf::CliffNear(const Aabb& box) const
++{
++  if (land_) for (const auto& form : land_->Forms()) if (form.settings.cliff.enabled && form.bounds.Overlaps(box)) return true;
++  return false;
++}
++
+ static const std::string kNoMaterial;
+ 
+ const std::string& CaveSdf::TerrainMaterial(glm::vec3 p) const
+diff --git a/src/carver/Sdf.h b/src/carver/Sdf.h
+index a3d6ae3..8a09f36 100644
+--- a/src/carver/Sdf.h
++++ b/src/carver/Sdf.h
+@@ -188,6 +188,7 @@ public:
+   // grid can show. That surface stays as the grid gives it. Everything else gets its true edges, and so does rough rock
+   // close to a drawn surface: the line where the two meet belongs to both.
+   bool Drawn(const glm::vec3& p) const;
++  bool CliffNear(const Aabb& box) const; // is there a landmass with cliff rock here?
+   bool ExteriorAir(const glm::vec3& p) const;
+ 
+   // The exterior terrain (null when there are no carve shapes).
+diff --git a/src/carver/Terrain.cpp b/src/carver/Terrain.cpp
+index ce7bcfe..0008486 100644
+--- a/src/carver/Terrain.cpp
++++ b/src/carver/Terrain.cpp
+@@ -1,6 +1,8 @@
+ #include "Terrain.h"
+ 
+ #include <array>
++#include <atomic>
++#include <bit>
+ #include <carver/Sdf.h>
+ #include <engine/scene/BevelProfile.h>
+ #include <carver/Spline.h>
+@@ -282,6 +284,15 @@ TerrainField::TerrainField(const Layout& layout)
+         if (!old && f.rimCuts.empty()) f.edge=shape.blend; // sides with their own bevel keep the old rounding for now
+         f.Nest();
+         f.mountain.Build(cfg.relief,lo,hi,reliefSamples);
++        if (const auto& c=cfg.cliff; c.enabled) {
++          Require(c.size>=.25f && c.size<=16 && c.depth>=0 && c.depth<=16 && c.layer>=.25f && c.layer<=256 && c.bays>=0 && c.bays<=32 &&
++                  c.rough>=0 && c.rough<=4 && std::abs(c.tilt)<=90 && std::abs(c.azimuth)<=360 && c.caves>=0 && c.caves<=4 &&
++                  c.gullies>=0 && c.gullies<=2 && int(c.joints)>=0 && int(c.joints)<4,"Cliff settings are outside their limits.");
++          f.face=cliff::Frame(c);
++          f.toPlan=glm::inverse(f.toDomain);
++        }
++        static std::atomic<uint64_t> builds{0};
++        f.build=++builds;
+         f.bounds.max.y += cfg.ReliefHeight();
+         const auto rows=glm::transpose(glm::inverse(f.toDomain));
+         // Walls that lean out meet farther away than each of them alone.
+@@ -290,6 +301,25 @@ TerrainField::TerrainField(const Layout& layout)
+         const auto pad=reach*std::max(0.f,cfg.skirt)*glm::vec3(glm::length(rows[0]),0,glm::length(rows[1]));
+         f.bounds.min -= pad;
+         f.bounds.max += pad;
++        if (cfg.cliff.enabled) {
++          f.face.share=std::min(1.f,.4f*f.deepest/std::max(f.face.step,.01f));
++          f.face.most=std::min(f.face.share*f.face.step+2.2f*f.face.scale,.8f*f.deepest);
++          if (cfg.cliff.scree>0) {
++            // The land it stands on. Its heights are kept, so that a read needs no other land.
++            const glm::vec3 more(2*cfg.cliff.scree+2,0,2*cfg.cliff.scree+2);
++            f.bounds.min-=more; f.bounds.max+=more;
++            f.groundFrom=XZ(f.bounds.min);
++            f.groundSize=glm::ivec2(glm::ceil((XZ(f.bounds.max)-f.groundFrom)/f.groundStep))+2;
++            f.ground.assign(size_t(f.groundSize.x)*f.groundSize.y,-1e9f);
++            for (size_t j=0;j<lands_;++j) if (forms_[j].bounds.Overlaps(f.bounds))
++              for (int z=0;z<f.groundSize.y;++z) for (int x=0;x<f.groundSize.x;++x) {
++                const auto q=f.groundFrom+glm::vec2(x,z)*f.groundStep;
++                if (SdPolygon(forms_[j].outline,forms_[j].Domain(q))>0) continue;
++                auto& h=f.ground[size_t(z)*f.groundSize.x+x];
++                if (const float top=forms_[j].Top(q); top<f.points.front().y) h=std::max(h,top);
++              }
++          }
++        }
+         ++lands_;
+       } else {
+         ApplyTerrainBevels(f,false,shape.closedPath);
+@@ -309,7 +339,7 @@ TerrainField::TerrainField(const Layout& layout)
+       f.key = std::hash<std::string>{}(source.dump() + json(f.points).dump()) | 1ull;
+       for (const auto& earlier : forms_)
+         if (earlier.settings.kind == kind && f.bounds.Inflated(2.f).Overlaps(earlier.bounds))
+-          f.key = ((f.key ^ earlier.id) * 1099511628211ull) | 1ull;
++          f.key = ((f.key ^ (land && cfg.cliff.enabled && cfg.cliff.scree>0 ? earlier.key : earlier.id)) * 1099511628211ull) | 1ull; // scree lies on the land below
+       // Grading also depends on support within the whole vertical window.
+       // Rebuild a crossing trail if its supporting terrain is moved away.
+       if (!land && (!cfg.solidPath || cfg.relative))
+@@ -328,6 +358,52 @@ const TerrainField::Form* TerrainField::Find(uint32_t id) const
+ }
+ 
+ float TerrainField::Form::Top(glm::vec2 q) const
++{
++  return settings.cliff.enabled ? At(q).top : Smooth(q);
++}
++
++const TerrainField::Form::Column& TerrainField::Form::At(glm::vec2 q) const
++{
++  struct Kept { uint64_t build = 0; glm::vec2 q{0}; Column column; };
++  static thread_local std::vector<Kept> kept(4096);
++  const uint32_t hash=(std::bit_cast<uint32_t>(q.x)*0x9e3779b1u)^(std::bit_cast<uint32_t>(q.y)*0x85ebca77u)^uint32_t(build)*0xc2b2ae3du;
++  auto& k=kept[(hash^hash>>15)&4095u];
++  if (k.build==build && k.q==q) return k.column;
++  Column c;
++  const auto source=Domain(q);
++  c.top=Smooth(q);
++  if (settings.noise>0 || !mountain.heights.empty() || !flat) {
++    // The slope of the land over some metres, not of a single height sample.
++    const float h=1.f;
++    const glm::vec2 slope((Smooth(q+glm::vec2(h,0))-Smooth(q-glm::vec2(h,0)))/(2*h),(Smooth(q+glm::vec2(0,h))-Smooth(q-glm::vec2(0,h)))/(2*h));
++    const float s=glm::length(slope);
++    c.level=1/std::sqrt(1+s*s);
++    c.steep=cliff::Smooth(.75f,1.35f,s);
++    if (s>1e-4f) c.down=-slope/s;
++    if (settings.cliff.gullies>0) {
++      // Channels fade where the land ends, so its foot stays where it was drawn.
++      const float foot=glm::smoothstep(.5f,4.f,c.top-bounds.min.y-(settings.depth));
++      const float cut=foot*cliff::Gullies(source,slope,settings.cliff.gullies,9.f,face.seed);
++      c.cut=cut; c.top-=cut;
++    }
++  }
++  c.wall=Walls(source);
++  const float h=.75f;
++  const glm::vec2 out(Walls(source+glm::vec2(h,0))-Walls(source-glm::vec2(h,0)),Walls(source+glm::vec2(0,h))-Walls(source-glm::vec2(0,h)));
++  const float l=glm::length(out);
++  c.out=l>1e-5f ? out/l : glm::vec2(1,0);
++  k={build,q,c};
++  return k.column;
++}
++
++float TerrainField::Form::Lowest(glm::vec2 q) const
++{
++  if (!settings.cliff.enabled) return Top(q);
++  const auto& c=At(q);
++  return c.top-(c.steep>0 ? face.most/c.level : 0.f)*settings.domainScale.y;
++}
++
++float TerrainField::Form::Smooth(glm::vec2 q) const
+ {
+   const auto source=Domain(q);
+   float h = points.front().y;
+@@ -415,6 +491,7 @@ void TerrainField::Form::Nest()
+       if (const float d=-Walls(p); d>best) { best=d; deep=p; }
+     }
+   }
++  deepest=std::max(best,.01f);
+   float large=glm::length(hi-lo);
+   most=0;
+   for (int i=0;i<24;++i) { bend=.5f*(most+large); (-Walls(deep)>=bend ? most : large)=bend; }
+@@ -436,15 +513,155 @@ float TerrainField::Form::Walls(glm::vec2 p) const
+   return -stack[0];
+ }
+ 
++// Metres behind the drawn side of the land, measured from its walls and from the steep parts of its top. Level parts do not count.
++float TerrainField::Form::Depth(glm::vec3 p) const
++{
++  const auto& c=At(XZ(p));
++  const float bottom=bounds.min.y, sy=settings.domainScale.y, tall=std::max(c.top-bottom,.00001f);
++  const float lean=settings.skirt*sy/tall, slope=1/std::sqrt(1+lean*lean);
++  const float wall=(settings.skirt*glm::clamp((c.top-p.y)/tall,0.f,1.f)-c.wall)*slope;
++  const float under=(c.top-p.y)/sy*c.level;
++  return c.steep>.02f ? std::min(wall,under>0 ? under/c.steep : under) : wall;
++}
++
++// The nearest standing block of a box that repeats: how deep q lies in it, in units of the box. Asks once per block and keeps the answer.
++template <class Stands>
++static float Blocks(const rock::BlockTile& tile, const glm::vec3& q, uint64_t build, const Stands& stands)
++{
++  using Tile=rock::BlockTile;
++  constexpr float L=Tile::size;
++  const glm::vec3 box=glm::floor(q/L), in=q-box*L;
++  const glm::ivec3 cell=glm::clamp(glm::ivec3(in*(Tile::cells/L)),glm::ivec3(0),glm::ivec3(Tile::cells-1));
++  const size_t k=(size_t(cell.z)*Tile::cells+cell.y)*Tile::cells+cell.x;
++  struct Kept { uint64_t build=0; const Tile* tile=nullptr; glm::ivec3 box{0}; uint32_t block=0; bool stands=false; };
++  static thread_local std::vector<Kept> kept(4096);
++  float best=-Tile::reach;
++  for (uint32_t i=tile.first[k];i<tile.first[k+1];++i) {
++    const auto& e=tile.entries[i];
++    const auto& block=tile.blocks[e.block];
++    const float d=tile.Inside(block,in-L*glm::vec3(e.x,e.y,e.z));
++    if (d<=best) continue;
++    const glm::ivec3 at=glm::ivec3(box)+glm::ivec3(e.x,e.y,e.z);
++    const uint32_t hash=cliff::Hash(at.x,at.y,at.z,block.hash);
++    auto& one=kept[(hash^uint32_t(build)*0x9e3779b1u)>>20];
++    if (one.build!=build || one.tile!=&tile || one.box!=at || one.block!=e.block) {
++      const bool there=stands(block,L*glm::vec3(at),hash);
++      one={build,&tile,at,e.block,there};
++    }
++    if (one.stands) best=d;
++  }
++  return best;
++}
++
++// Fallen rock at the foot, in the angle at which loose rock comes to rest. After Peytavie and others 2009, "Procedural Generation
++// of Rock Piles using Aperiodic Tiling": stones that touch, taken from a box that repeats. Theirs are eroded Voronoi cells in
++// aperiodic tiles; here they are the polyhedral blocks of the 2020 paper, which are in the engine already.
++float TerrainField::Form::Scree(glm::vec3 p) const
++{
++  constexpr float none=-1e9f;
++  if (ground.empty() || !face.stones) return none;
++  const float reach=settings.cliff.scree, sy=settings.domainScale.y;
++  const auto& c=At(XZ(p));
++  if (c.wall>std::max(settings.skirt,0.f)+2*reach+2 || c.wall<-face.most-4 || p.y>c.top) return none;
++  // Metres below the surface of the pile. far: metres outside the foot. The pile is made of fans of different size.
++  const auto below=[&](glm::vec3 at, float& far, float& under) {
++    const auto plan=XZ(at);
++    const float floor=Floor(plan);
++    if (floor<none*.5f) return none;
++    const auto& k=At(plan);
++    const float lean=settings.skirt*glm::clamp((k.top-floor)/std::max(k.top-bounds.min.y,.00001f),0.f,1.f);
++    far=k.wall-lean; under=(floor-at.y)/sy;
++    const auto s=Domain(plan);
++    const float fan=reach*std::clamp(.8f+.9f*face.perlin.GetNoise(s.x*.07f,s.y*.07f)+.3f*face.perlin.GetNoise(s.x*.23f,s.y*.23f),0.f,1.4f);
++    return (under+.7f*(fan-std::max(far,-1.5f)))*.82f; // 35 degrees
++  };
++  float far=0, under=0;
++  const float d=below(p,far,under);
++  if (d<none*.5f || (d<-3 && under<-3)) return none;
++  const float scale=.45f;
++  const auto source=Domain(XZ(p));
++  return scale*Blocks(*face.stones,glm::vec3(source.x,p.y/sy,source.y)/scale,build,[&](const rock::BlockTile::Block& block, glm::vec3 shift, uint32_t hash) {
++    const auto centre=(block.centre+shift)*scale;
++    const auto plan=Plan(glm::vec2(centre.x,centre.z));
++    float out=0, deep=0;
++    const float in=below(glm::vec3(plan.x,centre.y*sy,plan.y),out,deep);
++    if (in<none*.5f) return false;
++    const float luck=cliff::Unit(hash);
++    // Some roll farther. They lie half in the ground.
++    return in>.2f*luck || (luck>.85f && out<1.8f*reach && deep>-.2f && deep<.6f);
++  })-.1f;
++}
++
++float TerrainField::Form::Floor(glm::vec2 q) const
++{
++  const auto x=glm::clamp((q-groundFrom)/groundStep,glm::vec2(0),glm::vec2(groundSize-1)-.001f);
++  const glm::ivec2 i(x);
++  const auto t=x-glm::vec2(i);
++  const auto* a=&ground[size_t(i.y)*groundSize.x+i.x];
++  const float least=std::min({a[0],a[1],a[groundSize.x],a[groundSize.x+1]});
++  if (least<-1e8f) return -1e9f;
++  return glm::mix(glm::mix(a[0],a[1],t.x),glm::mix(a[groundSize.x],a[groundSize.x+1],t.x),t.y);
++}
++
++// The blocks of the paper, placed in the frame of the beds. A block stands if its front lies far enough behind the drawn side.
++float TerrainField::Form::Weathered(glm::vec3 p) const
++{
++  const float depth=Depth(p), scale=face.scale;
++  if (depth<-scale) return depth;
++  const float core=depth-face.most;
++  if (core>scale) return core;
++  const auto source=Domain(XZ(p));
++  const float sy=settings.domainScale.y;
++  const auto deep=[&](const glm::vec3& at) { // at: frame of the rock, in blocks
++    const auto s=face.toLand*(at*scale);
++    const auto plan=Plan(glm::vec2(s.x,s.z));
++    return Depth(glm::vec3(plan.x,s.y*sy,plan.y));
++  };
++  const auto back=[&](const glm::vec3& at, uint32_t own) { return face.share*face.Back(settings.cliff,at*scale,own); };
++  const auto& tile=*face.tile;
++  const float best=Blocks(tile,face.toRock*glm::vec3(source.x,p.y/sy,source.y)/scale,build,[&](const rock::BlockTile::Block& block, glm::vec3 shift, uint32_t hash) {
++    const auto centre=block.centre+shift;
++    const float least=back(centre,hash);
++    // Halfway between its front and its middle. A block that reaches a little over the drawn side is cut flush with it.
++    const float middle=deep(centre);
++    float front=middle;
++    for (uint32_t t=block.firstTip;t<block.firstTip+block.tips && front+middle>=2*least;++t) front=std::min(front,deep(tile.tips[t]+shift));
++    if (front+middle<2*least) return false;
++    if (middle>=face.most) return true;
++    // Nothing may float: the rock behind it, straight away from the drawn side, has to be there as well.
++    glm::vec3 inward(0);
++    for (int a=0;a<3;++a) { glm::vec3 h(0); h[a]=.5f; inward[a]=deep(centre+h)-deep(centre-h); }
++    if (const float l=glm::length(inward); l>1e-5f) for (float s=1.5f; middle+s*scale<face.most+scale; s+=1.5f) {
++      const auto behind=centre+inward*(s/l);
++      if (deep(behind)+.4f*scale<back(behind,0x4ccccccc)) return false;
++    }
++    return true;
++  });
++  float rock=std::min(depth,best*scale);
++  if (settings.cliff.rough>0 && rock>-1.5f && rock<1.5f) // the paper moves the surface in along its normal by up to .65 m
++    rock-=settings.cliff.rough*(.5f+.5f*face.perlin.GetNoise(source.x*.4f,p.y*.4f/sy,source.y*.4f)+.25f*face.perlin.GetNoise(source.x*1.1f,p.y*1.1f/sy,source.y*1.1f));
++  return std::min(depth,std::max(core,rock));
++}
++
+ float TerrainField::Form::Rock(glm::vec3 p, float* height) const
+ {
+   if (edge>=0) {
+-    const float top=Top(XZ(p)), bottom=bounds.min.y, sy=settings.domainScale.y;
++    const float bottom=bounds.min.y, sy=settings.domainScale.y;
++    const Column* column=settings.cliff.enabled ? &At(XZ(p)) : nullptr;
++    const float top=column ? column->top : Smooth(XZ(p));
+     if (height) *height=top;
+     const float skirt=settings.skirt*glm::clamp((top-p.y)/std::max(top-bottom,.00001f),0.f,1.f);
+     // Top, wall and underside, each measured straight away from its surface, meet in arcs of one radius.
+     const float lean=settings.skirt*sy/std::max(top-bottom,.00001f), slope=1/std::sqrt(1+lean*lean), sine=lean*slope;
+-    const float cap=(top-p.y)/sy, wall=(skirt-Walls(Domain(XZ(p))))*slope, base=(p.y-bottom)/sy;
++    const float cap=(top-p.y)/sy;
++    const float base=(p.y-bottom)/sy;
++    if (column) {
++      const float r=std::min(bend,.45f*(top-bottom)/sy);
++      // The drawn shape with its round edges stays the outermost line. Only the fallen rock lies outside of it.
++      const float drawn=Arc(cap,(skirt-column->wall)*slope,r,std::sqrt(.5f*(1+sine)));
++      return Arc(std::max(std::min(drawn,Weathered(p)),Scree(p)),base,r,std::sqrt(.5f*(1-sine)))*sy;
++    }
++    const float wall=(skirt-Walls(Domain(XZ(p))))*slope;
+     const float r=std::min(bend,.45f*(top-bottom)/sy);
+     return Arc(Arc(cap,wall,r,std::sqrt(.5f*(1+sine))),base,r,std::sqrt(.5f*(1-sine)))*sy;
+   }
+diff --git a/src/carver/Terrain.h b/src/carver/Terrain.h
+index cd7ae03..e9d88bc 100644
+--- a/src/carver/Terrain.h
++++ b/src/carver/Terrain.h
+@@ -3,6 +3,7 @@
+ #include <carver/Shapes.h>
+ #include <carver/SculptStack.h>
+ #include <carver/MountainField.h>
++#include <carver/CliffField.h>
+ #include <carver/Near.h>
+ #include <FastNoiseLite.h>
+ 
+@@ -36,8 +37,9 @@ public:
+     std::vector<Aabb> groups;
+     FastNoiseLite noise;
+     MountainField mountain;
+-    glm::mat2 toDomain{1};
++    glm::mat2 toDomain{1},toPlan{1};
+     glm::vec2 planOrigin{0},sourceOrigin{0};
++    glm::vec2 Plan(glm::vec2 q) const { return settings.domainLocked ? planOrigin+toPlan*(q-sourceOrigin) : q; } // the way back
+     glm::vec2 Domain(glm::vec2 p) const {
+       return settings.domainLocked ? sourceOrigin+toDomain*(p-planOrigin) : p;
+     }
+@@ -45,6 +47,23 @@ public:
+     float rim = 0;
+     float strength = 1.f;
+     float Top(glm::vec2 q) const;
++    // What a field read needs to know about the plan below it. A chunk reads every column 34 times, so the last ones are kept.
++    struct Column { float top = 0, wall = 0, level = 1, steep = 0, cut = 0; glm::vec2 out{0}, down{0}; };
++    const Column& At(glm::vec2 q) const;
++    cliff::Frame face;
++    float Depth(glm::vec3 p) const;
++    float Weathered(glm::vec3 p) const;
++    float Scree(glm::vec3 p) const;
++    float Floor(glm::vec2 q) const; // the land below this one, far down if there is none
++    std::vector<float> ground;
++    glm::vec2 groundFrom{0};
++    glm::ivec2 groundSize{0};
++    static constexpr float groundStep = 1;
++    float deepest = 0; // metres from the outline to the middle
++    uint64_t build = 0; // never the same for two compiled forms
++    float Smooth(glm::vec2 q) const; // the top before water cut its gullies
++    // The deepest the cliff rock can lie below the top here.
++    float Lowest(glm::vec2 q) const;
+     float join = 0; // how softly it flows into what was placed before it
+     float edge = -1; // one radius for every edge of this landmass, 0 is razor sharp
+     // Where a wall stands at a point of the plan, in metres outside the drawn outline. Straight walls stay straight
+diff --git a/src/carver/TerrainColumns.h b/src/carver/TerrainColumns.h
+index 8914d74..cc34f63 100644
+--- a/src/carver/TerrainColumns.h
++++ b/src/carver/TerrainColumns.h
+@@ -58,7 +58,8 @@ struct TerrainColumn {
+     // rim/4; each bevel lowers rock by at most the width of its cut.
+     float rounding = form.rim*.25f;
+     for (const auto& cut : form.rimCuts) rounding += cut.width;
+-    const bool outside = side-radius > std::max(form.settings.skirt,0.f);
++    rounding += form.face.most; // cliff rock only ever steps back
++    const bool outside = side-radius > std::max(form.settings.skirt,0.f)+(form.ground.empty() ? 0.f : 2*form.settings.cliff.scree+2);
+     const bool inside = side+radius+rounding < std::min(form.settings.skirt,0.f);
+     rounding*=form.settings.domainScale.y;
+     const float base = form.bounds.min.y;
+@@ -71,12 +72,17 @@ struct TerrainColumn {
+       // field and evaluate each horizontal sample once for all Y chunks.
+       const int scale=refine ? 2 : 1;
+       for (int j=0;j<=cells*scale;++j) for (int i=0;i<=cells*scale;++i) {
+-        const float h = form.Top(glm::vec2(first*scale+glm::ivec2(i,j))*(v/scale));
++        const auto q = glm::vec2(first*scale+glm::ivec2(i,j))*(v/scale);
++        const float h = form.settings.cliff.enabled ? form.Smooth(q) : form.Top(q);
+         if (!std::isfinite(h)) return {0,0,0,0,false,false,false};
+         lower = std::min(lower,h);
+         upper = std::max(upper,h);
+       }
+     }
++    // Broken rock and gullies lie below the smooth top by no more than this. Asking every column costs more than the few
++    // chunks that a wide bound adds.
++    if (form.settings.cliff.enabled && (!form.flat || form.settings.noise > 0 || !form.mountain.heights.empty()))
++      lower -= (cliff::MostCut(form.settings.cliff.gullies) + (upper-lower > .5f*glm::length(hi-lo)*.5f ? 3*form.face.most : form.face.most))*form.settings.domainScale.y;
+     return {lower-guard-rounding,upper+guard,base-guard,base+guard+rounding,outside,inside};
+   }
+ 

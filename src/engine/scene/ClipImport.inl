@@ -11,9 +11,20 @@ void CheckClips(const Skeleton& rig) {
   Require(keys<=Skeleton::maxKeys && tracks<=Skeleton::maxTracks,"Animation key or track budget exceeded");
 }
 
+#include "ClipFit.inl"
+
 void ImportClips(const cgltf_data& data,RigBuilder& builder,const std::string& file,bool external) {
   auto& rig=*builder.rig;
-  if (external) {
+  // The body the clips were made for, as far as the file tells it.
+  RigBuilder maker;
+  std::unique_ptr<ClipFit> fit;
+  if (external && data.nodes_count<=Skeleton::maxNodes) {
+    for (size_t i=0;i<data.nodes_count;++i) if (!data.nodes[i].has_matrix) maker.Node(data.nodes+i);
+    fit=std::make_unique<ClipFit>(*maker.rig,rig);
+    if (!fit->usable || fit->same) fit.reset();
+  }
+  if (fit) builder.indices=maker.indices;
+  else if (external) {
     std::map<std::string,int> names;
     for (int i=0;i<int(rig.nodes.size());++i) names[rig.nodes[i].name]=i;
     for (size_t i=0;i<data.nodes_count;++i) {
@@ -33,7 +44,7 @@ void ImportClips(const cgltf_data& data,RigBuilder& builder,const std::string& f
     Skeleton::Clip clip;
     std::string label=animation.name && *animation.name ? animation.name : "Clip "+std::to_string(i+1);
     clip.name=external ? (data.animations_count==1 ? file : file+" / "+label) : label;
-    if (!external && rig.FindClip(clip.name)) clip.name+=" #"+std::to_string(i+1);
+    if (!external && rig.OwnClip(clip.name)) clip.name+=" #"+std::to_string(i+1);
     Require(!clip.name.empty() && clip.name.size()<=256,"Invalid clip name");
     std::set<std::pair<int,unsigned>> seen;
     size_t keys=0;
@@ -62,11 +73,15 @@ void ImportClips(const cgltf_data& data,RigBuilder& builder,const std::string& f
         Require(cgltf_accessor_read_float(input,k,&track.times[k],1),"Invalid animation time");
       for (size_t k=0;k<output->count;++k)
         Require(cgltf_accessor_read_float(output,k,glm::value_ptr(track.values[k]),4),"Invalid animation value");
-      Require(track.Valid(rig.nodes.size()),"Invalid animation keys");
+      Require(track.Valid(fit?maker.rig->nodes.size():rig.nodes.size()),"Invalid animation keys");
       clip.duration=std::max(clip.duration,track.times.back());
       clip.tracks.push_back(std::move(track));
     }
     if (clip.tracks.empty()) continue;
+    if (fit) {
+      maker.rig->clips={clip};
+      clip=fit->Put(clip);
+    }
     if (external) {
       std::set<uint32_t> matched;
       for (const auto& t:clip.tracks) matched.insert(t.node);

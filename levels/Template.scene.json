@@ -1,0 +1,2303 @@
+{
+ "objects": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid floor",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 1,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     0,
+     -1.5,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     40,
+     3,
+     40
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "Step 20 cm, 1",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 2,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.1,
+     4.3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.2,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "name": "Step 20 cm, 2",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 3,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.2,
+     3.9
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.4,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "name": "Step 20 cm, 3",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 4,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.3,
+     3.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.6,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "name": "Step 20 cm, 4",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 5,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.4,
+     3.1
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.8,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "name": "Step 20 cm, 5",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 6,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.5,
+     2.7
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     1.0,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "name": "Sign 20 cm",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 20 cm",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 7,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -12.55,
+     0.004,
+     5.25
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "name": "Step 30 cm, 1",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 8,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.15,
+     3.75
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.3,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "name": "Step 30 cm, 2",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 9,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.3,
+     3.25
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.6,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "name": "Step 30 cm, 3",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 10,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.45,
+     2.75
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.9,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "name": "Sign 30 cm",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 30 cm",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 11,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.004,
+     4.75
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "name": "Step 40 cm, 1",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 12,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -6.45,
+     0.2,
+     3.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.4,
+     0.6
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "name": "Step 40 cm, 2",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 13,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -6.45,
+     0.4,
+     2.8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.6,
+     0.8,
+     0.6
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "name": "Sign 40 cm",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 40 cm",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 14,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -6.45,
+     0.004,
+     4.45
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "name": "Deck before the gap",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 15,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.6,
+     1.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     8.7,
+     1.2,
+     3
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "name": "Sign 2 m",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 2 m",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 16,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     1.204,
+     0.15
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "name": "Deck after the gap",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 17,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -9.5,
+     0.6,
+     -3.75
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     8.7,
+     1.2,
+     2.5
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "name": "Ramp of 20 degrees",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid ramps",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 18,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -11.775,
+     0.6,
+     -6.6485
+    ],
+    "rotationDeg": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     3.297,
+     1.2,
+     4.15
+    ]
+   },
+   "profile": {
+    "kind": "Wedge",
+    "points": [
+     [
+      -0.5,
+      -0.5
+     ],
+     [
+      0.5,
+      -0.5
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   }
+  },
+  {
+   "id": 19,
+   "name": "Sign 20\u00b0",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 20\u00b0",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 19,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -11.775,
+     1.204,
+     -4.3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "name": "Ramp of 30 degrees",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid ramps",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 20,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -7.225,
+     0.6,
+     -6.0392
+    ],
+    "rotationDeg": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     2.0785,
+     1.2,
+     4.15
+    ]
+   },
+   "profile": {
+    "kind": "Wedge",
+    "points": [
+     [
+      -0.5,
+      -0.5
+     ],
+     [
+      0.5,
+      -0.5
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   }
+  },
+  {
+   "id": 21,
+   "name": "Sign 30\u00b0",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 30\u00b0",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 21,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     -7.225,
+     1.204,
+     -4.3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 30,
+   "name": "Wall of 1 m",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Grid blocks",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 22,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     8,
+     0.5,
+     0.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     1.0,
+     0.3
+    ]
+   }
+  },
+  {
+   "id": 31,
+   "name": "Sign 1 m",
+   "brushType": "Standalone",
+   "shape": "Box",
+   "collides": false,
+   "material": "Sign 1 m",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 23,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     8,
+     0.004,
+     1.35
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.008,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": 32,
+   "name": "Pool cut",
+   "brushType": "Subtractive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 24,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": false,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.0,
+     -5.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     2.0,
+     7
+    ]
+   }
+  },
+  {
+   "id": 33,
+   "name": "Pool step 1",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 25,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.15,
+     -2.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     1.7,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 34,
+   "name": "Pool step 2",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 26,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.3,
+     -2.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     1.4,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 35,
+   "name": "Pool step 3",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 27,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.45,
+     -3.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     1.1,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 36,
+   "name": "Pool step 4",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 28,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.6,
+     -3.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     0.8,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 37,
+   "name": "Pool step 5",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 29,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.75,
+     -3.8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     0.5,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 38,
+   "name": "Pool step 6",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Pool tiles",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 30,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     15,
+     -1.9,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7,
+     0.2,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": 40,
+   "name": "Portal in front",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Concrete",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 32,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     3,
+     1.8,
+     -8.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     4.4,
+     3.6,
+     1.0
+    ]
+   }
+  },
+  {
+   "id": 41,
+   "name": "Portal behind",
+   "brushType": "Additive",
+   "shape": "Box",
+   "collides": true,
+   "material": "Concrete",
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "order": 33,
+   "cut": {
+    "scope": "Buildings",
+    "target": 0,
+    "inherit": true,
+    "material": ""
+   },
+   "transform": {
+    "position": [
+     3,
+     1.8,
+     -15.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     4.4,
+     3.6,
+     1.0
+    ]
+   }
+  }
+ ],
+ "organization": [
+  {
+   "key": {
+    "kind": "Object",
+    "id": 1
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 2
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 3
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 4
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 5
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 6
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 7
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 8
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 9
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 10
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 11
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 12
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 13
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 14
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 15
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 16
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 17
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 18
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 19
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 20
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 21
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steps, gap and ramps"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 22
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 23
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 24
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 25
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 26
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 27
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 28
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 29
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Things to push"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 30
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 31
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 32
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 33
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 34
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 35
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 36
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 37
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 38
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Actor",
+    "id": 39
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Pool"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 40
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Rock"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 41
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Rock"
+  }
+ ],
+ "actors": [
+  {
+   "id": 22,
+   "name": "Light box 1",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     4.6,
+     0.251,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 23,
+   "name": "Light box 2",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     5.16,
+     0.251,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "name": "Light box 3",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     5.72,
+     0.251,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 25,
+   "name": "Light box 4",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     4.88,
+     0.752,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "name": "Light box 5",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     5.4399999999999995,
+     0.752,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "name": "Light box 6",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     5.16,
+     1.253,
+     5.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 28,
+   "name": "Heavy box 1",
+   "asset": "Lab heavy box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     7.6,
+     0.401,
+     4.9
+    ],
+    "rotationDeg": [
+     0,
+     12,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 29,
+   "name": "Ball 1",
+   "asset": "Lab ball",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     9.0,
+     0.31,
+     5.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": 39,
+   "name": "Light box 7",
+   "asset": "Lab light box",
+   "mobility": "Movable",
+   "transform": {
+    "position": [
+     16.8,
+     0.1,
+     -7.1
+    ],
+    "rotationDeg": [
+     0,
+     25,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  }
+ ],
+ "lights": [],
+ "playerStart": [
+  0,
+  0.02,
+  11
+ ],
+ "playerActor": "carver",
+ "nextId": 42,
+ "materials": {
+  "entries": [
+   {
+    "name": "Grid floor",
+    "assetId": "yard-grid-floor",
+    "baseColor": {
+     "rgb": [
+      0.3,
+      0.31,
+      0.32
+     ]
+    },
+    "baseMap": "yard/grid.png",
+    "tilesPerMeter": 0.5,
+    "roughness": 0.85,
+    "macroVariation": 0.0
+   },
+   {
+    "name": "Grid blocks",
+    "assetId": "yard-grid-blocks",
+    "baseColor": {
+     "rgb": [
+      0.58,
+      0.56,
+      0.52
+     ]
+    },
+    "baseMap": "yard/grid.png",
+    "tilesPerMeter": 0.5,
+    "roughness": 0.85,
+    "macroVariation": 0.0
+   },
+   {
+    "name": "Grid ramps",
+    "assetId": "yard-grid-ramps",
+    "baseColor": {
+     "rgb": [
+      0.7,
+      0.27,
+      0.07
+     ]
+    },
+    "baseMap": "yard/grid.png",
+    "tilesPerMeter": 0.5,
+    "roughness": 0.85,
+    "macroVariation": 0.0
+   },
+   {
+    "name": "Pool tiles",
+    "assetId": "yard-pool-tiles",
+    "baseColor": {
+     "rgb": [
+      0.42,
+      0.62,
+      0.64
+     ]
+    },
+    "baseMap": "yard/grid.png",
+    "tilesPerMeter": 2.0,
+    "roughness": 0.35,
+    "macroVariation": 0.0
+   },
+   {
+    "name": "Concrete",
+    "assetId": "yard-concrete",
+    "baseColor": {
+     "rgb": [
+      0.44,
+      0.43,
+      0.41
+     ]
+    },
+    "baseMap": "",
+    "tilesPerMeter": 1.0,
+    "roughness": 0.85,
+    "macroVariation": 0.0
+   },
+   {
+    "name": "Yard rock",
+    "assetId": "yard-yard-rock",
+    "baseColor": {
+     "rgb": [
+      0.66,
+      0.76,
+      0.84
+     ]
+    },
+    "baseMap": "locker/cliff_side_diff_1k.jpg",
+    "tilesPerMeter": 0.12,
+    "roughness": 0.9,
+    "macroVariation": 0.2,
+    "normalMap": "locker/cliff_side_nor_dx_1k.jpg",
+    "ormMap": "locker/cliff_side_ormh_1k.png",
+    "ormHeight": true,
+    "projection": "Triplanar",
+    "normalStrength": 1.1,
+    "occlusionStrength": 0.83,
+    "reliefCm": 6.0,
+    "rotationDeg": 3.5
+   },
+   {
+    "name": "Sign 20 cm",
+    "assetId": "yard-sign-20-cm",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.0,
+    "offsetV": 0.0
+   },
+   {
+    "name": "Sign 30 cm",
+    "assetId": "yard-sign-30-cm",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.25,
+    "offsetV": 0.0
+   },
+   {
+    "name": "Sign 40 cm",
+    "assetId": "yard-sign-40-cm",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.5,
+    "offsetV": 0.0
+   },
+   {
+    "name": "Sign 2 m",
+    "assetId": "yard-sign-2-m",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.0,
+    "offsetV": 0.25
+   },
+   {
+    "name": "Sign 20\u00b0",
+    "assetId": "yard-sign-20\u00b0",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.25,
+    "offsetV": 0.25
+   },
+   {
+    "name": "Sign 30\u00b0",
+    "assetId": "yard-sign-30\u00b0",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.5,
+    "offsetV": 0.25
+   },
+   {
+    "name": "Sign 1 m",
+    "assetId": "yard-sign-1-m",
+    "baseColor": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "baseMap": "yard/signs.png",
+    "tilesPerMeter": 0.25,
+    "roughness": 0.85,
+    "macroVariation": 0.0,
+    "projection": "Primitive",
+    "offsetU": 0.75,
+    "offsetV": 0.0
+   }
+  ],
+  "rock": "Yard rock"
+ },
+ "render": {
+  "sun": {
+   "azimuthDeg": -38.0,
+   "elevationDeg": 40.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.93,
+     0.82
+    ]
+   },
+   "sunIntensity": 2.4,
+   "skyTop": {
+    "rgb": [
+     0.15,
+     0.32,
+     0.62
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.64,
+     0.75,
+     0.87
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.42,
+     0.46,
+     0.5
+    ]
+   }
+  },
+  "ambient": 0.8,
+  "exposure": 0.62,
+  "lightingMode": "Approximate",
+  "autoBakeProbes": false,
+  "autoReflections": false,
+  "hybridLighting": false,
+  "skyAmbientFloor": 0.4,
+  "sunShadows": true,
+  "volumetricFog": false,
+  "fogDensity": 0.0,
+  "water": {
+   "windDeg": 20,
+   "bodies": [
+    {
+     "id": 1,
+     "name": "Pool",
+     "enabled": true,
+     "position": [
+      15,
+      -0.15,
+      -5.5
+     ],
+     "turnDeg": 0,
+     "size": [
+      7,
+      7
+     ],
+     "waveHeight": 0.012,
+     "waveLength": 0,
+     "choppiness": 1,
+     "clarity": 9,
+     "color": {
+      "rgb": [
+       0.012,
+       0.08,
+       0.085
+      ]
+     },
+     "foam": 1
+    }
+   ]
+  }
+ }
+}

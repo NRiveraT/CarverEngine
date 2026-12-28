@@ -946,6 +946,7 @@ TEST_CASE("35R cut brush shares one measured record across smooth corners only")
   auto hole=MakeSurface(s,{0,0,0},{.6f,3,.6f});
   hole.shape=PrimitiveShape::Cylinder;
   hole.brushType=BrushType::Subtractive;
+  hole.cut.inherit=false;
   s.objects.push_back(hole);
   SurfaceMaterial mask;
   mask.name="mask"; mask.alphaMask=true;
@@ -1036,6 +1037,7 @@ TEST_CASE("35R bore subdivisions are paired, respect the rim and fit the shared 
   auto hole=MakeSurface(s,{0,0,0},{.8f,4,.8f});
   hole.shape=PrimitiveShape::Cylinder;
   hole.brushType=BrushType::Subtractive;
+  hole.cut.inherit=false;
   hole.transform.rotationDeg={13,24,8};
   s.objects={box,hole};
   bool expectWall=true;

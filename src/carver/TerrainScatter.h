@@ -77,7 +77,7 @@ inline std::string ScatterCells(const ScatterRule& rule,glm::vec3 spawn,const Ch
   const glm::ivec2 hi(glm::floor((rule.center+rule.radius)/step));
   const auto dims=hi-lo+glm::ivec2(1);
   const size_t count=size_t(dims.x)*size_t(dims.y);
-  if (count>ScatterData::maxCells) return "Area exceeds 4096 cells. Increase cell size or reduce radius.";
+  if (count>ScatterData::maxCells) return "The area has too many cells. Use larger cells or a smaller radius.";
   std::vector<DressingCell> cells(count);
   auto at=[&](int x,int z)->DressingCell& {
     return cells[size_t(z-lo.y)*dims.x+(x-lo.x)];
@@ -93,7 +93,7 @@ inline std::string ScatterCells(const ScatterRule& rule,glm::vec3 spawn,const Ch
   }
 
   auto cross=[](glm::vec2 a,glm::vec2 b) {return a.x*b.y-a.y*b.x;};
-  size_t remaining=2000000;
+  size_t remaining=20000000;
   for (const auto& [key,chunk]:chunks) {
     const auto box=ChunkBounds(key,voxel);
     const float pad=rule.radius+2.f*voxel;
@@ -148,7 +148,7 @@ inline std::string ScatterCells(const ScatterRule& rule,glm::vec3 spawn,const Ch
     for (const auto& stamp:rule.stamps)
       if (glm::distance(c.p,stamp.center)<=stamp.radius) allowed=stamp.include;
     if (!allowed || OnTrail(terrain,c.p,rule.pathMargin)) continue;
-    if (out.size()>=ScatterData::maxInstances) return "Rule limited to 1024 instances.";
+    if (out.size()>=ScatterData::maxInstances) return "This rule stops at "+std::to_string(ScatterData::maxInstances)+" copies. Use larger cells or a smaller radius.";
     const float size=glm::mix(rule.scale.x,rule.scale.y,ScatterUnit(c.seed,4));
     const float yaw=6.283185307f*ScatterUnit(c.seed,5);
     const auto up=rule.align?c.normal:glm::vec3(0,1,0);

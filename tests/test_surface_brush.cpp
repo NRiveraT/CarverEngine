@@ -62,6 +62,32 @@ TEST_CASE("Surface Smooth keeps slopes and honors direction, passes and preserva
   CHECK(offset(2,6,0,true)==doctest::Approx(-relaxed));
 }
 
+TEST_CASE("Raise and Lower move the ground up and down, and a wall out and in")
+{
+  const auto wall=[](glm::vec3 p){return -p.x;};
+  SurfaceBrush b;
+  for (const int tool:{0,1}) {
+    b.tool=tool;
+    b.normal={0,1,0};
+    b.axis=RaiseAxis(b.normal,b.normal);
+    CHECK(b.axis==glm::vec3(0,1,0));
+    auto ground=MakeLayer();
+    REQUIRE(Dab(ground,b,Ground)==DabResult::Changed);
+    CHECK((ground.Sample({0,0,0})>0)==(tool==0));
+    b.normal={1,0,0};
+    b.axis={0,1,0};
+    auto still=MakeLayer();
+    CHECK(Dab(still,b,wall)==DabResult::NoChange);
+    b.axis=RaiseAxis(b.normal,b.normal);
+    auto field=MakeLayer();
+    REQUIRE(Dab(field,b,wall)==DabResult::Changed);
+    CHECK((field.Sample({0,0,0})>0)==(tool==0));
+  }
+  // The stroke stays what it was when it began, also where the ground turns into a wall.
+  CHECK(RaiseAxis({0,1,0},{1,0,0})==glm::vec3(0,1,0));
+  CHECK(RaiseAxis({1,0,0},{0,1,0})==glm::vec3(0,1,0));
+}
+
 TEST_CASE("Surface brushes stay on the picked sheet of a thin wall")
 {
   SurfaceBrush b;

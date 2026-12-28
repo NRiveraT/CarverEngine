@@ -1,0 +1,8 @@
+range 64 (8.1 m): 91 ms
+range 128 (4.0 m): 266 ms
+range 256 (2.0 m): 1332 ms
+amplify 256 (2.01 m): 8563 ms
+amplify 512 (1.00 m): 29684 ms
+amplify 1024 (0.50 m): 68970 ms
+1024 points, 0.50 m, 1 threads: 111212 ms, hash 4989942f26617b31, highest 131.0 m, drawn crest points missed by 4.2 m on average
+  deposition 17832  erosion 26162  flood 370  gather 585  hold lines 218  lines 11998  maps 345  range 249  slide 31670  thermal 19988

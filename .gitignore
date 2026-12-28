@@ -2,6 +2,7 @@ build/
 .cache/
 *.partial
 imgui.ini
+imgui.ini.old
 .idea/
 *.pre18.bak
 *.recovery-*.json
@@ -10,6 +11,9 @@ assets/mips/
 assets/imported/
 assets/textures/imported/
 assets/catalog/*.asset
+assets/catalog/*.person
+assets/catalog/*.player
+assets/catalog/*.body
 *.lighttiles
 *.lighttiles.resume
 *.probegi
@@ -17,3 +21,5 @@ assets/catalog/*.asset
 *.probegi.reflections
 *.probegi.reflections.partial
 *.scene.json.regions
+assets/catalog/incoming/
+__pycache__/

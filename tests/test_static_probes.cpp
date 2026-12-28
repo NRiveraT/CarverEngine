@@ -14,6 +14,33 @@
 using namespace cave;
 using namespace cave::carver;
 
+TEST_CASE("Opaque probe specialization follows the final GPU view selectors") {
+  FrameUniforms frame{};
+  frame.surfaceMin.w=7.f;
+  frame.skyParams.z=frame.shadow.w=0.f;
+  CHECK(frame.ProbeLitView());
+  // A compact field and all the expensive lighting features are still Lit.
+  frame.surfaceScale.y=-float(23+1024*12);
+  frame.shadow.x=1;
+  frame.lightAudit=glm::vec4(0,1,3,1);
+  frame.fogVolume.x=1;
+  CHECK(frame.ProbeLitView());
+  for (float layout:{0.f,1.f,3.f,5.25f,6.125f}) {
+    frame.surfaceMin.w=layout;
+    CHECK_FALSE(frame.ProbeLitView());
+  }
+  frame.surfaceMin.w=7.f;
+  for (auto* selector:{&frame.lightAudit.x,&frame.skyParams.z,&frame.shadow.w,&frame.fogVolume.y}) {
+    *selector=1;
+    CHECK_FALSE(frame.ProbeLitView());
+    *selector=0;
+  }
+  frame.lightAudit.x=-1;  // reflection inspection
+  CHECK_FALSE(frame.ProbeLitView());
+  frame.lightAudit.x=9;   // adaptive displacement
+  CHECK_FALSE(frame.ProbeLitView());
+}
+
 namespace {
 void Box(Scene& scene,glm::vec3 p,glm::vec3 size) {
   Object o;

@@ -1,0 +1,55 @@
+{
+  "name": "Ben",
+  "look": {
+    "made": true,
+    "female": 0,
+    "age": 23,
+    "height": 178,
+    "weight": 0.95,
+    "muscle": 0.5,
+    "proportions": 0.4,
+    "african": 1,
+    "asian": 0,
+    "european": 0,
+    "tone": 78,
+    "shape": {
+      "belly": 0.5,
+      "face_full": 0.4
+    },
+    "worn": [
+      {
+        "item": "hair_afro",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "item": "tshirt",
+        "colour": [
+          0.4,
+          0.25,
+          0.05
+        ]
+      },
+      {
+        "item": "blue_jeans",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "item": "shoes_worn",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  "states": "walker_crouch"
+}

@@ -1,0 +1,132 @@
+{
+ "version": 1,
+ "name": "Lab water gate",
+ "kind": "Object",
+ "category": "Character lab",
+ "components": [
+  {
+   "type": "MeshPart",
+   "componentId": 771000385,
+   "name": "Gate",
+   "shape": "Box",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    2.4,
+    2.2,
+    0.14
+   ],
+   "albedo": {
+    "rgb": [
+     0.2,
+     0.42,
+     0.55
+    ]
+   },
+   "mobility": "Movable",
+   "collisionBox": true,
+   "simulatePhysics": false,
+   "massKg": 1
+  }
+ ],
+ "logic": {
+  "behaviors": [
+   {
+    "name": "Open while the player is in water",
+    "nodes": [
+     {
+      "op": "EnterWater",
+      "definitionNode": 0,
+      "x": 20,
+      "y": 30,
+      "binding": "Player"
+     },
+     {
+      "op": "LeaveWater",
+      "definitionNode": 0,
+      "x": 20,
+      "y": 190,
+      "binding": "Player"
+     },
+     {
+      "op": "Tween",
+      "definitionNode": 0,
+      "x": 270,
+      "y": 30,
+      "value": 1.2,
+      "easing": 1
+     },
+     {
+      "op": "Interpolate",
+      "definitionNode": 0,
+      "x": 500,
+      "y": 220,
+      "end": {
+       "position": [
+        0,
+        2.3,
+        0
+       ],
+       "rotationDeg": [
+        0,
+        0,
+        0
+       ],
+       "scale": [
+        1,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "op": "ApplyPose",
+      "definitionNode": 0,
+      "x": 740,
+      "y": 30
+     }
+    ],
+    "wires": [
+     {
+      "from": 0,
+      "to": 2,
+      "pin": 0,
+      "signal": 0,
+      "fields": 511
+     },
+     {
+      "from": 1,
+      "to": 2,
+      "pin": 1,
+      "signal": 0,
+      "fields": 511
+     },
+     {
+      "from": 2,
+      "to": 4,
+      "pin": 2,
+      "signal": 0,
+      "fields": 511
+     },
+     {
+      "from": 2,
+      "to": 3,
+      "pin": 0,
+      "signal": 0,
+      "fields": 511
+     },
+     {
+      "from": 3,
+      "to": 4,
+      "pin": 0,
+      "signal": 0,
+      "fields": 511
+     }
+    ]
+   }
+  ]
+ }
+}

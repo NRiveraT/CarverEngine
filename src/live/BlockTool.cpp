@@ -33,12 +33,14 @@ void Outline(App& app, glm::vec3 center, glm::vec3 size, glm::mat3 axes, ImU32 c
     valid[i] = app.WorldToPixels(p, points[i]);
     for (int bit : {1, 2, 4})
       if ((i & bit) && valid[i] && valid[i ^ bit])
-        ImGui::GetForegroundDrawList()->AddLine(Screen(points[i]), Screen(points[i ^ bit]), color, 1.5f);
+        ImGui::GetBackgroundDrawList()->AddLine(Screen(points[i]), Screen(points[i ^ bit]), color, 1.5f);
   }
 }
 }  // namespace
 
 #include "Precision.inl"
+
+float LiveEditor::SnapMove(const App& app, float distance) const { return Snap(app, distance); }
 
 // A click keeps unit dimensions. Dragging in the view sizes the footprint.
 bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool begin, bool precise)
@@ -78,23 +80,12 @@ bool LiveEditor::DragFootprint(App& app, glm::vec3& point, glm::vec3& size, bool
 
 void LiveEditor::BlockTool(App& app)
 {
-  if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-    if (auto* object=SelectedObject(app); drag_.axis>=0 && object && handleObjectId_==object->id) {
-      object->transform.position=drag_.center;
-      object->transform.scale=drag_.size;
-    }
-    drag_ = {};
-    layingFootprint_ = false;
-
-    return;
-  }
-
   auto* object = SelectedObject(app);
   if (!object || app.focusOwner != this) {
     drag_ = {};
     return;
   }
-  if (handleObjectId_ != object->id) {
+  if (drag_.waterId || handleObjectId_ != object->id) {
     handleObjectId_ = object->id;
 
     drag_ = {};
@@ -105,8 +96,7 @@ void LiveEditor::BlockTool(App& app)
   const glm::vec2 mouse = app.input.mousePixels;
   if (drag_.axis >= 0) {
     app.clickConsumed = true;
-    const auto axis = drag_.pixelsPerMeter;
-    const float travel = glm::dot(mouse - drag_.start, axis) / glm::dot(axis, axis);
+    const float travel = drag_.mouse.Travel(app);
     const auto normal = axes[drag_.axis] * drag_.sign;
     const auto start = drag_.center + normal * (drag_.size[drag_.axis]*.5f);
     auto target = start + normal*travel;
@@ -123,22 +113,20 @@ void LiveEditor::BlockTool(App& app)
   const auto color = object->brushType == BrushType::Subtractive ?
       IM_COL32(255, 102, 90, 255) : IM_COL32(255, 191, 60, 255);
   Outline(app, center, size, axes, color);
-  auto* list = ImGui::GetForegroundDrawList();
+  auto* list = ImGui::GetBackgroundDrawList();
   for (int axis = 0; axis < 3; ++axis) {
     if (plane && axis == 1) continue;
     for (float sign : {-1.f, 1.f}) {
       const auto normal = axes[axis] * sign;
       const auto face = center + normal * (size[axis] * .5f);
-      glm::vec2 pixel, tip;
-      if (!app.WorldToPixels(face, pixel) || !app.WorldToPixels(face + normal * .1f, tip)) continue;
-      auto projected = (tip - pixel) * 10.f;
-      if (glm::length(projected) < 10.f) projected = {0, -80};
+      glm::vec2 pixel;
+      if (!app.WorldToPixels(face, pixel)) continue;
       const bool hover = app.CursorInView() && !ImGui::GetIO().WantCaptureMouse && glm::distance(pixel, mouse) < 10;
       list->AddCircleFilled(Screen(pixel), hover ? 8.f : 6.f, hover ? IM_COL32_WHITE : color);
       list->AddCircle(Screen(pixel), hover ? 8.f : 6.f, IM_COL32_BLACK);
       if (ImGui::GetIO().KeyCtrl || !hover || drag_.axis >= 0 || !ImGui::IsMouseClicked(0)) continue;
-      drag_ = {axis, sign, ImGui::GetIO().KeyAlt, mouse, projected,
-               center, tr.scale};
+      drag_ = {axis, sign, ImGui::GetIO().KeyAlt, {}, center, tr.scale};
+      drag_.mouse.Begin(app, face, normal);
       app.clickConsumed = true;
     }
   }

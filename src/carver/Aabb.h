@@ -18,7 +18,9 @@ struct Aabb {
   }
   Aabb Inflated(float r) const { return {min - glm::vec3(r), max + glm::vec3(r)}; }
   bool Valid() const { return min.x <= max.x; }
+  bool Contains(const glm::vec3& p) const { return glm::all(glm::lessThanEqual(min, p)) && glm::all(glm::lessThanEqual(p, max)); }
   bool Overlaps(const Aabb& b) const { return glm::all(glm::lessThanEqual(min, b.max)) && glm::all(glm::lessThanEqual(b.min, max)); }
+  float Distance(const Aabb& b) const { return glm::length(glm::max(glm::max(min - b.max, b.min - max), glm::vec3(0.0f))); }
   float Distance(const glm::vec3& p) const { return glm::length(glm::max(glm::max(min - p, p - max), glm::vec3(0.0f))); }
 };
 

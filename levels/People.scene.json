@@ -1,0 +1,3744 @@
+{
+ "objects": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     -0.5,
+     -8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     60,
+     1,
+     50
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.33,
+     0.33,
+     0.31
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "Metre 0",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "name": "Metre 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "name": "Metre 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "name": "Metre 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "name": "Metre 4",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "name": "Metre 5",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     1
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "name": "Metre 6",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "name": "Metre 7",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -1
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "name": "Metre 8",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "name": "Metre 9",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "name": "Metre 10",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "name": "Metre 11",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "name": "Metre 12",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "name": "Metre 13",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -7
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "name": "Metre 14",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "name": "Metre 15",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -9
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "name": "Metre 16",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -10
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 19,
+   "name": "Metre 17",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -11
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "name": "Metre 18",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -12
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 21,
+   "name": "Metre 19",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -13
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 22,
+   "name": "Metre 20",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -14
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 23,
+   "name": "Metre 21",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -15
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "name": "Metre 22",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -16
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 25,
+   "name": "Metre 23",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -17
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "name": "Metre 24",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -18
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "name": "Metre 25",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -19
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 28,
+   "name": "Metre 26",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -20
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 29,
+   "name": "Metre 27",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -21
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 30,
+   "name": "Metre 28",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -22
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 31,
+   "name": "Metre 29",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -23
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 32,
+   "name": "Metre 30",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -24
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 33,
+   "name": "Metre 31",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -25
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 34,
+   "name": "Metre 32",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -26
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 35,
+   "name": "Metre 33",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -27
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 36,
+   "name": "Metre 34",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -28
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.004,
+     0.02
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.5,
+     0.49,
+     0.46
+    ]
+   }
+  },
+  {
+   "id": 37,
+   "name": "Metre 35",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     0,
+     0.002,
+     -29
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.004,
+     0.05
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 38,
+   "name": "Step 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.09,
+     2.15
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.18,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 39,
+   "name": "Step 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.18,
+     1.8499999999999999
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.36,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 40,
+   "name": "Step 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.27,
+     1.5499999999999998
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.54,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 41,
+   "name": "Step 4",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.36,
+     1.25
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.72,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 42,
+   "name": "Step 5",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.44999999999999996,
+     0.95
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.8999999999999999,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 43,
+   "name": "Step 6",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.54,
+     0.6499999999999999
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     1.08,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 44,
+   "name": "Deck before the gap",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.54,
+     -3.675
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     1.08,
+     8.35
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 45,
+   "name": "Deck after the gap",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.54,
+     -14.45
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     1.08,
+     8.0
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 46,
+   "name": "Ramp down",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     9,
+     0.327,
+     -20.6
+    ],
+    "rotationDeg": [
+     -14.0,
+     0,
+     0
+    ],
+    "scale": [
+     3,
+     0.2,
+     4.6
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 47,
+   "name": "Wall",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -6,
+     1.6,
+     6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     3.2,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.58,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 48,
+   "name": "Tunnel left",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -11.2,
+     1.3,
+     -8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.3,
+     2.6,
+     10
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.16,
+     0.27,
+     0.38
+    ]
+   }
+  },
+  {
+   "id": 49,
+   "name": "Tunnel right",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -8.8,
+     1.3,
+     -8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.3,
+     2.6,
+     10
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.16,
+     0.27,
+     0.38
+    ]
+   }
+  },
+  {
+   "id": 50,
+   "name": "Tunnel roof",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -10,
+     2.7,
+     -8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.7,
+     0.2,
+     10
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.16,
+     0.27,
+     0.38
+    ]
+   }
+  },
+  {
+   "id": 51,
+   "name": "Beam 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     4.5,
+     1.6,
+     -2.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.4,
+     0.3,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 52,
+   "name": "Beam post 1a",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     3.2,
+     0.875,
+     -2.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 53,
+   "name": "Beam post 1b",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     5.8,
+     0.875,
+     -2.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 54,
+   "name": "Beam 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     4.5,
+     1.6,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.4,
+     0.3,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 55,
+   "name": "Beam post 2a",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     3.2,
+     0.875,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 56,
+   "name": "Beam post 2b",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     5.8,
+     0.875,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 57,
+   "name": "Beam 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     4.5,
+     1.6,
+     -6.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.4,
+     0.3,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 58,
+   "name": "Beam post 3a",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     3.2,
+     0.875,
+     -6.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 59,
+   "name": "Beam post 3b",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     5.8,
+     0.875,
+     -6.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.2,
+     1.75,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.55,
+     0.3,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": 60,
+   "name": "Steep ground",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     17,
+     1.6,
+     -4
+    ],
+    "rotationDeg": [
+     52.0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     0.4,
+     6
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 61,
+   "name": "Tower step 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.09,
+     6.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.18,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 62,
+   "name": "Tower step 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.18,
+     5.7
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.36,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 63,
+   "name": "Tower step 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.27,
+     5.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.54,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 64,
+   "name": "Tower step 4",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.36,
+     5.1
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.72,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 65,
+   "name": "Tower step 5",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.44999999999999996,
+     4.8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     0.8999999999999999,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 66,
+   "name": "Tower step 6",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.54,
+     4.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.08,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 67,
+   "name": "Tower step 7",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.63,
+     4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.26,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 68,
+   "name": "Tower step 8",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.72,
+     3.9
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.44,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 69,
+   "name": "Tower step 9",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.8099999999999999,
+     3.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.6199999999999999,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 70,
+   "name": "Tower step 10",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.8999999999999999,
+     3.3000000000000003
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.7999999999999998,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 71,
+   "name": "Tower step 11",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     0.99,
+     3.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     1.98,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 72,
+   "name": "Tower step 12",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.08,
+     2.7
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     2.16,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 73,
+   "name": "Tower step 13",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.17,
+     2.4000000000000004
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     2.34,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 74,
+   "name": "Tower step 14",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.26,
+     2.1
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     2.52,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 75,
+   "name": "Tower step 15",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.3499999999999999,
+     1.7999999999999998
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     2.6999999999999997,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 76,
+   "name": "Tower step 16",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.44,
+     1.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     2.88,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 77,
+   "name": "Tower step 17",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.53,
+     1.2000000000000002
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     3.06,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 78,
+   "name": "Tower step 18",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.6199999999999999,
+     0.9000000000000004
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     3.2399999999999998,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 79,
+   "name": "Tower step 19",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.71,
+     0.6000000000000005
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     3.42,
+     0.3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 80,
+   "name": "Tower",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     14,
+     1.71,
+     -1.05
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2,
+     3.42,
+     3
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   }
+  },
+  {
+   "id": 81,
+   "name": "Crate 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -4.5,
+     0.25,
+     -3.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.58,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 82,
+   "name": "Crate 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -4.5,
+     0.75,
+     -3.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.58,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 83,
+   "name": "Crate 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -4.5,
+     0.25,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.58,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 84,
+   "name": "Crate 4",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -4.5,
+     0.75,
+     -4.2
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.58,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": 85,
+   "name": "Height 0.5 m",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -2.6,
+     0.25,
+     3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.12,
+     0.5,
+     0.12
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.7,
+     0.16,
+     0.1
+    ]
+   }
+  },
+  {
+   "id": 86,
+   "name": "Height 1.0 m",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -2.6,
+     0.75,
+     3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.12,
+     0.5,
+     0.12
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  },
+  {
+   "id": 87,
+   "name": "Height 1.5 m",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -2.6,
+     1.25,
+     3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.12,
+     0.5,
+     0.12
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.7,
+     0.16,
+     0.1
+    ]
+   }
+  },
+  {
+   "id": 88,
+   "name": "Height 2.0 m",
+   "brushType": "Standalone",
+   "collides": true,
+   "transform": {
+    "position": [
+     -2.6,
+     1.75,
+     3
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.12,
+     0.5,
+     0.12
+    ]
+   },
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.72,
+     0.66
+    ]
+   }
+  }
+ ],
+ "organization": [
+  {
+   "key": {
+    "kind": "Object",
+    "id": 2
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 3
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 4
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 5
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 6
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 7
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 8
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 9
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 10
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 11
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 12
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 13
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 14
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 15
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 16
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 17
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 18
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 19
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 20
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 21
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 22
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 23
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 24
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 25
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 26
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 27
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 28
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 29
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 30
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 31
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 32
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 33
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 34
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 35
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 36
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 37
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Lines on the ground"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 38
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 39
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 40
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 41
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 42
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 43
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 44
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 45
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 46
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Stairs and gap"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 47
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall and tunnel"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 48
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall and tunnel"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 49
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall and tunnel"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 50
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Wall and tunnel"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 51
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 52
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 53
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 54
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 55
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 56
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 57
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 58
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 59
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Low beams"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 60
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 61
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 62
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 63
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 64
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 65
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 66
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 67
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 68
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 69
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 70
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 71
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 72
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 73
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 74
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 75
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 76
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 77
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 78
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 79
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 80
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Steep ground and tower"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 81
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Crates"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 82
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Crates"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 83
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Crates"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 84
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Crates"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 85
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Measuring bar"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 86
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Measuring bar"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 87
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Measuring bar"
+  },
+  {
+   "key": {
+    "kind": "Object",
+    "id": 88
+   },
+   "parent": {
+    "kind": "None",
+    "id": 0
+   },
+   "group": 0,
+   "folder": "Measuring bar"
+  }
+ ],
+ "actors": [],
+ "lights": [],
+ "playerStart": [
+  0,
+  0.05,
+  6
+ ],
+ "playerActor": "builder",
+ "nextId": 1000,
+ "render": {
+  "sun": {
+   "azimuthDeg": 145.0,
+   "elevationDeg": 42.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.93,
+     0.82
+    ]
+   },
+   "sunIntensity": 2.4,
+   "skyTop": {
+    "rgb": [
+     0.2,
+     0.36,
+     0.62
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.62,
+     0.72,
+     0.82
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.2,
+     0.19,
+     0.17
+    ]
+   }
+  },
+  "ambient": 0.8,
+  "exposure": 0.62,
+  "lightingMode": "Approximate",
+  "autoBakeProbes": false,
+  "autoReflections": false,
+  "hybridLighting": false,
+  "skyAmbientFloor": 0.4,
+  "sunShadows": true,
+  "volumetricFog": false,
+  "fogDensity": 0.0
+ }
+}

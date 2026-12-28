@@ -16,6 +16,9 @@ void RegisterFields(std::vector<BoardField>& fields, const std::string& owner,
       const Port type = scalar ? Port::Number : flag ? Port::Switch : Port::Vector;
       const auto key = owner+"."+path;
       std::string label = path == "animSpeed" ? "Animation Speed (m/s)" : path == "offset" ? "Position" : path == "rotationDeg" ? "Rotation" :
+                          path == "tint" ? "Material tint" : path == "glow" ? "Glow colour" : path == "glowStrength" ? "Glow strength" :
+                          path == "materialGlow" ? "Material glow" : path == "roughness" ? "Material roughness" :
+                          path == "slideU" ? "Texture slide U" : path == "slideV" ? "Texture slide V" :
                           path == "startEnabled" ? "Enabled" : path == "startMoving" ? "Moving" : path;
       label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
       // Capsule dimensions require rebuilding a physics shape.
@@ -35,7 +38,7 @@ void RegisterFields(std::vector<BoardField>& fields, const std::string& owner,
               if (path == "fovDeg") f = std::clamp(f,1.f,175.f);
               if (path == "spotAngleDeg") f = std::clamp(f,1.f,LightSettings::maxSpotAngle);
               if (path == "spotSoftness") f = std::clamp(f,0.f,1.f);
-              if (path == "emitterRadius") f = std::clamp(f,0.f,.5f);
+              if (path == "emitterRadius") f = std::clamp(f,0.f,LightSettings::maxEmitterRadius);
               v = f;
             }
           } else {
@@ -88,8 +91,30 @@ const std::vector<BoardField>& BoardFields()
         for (int k=0;k<3;++k)
           if ((mask&(1u<<k)) && std::isfinite(v.pose.position[k])) *axes[k]=v.pose.position[k];
       }});
-    list.push_back({"CharacterMovement.groundSpeed","CharacterMovement","Ground Speed","Character Movement",Port::Number,false,
-      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<CharacterMovement>(c).groundSpeed;}});
+    // How the actor really goes over the ground. The player tells it with its movement, everybody else with the mesh.
+    const auto going=[&](auto type,const char* label) {
+      using T=typename decltype(type)::type;
+      const auto add=[&](const char* key,const char* name,Port port,auto field) {
+        list.push_back({std::string(T::kType)+"."+key,T::kType,name,label,port,false,
+          [field](Component& c,BoardValue& v,bool,unsigned){v.number=float(std::get<T>(c).*field);}});
+      };
+      add("groundSpeed","Ground Speed",Port::Number,&T::groundSpeed);
+      add("verticalSpeed","Vertical Speed",Port::Number,&T::verticalSpeed);
+      add("onGround","On the Ground",Port::Switch,&T::onGround);
+      add("falling","Falling",Port::Switch,&T::falling);
+      add("airSeconds","Seconds in the Air",Port::Number,&T::airSeconds);
+      add("landed","Just Landed",Port::Switch,&T::landed);
+    };
+    going(std::type_identity<CharacterMovement>{},"Character Movement");
+    going(std::type_identity<MeshPart>{},"Mesh");
+    list.push_back({"CharacterMovement.waterDepth","CharacterMovement","Water Depth","Character Movement",Port::Number,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<CharacterMovement>(c).waterDepth;}});
+    list.push_back({"CharacterMovement.swimming","CharacterMovement","Swimming","Character Movement",Port::Switch,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<CharacterMovement>(c).swimming;}});
+    list.push_back({"CharacterMovement.velocity","CharacterMovement","Velocity","Character Movement",Port::Vector,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.pose.position=std::get<CharacterMovement>(c).velocity;}});
+    list.push_back({"CharacterMovement.currentHealth","CharacterMovement","Health","Character Movement",Port::Number,false,
+      [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<CharacterMovement>(c).currentHealth;}});
     list.push_back({"MeshPart.markerReached","MeshPart","Animation Marker","Mesh",Port::Switch,false,
       [](Component& c,BoardValue& v,bool,unsigned){v.number=std::get<MeshPart>(c).markerReached;}});
     list.push_back({"MeshPart.restart","MeshPart","Restart Animation","Mesh",Port::Switch,true,
@@ -122,7 +147,7 @@ std::string NodeTitle(const BehaviorNode& n)
 {
   if (n.op>=Operation::Entry && !n.target.empty())
     return std::string(DescribeCard(n).label)+" "+n.target;
-  if (IsVariable(n.op)) return std::string(n.op==Operation::GetVariable ? "Get " : "Set ")+n.target;
+  if (n.op==Operation::GetVariable || n.op==Operation::SetVariable) return std::string(n.op==Operation::GetVariable ? "Get " : "Set ")+n.target;
   if (const auto* f = FieldFor(n)) return std::string(n.op == Operation::ReadField ? "Get Component " : "Set Component ")+f->label;
   if (n.op==Operation::ApplyPose) return "Set Actor Local Pose";
   if (n.op==Operation::Function) {
@@ -231,6 +256,34 @@ static const FunctionSpec functions[] = {
    [](MathArgs v) { v.result.number = v.a.number * v.b.number; }},
   {"Divide",Port::Number,Port::Number,Port::None,Port::Number,false,
    [](MathArgs v) { v.result.number = std::abs(v.b.number) > 1e-6f ? v.a.number / v.b.number : 0.f; }},
+  {"Minimum",Port::Number,Port::Number,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::min(v.a.number,v.b.number); }},
+  {"Maximum",Port::Number,Port::Number,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::max(v.a.number,v.b.number); }},
+  {"Clamp",Port::Number,Port::Number,Port::Number,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::min(std::max(v.a.number,v.b.number),std::max(v.b.number,v.c.number)); }},
+  {"Mix",Port::Number,Port::Number,Port::Number,Port::Number,false,
+   [](MathArgs v) { v.result.number = glm::mix(v.a.number,v.b.number,v.c.number); }},
+  {"Sine",Port::Number,Port::None,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::sin(glm::radians(v.a.number)); }},
+  {"Cosine",Port::Number,Port::None,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::cos(glm::radians(v.a.number)); }},
+  {"Absolute",Port::Number,Port::None,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::abs(v.a.number); }},
+  {"Remainder",Port::Number,Port::Number,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = v.b.number != 0 ? v.a.number-v.b.number*std::floor(v.a.number/v.b.number) : 0.f; }},
+  {"Round down",Port::Number,Port::None,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::floor(v.a.number); }},
+  {"Round",Port::Number,Port::None,Port::None,Port::Number,false,
+   [](MathArgs v) { v.result.number = std::round(v.a.number); }},
+  {"Greater than",Port::Number,Port::Number,Port::None,Port::Switch,false,
+   [](MathArgs v) { v.result.number = v.a.number > v.b.number; }},
+  {"Equal",Port::Number,Port::Number,Port::None,Port::Switch,false,
+   [](MathArgs v) { v.result.number = v.a.number == v.b.number; }},
+  {"And",Port::Switch,Port::Switch,Port::None,Port::Switch,false,
+   [](MathArgs v) { v.result.number = v.a.number != 0 && v.b.number != 0; }},
+  {"Or",Port::Switch,Port::Switch,Port::None,Port::Switch,false,
+   [](MathArgs v) { v.result.number = v.a.number != 0 || v.b.number != 0; }},
   {"Make vector",Port::Number,Port::Number,Port::Number,Port::Vector,false,
    [](MathArgs v) { v.result.pose.position = {v.a.number,v.b.number,v.c.number}; }},
   {"Vector X",Port::Vector,Port::None,Port::None,Port::Number,false,
@@ -410,6 +463,13 @@ std::vector<BehaviorNode> NodePalette(const ActorAsset& actor, bool contextual, 
   for (auto setting:{"Collision","Simulation"}) {
     BehaviorNode n;n.op=Operation::BodySwitch;n.binding=setting;offer(n);
   }
+  for (auto op : {Operation::PlayMove,Operation::StopMove,Operation::MoveTime,Operation::SetStateValue,Operation::SendSignal,Operation::OnMark}) {
+    BehaviorNode n;
+    n.op=op;
+    n.value=.15f;
+    if (op==Operation::PlayMove) n.first.number=1; // speed
+    offer(n);
+  }
   for (auto op : {Operation::InputAction,Operation::Branch,Operation::FindComponent,Operation::ComponentWorld,
        Operation::Attach,Operation::AttachActor,Operation::Detach,
        Operation::ParentActor,Operation::RootActor,Operation::ChildActor,Operation::ChildCount,
@@ -431,12 +491,39 @@ std::vector<BehaviorNode> NodePalette(const ActorAsset& actor, bool contextual, 
     }
     offer(n);
   }
+  for (auto op : {Operation::EnterWater,Operation::LeaveWater}) for (const char* who:{"","Player"}) {
+    if (*who && actor.kind==ActorKind::Player) continue;
+    BehaviorNode n;n.op=op;n.binding=who;offer(n);
+  }
+  for (auto op : {Operation::WaterDepth,Operation::Hit,Operation::PlayerRespawned,Operation::TeleportPlayer,Operation::LaunchPlayer,Operation::SetCheckpoint,
+       Operation::RespawnPlayer,Operation::DamagePlayer,Operation::RestartLevel,Operation::PlayerActor,Operation::ActorVelocity,
+       Operation::HasTag,Operation::CountTagged,Operation::NearestTagged,Operation::Random,Operation::Repeat}) {
+    BehaviorNode n;
+    n.op=op;
+    if (op==Operation::LaunchPlayer) n.first.pose.position={0,8,0};
+    if (op==Operation::DamagePlayer) n.first.number=10;
+    if (op==Operation::Random) n.second.number=1;
+    if (op==Operation::Repeat) n.first.number=10;
+    if (op==Operation::NearestTagged) n.value=0;
+    offer(n);
+    if (op==Operation::TeleportPlayer) { n.binding="Actor"; offer(n); }
+    if (op==Operation::SetCheckpoint) { n.binding="Position"; offer(n); }
+  }
   for (const auto& v:actor.logic.variables) {
     BehaviorNode n;
     n.componentId=v.id;
     n.target=v.name;
     n.type=v.type;
     n.binding=v.owner;
+    if (v.list) {
+      for (auto op : {Operation::ListAdd,Operation::ListGet,Operation::ListSet,Operation::ListRemove,Operation::ListClear,
+           Operation::ListCount,Operation::ListFind,Operation::ForEach,Operation::ListTagged}) {
+        if (op==Operation::ListTagged && v.type!=Port::ActorRef) continue;
+        n.op=op;
+        offer(n);
+      }
+      continue;
+    }
     n.first=v.initial;
     n.op=Operation::GetVariable;
     offer(n);

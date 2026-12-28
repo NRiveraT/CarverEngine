@@ -1,0 +1,164 @@
+{
+ "background": "Empty",
+ "chambers": [],
+ "exterior": {
+  "baseHeight": 0.0,
+  "meshRadius": 25.0,
+  "noiseAmp": 1.5,
+  "noiseFreq": 0.029999999329447746,
+  "rockThickness": 6.0,
+  "slopeDeg": 40.0,
+  "useBaseHeight": false
+ },
+ "nextId": 2,
+ "orderedShapes": true,
+ "params": {
+  "blend": 0.5,
+  "domeClearance": 0.5,
+  "floorFillet": 0.4000000059604645,
+  "floorNoise": 0.10000000149011612,
+  "materialTransition": 0.75,
+  "mesher": "SurfaceNets",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.11999999731779099,
+  "noiseOctaves": 3,
+  "seed": 1234,
+  "simplify": true,
+  "simplifyError": 0.5,
+  "simplifyRegularize": "Full",
+  "voxelSize": 0.5
+ },
+ "passages": [],
+ "sculpt": {
+  "blocks": [],
+  "enabled": true,
+  "grids": [],
+  "spacing": 0.0
+ },
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.5,
+   "closedPath": true,
+   "cut": {
+    "inherit": true,
+    "material": "",
+    "scope": "Everything",
+    "target": 0
+   },
+   "floorCut": true,
+   "id": 1,
+   "layer": {
+    "enabled": true,
+    "locked": false,
+    "strength": 1.0,
+    "support": 0,
+    "visible": true
+   },
+   "mode": "Carve",
+   "name": "Small mountain 1",
+   "order": 1,
+   "pathPoints": [
+    [
+     -80.0,
+     0.0,
+     -80.0
+    ],
+    [
+     80.0,
+     0.0,
+     -80.0
+    ],
+    [
+     80.0,
+     0.0,
+     80.0
+    ],
+    [
+     -80.0,
+     0.0,
+     80.0
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "sculpt": {
+    "blocks": [],
+    "enabled": true,
+    "grids": [],
+    "spacing": 0.0
+   },
+   "terrain": {
+    "depth": 6.0,
+    "domainLocked": false,
+    "domainOrigin": [
+     0.0,
+     0.0
+    ],
+    "domainRotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "domainScale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "join": 0.0,
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0.0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "refine": false,
+    "relative": false,
+    "relief": {
+     "azimuth": 0.0,
+     "enabled": true,
+     "erosion": 0.4000000059604645,
+     "fracture": 0.6499999761581421,
+     "height": 42.900001525878906,
+     "land": "levels/MountainSmall.land",
+     "plan": "# One small mountain. x runs right, y runs down, then the height. All in metres.\nsize 160\npoints 512\nseed 5\nedge 6\n\nrain .6\ncrumble 1\nsettle 1\npatchy 1.8\nlayers .7\nlayerheight 5\ntilt .35\n\n# the main crest, its highest point is 41 m\ncrest 30 66 14  48 60 25  70 58 41  92 62 33  112 58 37  130 66 18\ncrest 70 58 41  66 78 24  72 98 9\ncrest 112 58 37  116 80 20  112 96 8\ncrest 70 58 41  76 38 22  72 26 9\n\nriver 156 116 .6  128 112 1.5  92 116 2.6  50 114 4\nflat 92 122 .5 5\n# a footpath from the valley to the summit\nroad 1.8  92 122 .5  84 114 1.2  68 102 7.86  58 94 6.28  56 78 12.8  48 66 18.9  46 68 20.1  40 66 21.7\nroad 1.8  40 66 21.7  50 60 26.8  52 62 27.1  60 60 30.9  68 64 34.9  66 58 38  64 56 37.8  70 58 40.2  76 56 42.9\n",
+     "ridge": 0.6499999761581421,
+     "scale": 6.0,
+     "scree": "Mountain scree",
+     "seed": 17,
+     "strata": 0.800000011920929,
+     "turf": "Mountain grass"
+    },
+    "skirt": 0.0,
+    "slopeLimit": 0.0,
+    "solidPath": false
+   }
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4
+}

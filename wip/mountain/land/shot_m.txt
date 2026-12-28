@@ -1,0 +1,10 @@
+m_above exit 0
+C:/carver-scratch/wt/work/mountain/land/out/m_above.png
+Carver build: 1731.0 ms (sdf 21052.0, extract 8768.4, simplify 14188.9 ms CPU), upload 241.8 ms, 865/789 chunks, 1622628 -> 1013350 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.45 ms over 30 frames (no vsync); last frame: 454 draws, 1013362 triangles, 36 culled
+Draws 454, triangles 1013362, clusters 4096, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 429 sent, 396 in view, 309 drawn. Clusters 3857, 3264, 2175. Triangles 1013362, 973825, 729619
+Process memory 754 MiB, peak 759 MiB, streamed textures 0 at 2048 px, 0 MiB
+Plants: 0 drawn of 0 asked about in view, 0 planned, 0 triangles. On
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

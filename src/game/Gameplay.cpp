@@ -9,6 +9,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cctype>
 #include <glm/gtc/quaternion.hpp>
@@ -41,11 +42,16 @@ bool EventFires(const LogicEventNode& event, RuleState& state, float dt, const A
     return !event.action.name.empty() && context.pressed && context.pressed(actor, event.action.name);
   case LogicEventType::PlayerEnter:
   case LogicEventType::PlayerLeave: {
-    const bool inside = context.hasPlayer && glm::distance(context.playerPosition, position) <= std::max(event.radius, 0.0f);
+    // To the nearest point between feet and head: a lamp above the player is near too.
+    const glm::vec3 feet = context.playerPosition;
+    const glm::vec3 nearest(feet.x, glm::clamp(position.y, feet.y, feet.y + std::max(context.height, 0.0f)), feet.z);
+    const bool inside = context.hasPlayer && glm::distance(nearest, position) <= std::max(event.radius, 0.0f);
     const bool fire = event.type == LogicEventType::PlayerEnter ? inside && !state.inside : !inside && state.inside;
     state.inside = inside;
     return fire;
   }
+  case LogicEventType::PlayerRespawned: return context.respawned;
+  case LogicEventType::Hit: break;  // HitFires
   }
   return false;
 }
@@ -141,7 +147,7 @@ bool UsesBodyRoot(const std::vector<Component>& parts,int index)
 {
   if (index<0 || index>=int(parts.size())) return false;
   for (auto& p:parts) if (auto* cam=std::get_if<PlayerCamera>(&p);cam && cam->viewAnchor) {
-    if (!cam->parentId) return false;
+    if (!cam->parentId && !(cam->armLength>0)) return false;
     int depth=0;
     for (int i=index;i>=0 && depth++<65;i=ParentIndex(parts,i))
       if (&parts[i]==&p) return false;
@@ -233,7 +239,9 @@ void AppendActorDraws(const ActorAsset& asset, const glm::mat4& root, uint32_t i
     auto model=(bodyPart?(body?ToMatrix(*body):glm::mat4(1)):root)*PartTransform(asset.components,index);
     out.push_back({instance,part->shape,model,glm::clamp(part->albedo.rgb,0.f,1.f),part->material,part->model,mobility,castShadows && part->castShadows,part->pose,
                    affectsGI && part->affectsGI,visibleInReflectionProbes && part->visibleInReflectionProbes});
+    out.back().look={part->tint.rgb,part->glow.rgb*part->glowStrength,part->materialGlow,part->roughness,{part->slideU,part->slideV}};
     out.back().mobility=PartMobility(asset.components,int(&c-asset.components.data()),mobility);
+    out.back().onBody=bodyPart;
   }
 }
 
@@ -265,7 +273,7 @@ Light AttachedLight(const LightComponent& part, const Transform& root)
 void AppendActorLights(const ActorAsset& asset, const Transform& root,
                        const std::vector<bool>* enabled, std::vector<Light>& out,const Transform* body)
 {
-  for (size_t i = 0; i < asset.components.size() && out.size() < 256; ++i) {
+  for (size_t i = 0; i < asset.components.size(); ++i) {
     const auto* light = std::get_if<LightComponent>(&asset.components[i]);
     if (light && (enabled && i < enabled->size() ? (*enabled)[i] : light->startEnabled))
       out.push_back(NestedLight(asset.components,int(i),body && UsesBodyRoot(asset.components,int(i))?*body:root));
@@ -331,6 +339,12 @@ CardSpec DescribeCard(const BehaviorNode& node)
     case Operation::ActorPosition: return {"Actor position",P::ActorRef,P::Vector};
     case Operation::Interact: return {"Interact pressed",P::None,P::Exec};
     case Operation::InteractEnd: return {"Interact released",P::None,P::Exec};
+    case Operation::PlayMove: return {"Play Move",P::Number,P::None};
+    case Operation::StopMove: return {"Stop Move",P::None,P::None};
+    case Operation::MoveTime: return {"Set Move Time",P::Number,P::None};
+    case Operation::SetStateValue: return {"Set State Value",node.type,P::None};
+    case Operation::SendSignal: return {"Send Signal",P::None,P::None};
+    case Operation::OnMark: return {"On Mark",P::None,P::Exec};
     case Operation::BeginPlay: return {"Begin Play",P::None,P::Exec};
     case Operation::Tick: return {"Tick",P::None,P::Exec};
     case Operation::EndPlay: return {"End Play",P::None,P::Exec};
@@ -344,6 +358,34 @@ CardSpec DescribeCard(const BehaviorNode& node)
     case Operation::Input: return {"Input",P::None,node.type};
     case Operation::Output: return {"Output",node.type,P::None};
     case Operation::Print: return {"Log message",P::None,P::None};
+    case Operation::TeleportPlayer:
+      return node.binding=="Actor" ? CardSpec{"Teleport Player to Actor",P::ActorRef,P::None} : CardSpec{"Teleport Player",P::Vector,P::None};
+    case Operation::LaunchPlayer: return {"Launch Player",P::Vector,P::None};
+    case Operation::SetCheckpoint: return {"Set Checkpoint",node.binding=="Position"?P::Vector:P::None,P::None};
+    case Operation::RespawnPlayer: return {"Respawn Player",P::None,P::None};
+    case Operation::DamagePlayer: return {"Damage Player",P::Number,P::None};
+    case Operation::RestartLevel: return {"Restart Level",P::None,P::None};
+    case Operation::PlayerRespawned: return {"Player Respawned",P::None,P::Exec};
+    case Operation::EnterWater: return {node.binding=="Player"?"Player Enters Water":"Enters Water",P::None,P::Exec};
+    case Operation::LeaveWater: return {node.binding=="Player"?"Player Leaves Water":"Leaves Water",P::None,P::Exec};
+    case Operation::WaterDepth: return {"Water Depth",P::Vector,P::Number};
+    case Operation::PlayerActor: return {"Player Actor",P::None,P::ActorRef};
+    case Operation::ActorVelocity: return {"Get Velocity",P::ActorRef,P::Vector};
+    case Operation::Hit: return {"Hit",P::None,P::ActorRef};
+    case Operation::HasTag: return {"Has Tag",P::ActorRef,P::Switch};
+    case Operation::CountTagged: return {"Count Actors with Tag",P::None,P::Number};
+    case Operation::NearestTagged: return {"Nearest Actor with Tag",P::None,P::ActorRef};
+    case Operation::Random: return {"Random",P::Number,P::Number};
+    case Operation::Repeat: return {"Repeat",P::Number,P::Number};
+    case Operation::ForEach: return {"For Each in",P::None,node.type};
+    case Operation::ListAdd: return {"Add to",node.type,P::None};
+    case Operation::ListGet: return {"Get Item of",P::Number,node.type};
+    case Operation::ListSet: return {"Replace Item of",node.type,P::None};
+    case Operation::ListRemove: return {"Remove Item of",P::Number,P::None};
+    case Operation::ListClear: return {"Clear",P::None,P::None};
+    case Operation::ListCount: return {"Count of",P::None,P::Number};
+    case Operation::ListFind: return {"Find in",node.type,P::Number};
+    case Operation::ListTagged: return {"Fill with Tagged Actors",P::None,P::None};
     case Operation::Nearby: return {"Player nearby",P::None,P::Switch};
     case Operation::Timeline: return {"Ping pong",P::Switch,P::Number};
     case Operation::Smooth: return {"Smooth step",P::Number,P::Number};
@@ -360,7 +402,7 @@ CardSpec DescribeCard(const BehaviorNode& node)
 
 bool IsEvent(Operation op)
 {
-  return op==Operation::InputAction || op==Operation::Entry || op==Operation::Listen || VolumeEvent(op) || op == Operation::BeginPlay || op == Operation::Tick || op == Operation::EndPlay;
+  return op==Operation::OnMark || op==Operation::EnterWater || op==Operation::LeaveWater || op==Operation::Hit || op==Operation::PlayerRespawned || op==Operation::InputAction || op==Operation::Entry || op==Operation::Listen || VolumeEvent(op) || op == Operation::BeginPlay || op == Operation::Tick || op == Operation::EndPlay;
 }
 
 bool CanAddOperation(const ActorAsset& actor, Operation op)
@@ -375,10 +417,23 @@ bool CanAddOperation(const ActorAsset& actor, Operation op)
 bool HasExecution(const BehaviorNode& node)
 {
   if (const auto* fn = FunctionFor(node)) return fn->output == Port::None;
+  if (node.op>=Operation::TeleportPlayer && node.op<=Operation::RestartLevel) return true;
+  if (IsLoop(node.op) || node.op==Operation::ListAdd || node.op==Operation::ListSet || node.op==Operation::ListRemove ||
+      node.op==Operation::ListClear || node.op==Operation::ListTagged) return true;
+  if (node.op>=Operation::PlayMove && node.op<=Operation::SendSignal) return true;
   return node.op==Operation::Branch || (node.op>=Operation::Attach && node.op<=Operation::AttachActor) || node.op==Operation::SetRelative || (node.op>=Operation::AddImpulse && node.op<=Operation::Release) ||
     node.op==Operation::Call || node.op==Operation::Return || node.op==Operation::Emit ||
     node.op==Operation::InlineFragment || node.op==Operation::SpawnActor || node.op==Operation::DestroyActor || node.op == Operation::SetVariable || node.op == Operation::FilterActor || node.op == Operation::Tween || node.op == Operation::WriteField || node.op == Operation::Intensity || node.op == Operation::ApplyPose ||
          node.op == Operation::Print || node.op == Operation::Timeline || node.op == Operation::Output;
+}
+
+int ExecOutputs(const BehaviorNode& node)
+{
+  if (node.op==Operation::Tween) return 7;
+  if (node.op==Operation::InputAction) return 3;
+  if (node.op==Operation::PlayMove) return 2+int(std::min<size_t>(node.marks.size(),30));
+  if (node.op==Operation::Branch || IsLoop(node.op)) return 2;
+  return IsEvent(node.op) || HasExecution(node) ? 1 : 0;
 }
 
 Port InputPort(const BehaviorNode& node, int pin)
@@ -401,6 +456,8 @@ Port InputPort(const BehaviorNode& node, int pin)
   if (pin==1 && (node.op==Operation::Attach || node.op==Operation::AttachActor) &&
       (node.binding=="Offset" || (node.op==Operation::Attach && node.binding.empty()))) return Port::Pose;
   if (pin==1 && node.op==Operation::LineTrace) return Port::Vector;
+  if (pin==3 && node.op==Operation::LineTrace) return Port::Number;  // the radius
+  if (pin==1 && (node.op==Operation::Random || node.op==Operation::ListSet)) return Port::Number;
   if (pin == 0) return DescribeCard(node).input;
   if (pin==1 && node.op>=Operation::TraceActor && node.op<=Operation::TraceNormal) return Port::Vector;
   if (pin==1 && (node.op==Operation::Call || node.op==Operation::Emit)) return Port::ActorRef;
@@ -435,19 +492,33 @@ static int VariableSlot(const ActorAsset& asset,const BehaviorNode& node)
 {
   if (!IsVariable(node.op) || !node.componentId) return -1;
   const auto& vars=asset.logic.variables;
-  for (int j=0;j<int(vars.size()) && j<int(LogicBoard::maxVariables);++j)
-    if (vars[j].id==node.componentId && vars[j].type==node.type && vars[j].owner==node.binding) return j;
+  for (int j=0;j<int(vars.size());++j)
+    if (vars[j].id==node.componentId && vars[j].list==IsListNode(node.op) && vars[j].type==node.type && vars[j].owner==node.binding) return j;
   return -1;
 }
 
 #include "ActorBindings.inl"
 
+int LastSignal(const BehaviorNode& node)
+{
+  return std::max(0,ExecOutputs(node)-1);
+}
+
+std::string SignalName(const BehaviorNode& node,int signal)
+{
+  if (signal<0 || signal>LastSignal(node)) return {};
+  if (node.op==Operation::PlayMove) return signal==0?"Started":signal==1?"Finished":node.marks[signal-2].name;
+  if (node.op==Operation::InputAction) return signal==0?"Pressed":signal==1?"Held":"Released";
+  if (node.op==Operation::Branch) return signal?"False":"True";
+  if (IsLoop(node.op)) return signal?"Done":"Each";
+  return "Exec";
+}
+
 std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::vector<int>* order)
 {
   if (order) order->clear();
-  if (graph.nodes.size() > Behavior::limit || graph.wires.size() > Behavior::limit*4) return "Graph limit exceeded";
   const int count = int(graph.nodes.size());
-  int sources[Behavior::limit][BehaviorNode::pinCount]{};
+  std::vector<std::array<int,BehaviorNode::pinCount>> sources(count);  // node + 1, 0: nothing connected
   for (const auto& w : graph.wires) {
     if (w.from < 0 || w.from >= count || w.to < 0 || w.to >= count || w.pin < 0 || w.pin >= BehaviorNode::pinCount)
       return std::to_string(w.to>=0 && w.to<count ? w.to+1 : 0)+" input "+std::to_string(w.pin)+" - Invalid wire endpoint";
@@ -456,8 +527,7 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
     if (graph.nodes[w.to].split(w.pin) && (pin == Port::Pose || pin == Port::Vector))
       return location+"Merge split channels before connecting the whole input";
     const auto& source = graph.nodes[w.from];
-    int lastSignal=source.op==Operation::Tween?6:source.op==Operation::InputAction?2:source.op==Operation::Branch?1:0;
-    if (w.signal<0 || w.signal>6 || (pin==Port::Exec && w.signal>lastSignal))
+    if (w.signal<0 || (pin==Port::Exec ? w.signal>=std::max(1,ExecOutputs(source)) : w.signal>6))
       return location+"Invalid execution output";
     if (pin == Port::None || (pin == Port::Exec ? !(IsEvent(source.op) || HasExecution(source))
                                                 : OutputPort(source,w.signal) != pin)) return location+"Incompatible wire";
@@ -474,7 +544,8 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
     sources[w.to][w.pin] = w.from+1;
   }
   std::vector<int> sorted;
-  bool done[Behavior::limit+1]{true};
+  std::vector<char> done(size_t(count)+1);
+  done[0]=true;
   for (int i=0; i<count; ++i) {
     const auto& node = graph.nodes[i];
     const auto prefix = std::to_string(i+1)+" "+NodeTitle(node)+" - ";
@@ -549,6 +620,8 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
       }
       if (matches!=1) return prefix+"missing or ambiguous function "+node.target;
     }
+    if ((node.op==Operation::PlayMove || node.op==Operation::MoveTime) && node.target.empty()) return prefix+"choose a move";
+    if ((node.op==Operation::SetStateValue || node.op==Operation::SendSignal) && node.target.empty()) return prefix+"choose a value of the states";
     if (node.op==Operation::SpawnActor && node.targetAsset.empty()) return prefix+"choose an actor class";
     if (node.op==Operation::FindActor && node.findName.empty()) return prefix+"enter an instance name";
     if ((node.op==Operation::DestroyActor || node.op==Operation::ActorValid) && !sources[i][0])
@@ -561,8 +634,17 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
         if (!cached && sources[i][2]!=sources[i][0]) return prefix+"connect Exec and Actor from the same event or filter";
         if (node.binding=="Instance" && !node.instanceId && !node.slotId) return prefix+"choose a placed actor";
         if (node.binding=="Class" && node.targetAsset.empty()) return prefix+"choose an actor class";
+        if (node.binding=="Tag" && node.target.empty()) return prefix+"enter a tag";
       }
     }
+    if ((node.op==Operation::HasTag || node.op==Operation::CountTagged || node.op==Operation::NearestTagged) && node.target.empty())
+      return prefix+"enter a tag";
+    if (node.op==Operation::ListTagged && (node.findName.empty() || node.type!=Port::ActorRef))
+      return prefix+(node.findName.empty() ? "enter a tag" : "choose a list of actors");
+    if ((node.op==Operation::HasTag || (node.op==Operation::TeleportPlayer && node.binding=="Actor")) && !sources[i][0])
+      return prefix+"connect an actor reference";
+    if ((node.op==Operation::ListAdd || node.op==Operation::ListSet || node.op==Operation::ListFind) &&
+        (node.type==Port::ActorRef || node.type==Port::ComponentRef) && !sources[i][0]) return prefix+"connect a reference";
     if (VolumeEvent(node.op) && !node.slotId) {
       if (!node.componentId) return prefix+"choose a trigger box";
       if (!node.instanceId) {
@@ -611,7 +693,7 @@ std::string CheckBehavior(const Behavior& graph, const ActorAsset& asset, std::v
   while (int(sorted.size()) < count) {
     auto before = sorted.size();
     for (int i=0; i<count; ++i)
-      if (!done[i+1] && std::all_of(sources[i],sources[i]+BehaviorNode::pinCount,[&](int src){ return done[src]; })) {
+      if (!done[i+1] && std::all_of(sources[i].begin(),sources[i].end(),[&](int src){ return done[src]; })) {
         done[i+1] = true;
         sorted.push_back(i);
       }
@@ -688,12 +770,74 @@ static unsigned EventBit(Operation op)
   if (OverlapEvent(op)) return 8u;
   if (VolumeEvent(op)) return 32u;
   if (op==Operation::Tween) return 16u;
+  if (op==Operation::Hit) return 256u;
+  if (op==Operation::PlayerRespawned) return 512u;
+  if (op==Operation::PlayMove) return 1024u;
+  if (op==Operation::OnMark) return 2048u;
+  if (op==Operation::EnterWater || op==Operation::LeaveWater) return 4096u;
   return op == Operation::BeginPlay ? 1u : op == Operation::Tick ? 2u : op == Operation::EndPlay ? 4u : 0u;
 }
 
 #include "Tween.inl"
 #include "Interaction.inl"
 #include "PlayLinks.inl"
+
+// The moving body a node speaks to: the chosen one, or the first that has states or a move.
+static MeshPart* MovingBody(ActorAsset& asset,const BehaviorNode& n)
+{
+  MeshPart* first=nullptr;
+  for (auto& c:asset.components) if (auto* m=std::get_if<MeshPart>(&c)) {
+    if (n.componentId) {if (m->componentId==n.componentId) return m;}
+    else if (!m->pose.board.empty() || !m->pose.clip.empty()) return m;
+    else if (!first && !m->model.empty()) first=m;
+  }
+  return first;
+}
+
+bool ActorState::HasTag(const std::string& tag) const
+{
+  auto in=[&](const std::vector<std::string>& list){return std::find(list.begin(),list.end(),tag)!=list.end();};
+  return in(tags) || in(asset.tags) || (asset.kind==ActorKind::Player && tag=="Player");
+}
+
+// PCG, O'Neill 2014 (pcg-random.org, Apache-2.0 / MIT), as a hash of a counter.
+static float NextRandom(uint32_t& state)
+{
+  state=state*747796405u+2891336453u;
+  uint32_t word=((state>>((state>>28u)+4u))^state)*277803737u;
+  word=(word>>22u)^word;
+  return float(word>>8)/16777216.f;
+}
+
+static int SlotOf(const ActorState& actor,const LogicContext& context)
+{
+  if (actor.asset.kind==ActorKind::Player) return -1;
+  if (context.actors && !context.actors->empty() && &actor>=context.actors->data() && &actor<context.actors->data()+context.actors->size())
+    return int(&actor-context.actors->data());
+  return -2;
+}
+
+static bool SameItem(Port type,const BoardValue& a,const BoardValue& b)
+{
+  if (type==Port::ActorRef) return a.actorIndex==b.actorIndex;
+  if (type==Port::ComponentRef) return a.actorIndex==b.actorIndex && a.component==b.component;
+  if (type==Port::Vector) return a.pose.position==b.pose.position;
+  if (type==Port::Pose) return a.pose.position==b.pose.position && a.pose.rotationDeg==b.pose.rotationDeg && a.pose.scale==b.pose.scale;
+  return a.number==b.number;
+}
+
+static float YawOf(const Transform& pose)
+{
+  const auto ahead=-RotationMatrix(pose.rotationDeg)[2];
+  return glm::length(glm::vec2(ahead.x,ahead.z))>1e-3f ? glm::degrees(std::atan2(-ahead.x,-ahead.z)) : 0.f;
+}
+
+// Along the axes of the actor. The player's own board: where the player looks, level with the ground.
+static glm::vec3 LaunchVelocity(const ActorState& actor,const LogicContext& context,glm::vec3 local)
+{
+  if (actor.asset.kind==ActorKind::Player) return RotationMatrix({0,context.playerBody.rotationDeg.y,0})*local;
+  return RotationMatrix(actor.Pose().rotationDeg)*local;
+}
 
 static void RunBehaviors(ActorState& actor, Operation event, float dt, const LogicContext& context,
                          std::vector<std::string>& log, int board=-1,int source=-1,int signal=0,
@@ -707,16 +851,20 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
     if (graph.inlineOnly && event!=Operation::Entry) continue;
     const auto dispatch = EventBit(event);
     if (!(run.subscriptions & dispatch)) continue;
-    if (actor.executing[b]) continue;
+    if (run.executing) continue;
     struct Scope {
-      ActorState& actor;
-      size_t index;
-      ~Scope(){actor.executing.reset(index);}
-    } scope{actor,b};
-    actor.executing.set(b);
-    bool fired[Behavior::limit]{};
-    unsigned signals[Behavior::limit]{};
-    for (int i : run.order) {
+      bool& executing;
+      ~Scope(){executing=false;}
+    } scope{run.executing};
+    run.executing=true;
+    auto& fired=run.fired;
+    auto& signals=run.signals;
+    fired.assign(graph.nodes.size(),0);
+    signals.assign(graph.nodes.size(),0);
+    bool returned=false;
+    // Every node once, in order. A loop calls this again for its own nodes.
+    auto visit=[&](auto& self,const std::vector<int>& nodes)->void { for (int i : nodes) {
+      if (returned) return;
       if (!(run.inputs[i].events & dispatch)) continue;
       const auto& n = graph.nodes[i];
       auto& out = run.values[i];
@@ -739,6 +887,20 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         if (out.valid) out.actorIndex=signal-1;
         continue;
       }
+      if (n.op==Operation::Hit) {
+        if (!(fired[i]=dispatch==256 && i==source)) continue;
+        const auto& touch=actor.hits[signal];
+        out={};
+        out.actorIndex=std::max(touch.other,-1);
+        out.valid=touch.other!=ActorHit::world;
+        for (auto& hit:run.hits) if (hit.node==i) {
+          hit.distance.valid=hit.point.valid=hit.normal.valid=true;
+          hit.distance.number=touch.speed;
+          hit.point.pose.position=touch.point;
+          hit.normal.pose.position=touch.normal;
+        }
+        continue;
+      }
       if (VolumeEvent(n.op)) {
         fired[i]=dispatch==32 && TriggerEvent(actor,n,pins,context);
         continue;
@@ -751,12 +913,15 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         fired[i]=signals[i]!=0;
         continue;
       }
+      if (n.op==Operation::OnMark) { fired[i]=event==n.op && i==source; continue; }
+      if (n.op==Operation::EnterWater || n.op==Operation::LeaveWater) { fired[i]=n.op==event && (n.binding=="Player")==(signal==1); continue; }
       if (IsEvent(n.op)) { fired[i] = n.op == event; continue; }
+      if (n.op==Operation::PlayMove) signals[i]=event==n.op && i==source?1u<<signal:0u;
       auto pulse=[&](int index) {
         if (index<0) return false;
         const auto& wire=graph.wires[index];
         auto op=graph.nodes[wire.from].op;
-        if (op==Operation::InputAction || op==Operation::Branch)
+        if (op==Operation::InputAction || op==Operation::Branch || op==Operation::PlayMove || IsLoop(op))
           return (signals[wire.from] & (1u<<wire.signal))!=0;
         return fired[wire.from] && (op!=Operation::Tween || wire.signal==signal);
       };
@@ -772,9 +937,15 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
       }
       bool blockedChannel = false;
       unsigned channelMask = 511u;
-      auto valueAt=[&](int from) -> const BoardValue& {
+      auto valueAt=[&](int from) -> BoardValue {
         if (graph.nodes[from].op==Operation::GetVariable)
           return actor.variables[run.inputs[from].variable];
+        if (graph.nodes[from].op==Operation::ListCount) {
+          BoardValue count;
+          count.valid=true;
+          count.number=float(actor.lists[run.inputs[from].variable].size());
+          return count;
+        }
         return run.values[from];
       };
       auto wireValue = [&](const Wire& link) -> BoardValue {
@@ -784,6 +955,16 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           if (link.signal==2) result.pose.position=result.pose.rotationDeg;
           if (link.signal==3) result.pose.position=RotationMatrix(result.pose.rotationDeg)*glm::vec3(0,0,-1);
           return result;
+        }
+        if (src.op==Operation::ForEach && link.signal) {
+          BoardValue index;
+          index.valid=true;
+          index.number=run.time[link.from];
+          return index;
+        }
+        if (src.op==Operation::Hit && link.signal) {
+          for (auto& hit:run.hits) if (hit.node==link.from) return link.signal==1?hit.distance:link.signal==2?hit.point:hit.normal;
+          return {};
         }
         if (src.op==Operation::LineTrace && link.signal) {
           for (auto& hit:run.hits) if (hit.node==link.from) {
@@ -877,6 +1058,25 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
       }
       switch (n.op) {
         case Operation::Branch: signals[i]=a.number!=0?1:2;break;
+        case Operation::PlayMove:
+          if (auto* body=MovingBody(actor.asset,n)) {
+            pins.ticket=body->run.Play(n.target,n.binding,std::max(0.f,n.value),a.number,n.repeats<0,n.marks);
+            signals[i]|=1u;
+          } else AppendLog(log,actor.name+": no body for the move "+n.target);
+          break;
+        case Operation::StopMove:
+          if (auto* body=MovingBody(actor.asset,n)) body->run.Stop(n.binding,std::max(0.f,n.value));
+          break;
+        case Operation::MoveTime:
+          if (auto* body=MovingBody(actor.asset,n)) body->run.Hold(n.target,n.binding,glm::clamp(a.number,0.f,1.f));
+          break;
+        case Operation::SetStateValue:
+          if (auto* body=MovingBody(actor.asset,n)) body->run.Set(n.target,a.number);
+          break;
+        case Operation::SendSignal:
+          if (auto* body=MovingBody(actor.asset,n)) body->run.Send(n.target);
+          break;
+        case Operation::OnMark: break;
         case Operation::FindComponent: {
           auto* owner=ResolveActor(context,a.actorIndex);
           out={};out.actorIndex=a.actorIndex;
@@ -920,7 +1120,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
             if (slot>=0) result=world->ParentSlot(world->Actors()[slot]);
           } else if (n.op==Operation::RootActor) result=world->RootSlot(slot);
           else {
-            int index=(second.number>=0 && second.number<ActorWorld::kMaxActors)?int(second.number):-1;
+            int index=(second.number>=0 && second.number<1e6f)?int(second.number):-1;
             result=world->ChildSlot(slot,index,count);
           }
           out.actorIndex=result;
@@ -970,8 +1170,9 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
         case Operation::TraceActor:
         case Operation::TraceNormal:
         case Operation::TracePoint: {
-          int mask=n.binding=="World"?1:n.binding=="Actors"?2:n.binding=="Triggers"?4:3;
-          auto hit=TraceScene(context,a.pose.position,second.pose.position,mask,&actor);
+          int mask=n.binding=="World"?1:n.binding=="Actors"?2:n.binding=="Triggers"?4:n.binding=="Player"?8:n.binding=="Everything"?11:3;
+          auto hit=TraceScene(context,a.pose.position,second.pose.position,mask,&actor,
+                              n.op==Operation::LineTrace?std::max(0.f,third.number):0.f);
           if (n.op==Operation::LineTrace) for (auto& h:run.hits) if (h.node==i) {
             h.success.valid=true;h.success.number=hit.hit;
             h.point.valid=h.normal.valid=h.distance.valid=hit.hit;
@@ -979,7 +1180,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
             h.component.valid=hit.hit && hit.component>=0;
             h.component.actorIndex=hit.actor;h.component.component=hit.component;
           }
-          out.valid=hit.hit && ((n.op!=Operation::TraceActor && n.op!=Operation::LineTrace) || hit.actor>=0);
+          out.valid=hit.hit && ((n.op!=Operation::TraceActor && n.op!=Operation::LineTrace) || hit.actor>=0 || hit.Player());
           out.actorIndex=hit.actor;
           out.pose.position=n.op==Operation::TraceNormal?hit.normal:hit.point;
           break;
@@ -1020,7 +1221,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           break;
         }
         case Operation::Return:
-          if (reply) {*reply=a;return;}
+          if (reply) {*reply=a;returned=true;return;}
           break;
         case Operation::Call:
         case Operation::InlineFragment:
@@ -1041,7 +1242,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
               message.arguments.push_back({field.name,field.type,param});
             }
             if (!fired[i]) break;
-            if (receiver->inbox.size()<64) receiver->inbox.push_back(std::move(message));
+            if (receiver->inbox.size()<ActorState::kInbox) receiver->inbox.push_back(std::move(message));
             else {fired[i]=false;AppendLog(log,"Event queue full");}
             break;
           }
@@ -1054,9 +1255,18 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
               match=match==-1?j:-2;
           }
           static thread_local int nesting=0;
-          if (match<0 || nesting>=8 || receiver->executing[match] || receiver->invocations>=64 ||
-              (&actor==receiver && int(b)==match)) {
-            AppendLog(log,"Missing, ambiguous or recursive call: "+n.target);
+          if (receiver->invocations>=LogicBoard::maxCalls) {
+            if (receiver->invocations==LogicBoard::maxCalls) {
+              ++receiver->invocations;  // one past the limit: already reported
+              AppendLog(log,receiver->name+": stopped after "+std::to_string(LogicBoard::maxCalls)+
+                            " function calls in one step, at "+n.target);
+            }
+            out.valid=fired[i]=false;break;
+          }
+          const bool itself=match>=0 && (receiver->behaviors[match].executing || (&actor==receiver && int(b)==match));
+          if (match<0 || nesting>=64 || itself) {
+            AppendLog(log,receiver->name+": "+(match==-1 ? "no function is called " : match==-2 ? "several functions are called " :
+                      itself ? "a function cannot call itself: " : "calls inside calls are 64 deep at ")+n.target);
             out.valid=fired[i]=false;break;
           }
           auto& callee=receiver->behaviors[match];
@@ -1066,7 +1276,9 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
             for (auto id:receiver->asset.logic.behaviors[match].privateVariables)
               for (size_t v=0;v<receiver->variables.size();++v) {
                 auto& init=receiver->asset.logic.variables[v];
-                if (init.id==id) receiver->variables[v]={init.initial.pose,init.initial.number,
+                if (init.id!=id) continue;
+                receiver->lists[v].clear();
+                receiver->variables[v]={init.initial.pose,init.initial.number,
                   init.type!=Port::ActorRef && init.type!=Port::ComponentRef};
               }
           }
@@ -1093,7 +1305,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           auto* asset=context.classes?FindActorAsset(*context.classes,n.targetAsset):nullptr;
           out.actorIndex=asset && context.world?context.world->QueueSpawn(*asset,a.pose,context):-1;
           fired[i]=out.valid=out.actorIndex>=0;
-          if (!out.valid) AppendLog(log,"Spawn rejected: "+n.targetAsset);
+          if (!asset) AppendLog(log,actor.name+" cannot spawn "+(n.targetAsset.empty() ? "anything: no actor is chosen" : n.targetAsset+": there is no such actor"));
           break;
         }
         case Operation::DestroyActor:
@@ -1120,6 +1332,132 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
             MatchActor(n,a.actorIndex+1,context);
           if (!pass)
             fired[i]=out.valid=false;
+          break;
+        }
+        case Operation::TeleportPlayer:
+        case Operation::LaunchPlayer:
+        case Operation::SetCheckpoint:
+        case Operation::RespawnPlayer:
+        case Operation::DamagePlayer:
+        case Operation::RestartLevel: {
+          auto* orders=context.orders;
+          if (!orders) {fired[i]=false;break;}
+          const Transform self=actor.asset.kind==ActorKind::Player ? context.playerBody : actor.Pose();
+          if (n.op==Operation::RespawnPlayer) orders->respawn=true;
+          else if (n.op==Operation::RestartLevel) orders->restart=true;
+          else if (n.op==Operation::DamagePlayer) orders->damage+=std::isfinite(input) ? input : 0.f;
+          else if (n.op==Operation::LaunchPlayer)
+            orders->launch=n.binding=="World" ? a.pose.position : LaunchVelocity(actor,context,a.pose.position);
+          else if (n.op==Operation::SetCheckpoint) {
+            if (n.binding=="Position") orders->checkpoint={a.pose.position,std::nullopt};
+            else if (n.binding=="Player") orders->checkpoint={context.playerPosition,context.playerBody.rotationDeg.y};
+            else orders->checkpoint={self.position,YawOf(self)};
+          } else if (n.binding=="Actor") {
+            if (a.actorIndex<0 || !LiveSlot(context,a.actorIndex)) {fired[i]=false;break;}
+            const auto there=(*context.actors)[a.actorIndex].Pose();
+            orders->teleport={there.position,YawOf(there)};
+          } else orders->teleport={a.pose.position,std::nullopt};
+          break;
+        }
+        case Operation::PlayerActor: out.actorIndex=-1;out.valid=context.hasPlayer;break;
+        case Operation::ActorVelocity: {
+          const int slot=pins.wire[0]<0 ? SlotOf(actor,context) : a.actorIndex;
+          if (slot==-1) out.pose.position=context.playerVelocity;
+          else if (LiveSlot(context,slot)) {
+            const auto& other=(*context.actors)[slot];
+            out.pose.position=other.dynamicBody ? other.velocity : other.moved;
+          } else out.valid=false;
+          break;
+        }
+        case Operation::HasTag: {
+          const auto* other=ResolveActor(context,a.actorIndex);
+          out.number=a.actorIndex==-1 ? n.target=="Player" || (other && other->HasTag(n.target)) : other && other->HasTag(n.target);
+          break;
+        }
+        case Operation::CountTagged:
+          out.number=0;
+          if (context.actors) for (auto& other:*context.actors) out.number+=other.alive && other.HasTag(n.target);
+          break;
+        case Operation::NearestTagged: {
+          float best=n.value>0 ? n.value : 1e30f;
+          out.valid=false;
+          if (context.actors) for (int j=0;j<int(context.actors->size());++j) {
+            const auto& other=(*context.actors)[j];
+            if (!other.alive || &other==&actor || !other.HasTag(n.target)) continue;
+            const float far=glm::distance(other.stepPose.position,position);
+            if (far>best || (far==best && out.valid)) continue;
+            best=far;
+            out.valid=true;
+            out.actorIndex=j;
+          }
+          break;
+        }
+        case Operation::Random: out.number=glm::mix(input,second.number,NextRandom(actor.random));break;
+        case Operation::Repeat:
+        case Operation::ForEach: {
+          // The list may change while it is read. The loop goes over what was there at its start.
+          const auto items=n.op==Operation::ForEach ? actor.lists[pins.variable] : std::vector<BoardValue>{};
+          const int count=n.op==Operation::ForEach ? int(items.size()) : int(std::clamp(input,0.f,float(LogicBoard::maxPasses)));
+          auto forget=[&] {for (int j:pins.body) fired[j]=0,signals[j]=0;};
+          for (int pass=0;pass<count;++pass) {
+            if (actor.passes>=LogicBoard::maxPasses) {
+              if (actor.passes==LogicBoard::maxPasses) {
+                ++actor.passes;
+                AppendLog(log,actor.name+": stopped after "+std::to_string(LogicBoard::maxPasses)+" loop passes in one step");
+              }
+              break;
+            }
+            ++actor.passes;
+            if (n.op==Operation::ForEach) out=items[pass];
+            else out.number=float(pass);
+            run.time[i]=float(pass);
+            forget();
+            signals[i]=1;
+            self(self,pins.body);
+            if (returned) return;
+          }
+          forget();
+          signals[i]=2;
+          run.time[i]=float(count);
+          if (n.op==Operation::Repeat) out.number=float(count);
+          // What is worked out for the nodes after the loop must see what the loop did.
+          self(self,pins.after);
+          break;
+        }
+        case Operation::ListAdd:
+        case Operation::ListSet:
+        case Operation::ListRemove:
+        case Operation::ListClear:
+        case Operation::ListTagged:
+        case Operation::ListGet:
+        case Operation::ListFind:
+        case Operation::ListCount: {
+          auto& list=actor.lists[pins.variable];
+          const float place=std::floor(n.op==Operation::ListSet ? second.number : input);
+          const int at=place>=0 && place<float(list.size()) ? int(place) : -1;
+          if (n.op==Operation::ListAdd) {
+            if (list.size()<LogicBoard::maxItems) list.push_back(a);
+            else {
+              fired[i]=false;
+              const auto full=actor.name+": the list "+actor.asset.logic.variables[pins.variable].name+" is full with "+
+                              std::to_string(LogicBoard::maxItems)+" items";
+              if (log.empty() || log.back()!=full) AppendLog(log,full);
+            }
+          } else if (n.op==Operation::ListClear) list.clear();
+          else if (n.op==Operation::ListCount) out.number=float(list.size());
+          else if (n.op==Operation::ListFind) {
+            out.number=-1;
+            for (int j=0;j<int(list.size()) && out.number<0;++j) if (SameItem(n.type,list[j],a)) out.number=float(j);
+          } else if (n.op==Operation::ListTagged) {
+            list.clear();
+            BoardValue item;
+            item.valid=true;
+            if (context.actors) for (int j=0;j<int(context.actors->size());++j)
+              if ((*context.actors)[j].alive && (*context.actors)[j].HasTag(n.findName)) {item.actorIndex=j;list.push_back(item);}
+          } else if (at<0) {fired[i]=false;out.valid=false;}
+          else if (n.op==Operation::ListGet) out=list[at];
+          else if (n.op==Operation::ListSet) list[at]=a;
+          else list.erase(list.begin()+at);
           break;
         }
         case Operation::ActorPosition:
@@ -1212,6 +1550,7 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           out.missing = !context.hasPlayer;
           break;
         case Operation::Point: out.pose.position = n.end.position; break;
+        case Operation::WaterDepth: out.number = context.water && !a.missing ? std::max(context.water(a.pose.position),0.f) : 0; break;
         case Operation::Distance: out.number = glm::distance(a.pose.position,second.pose.position); break;
         case Operation::AtMost: out.number = !a.missing && !second.missing && input <= (second.valid ? second.number : n.value); break;
         case Operation::Nearby:
@@ -1244,6 +1583,36 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
           break;
         default: break;
       }
+    } };
+    visit(visit,run.order);
+    if (returned) return;
+  }
+}
+
+// The nodes a loop runs again in each pass, and those worked out again once it is done.
+static void FindLoopNodes(const Behavior& graph,BehaviorRuntime& run)
+{
+  const int count=int(graph.nodes.size());
+  for (int loop=0;loop<count;++loop) {
+    if (!IsLoop(graph.nodes[loop].op)) continue;
+    for (int side=0;side<2;++side) {
+      std::vector<char> in(count);
+      // White wires forward, in order, so that one walk is enough.
+      for (int i:run.order) for (int p=0;p<BehaviorNode::pinCount;++p) {
+        const int wire=run.inputs[i].wire[p];
+        if (wire<0 || InputPort(graph.nodes[i],p)!=Port::Exec) continue;
+        const auto& w=graph.wires[wire];
+        if (w.from==loop ? w.signal==side : in[w.from]) in[i]=true;
+      }
+      const auto follows=in;
+      for (auto it=run.order.rbegin();it!=run.order.rend();++it) if (in[*it]) for (int p=0;p<BehaviorNode::pinCount;++p) {
+        const int wire=run.inputs[*it].wire[p];
+        if (wire<0 || InputPort(graph.nodes[*it],p)==Port::Exec) continue;
+        const int from=graph.wires[wire].from;
+        if (!HasExecution(graph.nodes[from]) && !IsEvent(graph.nodes[from].op)) in[from]=true;
+      }
+      auto& list=side==0 ? run.inputs[loop].body : run.inputs[loop].after;
+      for (int i:run.order) if (in[i] && (side==0 || !follows[i])) list.push_back(i);
     }
   }
 }
@@ -1251,7 +1620,6 @@ static void RunBehaviors(ActorState& actor, Operation event, float dt, const Log
 static void Initialize(ActorState& state,const ActorAsset& source,const ActorBindings& links,
                        const BindingScope& scope,std::vector<std::string>& log)
 {
-  ReportLimits(source,state.instance,nullptr);
   state.asset=source;
   for (const auto& part:source.components)
     if (auto* box=std::get_if<MeshPart>(&part);box && box->collisionBox) {
@@ -1261,19 +1629,29 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
   std::vector<bool> blocked(source.logic.behaviors.size());
   const auto issues=ResolveBindings(state.asset,state.instance,links,scope,&blocked);
   for (auto& issue:issues) AppendLog(log,issue.Text());
+  state.going={};
+  state.watchesGround=state.inWater=state.playerInWater=false;
+  for (auto& part:state.asset.components) if (auto* m=std::get_if<MeshPart>(&part)) {
+    m->body.reset();
+    m->run={};
+    m->pose.solved.reset();
+    m->wiredSpeed=m->animSpeed!=0 || SpeedIsWired(source,m->componentId);
+  }
+  for (const auto& graph:source.logic.behaviors) for (const auto& node:graph.nodes)
+    state.watchesGround|=node.op==Operation::ReadField &&
+      (node.binding=="MeshPart.onGround" || node.binding=="MeshPart.falling" || node.binding=="MeshPart.airSeconds" || node.binding=="MeshPart.landed");
   const auto& asset=state.asset;
   state.local = {};
   state.behaviors.clear();
   state.variables.clear();
+  state.lists.assign(asset.logic.variables.size(),{});
   for (const auto& v:asset.logic.variables) {
-    if (state.variables.size()>=LogicBoard::maxVariables) break;
     auto& slot=state.variables.emplace_back();
     slot.valid=v.type!=Port::ActorRef && v.type!=Port::ComponentRef;
     slot.pose=v.initial.pose;
     slot.number=v.initial.number;
   }
   for (const auto& graph : asset.logic.behaviors) {
-    if (state.behaviors.size() == LogicBoard::maxBehaviors) break;
     auto& run = state.behaviors.emplace_back();
     if (blocked[state.behaviors.size()-1]) continue;
     if (auto issue=CheckBehavior(graph,asset,&run.order); !issue.empty()) {
@@ -1289,7 +1667,7 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
     }
     for (size_t i=0; i<graph.nodes.size(); ++i) {
       const auto& input = graph.nodes[i];
-      if (input.op==Operation::LineTrace) run.hits.push_back({int(i)});
+      if (input.op==Operation::LineTrace || input.op==Operation::Hit) run.hits.push_back({int(i)});
       if (OverlapEvent(input.op)) {
         run.inputs[i].sensor=int(run.sensors.size());
         run.sensors.emplace_back();
@@ -1316,6 +1694,7 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
         run.order.clear();
       }
     }
+    FindLoopNodes(graph,run);
     // Propagate white event paths forward, then request only the pure
     // calculations required by those paths. A timeline retains its last
     // output between executions and only advances on its own white wire.
@@ -1331,6 +1710,7 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
       } else if (HasExecution(node)) {
         pins.events = pins.wire[2] < 0 ? EventBit(Operation::Tick) :
                       run.inputs[graph.wires[pins.wire[2]].from].events;
+        if (node.op==Operation::PlayMove) pins.events|=EventBit(node.op);
         run.subscriptions |= pins.events;
       }
     }
@@ -1349,7 +1729,7 @@ static void Initialize(ActorState& state,const ActorAsset& source,const ActorBin
     if (const auto* m = std::get_if<Mover>(&asset.components[i])) state.movers[i].moving = m->startMoving;
     if (const auto* l = std::get_if<LightComponent>(&asset.components[i])) state.lights[i] = l->startEnabled;
   }
-  state.rules.resize(std::min(asset.logic.rules.size(),LogicBoard::kMaxRules));
+  state.rules.resize(asset.logic.rules.size());
 }
 
 // Bind only after every enabled actor has spawned. Runtime indices are
@@ -1393,22 +1773,17 @@ void ActorWorld::Begin(const std::vector<ActorInstance>& instances, const std::v
   End();
   log_.clear();
   running_ = true;
-  size_t boxes=0,participants=0;
   for (const ActorInstance& placed : instances) {
     if (!placed.enabled) continue;
-    if (actors_.size() >= kMaxActors) {
-      AppendLog(log_,"Actor capacity reached. Remaining placements skipped.");
-      SDL_Log("Actors: more than %d placed; the rest are not spawned", static_cast<int>(kMaxActors));
-      break;
-    }
     const ActorAsset* asset = placed.enabled ? FindActorAsset(assets, placed.asset) : nullptr;
     if (!asset || asset->kind != ActorKind::Object) {
       if (placed.enabled) AppendLog(log_,ActorIssue{placed.id,placed.asset,"","Missing actor class"}.Text());
       continue;
     }
-    CountShapes(*asset,placed.id,boxes,participants,[&](ActorIssue issue){AppendLog(log_,issue.Text());});
     ActorState state;
     state.instance = placed.id;
+    state.random = placed.id*2654435761u ^ randomSeed_;
+    state.tags = placed.tags;
     state.mobility = placed.mobility;
     state.castShadows = placed.castShadows;
     state.affectsGI=placed.affectsGI;
@@ -1442,15 +1817,30 @@ void ActorWorld::End()
   finish.actors=finish.targets=&actors_;
   for (auto& actor : actors_) if (actor.alive) RunBehaviors(actor,Operation::EndPlay,0,finish,log_);
   motion_={};
-  actors_.clear();pending_.clear();retiring_.reset();nextId_=0xffffffffu;
+  actors_.clear();pending_.clear();retiring_.clear();retired_.clear();free_.clear();
+  appended_=0;lastStep_=0;
+  nextId_=0xffffffffu;
   running_ = false;
 }
 
-static void Fire(ActorState& actor, const LogicRule& rule, std::vector<std::string>& log)
+static bool HitFires(const LogicEventNode& event,ActorState& actor,const LogicContext& context)
 {
-  const size_t count = std::min(rule.actions.size(), LogicBoard::kMaxActions);
-  for (size_t i = 0; i < count; ++i) {
-    const LogicActionNode& action = rule.actions[i];
+  float speed=-1;
+  for (const auto& hit:actor.hits) {
+    const bool player=hit.other==ActorHit::player;
+    const bool match=event.who=="Anything" || (player ? event.who=="Player" : hit.other>=0 && LiveSlot(context,hit.other) &&
+                                                (*context.actors)[hit.other].HasTag(event.who));
+    if (match && hit.speed>=event.speed) speed=std::max(speed,hit.speed);
+  }
+  if (speed<0) return false;
+  actor.hitSpeed=speed;
+  return true;
+}
+
+static void Fire(ActorState& actor, const LogicRule& rule, const LogicContext& context, std::vector<std::string>& log)
+{
+  auto* orders=context.orders;
+  for (const LogicActionNode& action : rule.actions) {
     if (!LogicActionAllowed(actor.asset.kind,action.type)) continue;
     switch (action.type) {
     case LogicActionType::SetMoving:
@@ -1474,6 +1864,16 @@ static void Fire(ActorState& actor, const LogicRule& rule, std::vector<std::stri
         actor.lights[c] = action.type == LogicActionType::SetPlayerLight ? action.flag : !actor.lights[c];
       }
       break;
+    case LogicActionType::TeleportPlayer: if (orders) orders->teleport={action.vector,std::nullopt}; break;
+    case LogicActionType::LaunchPlayer: if (orders) orders->launch=LaunchVelocity(actor,context,action.vector); break;
+    case LogicActionType::SetCheckpoint:
+      if (!orders) break;
+      if (actor.asset.kind==ActorKind::Player) orders->checkpoint={context.playerPosition,context.playerBody.rotationDeg.y};
+      else orders->checkpoint={actor.Pose().position,YawOf(actor.Pose())};
+      break;
+    case LogicActionType::RespawnPlayer: if (orders) orders->respawn=true; break;
+    case LogicActionType::DamagePlayer: if (orders) orders->damage+=action.number*(action.flag ? actor.hitSpeed : 1.f); break;
+    case LogicActionType::RestartLevel: if (orders) orders->restart=true; break;
     }
   }
 }
@@ -1485,19 +1885,51 @@ static bool BoardControls(const ActorState& actor, const LightComponent& lamp)
   for (size_t r = 0; r < actor.rules.size(); ++r) {
     const auto& rule = actor.asset.logic.rules[r];
     if (!rule.enabled || rule.event.type != LogicEventType::ActionPressed || rule.event.action != lamp.toggleAction) continue;
-    for (size_t i = 0; i < std::min(rule.actions.size(),LogicBoard::kMaxActions); ++i) {
-      const auto& a = rule.actions[i];
+    for (const auto& a : rule.actions) {
       if ((a.type == LogicActionType::TogglePlayerLight || a.type == LogicActionType::SetPlayerLight) &&
           (a.componentId ? a.componentId == lamp.componentId : a.target.empty() || a.target == lamp.name)) return true;
     }
   }
+  for (const auto& graph : actor.asset.logic.behaviors) {
+    const auto& nodes = graph.nodes;
+    if (std::any_of(nodes.begin(), nodes.end(), [&](auto& n) { return n.op == Operation::InputAction && n.binding == lamp.toggleAction.name; }) &&
+        std::any_of(nodes.begin(), nodes.end(), [&](auto& n) {
+          return n.op == Operation::WriteField && n.binding.ends_with(".startEnabled") && n.componentId == lamp.componentId;
+        })) return true;
+  }
   return false;
+}
+
+// The key action whose name is this value, in capital letters or not.
+static const std::string* ActionLike(const InputMap& map,const std::string& value)
+{
+  for (const auto& [action,_]:map.bindings)
+    if (action.size()==value.size() && std::equal(value.begin(),value.end(),action.begin(),[](unsigned char a,unsigned char b){
+          return std::tolower(a)==std::tolower(b);})) return &action;
+  return nullptr;
 }
 
 static void Advance(ActorState& actor, float dt, const LogicContext& context, std::vector<std::string>& log)
 {
   dt = std::clamp(dt,0.f,ActorWorld::kMaxStep);
   const auto& asset = actor.asset;
+  // Everybody knows how they move, before any board asks.
+  const auto tell=[&go=actor.going](auto& part) {
+    part.groundSpeed=go.speed;
+    part.verticalSpeed=go.rise;
+    part.airSeconds=go.airSeconds;
+    part.onGround=go.ground;
+    part.falling=go.Falling();
+    part.landed=go.landed;
+  };
+  for (auto& part:actor.asset.components) {
+    if (auto* m=std::get_if<MeshPart>(&part)) tell(*m);
+    if (auto* c=std::get_if<CharacterMovement>(&part)) {
+      tell(*c);
+      c->swimming=actor.going.swims;
+      c->waterDepth=actor.going.water;
+    }
+  }
   for (auto& message:actor.delivery)
     RunBehaviors(actor,Operation::Listen,dt,context,log,-1,-1,0,&message);
   actor.delivery.clear();
@@ -1518,12 +1950,33 @@ static void Advance(ActorState& actor, float dt, const LogicContext& context, st
       const auto& sensor=run.sensors[index];
       if (sensor.previous==sensor.current) continue;
       auto op=actor.asset.logic.behaviors[b].nodes[i].op;
-      auto changed=(sensor.previous^sensor.current)&(op==Operation::OverlapBegin ? sensor.current : sensor.previous);
-      for (int slot=0;changed.any();++slot) if (changed[slot]) {
-        changed.reset(slot);
-        RunBehaviors(actor,op,dt,context,log,b,i,slot);
-      }
+      const bool begin=op==Operation::OverlapBegin;
+      const auto changed=begin ? sensor.current.slots : sensor.previous.slots;
+      const auto& other=begin ? sensor.previous : sensor.current;
+      for (int slot:changed) if (!other[slot]) RunBehaviors(actor,op,dt,context,log,b,i,slot);
     }
+  }
+  if (!actor.hits.empty()) for (int b=0;b<int(actor.behaviors.size());++b) {
+    auto& run=actor.behaviors[b];
+    if (!(run.subscriptions & EventBit(Operation::Hit))) continue;
+    for (int i:run.order) {
+      const auto& n=actor.asset.logic.behaviors[b].nodes[i];
+      if (n.op!=Operation::Hit) continue;
+      for (int k=0;k<int(actor.hits.size());++k)
+        if (actor.hits[k].speed>=n.value) RunBehaviors(actor,Operation::Hit,dt,context,log,b,i,k);
+    }
+  }
+  if (context.respawned) RunBehaviors(actor,Operation::PlayerRespawned,dt,context,log);
+  if (context.water && std::any_of(actor.behaviors.begin(),actor.behaviors.end(),[](auto& run){return (run.subscriptions & EventBit(Operation::EnterWater))!=0;})) {
+    const auto look=[&](bool& in,float depth,int who) {
+      const bool now=depth>(in?0.f:.1f);
+      if (now==in) return;
+      in=now;
+      RunBehaviors(actor,now?Operation::EnterWater:Operation::LeaveWater,dt,context,log,-1,-1,who);
+    };
+    const bool player=asset.kind==ActorKind::Player;
+    look(actor.inWater,std::max(actor.going.water,context.water(player?context.playerPosition:position)),0);
+    if (context.hasPlayer && !player) look(actor.playerInWater,context.water(context.playerPosition),1);
   }
   RunBehaviors(actor,Operation::Interact,dt,context,log);
   RunBehaviors(actor,Operation::Tick,dt,context,log);
@@ -1543,123 +1996,245 @@ static void Advance(ActorState& actor, float dt, const LogicContext& context, st
   for (size_t r = 0; r < actor.rules.size(); ++r) {
     const auto& rule = asset.logic.rules[r];
     if (!rule.enabled || !LogicEventAllowed(asset.kind,rule.event.type)) continue;
-    if (EventFires(rule.event,actor.rules[r],dt,asset,position,context)) Fire(actor,rule,log);
+    actor.hitSpeed=1;
+    const bool fires=rule.event.type==LogicEventType::Hit ? HitFires(rule.event,actor,context) :
+                     EventFires(rule.event,actor.rules[r],dt,asset,position,context);
+    if (fires) Fire(actor,rule,context,log);
   }
   for (auto& c:actor.asset.components) if (auto* m=std::get_if<MeshPart>(&c);m && !m->model.empty()) {
     auto& pose=m->pose;
     const auto* asset=context.scene?FindModel(*context.scene,m->model):nullptr;
     if (!asset || !asset->Geometry() || !asset->Geometry()->skin) continue;
     const auto& rig=*asset->Geometry()->skin;
-    const auto& output=ResolveBoard(*asset,pose);
-    const auto* board=&output==&pose?nullptr:&Boards().entries.at(pose.board);
-    float alpha=board && board->transition>0 ? std::min(1.f,dt/board->transition):1.f;
-    m->filteredSpeed=glm::mix(m->filteredSpeed,glm::clamp(m->animSpeed,0.f,1000.f),alpha);
-    pose.travel=m->filteredSpeed;
+    const auto* board=BoardFor(*asset,pose);
+    auto& run=m->run;
+    const float alpha=board && board->smooth>0 ? std::min(1.f,dt/board->smooth):1.f;
+    const auto follow=[&](float& value,float wanted) {value=glm::mix(value,glm::clamp(wanted,-1000.f,1000.f),alpha);};
+    if (!m->wiredSpeed) m->animSpeed=m->groundSpeed;
+    follow(m->filteredSpeed,std::max(0.f,m->animSpeed));
+    follow(m->going[0],m->moving.x);
+    follow(m->going[1],m->moving.y);
+    run.Set("speed",m->filteredSpeed);
+    run.Set("side",m->going[0]);
+    run.Set("forward",m->going[1]);
+    run.Set("falling",m->falling);
+    run.Set("rise",m->verticalSpeed);
+    run.Set("ground",m->onGround);
+    run.Set("turn",m->turning);
+    if (actor.asset.kind==ActorKind::Player) {
+      run.Set("crouch",actor.going.crouch);
+      run.Set("hard",actor.going.hard);
+      run.Set("swim",actor.going.swims);
+      run.Set("water",actor.going.water);
+    }
+    // States that know nothing of water: the moves for it lie over them.
+    if (const auto& go=actor.going;board && actor.asset.kind==ActorKind::Player && (go.swims || go.floats) && !Asks(*board,"swim")) {
+      const int now=!go.swims?0:go.speed>.35f?2:1;
+      if (now!=go.floats) {
+        if (now) run.Play(now==2?"swim":"swim_idle","",.3f,1,true);
+        else run.Stop("",.3f);
+      }
+      actor.going.floats=now;
+    }
+    run.Set("signal",m->stateSignal);
+    run.Set("layer",glm::clamp(m->layerWeight,0.f,1.f));
+    // A key of the same name needs no wiring: "Attack" sends the signal attack, "Block" holds the switch block.
+    if (board) for (const auto& v:board->values) if (v.kind!="number") {
+      const auto* action=ActionLike(actor.asset.input,v.name);
+      if (!action) continue;
+      if (v.kind=="signal") {if (context.pressed && context.pressed(actor.asset,*action)) run.Send(v.name);}
+      else if (context.down) run.Set(v.name,context.down(actor.asset,*action));
+    }
     pose.aim=glm::clamp(m->aimPitch,-180.f,180.f);
-    pose.layerWeight=glm::clamp(m->layerWeight,0.f,1.f);
     pose.ikTarget=m->ikTarget;
     pose.ikWeight=glm::clamp(m->ikWeight,0.f,1.f);
     pose.stream=m->componentId ^ (uint64_t(actor.instance)*0x9e3779b97f4a7c15ull);
-    if (m->restart || pose.cursor<0) {
-      pose.state=0;pose.fade=1;pose.cursor=0;pose.cycle=0;
+    // Going sideways or backwards, and crouching: states that ask for it have moves for it. For all others the hips turn
+    // to where the body goes, a walk runs backwards, and the knees bend.
+    const auto& go=actor.going;
+    const bool sides=board && Asks(*board,"side"),low=board && Asks(*board,"crouch");
+    float warp=0;
+    bool back=false;
+    if (go.directed && !sides && !go.Falling()) {
+      const float way=std::hypot(m->going[0],m->going[1]),to=glm::degrees(std::atan2(m->going[0],m->going[1]));
+      back=way>.12f?std::abs(to)>(pose.backwards?80.f:100.f):pose.backwards;
+      warp=way>.12f?back?std::remainder(to-180,360.f):to:pose.warp;
     }
-    if (board && !m->paused) board->Step(pose,dt,m->stateSignal,context.falling);
-    m->restart=false;
-    float before=pose.cursor;
-    if (!m->paused) pose.cursor+=dt*glm::clamp(m->playRate,0.f,4.f)*glm::clamp(output.speed,0.f,4.f);
-    m->markerReached=false;
+    if (back!=pose.backwards) {++pose.changes;pose.fadeSeconds=.22f;pose.backwards=back;pose.warp=warp;}
+    pose.warp+=std::remainder(warp-pose.warp,360.f)*(1-std::exp(-dt/.07f));
+    pose.sink=low?0:go.crouch*.42f/std::max(std::abs(actor.Pose().scale.y*m->scale.y),.01f);
+    run.restart|=std::exchange(m->restart,false);
+    StateRun::Step step{m->paused?0.f:dt,m->playRate,std::abs(actor.Pose().scale.y*m->scale.y),m->filteredSpeed};
+    step.backwards=back;
+    run.Advance(rig,board,pose,step);
+    m->markerReached=std::any_of(run.marks.begin(),run.marks.end(),[](auto& mark){return mark.name=="marker";});
     m->rootDelta={};
-    m->socketPose=glm::mat4(1);
-    if (board) {
-      auto sample=EvaluatePose(*asset,pose);
-      float elapsed=pose.cursor-before;
-      if (sample.stride) {
-        auto* a=rig.FindClip(sample.clip);
-        auto* b=rig.FindClip(sample.blendClip);
-        if (!a || !b) continue;
-        before=pose.cycle;
-        pose.cycle+=elapsed/std::max(.001f,glm::mix(a->duration,b->duration,sample.blend));
-        sample.cursor=pose.cycle;
+    if (!pose.solved) m->socketPose=glm::mat4(1);
+    if (board && !board->socket.empty() && !pose.solved) {
+      std::vector<glm::mat4> palette;
+      if (!rig.Pose(pose,palette,0,&m->socketPose,board->socket)) m->socketPose=glm::mat4(1);
+    }
+    if (board && board->driveRoot && !pose.mix.empty()) {
+      // Unroll end-to-start discontinuities before blending displacement.
+      auto delta=[&](const MovePlay& play)->glm::vec3 {
+        const auto* clip=rig.FindClip(play.clip);
+        if (!clip || clip->duration<=0) return {};
+        if (clip->motion.overrideBoard && !clip->motion.enable) return {};
+        int motionNode=rig.MotionNode(*clip,pose.lockedRoot);
+        for (auto& t:clip->tracks) if (t.path==Skeleton::Track::Translation &&
+            int(t.node)==motionNode) {
+          auto pos=[&](float time)->glm::vec3 {
+            if (!play.loop) return glm::vec3(t.Sample(glm::clamp(time,0.f,clip->duration)));
+            const float round=std::floor(time/clip->duration);
+            return glm::vec3(t.Sample(time-round*clip->duration)+round*(t.Sample(clip->duration)-t.Sample(0)));
+          };
+          glm::vec3 motion=pos(play.time)-pos(play.time-play.step);
+          for (int parent=rig.nodes[t.node].parent;parent>=0;parent=rig.nodes[parent].parent)
+            motion=glm::mat3(rig.nodes[parent].local)*motion;
+          return motion*rig.scale;
+        }
+        return {};
+      };
+      glm::vec3 d(0);
+      for (const auto& play:pose.mix[0].plays) d+=play.weight*delta(play);
+      m->rootDelta=RotationMatrix(m->rotationDeg)*(d*m->scale);
+    }
+  }
+  // What the moves of this step passed goes to the boards, each mark and each end once.
+  std::vector<std::pair<uint64_t,FiredMark>> marks;
+  std::vector<std::pair<uint64_t,int>> ended;
+  for (const auto& c:actor.asset.components) if (const auto* m=std::get_if<MeshPart>(&c)) {
+    for (const auto& mark:m->run.marks) marks.push_back({m->componentId,mark});
+    for (int ticket:m->run.finished) ended.push_back({m->componentId,ticket});
+  }
+  if (!marks.empty() || !ended.empty()) for (int b=0;b<int(actor.behaviors.size());++b) {
+    auto& run=actor.behaviors[b];
+    if (!(run.subscriptions & (EventBit(Operation::PlayMove)|EventBit(Operation::OnMark)))) continue;
+    for (int i:run.order) {
+      const auto& n=actor.asset.logic.behaviors[b].nodes[i];
+      if (n.op!=Operation::PlayMove && n.op!=Operation::OnMark) continue;
+      const auto* body=MovingBody(actor.asset,n);
+      if (!body) continue;
+      const int ticket=run.inputs[i].ticket;
+      for (const auto& [id,mark]:marks) if (id==body->componentId) {
+        if (n.op==Operation::OnMark) {
+          if (n.target.empty() || n.target==mark.name) RunBehaviors(actor,n.op,dt,context,log,b,i);
+        } else if (ticket && mark.ticket==ticket) {
+          for (int k=0;k+2<=LastSignal(n);++k) if (n.marks[k].name==mark.name) {RunBehaviors(actor,n.op,dt,context,log,b,i,k+2);break;}
+        }
       }
-      if (!board->socket.empty()) {
-        std::vector<glm::mat4> palette;
-        if (!rig.Pose(sample,palette,sample.cursor,&m->socketPose,board->socket)) m->socketPose=glm::mat4(1);
-      }
-      if (board->driveRoot) {
-        // Unroll end-to-start discontinuities before blending displacement.
-        auto delta=[&](const Skeleton::Clip* clip)->glm::vec3 {
-          if (!clip || clip->duration<=0) return {};
-          if (clip->motion.overrideBoard && !clip->motion.enable) return {};
-          int motionNode=rig.MotionNode(*clip,sample.lockedRoot);
-          for (auto& t:clip->tracks) if (t.path==Skeleton::Track::Translation &&
-              int(t.node)==motionNode) {
-            auto pos=[&](float time)->glm::vec3 {
-              if (!sample.loop) return glm::vec3(t.Sample(std::min(time,clip->duration)));
-              return glm::vec3(t.Sample(std::fmod(time,clip->duration))+
-                std::floor(time/clip->duration)*(t.Sample(clip->duration)-t.Sample(0)));
-            };
-            float unit=sample.stride?clip->duration:1.f;
-            glm::vec3 motion=pos(sample.cursor*unit)-pos(before*unit);
-            for (int parent=rig.nodes[t.node].parent;parent>=0;parent=rig.nodes[parent].parent)
-              motion=glm::mat3(rig.nodes[parent].local)*motion;
-            return motion*rig.scale;
-          }
-          return {};
-        };
-        auto d=delta(rig.FindClip(sample.clip));
-        if (!sample.blendClip.empty()) d=glm::mix(d,delta(rig.FindClip(sample.blendClip)),sample.blend);
-        m->rootDelta=RotationMatrix(m->rotationDeg)*(d*m->scale);
-      }
-      auto* clip=rig.FindClip(sample.blend>.5f && !sample.blendClip.empty()?sample.blendClip:sample.clip);
-      if (clip && clip->duration>0) {
-        float period=sample.stride?1.f:clip->duration;
-        float at=board->marker*period;
-        m->markerReached=sample.loop ?
-          std::floor((before-at)/period)<std::floor((sample.cursor-at)/period) :
-          before<at && sample.cursor>=at;
-        if (sample.stride) {
-          pose.cycle=std::fmod(pose.cycle,1.f);
-          pose.cursor=pose.cycle*clip->duration;
-        } else if (sample.loop && sample.blendClip.empty()) pose.cursor=std::fmod(pose.cursor,period);
-      }
+      if (n.op==Operation::PlayMove && ticket)
+        for (const auto& [id,done]:ended) if (id==body->componentId && done==ticket) RunBehaviors(actor,n.op,dt,context,log,b,i,1);
     }
   }
   for (auto& mover : actor.movers)
     if (mover.moving) mover.time += dt*actor.speed*actor.direction;
 }
 
+void ActorWorld::Report(std::string line) { AppendLog(log_,std::move(line)); }
+
 int ActorWorld::QueueSpawn(const ActorAsset& asset,const Transform& pose,const LogicContext& context)
 {
-  if (!running_ || asset.kind!=ActorKind::Object || actors_.size()+pending_.size()>=kMaxActors ||
-      asset.components.size()>64 || asset.logic.behaviors.size()>LogicBoard::maxBehaviors) return -1;
-  size_t boxes=0,participants=0;
-  auto count=[&](const ActorAsset& a){CountShapes(a,0,boxes,participants,[](const ActorIssue&){});};
-  for (auto& a:actors_) if (a.alive) count(a.asset);
-  for (auto& a:pending_) count(a.asset);
-  count(asset);
-  if (boxes+motion_.colliders.size()>1024 || participants>1024) return -1;
+  if (!running_) return -1;
+  auto refuse=[&](const char* why) {
+    Report("Cannot spawn "+asset.name+": "+why);
+    return -1;
+  };
+  if (asset.kind!=ActorKind::Object) return refuse("it is a player");
   for (auto v:{pose.position,pose.scale,pose.rotationDeg})
-    if (!glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e6f)))) return -1;
-  if (glm::any(glm::lessThanEqual(glm::abs(pose.scale),glm::vec3(.00001f)))) return -1;
+    if (!glm::all(glm::lessThan(glm::abs(v),glm::vec3(1e6f)))) return refuse("the place is more than 1000 km away, or no number");
+  if (glm::any(glm::lessThanEqual(glm::abs(pose.scale),glm::vec3(.00001f)))) return refuse("its scale is zero");
   while (std::any_of(actors_.begin(),actors_.end(),[&](auto& a){return a.instance==nextId_;})) --nextId_;
   ActorState state;
   state.instance=nextId_--;
+  state.random=state.instance*2654435761u ^ randomSeed_;
   state.base=state.stepPose=pose;
   state.name=asset.name+"_"+std::to_string(state.instance);
   static const std::vector<ActorInstance> empty;
   static const std::vector<ActorAsset> none;
   Initialize(state,asset,{}, {context.placements?*context.placements:empty,
     context.classes?*context.classes:none,context.objects},log_);
-  pending_.push_back(std::move(state));
-  return int(actors_.size()+pending_.size()-1);
+  int slot;
+  if (free_.empty()) slot=int(actors_.size())+appended_++;
+  else {slot=free_.back();free_.pop_back();}
+  pending_.push_back({slot,std::move(state)});
+  return slot;
 }
 
 bool ActorWorld::QueueDestroy(int slot)
 {
-  if (!running_ || slot<0 || slot>=int(actors_.size()+pending_.size())) return false;
-  if (slot<int(actors_.size()) && (!actors_[slot].alive || actors_[slot].mobility!=Mobility::Movable)) return false;
-  retiring_.set(slot);
+  if (!running_ || slot<0) return false;
+  const bool coming=std::any_of(pending_.begin(),pending_.end(),[&](auto& p){return p.slot==slot;});
+  if (!coming && (slot>=int(actors_.size()) || !actors_[slot].alive || actors_[slot].mobility!=Mobility::Movable)) return false;
+  if (std::find(retiring_.begin(),retiring_.end(),slot)==retiring_.end()) retiring_.push_back(slot);
   return true;
+}
+
+// Boards know actors by slot. Before a slot serves another actor, every memory of the one that is gone is wiped, so
+// that a board finds its reference invalid and never a stranger behind it. Two steps go by first: the triggers it stood
+// in still tell that it left. Done for many at a time, because it looks at everything that is remembered.
+void ActorWorld::ForgetRetired(ActorState* player)
+{
+  constexpr size_t batch=64;
+  const auto ready=std::partition(retired_.begin(),retired_.end(),[](auto& r){return r.steps<2;});
+  if (size_t(retired_.end()-ready)<batch) return;
+  std::vector<char> gone(actors_.size());
+  for (auto it=ready;it!=retired_.end();++it) gone[it->slot]=true;
+  auto stale=[&](int slot){return slot>=0 && slot<int(gone.size()) && gone[slot];};
+  auto wipe=[&](BoardValue& v) {
+    if (!stale(v.actorIndex)) return;
+    v.actorIndex=v.component=-1;
+    v.valid=false;
+  };
+  auto clean=[&](ActorState& a) {
+    for (auto& v:a.variables) wipe(v);
+    for (auto& list:a.lists) std::erase_if(list,[&](auto& v){return stale(v.actorIndex);});
+    for (auto* mail:{&a.inbox,&a.delivery}) for (auto& note:*mail) {
+      wipe(note.payload);
+      for (auto& arg:note.arguments) wipe(arg.value);
+    }
+    for (auto* hits:{&a.newHits,&a.hits}) std::erase_if(*hits,[&](auto& h){return stale(h.other);});
+    if (stale(a.holder)) {a.holder=-2;a.parentComponent=-1;}
+    for (auto& run:a.behaviors) {
+      for (auto& v:run.values) wipe(v);
+      for (auto& h:run.hits) wipe(h.component);
+      for (auto& in:run.inputs) if (stale(in.actorIndex)) in.actorIndex=in.component=-1;
+      for (auto& s:run.sensors) for (auto* who:{&s.current,&s.previous})
+        std::erase_if(who->slots,[&](int slot){return stale(slot-1);});
+    }
+  };
+  for (auto& a:actors_) if (a.alive) clean(a);
+  if (player) clean(*player);
+  for (auto it=ready;it!=retired_.end();++it) {
+    free_.push_back(it->slot);
+    motion_.nodes.erase(it->key);  // its children were let go when it went
+  }
+  motion_.Sort();
+  retired_.erase(ready,retired_.end());
+}
+
+void ActorWorld::Deliver(const std::vector<BodyHit>& hits,ActorState* player)
+{
+  auto slot=[&](int64_t id) {
+    if (id==BodyHit::kPlayer) return ActorHit::player;
+    if (id>=0) for (int i=0;i<int(actors_.size());++i) if (actors_[i].alive && int64_t(actors_[i].instance)==id) return i;
+    return ActorHit::world;
+  };
+  for (const auto& hit:hits) {
+    const int a=slot(hit.a),b=slot(hit.b);
+    auto tell=[&](int who,int other,glm::vec3 normal) {
+      ActorState* self=who==ActorHit::player ? player : who>=0 ? &actors_[who] : nullptr;
+      if (self) self->newHits.push_back({other,hit.speed,hit.point,normal});
+    };
+    tell(a,b,hit.normal);
+    tell(b,a,-hit.normal);
+  }
+}
+
+void ActorWorld::Welcome(ActorState& actor,const LogicContext& context)
+{
+  BindVariableDefaults(actor,context);
+  RunBehaviors(actor,Operation::BeginPlay,0,context,log_);
 }
 
 void ActorWorld::Step(float dt, const LogicContext& context)
@@ -1670,36 +2245,49 @@ void ActorWorld::Step(float dt, const LogicContext& context)
   step.actors = &actors_;
   step.targets = &actors_;
   for (auto& actor : actors_) {
-    actor.stepPose=actor.Pose();
-    actor.invocations=0;
+    const auto pose=actor.Pose();
+    if (lastStep_>0) actor.moved=(pose.position-actor.stepPose.position)/lastStep_;
+    actor.stepPose=pose;
+    actor.invocations=actor.passes=0;
     actor.inbox.swap(actor.delivery);
+    actor.hits.swap(actor.newHits);
+    actor.newHits.clear();
   }
+  lastStep_=dt;
   std::vector<Participant> bodies;
   for (auto& actor:actors_) if (actor.alive) SnapshotOverlaps(actor,step,bodies);
   for (auto& actor : actors_) if (actor.alive) Advance(actor,dt,step,log_);
   for (auto& actor:actors_) if (actor.alive && actor.holder!=-2)
     UpdateAttachment(actor,step);
-  // Publish one bounded batch. New BeginPlay work waits until the next boundary.
-  auto old=actors_.size();
-  auto retire=retiring_;
-  retiring_.reset();
-  for (auto& actor:pending_) actors_.push_back(std::move(actor));
+  // Publish one batch. New BeginPlay work waits until the next boundary.
+  auto retire=std::move(retiring_);
+  retiring_.clear();
+  std::vector<int> arrived;
+  actors_.resize(actors_.size()+appended_);
+  appended_=0;
+  for (auto& p:pending_) {
+    actors_[p.slot]=std::move(p.actor);
+    arrived.push_back(p.slot);
+  }
   pending_.clear();
-  for (size_t i=0;i<actors_.size();++i) if (retire[i]) {
-    if (i<old) RunBehaviors(actors_[i],Operation::EndPlay,0,step,log_);
-    actors_[i]=ActorState{};
-    actors_[i].alive=actors_[i].visible=false;
+  for (auto& r:retired_) ++r.steps;
+  for (int slot:retire) {
+    if (std::find(arrived.begin(),arrived.end(),slot)==arrived.end()) RunBehaviors(actors_[slot],Operation::EndPlay,0,step,log_);
+    retired_.push_back({slot,0,ActorKey(actors_[slot])});
+    actors_[slot]=ActorState{};
+    actors_[slot].alive=actors_[slot].visible=false;
   }
-  for (size_t i=old;i<actors_.size();++i) if (actors_[i].alive) {
-    PublishActor(int(i));
-    BindVariableDefaults(actors_[i],step);
-    RunBehaviors(actors_[i],Operation::BeginPlay,0,step,log_);
+  std::sort(arrived.begin(),arrived.end());
+  for (int slot:arrived) if (actors_[slot].alive) {
+    PublishActor(slot);
+    Welcome(actors_[slot],step);
   }
-  if (actors_.size()!=old) motion_.Sort();
+  if (!arrived.empty()) motion_.Sort();
   ResolveParents(step);
+  ForgetRetired(context.playerState);
 }
 
-void ActorWorld::CollectBoxes(std::vector<glm::mat4>& out) const
+void ActorWorld::CollectBoxes(std::vector<MovingBox>& out) const
 {
   out.clear();
   motion_.AppendBoxes(out);
@@ -1709,8 +2297,7 @@ void ActorWorld::CollectBoxes(std::vector<glm::mat4>& out) const
     for (int i=0;i<int(parts.size());++i) {
       auto* mesh=std::get_if<MeshPart>(&parts[i]);
       if (!mesh || !mesh->collisionBox) continue;
-      if (out.size()>=1024) return;
-      out.push_back(ToMatrix(actor.Pose())*PartTransform(parts,i));
+      out.push_back({ActorKey(actor),uint64_t(i),ToMatrix(actor.Pose())*PartTransform(parts,i),SolidShape(*mesh)});
     }
   }
 }
@@ -1726,6 +2313,7 @@ void PlayerLogic::Begin(const ActorAsset& player,const LogicContext& context)
 {
   End();
   state_.name = player.name;
+  state_.random = 1;
   log_.clear();
   static const ActorBindings empty;
   static const std::vector<ActorInstance> noPlacements;
@@ -1748,11 +2336,22 @@ void PlayerLogic::End()
 void PlayerLogic::Step(const ActorAsset& player, float dt, const LogicContext& context)
 {
   if (!running_ || state_.lights.size() != player.components.size() ||
-      state_.rules.size() != std::min(player.logic.rules.size(),LogicBoard::kMaxRules)) Begin(player,context);
+      state_.rules.size() != player.logic.rules.size()) Begin(player,context);
   std::vector<Participant> bodies;
-  for (auto& c:state_.asset.components) if (auto* movement=std::get_if<CharacterMovement>(&c))
-    movement->groundSpeed=context.groundSpeed;
-  state_.invocations=0;
+  // Player::Update has taken down the real way. Without it, in tests and previews, the context says how she moves.
+  if (!context.playerFrames) {
+    state_.going.speed=context.groundSpeed;
+    state_.going.rise=context.rise;
+    state_.going.ground=!context.falling;
+    state_.going.airSeconds=context.falling?1.f:0.f;
+  }
+  for (auto& c:state_.asset.components) if (auto* movement=std::get_if<CharacterMovement>(&c)) {
+    movement->velocity=context.playerVelocity;
+    movement->currentHealth=context.playerHealth;
+  }
+  state_.invocations=state_.passes=0;
+  state_.hits.swap(state_.newHits);
+  state_.newHits.clear();
   state_.delivery.swap(state_.inbox);
   SnapshotOverlaps(state_,context,bodies);
   Advance(state_,dt,context,log_);

@@ -1453,6 +1453,7 @@
     "adaptiveFog": false,
     "adaptiveLighting": true,
     "ambient": 0.30000001192092896,
+    "autoBakeProbes": false,
     "autoReflections": true,
     "bounceSmoothing": 1.0,
     "coloredSun": false,
@@ -1530,7 +1531,7 @@
     },
     "hybridLighting": true,
     "indirectIntensity": 1.0,
-    "lightingMode": "PathTraced",
+    "lightingMode": "StaticProbes",
     "localShafts": 1.0,
     "nearSunShadows": true,
     "normalizedFog": true,
@@ -1540,6 +1541,10 @@
       "smoothing": 1.0,
       "spacingCm": 128
     },
+    "probeBounces": 1,
+    "probeFireflyClamp": 0.0,
+    "probeRays": 96,
+    "probeSpacingCm": 0,
     "refinementLevel": 2,
     "reflectionProbes": [
       {

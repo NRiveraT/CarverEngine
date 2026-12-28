@@ -1,0 +1,9 @@
+t_foot exit 0
+C:/carver-scratch/wt/work/mountain/land/out/t_foot.png
+Carver build: 799.3 ms (sdf 13700.5, extract 5975.3, simplify 1238.6 ms CPU), upload 97.6 ms, 776/754 chunks, 1401888 -> 256402 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.54 ms over 30 frames (no vsync); last frame: 373 draws, 256146 triangles, 70 culled
+Draws 373, triangles 256146, clusters 2624, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 85 sent, 79 in view, 27 drawn. Clusters 2154, 1105, 548. Triangles 256414, 193528, 95683
+Process memory 570 MiB, peak 584 MiB, streamed textures 3 at 2048 px, 0 MiB
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

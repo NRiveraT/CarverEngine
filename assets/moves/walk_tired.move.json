@@ -1,0 +1,10 @@
+{
+  "base": "walk",
+  "speed": 0.8,
+  "seconds": 1.35,
+  "corrections": [
+    { "name": "back and head hang", "by": "AI", "add": { "spine.bend": 14, "head.bend": 14, "hips.lean": 3 } },
+    { "name": "heavy legs", "by": "AI", "add": { "legs.knee": 7 }, "scale": { "legs.foot": 0.7, "hips.over": 1.4 } },
+    { "name": "arms hang", "by": "AI", "add": { "arms.forward": 6 }, "scale": { "arms.forward": 0.6, "spine.twist": 0.6 }, "set": { "arms.elbow": 12 } }
+  ]
+}

@@ -1,0 +1,25 @@
+test_moves.cpp.obj SHA256 0cf9b83e68c39395d845eac44dff5138866cb62bb8faaddcc5937653ce536f1f
+engine.lib SHA256 fc5428b11ea7445a10831993d4ac6bf1a97e179ad4bb51970778f7adb6b8d6c3
+carver.lib SHA256 eed9eb0942d5599b5bcb2d2e0fa8b5c73ccb48bd955902a48c2c1a6e6195fd83
+check.cpp
+[INFO] root  previewMarkerWins=1
+[INFO] guard  Actor Door: skipped a component of unknown type FixtureUnavailableComponent
+Actor Door: skipped a component of unknown type FixtureUnavailableComponent
+Actor Door: skipped a component of unknown type FixtureUnavailableComponent
+rawDecoderSkipped=1 loadRefused=1 overwriteRefused=1 unchanged=1
+[FAIL] moves  Person medic: body imported in 0.4 s
+[doctest] doctest version is "2.5.2"
+[doctest] run with "--help" for options
+===============================================================================
+[doctest] test cases:  1 |  1 passed | 0 failed | 6 skipped
+[doctest] assertions: 15 | 15 passed | 0 failed |
+[doctest] Status: SUCCESS!
+seedPresent=0 seedUnchanged=0 libraryUnchanged=1
+[FAIL] player  Player: <fixture>\assets\reviewfake.actor.json: [json.exception.parse_error.101] parse error at line 1, column 1: syntax error while parsing value - invalid literal; last read: 'm'
+errorVisible=0 pathStillA=1 retryLoadsB=0 aUnchanged=1
+[FAIL] recovery  sceneX=17 plan17=0 plan64=1
+[FAIL] door  before=-1 after=3 revisionChanged=0 staleAccepted=1
+[FAIL] mountain  published=1 exactCachedAtPublication=0 expectedPeak=16.4641 acceptedAfterSolve=1 refusedCleanly=0 solvedMeshY=14.3671 firstMeshY=0 samePayloads=0
+[FAIL] begin  graphAccepted=1 beginX=0,0 tickX=8,8
+Source move inventory unchanged (90 files).
+Regressions 6/6. Invalid controls 0.

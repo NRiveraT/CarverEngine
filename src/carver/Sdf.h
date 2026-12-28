@@ -41,6 +41,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace cave::carver {
@@ -56,6 +57,8 @@ struct SdfElement {
   // depends on (CaveMesher rebuilds its region when it changes). 0 for
   // chambers and passages, which CaveMesher keys itself.
   uint64_t key = 0;
+  // Where it stands in the one order among the elements it touches, and what it cuts. Changes with them.
+  uint64_t turn = 0;
 };
 // Element id of an opening's exterior patch (the shape itself uses its id).
 constexpr uint32_t kExteriorIdBit = 0x80000000u;
@@ -115,11 +118,21 @@ struct SdfCache {
   std::shared_ptr<const TerrainGrid> terrain;
 };
 
+// How the mesh treats the edges of the rock at a place.
+struct RockEdge {
+  bool exact = false;  // false: an older level, points are averages, see kEdgesUnset
+  bool rough = false;  // the surface has more detail than the grid can show: its slope is read over half a cell
+};
+
 class CaveSdf {
 public:
   explicit CaveSdf(const Layout& layout, SdfCache* cache = nullptr);
 
   float Eval(const glm::vec3& p) const;
+  // Set Near::current to this while reading many points of one box.
+  Near NearBox(const Aabb& box, float reach, const Near* within = nullptr) const;
+  // Lists for blocks of the box as well: faster beside a surface, slower far away from it.
+  void Divide(Near& near, float side, float reach) const;
   // First surface along the ray (rd normalised), seen from the open side:
   // starting in rock, the ray passes through it into the cave first (rock
   // faces are not drawn). False if nothing within maxT.
@@ -132,16 +145,22 @@ public:
     sculpt_.Dirty(previous?&previous->sculpt_:nullptr,dirty,pad);
   }
   bool SculptFrame(uint32_t id,ShapeFrame& frame) const;
-  float EvalDraft(glm::vec3 p,const SculptDraft* draft,uint32_t* owner = nullptr) const;
+  float EvalDraft(glm::vec3 p,const SculptDraft* draft,uint32_t* owner = nullptr,bool through = false) const;
   // Read the chosen operand before its neighbours affect the brush filter.
   float SculptValue(glm::vec3 local,const SculptDraft& draft) const;
   // The chamber, passage or shape whose own shape (before the union and the
   // floor cut) reaches deepest around p, or a fill shape whose surface is
   // there; 0 if none is near. For picking. fills = false: only the elements
   // that carve (which one made this open space).
-  uint32_t ElementAt(const glm::vec3& p, bool fills = true, const SculptDraft* draft = nullptr) const;
+  // through = true: what a cut opened instead of the cut, unless the cut keeps its own look. For materials.
+  uint32_t ElementAt(const glm::vec3& p, bool fills = true, const SculptDraft* draft = nullptr, bool through = false) const;
+  uint32_t Element(const glm::vec3& p, bool fills, const SculptDraft* draft, bool through) const; // the same without the check of the lists
   // Central differences; points from rock towards open space is -Gradient.
   glm::vec3 Gradient(const glm::vec3& p, float step) const;
+  glm::vec3 Slope(const glm::vec3& p, float step, float* mean = nullptr) const; // the same from four reads around p, and their mean
+  // The Edges of the rock whose surface is at a point.
+  RockEdge EdgeAt(const glm::vec3& p) const;
+  bool ExactIn(const Aabb& box) const; // may such an edge be in the box?
 
   const std::vector<SdfElement>& Elements() const { return elements_; }
   Aabb Bounds() const;  // union of inflated element bounds
@@ -176,7 +195,12 @@ public:
   bool HasLandmass() const { return land_ && land_->HasLandmass(); }
   // Compiled terrain forms can also consist solely of solid paths.
   const TerrainField* Land() const { return land_.get(); }
+  bool HasMaterials() const { return (land_ && land_->HasMaterials()) || !linings_.empty(); }
+  bool HasMaterials(const Aabb& box) const;
   const std::string& TerrainMaterial(glm::vec3 p) const;
+  // The same with weights. Where two lands flow into each other their materials mix exactly as their shapes do.
+  using MaterialShares = std::vector<std::pair<const std::string*, float>>;
+  void TerrainMaterials(glm::vec3 p, MaterialShares& out) const;
   bool ExteriorAir(const glm::vec3& p) const;
 
   // The exterior terrain (null when there are no carve shapes).
@@ -195,11 +219,56 @@ public:
   bool OnExteriorCutoff(const glm::vec3& p, float tolerance) const;
 
 private:
+  std::unordered_map<uint32_t, RockEdge> edges_; // of every element that differs from other_
+  RockEdge other_;
+  bool oneEdge_ = true, ownFillets_ = false;
+  // The land a surface belongs to. `lining` is the material of a cut that brings its own.
+  const TerrainField::Form* SurfaceForm(glm::vec3 p, const std::string** lining) const;
+  uint32_t OldOwner(const glm::vec3& p, bool fills, SculptRead edits) const;
   SculptStack sculpt_;
   SunCover cover_{};
   void BuildSunCover(float thickness);
   std::vector<Aabb> sunRegions_;
+  // The order of placing decides (engine/scene/Cut.h). The passes below read a level kind by kind, which gives the same
+  // as long as no cut lies between two solids it would have to tell apart. What does not fit into them is late: it is
+  // folded in afterwards, one by one. Old levels and most new ones have nothing late, so they cost and look the same.
+  struct Placing {
+    uint32_t order = 0;
+    bool late = false;
+    bool limited = false;  // cuts one solid only, see SculptRead::Trim
+    bool inherit = true;   // see CutRule
+  };
+  struct Step {
+    enum Kind : uint8_t { Land, Tread, Brush, Chamber, Passage } kind;
+    uint32_t index;
+    size_t element;
+  };
+  // What the passes leave behind for the steps that follow.
+  struct Rooms {
+    float wall = 1e9f, floor = 1e9f;  // the union of the rooms before its floor is cut, and the height above that floor
+    bool any = false;
+    float fillet = 0, joint = 0;  // the roundings of that floor and of the next joint, blended like the floor heights
+  };
+  // Adds a room and says whether it is the nearest. `edges` is its own Edges or negative. Where two rooms meet the later one
+  // decides, if it has a value. `blend` is that of the joint, or negative: from the Edges.
+  bool Join(Rooms& rooms, float w, float h, float blend, float edges) const;
+  struct Fold {
+    Rooms rooms;
+    FillFold support;
+  };
+  std::vector<Step> late_;
+  std::vector<bool> lateForms_;
+  std::vector<std::pair<uint32_t, Step>> limited_;  // the solid and its cut
+  std::unordered_map<uint32_t, std::string> linings_;  // cuts that bring their own material
+  void ArrangeOrder(const Layout& layout);
+  bool Meets(const Aabb& box) const;  // is there any rock for a cut of a building?
+  float Later(const glm::vec3& p, float rock, Fold& fold, uint32_t* owner, SculptRead edits) const;
+  bool Inherits(uint32_t id) const;
+  SculptRead Reads(const SculptDraft* draft = nullptr, bool through = false) const {
+    return {&sculpt_, draft, this, !late_.empty() || !limited_.empty(), false, through};
+  }
   struct CompiledChamber {
+    Placing placing;
     RockShell shell;
     float outerTop = 0, bulge = 0;
     uint32_t id = 0;
@@ -212,6 +281,8 @@ private:
     ChamberProfiles profiles;         // wall paths (exact default profile when there are none)
     std::shared_ptr<const ProfileField> field;  // with wall paths: distance to the blended profile
     size_t element = 0;
+    float edges = kEdgesUnset;
+    RockBlocks blocks;
   };
   struct PathSample {
     glm::vec3 p, t, n, b;  // position, tangent, up, side
@@ -222,6 +293,7 @@ private:
   // within `reach` of it, so the closest segment is always among them for
   // points where the passage matters.
   struct CompiledPassage {
+    Placing placing;
     RockShell shell;
     float bulge = 0;
     std::vector<PathSample> samples;
@@ -234,6 +306,8 @@ private:
     std::vector<uint32_t> cellSegments;
     std::shared_ptr<const PassageSectionField> sections;  // wall paths, where they act
     size_t element = 0;
+    float edges = kEdgesUnset;
+    RockBlocks blocks;
   };
 
   struct SmoothStroke {
@@ -255,13 +329,16 @@ private:
   friend struct SculptRead;
   float SculptGain(uint32_t id,const ShapeFrame& frame,glm::vec3 p,const glm::mat3& a,float delta) const;
   struct CompiledShape {
+    Placing placing;
     uint32_t id = 0;
     ShapeMode mode = ShapeMode::Carve;
     bool floorCut = false;
     bool joinsRoom = false;
+    bool exact = false;
     float blend = 0.5f;
     ShapeFrame frame;
     std::vector<CompiledPrimitive> prims;
+    FieldFloor floor;
     TopPlane top;
     bool opens = false;
     glm::vec3 exit{0.0f}, patchCenter{0.0f};
@@ -270,15 +347,28 @@ private:
 
   float EvalChamber(const CompiledChamber& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
   float EvalPassage(const CompiledPassage& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
+  // The same before a rock set breaks the wall.
+  float ChamberWall(const CompiledChamber& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
+  float PassageWall(const CompiledPassage& c, const glm::vec3& p, float& hFloor, float* envelope = nullptr) const;
 
   bool emptyWorld_ = false;
   bool hybrid_ = false;
   bool standalone_ = false;
   bool orderedShapes_ = false;
   float Evaluate(const glm::vec3& p, uint32_t* owner, SculptRead edits) const;
-  float ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner, SculptRead edits) const;
-  float StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner, SculptRead edits) const;
+  float Passes(const glm::vec3& p, uint32_t* owner, SculptRead edits, Fold& fold) const;
+  float ApplyBrushes(const glm::vec3& p, float rock, bool includeCuts, uint32_t* owner, SculptRead edits, FillFold& support) const;
+  float StandaloneField(const glm::vec3& p, bool includeCuts, uint32_t* owner, SculptRead edits, FillFold& support) const;
   std::shared_ptr<const TerrainField> land_;
+  // Too far away to change anything: a fold leaves the rock exactly as it is beyond its blend. Most stamps around a
+  // point are, and finding that out takes one box instead of all their parts.
+  bool Idle(const CompiledShape& c, const glm::vec3& p, float rock) const {
+    const float out = elements_[c.element].bounds.Distance(p);
+    return out > 0 && out * c.floor.scale - c.floor.slack > c.blend + (c.mode == ShapeMode::Fill ? -rock : rock) + .001f;
+  }
+  Picked<CompiledShape> Shapes(const Near* near) const { return {shapes_, near ? &near->shapes : nullptr}; }
+  Picked<CompiledChamber> Chambers(const Near* near) const { return {chambers_, near ? &near->chambers : nullptr}; }
+  Picked<CompiledPassage> Passages(const Near* near) const { return {passages_, near ? &near->passages : nullptr}; }
   float ShellAir(const glm::vec3& p, uint32_t* owner, bool includeFills, SculptRead edits) const;
   CarverParams params_;
   std::vector<SdfElement> elements_;

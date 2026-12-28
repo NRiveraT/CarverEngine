@@ -99,9 +99,9 @@ void CarverEditor::PollSculptPreview(App& app)
 bool CarverEditor::SculptTool(App& app)
 {
   auto& s=sculpt_;
-  const char* tools[]={"Raise","Lower","Inflate","Deflate","Fill","Cut","Flatten","Plane","Terrace","Noise","Smooth"};
+  const auto& tools=kSculptBrushes;
   const bool pinned=precisionEditor_ && precisionEditor_->precision_.plane!=0;
-  if (!s.open || scatterPaint_>=0 || app.CurrentMode()!=Mode::Edit || viewportCovered_ || app.gameView ||
+  if (!s.active || scatterPaint_>=0 || app.CurrentMode()!=Mode::Edit || viewportCovered_ || app.gameView ||
       app.actorEditorFocused || !app.placing.empty() || app.EditorRockHidden() || painting || app.options.tileCheck>=0) {
     if (s.dragging) CancelSculpt();
     s.active=false;
@@ -109,13 +109,19 @@ bool CarverEditor::SculptTool(App& app)
   }
   const auto& io=ImGui::GetIO();
   const float priorRadius=s.radius;
-  if (s.active && app.CursorInView() && !io.WantCaptureMouse && app.LevelShortcuts()) ui::BrushResize(s.radius,.1f,32.f);
+  if (app.CursorInView() && !io.WantCaptureMouse && app.LevelShortcuts()) ui::BrushResize(s.radius,.1f,32.f);
   // Do not backfill the interval since the last large dab with smaller
   // stamps. The next pointer motion starts a fresh spacing interval.
   if (s.dragging && priorRadius!=s.radius) s.continuous=false;
   const uint32_t selection=app.focusOwner==this && !multi_ ? (shape_?shape_:chamber_?chamber_:passage_) : 0;
   const float pitch=.25f*layout_.params.voxelSize;
-  ImGui::SetNextWindowSize({345,490},ImGuiCond_FirstUseEver);
+  if (s.open) {
+  // Beside the level's right edge, clear of the tools and of what is being sculpted.
+  const auto vp=app.viewRect;
+  const auto fb=io.DisplayFramebufferScale;
+  const float unit=ImGui::GetFontSize();
+  ImGui::SetNextWindowSize({unit*21,unit*26},ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos({(vp.x+vp.z)/fb.x-unit,vp.y/fb.y+unit*4.5f},ImGuiCond_FirstUseEver,{1,0});
   if (ImGui::Begin("Sculpt terrain",&s.open)) {
     ImGui::BeginDisabled(s.dragging);
     ImGui::Combo("Brush",&s.tool,tools,IM_ARRAYSIZE(tools));
@@ -159,14 +165,14 @@ bool CarverEditor::SculptTool(App& app)
     } else ImGui::TextWrapped("Fill and Cut create volume shapes.");
     ImGui::DragFloat("Radius",&s.radius,.025f,.1f,32.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("Press [ to shrink or ] to grow, even while dragging. Earlier stamps keep their size.");
-    ImGui::SliderFloat("Strength",activeTool==10?&s.smoothStrength:&s.depth,.05f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("Strength",&s.Strength(activeTool),.05f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("Soft edge",&s.soft,0.f,.8f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("Spacing",&s.spacing,.2f,1.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);
     if (s.tool==6) ImGui::DragFloat("Elevation",&s.target,.05f,-10000,10000,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
     if (s.tool==7) ImGui::TextWrapped("%s",pinned ? "Uses the current workplane." : "The first contact sets the plane for the stroke.");
     if (s.tool==8) ImGui::DragFloat("Step",&s.terrace,.025f,.1f,32.f,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
     if (s.tool==9) ImGui::DragInt("Seed",&s.seed,.5f,0,1000000,"%d",ImGuiSliderFlags_AlwaysClamp);
-    if (s.tool==10 || (s.dragging && s.strokeTool==10)) {
+    if (s.tool==SculptState::kSmooth || (s.dragging && s.strokeTool==SculptState::kSmooth)) {
       ImGui::Combo("Smooth",&s.mode,"All\0Peaks\0Valleys\0");
       ImGui::SliderInt("Passes",&s.iterations,1,12);
       ImGui::SetItemTooltip("More passes remove larger bumps.");
@@ -189,29 +195,17 @@ bool CarverEditor::SculptTool(App& app)
       ImGui::TextWrapped("Fill and Cut use Outliner order. Switching can change existing overlaps.");
       if (ImGui::Button("Use Outliner order")) layout_.EnableShapeOrder();
     }
-    if (ImGui::Button(s.active?"Finish sculpting":"Start sculpting")) {
-      s.active=!s.active;
-      ClearPoint();
-      bevelMode_=false;
-      face_={};
-    }
     ImGui::EndDisabled();
-    ImGui::TextWrapped("Drag to sculpt. Shift-drag to smooth. [ and ] resize. Escape cancels.");
+    ImGui::TextWrapped("Drag to sculpt. Shift+drag to smooth. [ and ] change the size.");
     if (s.dragging && !s.draft) ImGui::Text("%s   %zu stamps   %zu left in level",tools[s.strokeTool],s.stamps,s.remaining);
     if (!s.message.empty()) ImGui::TextWrapped("%s",s.message.c_str());
   }
   ImGui::End();
-  if (!s.open || !s.active || reloaded_) {
+  }
+  if (reloaded_) {
     s.active=false;
     if (s.dragging) CancelSculpt();
     return false;
-  }
-  const bool editingInput=!app.LevelShortcuts();
-  if ((s.dragging || !editingInput) && ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
-    if (s.dragging) { CancelSculpt(); s.message.clear(); }
-    else s.active=false;
-    app.clickConsumed=true;
-    return true;
   }
   face_={};
   auto sdf=mesher_.LastSdf();
@@ -237,6 +231,7 @@ bool CarverEditor::SculptTool(App& app)
         (RaycastScene(app.scene,ro,rd,other) && other<t)) return false;
     dab.p=ro+rd*t;
     if (!s.space && (!draft || draft->id)) dab.owner=sdf->ElementAt(dab.p,true,draft);
+    if (dab.owner&kOtherSide) dab.owner=0;  // the wall of a hole that a building cut: it belongs to the ground
     if (draft && draft->id && draft->id!=dab.owner) return false;
     const float step=std::max(.001f,layout_.params.voxelSize*.1f);
     glm::vec3 n;
@@ -253,6 +248,14 @@ bool CarverEditor::SculptTool(App& app)
   const auto cursor=app.input.mousePixels;
   const bool visible=app.CursorInView() && !ImGui::GetIO().WantCaptureMouse &&
                      !ImGui::IsMouseDown(1) && contact(cursor,hit);
+  // What a stroke could not do is said where it ended, and only there.
+  if (s.dragging || ImGui::IsMouseClicked(0)) s.noted=cursor;
+  else if (glm::distance(cursor,s.noted)>2.f*ImGui::GetFontSize()*std::max(io.DisplayFramebufferScale.x,1.f)) s.message.clear();
+  constexpr const char* inside="The camera is inside the rock. Fly out to sculpt it.";
+  if (!visible && !s.dragging && !app.camera.Orthographic() && sdf->Eval(app.camera.position)>0) s.message=inside;
+  else if (s.message==inside) s.message.clear();
+  if (!visible && !s.dragging && ImGui::IsMouseClicked(0) && app.CursorInView() && !io.WantCaptureMouse && s.message.empty())
+    s.message="There is no rock here. Sculpt works on land and caves.";
   if (visible) {
     const auto screen=[](glm::vec3 v){return Im3d::Vec3(v.x,v.y,v.z);};
     Im3d::DrawCircle(screen(hit.p+hit.n*.02f),screen(hit.n),s.radius,48);
@@ -260,7 +263,7 @@ bool CarverEditor::SculptTool(App& app)
   const bool starting=visible && !s.dragging && ImGui::IsMouseClicked(0) && !app.clickConsumed;
   if (starting) {
     app.clickConsumed=true;
-    s.strokeTool=ImGui::GetIO().KeyShift?10:s.tool;
+    s.strokeTool=ImGui::GetIO().KeyShift?SculptState::kSmooth:s.tool;
     if (VolumeBrush(s.strokeTool)) {
       if (!layout_.orderedShapes) {
         s.message="Enable Outliner order to use Fill or Cut.";
@@ -272,8 +275,8 @@ bool CarverEditor::SculptTool(App& app)
       }
     } else {
       const auto id=s.space==1?0u:(selection?selection:hit.owner);
-      if (!s.space && (!id || id!=hit.owner)) {
-        s.message=selection?"Brush the selected object or switch to World.":"Choose World to edit this surface.";
+      if (!s.space && id!=hit.owner) {  // no owner: the ground that belongs to no object
+        s.message="Another thing is selected. Click empty space with Select first.";
         return true;
       }
       if (id) if (const auto* shape=layout_.FindShape(id); shape && (!shape->Editable() || !shape->Active())) {
@@ -338,13 +341,14 @@ bool CarverEditor::SculptTool(App& app)
       brush.tool=tool;
       brush.seed=s.seed;
       brush.radius=s.radius;
-      brush.strength=tool==10?s.smoothStrength:s.depth;
+      brush.strength=s.Strength(tool);
       brush.soft=s.soft;
       brush.iterations=s.iterations;
       brush.preserve=s.preserve;
       brush.mode=s.mode;
       glm::vec3 axis(0,1,0), anchor=s.first.p;
-      if (tool==7) {
+      if (tool<=1) axis=RaiseAxis(s.first.n,sample.n);
+      else if (tool==7) {
         axis=s.first.n;
         if (pinned) {
           anchor=precisionEditor_->precision_.origin;
@@ -405,7 +409,7 @@ bool CarverEditor::SculptTool(App& app)
       const float distance=travel(hit.p);
       const float step=s.radius*s.spacing;
       const float span=glm::distance(cursor,s.cursor);
-      const int subdivisions=int(std::ceil(std::clamp(std::max(distance/step,span/10.f),1.f,tool==10?8.f:32.f)));
+      const int subdivisions=int(std::ceil(std::clamp(std::max(distance/step,span/10.f),1.f,tool==SculptState::kSmooth?8.f:32.f)));
       for (int i=1;i<subdivisions && !s.exhausted;++i) {
         SculptState::Dab mid{};
         if (contact(glm::mix(s.cursor,cursor,float(i)/subdivisions),mid)) dab(mid);
@@ -447,7 +451,7 @@ bool CarverEditor::SculptTool(App& app)
     if (s.draft && !s.exhausted && s.radius<s.draft->field.Pitch())
       s.message="Brush smaller than the edit grid. Press ] to grow it.";
     else if (s.draft && !s.exhausted)
-      s.message=tool==10?"No uneven surface found. Try a larger radius.":"No surface changed. Try a larger radius.";
+      s.message=tool==SculptState::kSmooth?"Nothing to smooth here. Try a bigger brush or another place.":"Nothing changed here. Try a bigger brush or another place.";
     CancelSculpt();
     return true;
   }

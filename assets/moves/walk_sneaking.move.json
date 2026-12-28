@@ -1,0 +1,10 @@
+{
+  "base": "walk",
+  "speed": 0.75,
+  "seconds": 1.5,
+  "corrections": [
+    { "name": "low", "by": "AI", "add": { "legs.knee": 34, "hips.lean": 14 } },
+    { "name": "bent forward, eyes ahead", "by": "AI", "add": { "spine.bend": 20, "head.bend": -24 }, "scale": { "spine.twist": 0.7 } },
+    { "name": "hands ready", "by": "AI", "add": { "arms.forward": 30 }, "scale": { "arms.forward": 0.5 }, "set": { "arms.elbow": 72, "arms.out": 16 } }
+  ]
+}

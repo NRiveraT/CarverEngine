@@ -1,0 +1,7 @@
+{
+  "name": "Farmer",
+  "body": "farmer/farmer.glb",
+  "walkSpeed": 1.45,
+  "runSpeed": 3.4,
+  "jumpHeight": 0.8
+}

@@ -72,6 +72,9 @@ void LevelMotion::Build(const Scene& scene)
   for (const auto& l:scene.lights) add({Kind::Light,l.id},{l.position,l.rotationDeg},true);
   for (const auto& z:scene.render.fogZones) add({Kind::Fog,z.id},z.transform,true);
   for (const auto& p:scene.render.reflectionProbes) add({Kind::Reflection,p.id},p.transform,false);
+  // Water has one place for as long as a level plays. It is known here so that what it holds stays linked and what
+  // holds it can be told that it does not follow.
+  for (const auto& w:scene.render.water.bodies) add({Kind::Water,w.id},{w.position,{0,w.turnDeg,0}},false);
   // Carver geometry is immutable in Play. Its children start in world space.
   for (auto k:wanted) if (k.Carver()) add(k,{},false);
   auto links=scene.organization;
@@ -124,11 +127,8 @@ void LevelMotion::ApplyFog(RenderSettings& settings) const
     zone.transform=World({Kind::Fog,zone.id},zone.transform);
 }
 
-void LevelMotion::AppendBoxes(std::vector<glm::mat4>& out) const
+void LevelMotion::AppendBoxes(std::vector<MovingBox>& out) const
 {
-  for (const auto& [key,box]:colliders) {
-    if (out.size()>=1024) return;
-    out.push_back(ToMatrix(nodes.at(key).pose)*ToMatrix(box));
-  }
+  for (const auto& [key,box]:colliders) out.push_back({key,0,ToMatrix(nodes.at(key).pose)*ToMatrix(box)});
 }
 } // namespace cave

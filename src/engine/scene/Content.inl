@@ -99,8 +99,8 @@ bool UseSurface(MaterialLibrary& library,const std::string& id,std::string& stat
   } catch (const std::exception& e) {status=e.what();return false;}
 }
 
-ContentResult ConvertContent(const std::filesystem::path& path,const std::string& name,float scale,
-                             const std::string& id,bool analysis,ImportProgress& progress,int node) {
+static ContentResult Convert(const std::filesystem::path& path,const std::string& name,float scale,const std::string& id,
+                             bool analysis,ImportProgress& progress,int node,const PersonImport* person,bool leaveMoves) {
   ContentResult out;
   try {
     Scene isolated;
@@ -109,9 +109,18 @@ ContentResult ConvertContent(const std::filesystem::path& path,const std::string
     out.asset.model.assetId=id;
     if (id.empty()) out.asset.model.assetId=NewContentId();
     modelio::Manifest(out.asset.model.assetId);
-    if (!ConvertModel(isolated,path,name,scale,out.error,&out.asset,&progress,analysis)) out.asset={};
+    if (!ConvertModel(isolated,path,name,scale,out.error,&out.asset,&progress,analysis,false,person,leaveMoves)) out.asset={};
   } catch (const std::exception& e) { out.error=e.what(); }
   return out;
+}
+ContentResult ConvertContent(const std::filesystem::path& path,const std::string& name,float scale,
+                             const std::string& id,bool analysis,ImportProgress& progress,int node,bool leaveMoves) {
+  return Convert(path,name,scale,id,analysis,progress,node,nullptr,leaveMoves);
+}
+ContentResult ConvertPerson(const std::filesystem::path& path,const std::string& name,const std::string& id,const RigSettings& settings,
+                            BodyReport& report,ImportProgress& progress) {
+  const PersonImport person{settings,report};
+  return Convert(path,name,1,id,false,progress,-1,&person,true);
 }
 
 std::vector<std::string> ContentIndex(bool surfaces) {
@@ -179,18 +188,20 @@ bool AttachContent(Scene& scene,const ContentAsset& asset,std::string& status,bo
       return m.assetId==next.assetId;
     });
     auto library=scene.materials;
-    Require(old!=scene.models.end() || scene.models.size()<64,"Level model limit reached");
+    Require(old!=scene.models.end() || scene.models.size()<levelModels,"The level has more than 4096 models");
     if (old!=scene.models.end()) next.name=old->name;
-    size_t remaining=projectLimit;
+    size_t remaining=levelBytes;
     for (auto& other:scene.models) {
       if (other.assetId==next.assetId) continue;
       Require(other.name!=next.name,"A different model already uses that level name");
       Require(ContentId(other.revision),"Invalid model revision");
-      auto bytes=ResidentBytes(Revision(other.revision));
-      Require(bytes<=remaining,"Level geometry exceeds 64 MiB");
+      std::error_code ec;
+      const auto bytes=ResidentBytes(Revision(other.revision),ec);
+      if (ec) continue; // not made on this computer yet
+      Require(bytes<=remaining,"The models of the level need more than 4 GB");
       remaining-=bytes;
     }
-    Require(ResidentBytes(Revision(next.revision))<=remaining,"Level geometry exceeds 64 MiB");
+    Require(ResidentBytes(Revision(next.revision))<=remaining,"The models of the level need more than 4 GB");
     Require(ModelPlacementsFit(scene,&next),"Updated model exceeds placement limits");
 
     for (size_t i=0;i<next.slots.size();i++) {

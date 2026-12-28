@@ -1,0 +1,919 @@
+{
+ "items": [
+  {
+   "id": "hair_curls",
+   "name": "Short curls",
+   "place": "hair",
+   "suits": "male",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0103,
+    0.0103,
+    0.0103
+   ],
+   "bright": 0.4591,
+   "plain": "plain.png",
+   "picture": "hair_curls/picture.jpg"
+  },
+  {
+   "id": "hair_messy",
+   "name": "Short and messy",
+   "place": "hair",
+   "suits": "male",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0707,
+    0.0457,
+    0.0322
+   ],
+   "bright": 0.5149,
+   "plain": "plain.png",
+   "picture": "hair_messy/picture.jpg"
+  },
+  {
+   "id": "hair_side",
+   "name": "Side parting",
+   "place": "hair",
+   "suits": "",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0828,
+    0.0366,
+    0.0273
+   ],
+   "bright": 0.4672,
+   "plain": "plain.png",
+   "picture": "hair_side/picture.jpg"
+  },
+  {
+   "id": "hair_swept",
+   "name": "Combed forward",
+   "place": "hair",
+   "suits": "male",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.018,
+    0.0184,
+    0.0184
+   ],
+   "bright": 0.4497,
+   "plain": "plain.png",
+   "picture": "hair_swept/picture.jpg"
+  },
+  {
+   "id": "hair_afro",
+   "name": "Afro",
+   "place": "hair",
+   "suits": "",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0051,
+    0.0015,
+    0.0015
+   ],
+   "bright": 0.4817,
+   "plain": "plain.png",
+   "picture": "hair_afro/picture.jpg"
+  },
+  {
+   "id": "hair_bob",
+   "name": "Bob with fringe",
+   "place": "hair",
+   "suits": "female",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0255,
+    0.018,
+    0.0196
+   ],
+   "bright": 0.4574,
+   "plain": "plain.png",
+   "picture": "hair_bob/picture.jpg"
+  },
+  {
+   "id": "hair_sleek",
+   "name": "Smooth bob",
+   "place": "hair",
+   "suits": "female",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.3652,
+    0.3329,
+    0.2761
+   ],
+   "bright": 0.4858,
+   "plain": "plain.png",
+   "picture": "hair_sleek/picture.jpg"
+  },
+  {
+   "id": "hair_ponytail",
+   "name": "Ponytail",
+   "place": "hair",
+   "suits": "female",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.1056,
+    0.0485,
+    0.0246
+   ],
+   "bright": 0.4676,
+   "plain": "plain.png",
+   "picture": "hair_ponytail/picture.jpg"
+  },
+  {
+   "id": "hair_braid",
+   "name": "Long braid",
+   "place": "hair",
+   "suits": "female",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.0224,
+    0.0151,
+    0.0112
+   ],
+   "bright": 0.5125,
+   "plain": "plain.png",
+   "picture": "hair_braid/picture.jpg"
+  },
+  {
+   "id": "hair_long",
+   "name": "Long and straight",
+   "place": "hair",
+   "suits": "female",
+   "rough": 0.55,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.049,
+    0.0201,
+    0.0119
+   ],
+   "bright": 0.4174,
+   "plain": "plain.png",
+   "picture": "hair_long/picture.jpg"
+  },
+  {
+   "id": "brows_soft",
+   "name": "Soft brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_soft/picture.jpg"
+  },
+  {
+   "id": "brows_arched",
+   "name": "Arched brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_arched/picture.jpg"
+  },
+  {
+   "id": "brows_straight",
+   "name": "Straight brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_straight/picture.jpg"
+  },
+  {
+   "id": "brows_thin",
+   "name": "Thin brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_thin/picture.jpg"
+  },
+  {
+   "id": "brows_bushy",
+   "name": "Bushy brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_bushy/picture.jpg"
+  },
+  {
+   "id": "brows_full",
+   "name": "Full brows",
+   "place": "brows",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.03,
+    0.02,
+    0.015
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "brows_full/picture.jpg"
+  },
+  {
+   "id": "lashes",
+   "name": "Natural lashes",
+   "place": "lashes",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.01,
+    0.008,
+    0.007
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "lashes/picture.jpg"
+  },
+  {
+   "id": "lashes_full",
+   "name": "Full lashes",
+   "place": "lashes",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": true,
+   "twoSided": true,
+   "tint": [
+    0.01,
+    0.008,
+    0.007
+   ],
+   "bright": 1.0,
+   "plain": "plain.png",
+   "picture": "lashes_full/picture.jpg"
+  },
+  {
+   "id": "iris",
+   "name": "Iris",
+   "place": "iris",
+   "suits": "",
+   "rough": 0.15,
+   "cutOut": true,
+   "twoSided": false,
+   "plain": "plain.png",
+   "tint": [
+    0.1,
+    0.055,
+    0.03
+   ],
+   "bright": 0.683
+  },
+  {
+   "id": "eyes",
+   "name": "Eyes",
+   "place": "eyes",
+   "suits": "",
+   "rough": 0.2,
+   "cutOut": false,
+   "twoSided": false,
+   "colour": "colour.jpg",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "bright": 1,
+   "picture": "eyes/picture.jpg"
+  },
+  {
+   "id": "teeth",
+   "name": "Teeth",
+   "place": "teeth",
+   "suits": "",
+   "rough": 0.25,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.2344,
+    0.1319,
+    0.1344
+   ],
+   "bright": 0.5379,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "teeth/picture.jpg"
+  },
+  {
+   "id": "tongue",
+   "name": "Tongue",
+   "place": "tongue",
+   "suits": "",
+   "rough": 0.35,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.6753,
+    0.2712,
+    0.256
+   ],
+   "bright": 0.74,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "tongue/picture.jpg"
+  },
+  {
+   "id": "hat_fedora",
+   "name": "Checked hat",
+   "place": "hat",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.1855,
+    0.166,
+    0.1632
+   ],
+   "bright": 0.4777,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "hat_fedora/picture.jpg"
+  },
+  {
+   "id": "hat_tilted",
+   "name": "Checked hat, tilted",
+   "place": "hat",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.1855,
+    0.166,
+    0.1632
+   ],
+   "bright": 0.4777,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "hat_tilted/picture.jpg"
+  },
+  {
+   "id": "shoes_black",
+   "name": "Black leather shoes",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.5,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0385,
+    0.0374,
+    0.0435
+   ],
+   "bright": 0.4653,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "shoes_black/picture.jpg"
+  },
+  {
+   "id": "shoes_brown",
+   "name": "Brown leather shoes",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.5,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.231,
+    0.0941,
+    0.0598
+   ],
+   "bright": 0.436,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "shoes_brown/picture.jpg"
+  },
+  {
+   "id": "shoes_smart",
+   "name": "Smart shoes",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.35,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0065,
+    0.0055,
+    0.0067
+   ],
+   "bright": 0.4705,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "shoes_smart/picture.jpg"
+  },
+  {
+   "id": "shoes_worn",
+   "name": "Worn leather trainers",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.6,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.1472,
+    0.1408,
+    0.1296
+   ],
+   "bright": 0.4988,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "shoes_worn/picture.jpg"
+  },
+  {
+   "id": "shoes_canvas",
+   "name": "Canvas trainers",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.8,
+   "cutOut": false,
+   "twoSided": true,
+   "colour": "colour.jpg",
+   "plain": "plain.jpg",
+   "tint": [
+    0.05,
+    0.07,
+    0.14
+   ],
+   "bright": 0.5,
+   "picture": "shoes_canvas/picture.jpg"
+  },
+  {
+   "id": "boots",
+   "name": "Leather boots",
+   "place": "shoes",
+   "suits": "",
+   "rough": 0.5,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.2218,
+    0.0778,
+    0.0348
+   ],
+   "bright": 0.5359,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "boots/picture.jpg"
+  },
+  {
+   "id": "striped_blouse",
+   "name": "Striped blouse",
+   "place": "top",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0874,
+    0.0375,
+    0.0428
+   ],
+   "bright": 0.6198,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "striped_blouse/picture.jpg"
+  },
+  {
+   "id": "striped_shirt",
+   "name": "Striped shirt",
+   "place": "top",
+   "suits": "male",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.087,
+    0.0371,
+    0.0424
+   ],
+   "bright": 0.6174,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "striped_shirt/picture.jpg"
+  },
+  {
+   "id": "sports_top",
+   "name": "Short sports shirt",
+   "place": "top",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0522,
+    0.0936,
+    0.2508
+   ],
+   "bright": 0.4048,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "sports_top/picture.jpg"
+  },
+  {
+   "id": "field_jacket",
+   "name": "Field jacket",
+   "place": "top",
+   "suits": "male",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0546,
+    0.0516,
+    0.0459
+   ],
+   "bright": 0.4675,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "field_jacket/picture.jpg"
+  },
+  {
+   "id": "suit_jacket",
+   "name": "Suit jacket with tie",
+   "place": "top",
+   "suits": "male",
+   "rough": 0.75,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0381,
+    0.038,
+    0.0382
+   ],
+   "bright": 0.4124,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "suit_jacket/picture.jpg"
+  },
+  {
+   "id": "suit_trousers",
+   "name": "Suit trousers",
+   "place": "trousers",
+   "suits": "male",
+   "rough": 0.75,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0185,
+    0.0185,
+    0.0185
+   ],
+   "bright": 0.6708,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "picture": "suit_trousers/picture.jpg"
+  },
+  {
+   "id": "blue_jeans",
+   "name": "Blue jeans",
+   "place": "trousers",
+   "suits": "male",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0711,
+    0.1334,
+    0.2129
+   ],
+   "bright": 0.4627,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "blue_jeans/picture.jpg"
+  },
+  {
+   "id": "slim_jeans",
+   "name": "Slim jeans",
+   "place": "trousers",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.071,
+    0.1333,
+    0.2128
+   ],
+   "bright": 0.4625,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "slim_jeans/picture.jpg",
+   "narrow": true
+  },
+  {
+   "id": "jean_shorts",
+   "name": "Jeans shorts",
+   "place": "trousers",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.1588,
+    0.201,
+    0.3367
+   ],
+   "bright": 0.4561,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "jean_shorts/picture.jpg"
+  },
+  {
+   "id": "leggings",
+   "name": "Sports leggings",
+   "place": "trousers",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0544,
+    0.0544,
+    0.0544
+   ],
+   "bright": 0.7727,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "leggings/picture.jpg",
+   "narrow": true
+  },
+  {
+   "id": "narrow_skirt",
+   "name": "Narrow skirt",
+   "place": "trousers",
+   "suits": "female",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0578,
+    0.0658,
+    0.0563
+   ],
+   "bright": 0.77,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "narrow_skirt/picture.jpg"
+  },
+  {
+   "id": "shirt_and_jeans",
+   "name": "Blue shirt and dark jeans",
+   "place": "outfit",
+   "suits": "male",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.0547,
+    0.0693,
+    0.1074
+   ],
+   "bright": 0.5504,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "shirt_and_jeans/picture.jpg"
+  },
+  {
+   "id": "dungarees",
+   "name": "Dungarees",
+   "place": "outfit",
+   "suits": "",
+   "rough": 0.85,
+   "cutOut": false,
+   "twoSided": true,
+   "tint": [
+    0.23,
+    0.3545,
+    0.6411
+   ],
+   "bright": 0.4531,
+   "plain": "plain.jpg",
+   "colour": "colour.jpg",
+   "normal": "normal.jpg",
+   "picture": "dungarees/picture.jpg"
+  },
+  {
+   "id": "tshirt",
+   "name": "Plain T-shirt",
+   "place": "top",
+   "suits": "",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/knit.jpg",
+   "normal": "cloth/knit_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.62,
+    0.62,
+    0.6
+   ],
+   "picture": "tshirt/picture.jpg"
+  },
+  {
+   "id": "longsleeve",
+   "name": "Long-sleeved shirt",
+   "place": "top",
+   "suits": "",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/knit.jpg",
+   "normal": "cloth/knit_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.1,
+    0.16,
+    0.2
+   ],
+   "picture": "longsleeve/picture.jpg"
+  },
+  {
+   "id": "trousers",
+   "name": "Plain trousers",
+   "place": "trousers",
+   "suits": "",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/woven.jpg",
+   "normal": "cloth/woven_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.055,
+    0.06,
+    0.075
+   ],
+   "picture": "trousers/picture.jpg"
+  },
+  {
+   "id": "shorts",
+   "name": "Plain shorts",
+   "place": "trousers",
+   "suits": "",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/woven.jpg",
+   "normal": "cloth/woven_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.2,
+    0.17,
+    0.12
+   ],
+   "picture": "shorts/picture.jpg"
+  },
+  {
+   "id": "skirt",
+   "name": "Plain skirt",
+   "place": "trousers",
+   "suits": "female",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/woven.jpg",
+   "normal": "cloth/woven_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.13,
+    0.035,
+    0.045
+   ],
+   "picture": "skirt/picture.jpg"
+  },
+  {
+   "id": "dress",
+   "name": "Plain dress",
+   "place": "outfit",
+   "suits": "female",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/woven.jpg",
+   "normal": "cloth/woven_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.05,
+    0.14,
+    0.13
+   ],
+   "picture": "dress/picture.jpg"
+  },
+  {
+   "id": "gloves",
+   "name": "Leather gloves",
+   "place": "gloves",
+   "suits": "",
+   "rough": 0.55,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/leather.jpg",
+   "normal": "cloth/leather_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.09,
+    0.045,
+    0.025
+   ],
+   "picture": "gloves/picture.jpg"
+  },
+  {
+   "id": "cap",
+   "name": "Cap",
+   "place": "hat",
+   "suits": "",
+   "rough": 0.9,
+   "cutOut": false,
+   "twoSided": true,
+   "plain": "cloth/woven.jpg",
+   "normal": "cloth/woven_normal.jpg",
+   "bright": 0.85,
+   "tint": [
+    0.05,
+    0.07,
+    0.13
+   ],
+   "picture": "cap/picture.jpg"
+  }
+ ]
+}

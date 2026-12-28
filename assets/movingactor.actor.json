@@ -1,6 +1,7 @@
 {
   "components": [
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -77,7 +78,8 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     },
     {
       "castShadows": true,
@@ -91,6 +93,7 @@
       "componentId": 17976205207526255,
       "emitterRadius": 0.05000000074505806,
       "fogScattering": 1.0,
+      "heightFieldShadows": false,
       "intensity": 53.79999923706055,
       "lightType": "Spot",
       "lightsFog": true,
@@ -114,6 +117,7 @@
       "type": "PlayerLight"
     },
     {
+      "affectsGI": true,
       "aimPitch": 0.0,
       "albedo": {
         "rgb": [
@@ -190,7 +194,8 @@
       "stateSignal": 0.0,
       "triggerBox": false,
       "type": "MeshPart",
-      "visible": true
+      "visible": true,
+      "visibleInReflectionProbes": true
     }
   ],
   "input": {

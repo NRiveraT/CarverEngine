@@ -1,0 +1,9679 @@
+{
+ "actors": [],
+ "lights": [],
+ "materials": {
+  "entries": [
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "water-sand",
+    "baseColor": {
+     "rgb": [
+      0.8,
+      0.72,
+      0.6
+     ]
+    },
+    "baseMap": "dry_basin/dense_sand_diff_1k.jpg",
+    "dampFalloff": 0.42,
+    "dampHeight": 0.16,
+    "dampTint": {
+     "rgb": [
+      0.42,
+      0.37,
+      0.32
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.12,
+    "metallic": 0.0,
+    "name": "Water test / sand",
+    "normalMap": "dry_basin/dense_sand_nor_dx_1k.jpg",
+    "normalStrength": 0.5600000023841858,
+    "occlusionStrength": 0.9200000166893005,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "dry_basin/dense_sand_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 0.4699999988079071,
+    "rotationDeg": 19.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.31299999356269836
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "water-rock",
+    "baseColor": {
+     "rgb": [
+      0.66,
+      0.74,
+      0.84
+     ]
+    },
+    "baseMap": "dry_basin/rock_face_03_diff_1k.jpg",
+    "dampFalloff": 0.75,
+    "dampHeight": 0.35,
+    "dampTint": {
+     "rgb": [
+      0.36,
+      0.37,
+      0.36
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.25999999046325684,
+    "metallic": 0.0,
+    "name": "Water test / rock",
+    "normalMap": "dry_basin/rock_face_03_nor_dx_1k.jpg",
+    "normalStrength": 1.190000057220459,
+    "occlusionStrength": 0.8500000238418579,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "dry_basin/rock_face_03_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 5.599999904632568,
+    "rotationDeg": 11.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.2750000059604645
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "water-cap",
+    "baseColor": {
+     "rgb": [
+      0.36,
+      0.44,
+      0.42
+     ]
+    },
+    "baseMap": "dry_basin/rock_face_03_diff_1k.jpg",
+    "dampFalloff": 0.75,
+    "dampHeight": 0.35,
+    "dampTint": {
+     "rgb": [
+      0.4,
+      0.4,
+      0.4
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      0.63,
+      0.69,
+      0.71
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.24699999392032623,
+    "metallic": 0.0,
+    "name": "Water test / cap",
+    "normalMap": "dry_basin/rock_face_03_nor_dx_1k.jpg",
+    "normalStrength": 0.62,
+    "occlusionStrength": 0.8500000238418579,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "dry_basin/rock_face_03_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 1.78,
+    "rotationDeg": 24.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.33500000834465027
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "water-brick",
+    "baseColor": {
+     "rgb": [
+      0.74,
+      0.71,
+      0.66
+     ]
+    },
+    "baseMap": "imported/14879738652248340236.png",
+    "dampFalloff": 0.75,
+    "dampHeight": 0.35,
+    "dampTint": {
+     "rgb": [
+      0.42,
+      0.42,
+      0.4
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0.0,
+    "metallic": 1.0,
+    "name": "Water test / brick",
+    "normalMap": "imported/9812958699200744763.png",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "imported/3659216014523317411.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.36
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "water-block",
+    "baseColor": {
+     "rgb": [
+      0.74,
+      0.71,
+      0.66
+     ]
+    },
+    "baseMap": "imported/463399593432299315.png",
+    "dampFalloff": 0.75,
+    "dampHeight": 0.35,
+    "dampTint": {
+     "rgb": [
+      0.42,
+      0.42,
+      0.4
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0.0,
+    "metallic": 1.0,
+    "name": "Water test / block",
+    "normalMap": "imported/14502004716476567994.png",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "imported/12452707710615248506.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.3
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "water-trim",
+    "baseColor": {
+     "rgb": [
+      0.5,
+      0.6,
+      0.8
+     ]
+    },
+    "baseMap": "imported/218942828792787527.png",
+    "dampFalloff": 0.75,
+    "dampHeight": 0.35,
+    "dampTint": {
+     "rgb": [
+      0.42,
+      0.42,
+      0.4
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0.0,
+    "metallic": 1.0,
+    "name": "Water test / trim",
+    "normalMap": "imported/14092821660534726812.png",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "imported/6858388895722188021.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.5
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "water-roof",
+    "baseColor": {
+     "rgb": [
+      0.08500000089406967,
+      0.28999999165534973,
+      0.23999999463558197
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.4000000059604645,
+    "name": "Water test / roof",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.5,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "water-oak",
+    "baseColor": {
+     "rgb": [
+      0.17000000178813934,
+      0.07100000232458115,
+      0.03400000184774399
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Water test / oak",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": false,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "reliefCm": 0.0,
+    "rotationDeg": 0.0,
+    "roughness": 0.8600000143051147,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   }
+  ],
+  "rock": "asset://water-rock",
+  "terrainContrast": 0.85,
+  "cliff": {
+   "enabled": true,
+   "slope": 46.0,
+   "slopeFade": 10.0,
+   "weathering": 0.35,
+   "material": "asset://water-rock"
+  }
+ },
+ "models": [
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_740011222043",
+   "revision": "7400112220432753316",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 8994,
+     "lo": [
+      -16.0525,
+      -2.92359,
+      -17.3182
+     ],
+     "hi": [
+      0.989423,
+      0.545809,
+      -0.272964
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_325360239272",
+   "revision": "3253602392727852715",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 11862,
+     "lo": [
+      -13.4049,
+      -0.929659,
+      -0.19703
+     ],
+     "hi": [
+      0.292555,
+      1.90404,
+      15.2888
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_220083475304",
+   "revision": "2200834753045142083",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 18267,
+     "lo": [
+      -0.531059,
+      -2.65402,
+      -16.2667
+     ],
+     "hi": [
+      19.1257,
+      5.26478,
+      0.113668
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_726214638860",
+   "revision": "726214638860052976",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 14058,
+     "lo": [
+      -0.415699,
+      -0.711358,
+      0.607787
+     ],
+     "hi": [
+      19.8996,
+      6.28207,
+      14.9238
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_402975838897",
+   "revision": "402975838897920825",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 49287,
+     "lo": [
+      -37.8851,
+      -10.4424,
+      -32.326
+     ],
+     "hi": [
+      -22.9389,
+      10.6485,
+      -21.1939
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_132184011141",
+   "revision": "1321840111416636273",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 15297,
+     "lo": [
+      -36.4221,
+      -11.1942,
+      -25.7166
+     ],
+     "hi": [
+      -22.7146,
+      10.9906,
+      -0.26289
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_244335773103",
+   "revision": "2443357731039755610",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 7905,
+     "lo": [
+      -35.8861,
+      9.4449,
+      1.06825
+     ],
+     "hi": [
+      -23.6901,
+      10.9327,
+      23.1252
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_762327586332",
+   "revision": "7623275863322588854",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 49206,
+     "lo": [
+      -39.0072,
+      -9.5009,
+      24.4603
+     ],
+     "hi": [
+      -22.7378,
+      11.1833,
+      30.5399
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_125056720065",
+   "revision": "1250567200659232241",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 23097,
+     "lo": [
+      -25.7413,
+      -9.59502,
+      -41.2199
+     ],
+     "hi": [
+      -3.34333,
+      9.24851,
+      -21.771
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_247511294432",
+   "revision": "2475112944323104624",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 105111,
+     "lo": [
+      -27.0071,
+      -10.4604,
+      -25.6064
+     ],
+     "hi": [
+      -3.40729,
+      10.6677,
+      0.642464
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_182982934928",
+   "revision": "18298293492870709123",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 62637,
+     "lo": [
+      -24.5157,
+      -1.1189,
+      -1.25206
+     ],
+     "hi": [
+      -8.34837,
+      11.7412,
+      25.7185
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_915502953891",
+   "revision": "9155029538919085488",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 75867,
+     "lo": [
+      -25.937,
+      -9.26127,
+      21.3076
+     ],
+     "hi": [
+      -4.05843,
+      11.1209,
+      30.3912
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_716272663341",
+   "revision": "7162726633414094181",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 30228,
+     "lo": [
+      7.71825,
+      -2.60631,
+      -18.2722
+     ],
+     "hi": [
+      26.8079,
+      4.31356,
+      1.02707
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_111161808314",
+   "revision": "11116180831419058983",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 25422,
+     "lo": [
+      12.7591,
+      -0.600054,
+      -2.81416
+     ],
+     "hi": [
+      23.2544,
+      4.50309,
+      24.8391
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_121814706292",
+   "revision": "12181470629204818195",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 23559,
+     "lo": [
+      6.85111,
+      -9.38141,
+      22.8492
+     ],
+     "hi": [
+      25.3464,
+      4.10142,
+      30.7334
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_577441077476",
+   "revision": "5774410774768288477",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 53661,
+     "lo": [
+      22.0305,
+      -10.2332,
+      -20.809
+     ],
+     "hi": [
+      45.5262,
+      4.56503,
+      1.24999
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_312834036075",
+   "revision": "3128340360754761427",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 34203,
+     "lo": [
+      25.1349,
+      -9.44002,
+      -2.47353
+     ],
+     "hi": [
+      45.5125,
+      4.3681,
+      26.3669
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_946353046865",
+   "revision": "9463530468654273884",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 48480,
+     "lo": [
+      22.7472,
+      -9.73751,
+      22.3724
+     ],
+     "hi": [
+      45.704,
+      4.72937,
+      31.8325
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_492783114828",
+   "revision": "4927831148281600398",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 1419,
+     "lo": [
+      -11.1905,
+      -5.22972,
+      -49.8837
+     ],
+     "hi": [
+      -6.34962,
+      -4.25866,
+      -47.6434
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_118939193437",
+   "revision": "11893919343753124280",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 70935,
+     "lo": [
+      -17.6641,
+      -9.69781,
+      -48.3106
+     ],
+     "hi": [
+      2.38312,
+      2.18707,
+      -23.9079
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_163880662744",
+   "revision": "16388066274455373639",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 1128,
+     "lo": [
+      -18.1565,
+      -10.1594,
+      -24.679
+     ],
+     "hi": [
+      0.111632,
+      1.03067,
+      -15.8899
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_463292455300",
+   "revision": "4632924553008601565",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 1107,
+     "lo": [
+      19.6005,
+      -6.13339,
+      -52.0704
+     ],
+     "hi": [
+      21.1248,
+      -4.93362,
+      -48.2145
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_782219690401",
+   "revision": "7822196904016161170",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 68013,
+     "lo": [
+      -1.52086,
+      -10.5064,
+      -47.5776
+     ],
+     "hi": [
+      20.4532,
+      1.78283,
+      -23.9861
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_240770110595",
+   "revision": "2407701105959021464",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 2916,
+     "lo": [
+      0.840254,
+      -9.89309,
+      -24.4684
+     ],
+     "hi": [
+      16.1749,
+      1.1782,
+      -14.3261
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_137963918603",
+   "revision": "13796391860336882911",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 3540,
+     "lo": [
+      -14.2011,
+      -5.3201,
+      -49.5087
+     ],
+     "hi": [
+      -4.50892,
+      4.47052,
+      -45.9785
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_697657599683",
+   "revision": "6976575996831363911",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 81702,
+     "lo": [
+      -20.4071,
+      -6.79349,
+      -48.1546
+     ],
+     "hi": [
+      1.14509,
+      7.72857,
+      -32.1935
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_534179505797",
+   "revision": "5341795057973273679",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 2568,
+     "lo": [
+      -1.57535,
+      -4.70721,
+      -45.573
+     ],
+     "hi": [
+      2.88425,
+      2.44941,
+      -37.8845
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_836777669879",
+   "revision": "8367776698792269837",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 47997,
+     "lo": [
+      -23.3602,
+      -6.79435,
+      -49.6522
+     ],
+     "hi": [
+      -4.96293,
+      3.10658,
+      -27.0942
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_169795006452",
+   "revision": "16979500645238590545",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 21270,
+     "lo": [
+      14.0088,
+      -7.73837,
+      -60.0277
+     ],
+     "hi": [
+      27.8871,
+      5.15328,
+      -45.9849
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_629163890127",
+   "revision": "6291638901277341806",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 2109,
+     "lo": [
+      13.8268,
+      -5.94367,
+      -49.9461
+     ],
+     "hi": [
+      26.3188,
+      5.07578,
+      -39.8102
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_151090196595",
+   "revision": "15109019659504238538",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 38202,
+     "lo": [
+      23.1225,
+      -7.56544,
+      -61.457
+     ],
+     "hi": [
+      34.6615,
+      5.9425,
+      -45.4416
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_347554421512",
+   "revision": "347554421512208311",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 4662,
+     "lo": [
+      22.4378,
+      -6.65192,
+      -49.5916
+     ],
+     "hi": [
+      33.2015,
+      5.28906,
+      -44.2736
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_123210986877",
+   "revision": "12321098687715318274",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 98829,
+     "lo": [
+      -38.3893,
+      -8.5393,
+      -66.851
+     ],
+     "hi": [
+      -22.1028,
+      10.0517,
+      -48.7158
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_582504456259",
+   "revision": "5825044562591000034",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 12009,
+     "lo": [
+      -25.6718,
+      -6.94874,
+      -62.74
+     ],
+     "hi": [
+      -16.2045,
+      9.5617,
+      -52.9383
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_218011973489",
+   "revision": "2180119734893827437",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 19509,
+     "lo": [
+      -13.9672,
+      -2.80777,
+      -16.8433
+     ],
+     "hi": [
+      -0.57476,
+      1.37014,
+      -4.92135
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_127912501480",
+   "revision": "12791250148075802558",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 129,
+     "lo": [
+      0.285262,
+      -1.83742,
+      -11.0164
+     ],
+     "hi": [
+      0.434477,
+      -1.72052,
+      -10.8422
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_153591040536",
+   "revision": "15359104053624880204",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 483,
+     "lo": [
+      2.02552,
+      -3.08153,
+      -24.7313
+     ],
+     "hi": [
+      2.90547,
+      -2.49891,
+      -23.8656
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "cover_482709297740",
+   "revision": "4827092977406337381",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "cover",
+     "material": "Water test / rock",
+     "count": 26556,
+     "lo": [
+      5.40703,
+      -2.76922,
+      -20.358
+     ],
+     "hi": [
+      20.0829,
+      1.63073,
+      -6.54455
+     ]
+    }
+   ]
+  }
+ ],
+ "nextId": 629,
+ "objects": [
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 501,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Tower foot",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     0.6,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     9.4,
+     4.6,
+     9.4
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 502,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Tower ring",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     3.05,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     9.0,
+     0.34,
+     9.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 503,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Tower shaft",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     8.2,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     7.8,
+     11.2,
+     7.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 504,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Tower ring",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     8.8,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     8.15,
+     0.3,
+     8.15
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 505,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Gallery",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     14.0,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     9.6,
+     0.55,
+     9.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 506,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Gallery wall",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     14.75,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     9.4,
+     1.15,
+     9.4
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 507,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Gallery floor",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     15.0,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     8.7,
+     1.3,
+     8.7
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 508,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Lantern room",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     15.9,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     4.6,
+     3.6,
+     4.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 509,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Lantern ring",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.5,
+     17.75,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5.5,
+     0.36,
+     5.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 510,
+   "material": "asset://water-roof",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Dome",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Sphere",
+   "transform": {
+    "position": [
+     4.5,
+     17.8,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     4.9,
+     4.4,
+     4.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 511,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.5,
+     15.2,
+     -30.4
+    ],
+    "rotationDeg": [
+     0,
+     0.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 512,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.799999999999999,
+     15.2,
+     -31.016283142591583
+    ],
+    "rotationDeg": [
+     0,
+     29.999999999999996,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 513,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.483716857408417,
+     15.2,
+     -32.7
+    ],
+    "rotationDeg": [
+     0,
+     59.99999999999999,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 514,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     9.1,
+     15.2,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     90.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 515,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.483716857408417,
+     15.2,
+     -37.3
+    ],
+    "rotationDeg": [
+     0,
+     119.99999999999999,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 516,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.799999999999999,
+     15.2,
+     -38.98371685740842
+    ],
+    "rotationDeg": [
+     0,
+     150.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 517,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.500000000000001,
+     15.2,
+     -39.6
+    ],
+    "rotationDeg": [
+     0,
+     180.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 518,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.2000000000000015,
+     15.2,
+     -38.98371685740842
+    ],
+    "rotationDeg": [
+     0,
+     210.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 519,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0.5162831425915835,
+     15.2,
+     -37.300000000000004
+    ],
+    "rotationDeg": [
+     0,
+     239.99999999999997,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 520,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -0.09999999999999964,
+     15.2,
+     -35.0
+    ],
+    "rotationDeg": [
+     0,
+     270.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 521,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0.5162831425915826,
+     15.2,
+     -32.7
+    ],
+    "rotationDeg": [
+     0,
+     300.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 522,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Notch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.199999999999998,
+     15.2,
+     -31.016283142591583
+    ],
+    "rotationDeg": [
+     0,
+     330.0,
+     0
+    ],
+    "scale": [
+     1.0,
+     0.75,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 523,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.5,
+     13.45,
+     -30.65
+    ],
+    "rotationDeg": [
+     0,
+     0.0,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 524,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.387394265161378,
+     13.45,
+     -31.080785424624477
+    ],
+    "rotationDeg": [
+     0,
+     25.714285714285715,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 525,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     7.900966948735929,
+     13.45,
+     -32.28781936191451
+    ],
+    "rotationDeg": [
+     0,
+     51.42857142857143,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 526,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.740936417990932,
+     13.45,
+     -34.03203393729003
+    ],
+    "rotationDeg": [
+     0,
+     77.14285714285714,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 527,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.740936417990932,
+     13.45,
+     -35.96796606270997
+    ],
+    "rotationDeg": [
+     0,
+     102.85714285714286,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 528,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     7.900966948735929,
+     13.45,
+     -37.71218063808549
+    ],
+    "rotationDeg": [
+     0,
+     128.57142857142858,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 529,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.387394265161378,
+     13.45,
+     -38.91921457537552
+    ],
+    "rotationDeg": [
+     0,
+     154.28571428571428,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 530,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.500000000000001,
+     13.45,
+     -39.35
+    ],
+    "rotationDeg": [
+     0,
+     180.0,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 531,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.612605734838623,
+     13.45,
+     -38.91921457537552
+    ],
+    "rotationDeg": [
+     0,
+     205.71428571428572,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 532,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     1.0990330512640711,
+     13.45,
+     -37.71218063808549
+    ],
+    "rotationDeg": [
+     0,
+     231.42857142857142,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 533,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0.25906358200906787,
+     13.45,
+     -35.96796606270997
+    ],
+    "rotationDeg": [
+     0,
+     257.14285714285717,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 534,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0.259063582009067,
+     13.45,
+     -34.03203393729004
+    ],
+    "rotationDeg": [
+     0,
+     282.85714285714283,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 535,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     1.0990330512640702,
+     13.45,
+     -32.28781936191451
+    ],
+    "rotationDeg": [
+     0,
+     308.57142857142856,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 536,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bracket",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.612605734838625,
+     13.45,
+     -31.080785424624477
+    ],
+    "rotationDeg": [
+     0,
+     334.28571428571433,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.75,
+     0.75
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 537,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     3.166121441029892,
+     6.2,
+     -31.335198778934956
+    ],
+    "rotationDeg": [
+     0,
+     -20,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 538,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     3.166121441029892,
+     6.95,
+     -31.335198778934956
+    ],
+    "rotationDeg": [
+     90,
+     -20,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 539,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     7.006871677777503,
+     10.9,
+     -32.01242667183599
+    ],
+    "rotationDeg": [
+     0,
+     40,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 540,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     7.006871677777503,
+     11.65,
+     -32.01242667183599
+    ],
+    "rotationDeg": [
+     90,
+     40,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 541,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     1.0565043878501852,
+     10.9,
+     -33.16906090513503
+    ],
+    "rotationDeg": [
+     0,
+     -62,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 542,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     1.0565043878501852,
+     11.65,
+     -33.16906090513503
+    ],
+    "rotationDeg": [
+     90,
+     -62,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 543,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.340750236747612,
+     6.2,
+     -35.67722789290103
+    ],
+    "rotationDeg": [
+     0,
+     100,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 544,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     8.340750236747612,
+     6.95,
+     -35.67722789290103
+    ],
+    "rotationDeg": [
+     90,
+     100,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 545,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0.8351987789349571,
+     7.4,
+     -36.333878558970106
+    ],
+    "rotationDeg": [
+     0,
+     -110,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 546,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     0.8351987789349571,
+     8.15,
+     -36.333878558970106
+    ],
+    "rotationDeg": [
+     90,
+     -110,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 547,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     3.166121441029892,
+     11.4,
+     -31.335198778934956
+    ],
+    "rotationDeg": [
+     0,
+     -20,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 548,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     3.166121441029892,
+     12.15,
+     -31.335198778934956
+    ],
+    "rotationDeg": [
+     90,
+     -20,
+     0
+    ],
+    "scale": [
+     0.8,
+     1.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 549,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.89939080863394,
+     15.9,
+     -32.734942168071925
+    ],
+    "rotationDeg": [
+     0,
+     10,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 550,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.89939080863394,
+     16.7,
+     -32.734942168071925
+    ],
+    "rotationDeg": [
+     90,
+     10,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 551,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.661293027807589,
+     15.9,
+     -34.21335367035096
+    ],
+    "rotationDeg": [
+     0,
+     70,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 552,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     6.661293027807589,
+     16.7,
+     -34.21335367035096
+    ],
+    "rotationDeg": [
+     90,
+     70,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 553,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.261902219173649,
+     15.9,
+     -36.47841150227904
+    ],
+    "rotationDeg": [
+     0,
+     130,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 554,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     6.261902219173649,
+     16.7,
+     -36.47841150227904
+    ],
+    "rotationDeg": [
+     90,
+     130,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 555,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     4.10060919136606,
+     15.9,
+     -37.265057831928075
+    ],
+    "rotationDeg": [
+     0,
+     190,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 556,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     4.10060919136606,
+     16.7,
+     -37.265057831928075
+    ],
+    "rotationDeg": [
+     90,
+     190,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 557,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.3387069721924107,
+     15.9,
+     -35.78664632964904
+    ],
+    "rotationDeg": [
+     0,
+     250,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 558,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     2.3387069721924107,
+     16.7,
+     -35.78664632964904
+    ],
+    "rotationDeg": [
+     90,
+     250,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 559,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     2.7380977808263505,
+     15.9,
+     -33.52158849772096
+    ],
+    "rotationDeg": [
+     0,
+     310,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 560,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Window arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     2.7380977808263505,
+     16.7,
+     -33.52158849772096
+    ],
+    "rotationDeg": [
+     90,
+     310,
+     0
+    ],
+    "scale": [
+     0.9,
+     1.6,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 561,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     12.65,
+     -1.85,
+     -16.45
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     3.4,
+     12.3,
+     34.49634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 562,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     15.740451902819052,
+     0.2,
+     -7.116210919768726
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     90
+    ],
+    "scale": [
+     7.232116331588152,
+     6,
+     6.6535470250611
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 563,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch leg",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     15.740451902819052,
+     -4.0,
+     -7.116210919768726
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     6,
+     8.4,
+     7.232116331588152
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 564,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     12.650000000000002,
+     0.2,
+     -16.449999999999996
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     90
+    ],
+    "scale": [
+     7.232116331588152,
+     6,
+     6.6535470250611
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 565,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch leg",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     12.650000000000002,
+     -4.0,
+     -16.449999999999996
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     6,
+     8.4,
+     7.232116331588152
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 566,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     9.559548097180949,
+     0.2,
+     -25.783789080231273
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     90
+    ],
+    "scale": [
+     7.232116331588152,
+     6,
+     6.6535470250611
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 567,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Arch leg",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     9.559548097180949,
+     -4.0,
+     -25.783789080231273
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     6,
+     8.4,
+     7.232116331588152
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 568,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     15.624374189835672,
+     -2.6,
+     -1.8992526245530967
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 569,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     15.624374189835672,
+     1.78,
+     -1.8992526245530967
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 570,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     18.946981518621484,
+     -2.6,
+     -2.999380134753081
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 571,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     18.946981518621484,
+     1.78,
+     -2.999380134753081
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 572,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     12.53392228701662,
+     -2.6,
+     -11.23304170478437
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 573,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     12.53392228701662,
+     1.78,
+     -11.23304170478437
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 574,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     15.856529615802431,
+     -2.6,
+     -12.333169214984355
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 575,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     15.856529615802431,
+     1.78,
+     -12.333169214984355
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 576,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     9.44347038419757,
+     -2.6,
+     -20.566830785015643
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 577,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     9.44347038419757,
+     1.78,
+     -20.566830785015643
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 578,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     12.76607771298338,
+     -2.6,
+     -21.666958295215625
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 579,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     12.76607771298338,
+     1.78,
+     -21.666958295215625
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 580,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     6.35301848137852,
+     -2.6,
+     -29.900619865246917
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 581,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     6.35301848137852,
+     1.78,
+     -29.900619865246917
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 582,
+   "material": "asset://water-block",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     9.67562581016433,
+     -2.6,
+     -31.0007473754469
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.0,
+     8.6,
+     2.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 583,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cutwater cap",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     9.67562581016433,
+     1.78,
+     -31.0007473754469
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     2.25,
+     0.24,
+     2.25
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 584,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge edge",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     12.65,
+     4.28,
+     -16.45
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     3.8,
+     0.22,
+     34.49634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 585,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge wall",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     11.112107464961996,
+     4.8,
+     -15.940798123850293
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     0.34,
+     0.95,
+     33.89634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 586,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge wall top",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     11.112107464961996,
+     5.34,
+     -15.940798123850293
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     0.48,
+     0.16,
+     33.89634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 587,
+   "material": "asset://water-brick",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge wall",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     14.187892535038005,
+     4.8,
+     -16.959201876149706
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     0.34,
+     0.95,
+     33.89634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 588,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Bridge wall top",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     14.187892535038005,
+     5.34,
+     -16.959201876149706
+    ],
+    "rotationDeg": [
+     0,
+     18.319897211468092,
+     0
+    ],
+    "scale": [
+     0.48,
+     0.16,
+     33.89634899476446
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 589,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Door",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     5.920339808244499,
+     5.449999999999999,
+     -31.367833314794602
+    ],
+    "rotationDeg": [
+     0,
+     21.35772362491609,
+     0
+    ],
+    "scale": [
+     1.5,
+     2.1,
+     2.4
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Subtractive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 590,
+   "material": "asset://water-trim",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Door arch",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     5.920339808244499,
+     6.5,
+     -31.367833314794602
+    ],
+    "rotationDeg": [
+     90,
+     21.35772362491609,
+     0
+    ],
+    "scale": [
+     1.5,
+     2.4,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 591,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_740011222043",
+   "modelId": "",
+   "name": "Rock pieces 2",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 592,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_325360239272",
+   "modelId": "",
+   "name": "Rock pieces 2",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 593,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_220083475304",
+   "modelId": "",
+   "name": "Rock pieces 2",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 594,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_726214638860",
+   "modelId": "",
+   "name": "Rock pieces 2",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 595,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_402975838897",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 596,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_132184011141",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 597,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_244335773103",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 598,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_762327586332",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 599,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_125056720065",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 600,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_247511294432",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 601,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_182982934928",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 602,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_915502953891",
+   "modelId": "",
+   "name": "Rock pieces 10",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 603,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_716272663341",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 604,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_111161808314",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 605,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_121814706292",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 606,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_577441077476",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 607,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_312834036075",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 608,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_946353046865",
+   "modelId": "",
+   "name": "Rock pieces 11",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 609,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_492783114828",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 610,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_118939193437",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 611,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_163880662744",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 612,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_463292455300",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 613,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_782219690401",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 614,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_240770110595",
+   "modelId": "",
+   "name": "Rock pieces 12",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 615,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_137963918603",
+   "modelId": "",
+   "name": "Rock pieces 13",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 616,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_697657599683",
+   "modelId": "",
+   "name": "Rock pieces 13",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 617,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_534179505797",
+   "modelId": "",
+   "name": "Rock pieces 13",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 618,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_836777669879",
+   "modelId": "",
+   "name": "Rock pieces 14",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 619,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_169795006452",
+   "modelId": "",
+   "name": "Rock pieces 15",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 620,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_629163890127",
+   "modelId": "",
+   "name": "Rock pieces 15",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 621,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_151090196595",
+   "modelId": "",
+   "name": "Rock pieces 15",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 622,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_347554421512",
+   "modelId": "",
+   "name": "Rock pieces 15",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 623,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_123210986877",
+   "modelId": "",
+   "name": "Rock pieces 16",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 624,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_582504456259",
+   "modelId": "",
+   "name": "Rock pieces 16",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 625,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_218011973489",
+   "modelId": "",
+   "name": "Rock pieces 17",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 626,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_127912501480",
+   "modelId": "",
+   "name": "Rock pieces 17",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 627,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_153591040536",
+   "modelId": "",
+   "name": "Rock pieces 18",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 628,
+   "material": "asset://water-rock",
+   "mobility": "Static",
+   "model": "cover_482709297740",
+   "modelId": "",
+   "name": "Rock pieces 18",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  }
+ ],
+ "organization": [],
+ "playerBindings": [],
+ "playerStart": [
+  -2,
+  1.2,
+  13
+ ],
+ "render": {
+  "adaptiveFog": true,
+  "adaptiveLighting": false,
+  "ambient": 0.62,
+  "autoReflections": false,
+  "bounceSmoothing": 1.0,
+  "coloredSun": false,
+  "exposure": 1.0,
+  "firstBounce": 1.0,
+  "flashlightShafts": 0.3499999940395355,
+  "fogBaseHeight": 0.0,
+  "fogColor": {
+   "rgb": [
+    0.58,
+    0.73,
+    0.85
+   ]
+  },
+  "fogDensity": 0.0011,
+  "fogFalloff": 0.0,
+  "fogHistoryWeight": 0.8799999952316284,
+  "fogLampAnisotropy": 0.30000001192092896,
+  "fogReach": 45.0,
+  "fogSkyDistance": 0.0,
+  "fogStart": 30.0,
+  "fogSteps": 8,
+  "fogSunAnisotropy": 0.6000000238418579,
+  "fogZones": [],
+  "fovDeg": 75.0,
+  "grade": {
+   "bloom": false,
+   "contrast": 1.0149999856948853,
+   "radius": 1.0,
+   "saturation": 1.0499999523162842,
+   "strength": 0.07000000029802322,
+   "threshold": 1.0,
+   "warmth": 0.0
+  },
+  "hybridLighting": true,
+  "indirectIntensity": 1.0,
+  "lightingMode": "StaticProbes",
+  "localShafts": 0.3499999940395355,
+  "nearSunShadows": true,
+  "normalizedFog": false,
+  "pathBake": {
+   "bounces": 4,
+   "samples": 64,
+   "smoothing": 1.0,
+   "spacingCm": 65
+  },
+  "probeBounces": 4,
+  "probeRays": 96,
+  "probeSpacingCm": 0,
+  "refinementLevel": 1,
+  "reflectionProbes": [],
+  "screenReflections": false,
+  "screenSpaceFog": false,
+  "secondBounce": 1.0,
+  "shadowBias": 0.009999999776482582,
+  "shadowNormalBias": 0.5,
+  "shadowPush": 1.0,
+  "skyAmbientFloor": 0.4,
+  "skyBounce": 0.5,
+  "skyOcclusion": false,
+  "sun": {
+   "azimuthDeg": 100.0,
+   "elevationDeg": 38.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.9,
+     0.76
+    ]
+   },
+   "sunIntensity": 2.7,
+   "skyTop": {
+    "rgb": [
+     0.13,
+     0.31,
+     0.62
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.62,
+     0.76,
+     0.86
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.22,
+     0.2,
+     0.17
+    ]
+   }
+  },
+  "sunAngularDiameter": 0.5299999713897705,
+  "sunContainment": true,
+  "sunShadows": true,
+  "sunShafts": 0.4000000059604645,
+  "surfaceLayout": 3,
+  "surfelSpacing": 3.799999952316284,
+  "volumetricFog": false,
+  "ambientOcclusion": true,
+  "contactShadows": true,
+  "clouds": {
+   "enabled": true,
+   "base": 220.0,
+   "thickness": 70.0,
+   "size": 210.0,
+   "coverage": 0.27,
+   "density": 0.62,
+   "reach": 2600.0,
+   "wind": [
+    3.0,
+    1.0
+   ],
+   "quality": 1,
+   "seed": 5
+  },
+  "water": {
+   "windDeg": 10.0,
+   "bodies": [
+    {
+     "id": 1,
+     "name": "Sea",
+     "enabled": true,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "turnDeg": 0.0,
+     "size": [
+      0,
+      0
+     ],
+     "waveHeight": 0.7,
+     "waveLength": 0.0,
+     "choppiness": 1.0,
+     "clarity": 7.0,
+     "color": {
+      "rgb": [
+       0.01,
+       0.046,
+       0.057
+      ]
+     },
+     "foam": 1.0
+    }
+   ]
+  }
+ },
+ "rockPaint": []
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Woodcutter",
+  "body": "woodcutter/woodcutter.glb",
+  "walkSpeed": 1.5,
+  "runSpeed": 3.6,
+  "jumpHeight": 0.85
+}

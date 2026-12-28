@@ -7,7 +7,7 @@ float4 Reproject(float3 centre,float4 current,float localPeak)
   float distanceM=length(centre-previousEye.xyz);
   if(temporal.y==0 || clip.w<=0 || any(abs(clip.xy)>=clip.w) ||
      distanceM>=frame.fogVolume.x) return current;
-  float3 uv=float3(SunUV(clip.xy/clip.w),FogIndex(distanceM,frame.fogVolume.x)/64.);
+  float3 uv=float3(clip.xy/clip.w*float2(.5,-.5)+.5,FogIndex(distanceM,frame.fogVolume.x)/64.);
   // Cropped history is valid only inside the previous filtered footprint.
   // Region changes also invalidate the history signature on the CPU.
   uint w,h,d;
@@ -43,11 +43,9 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   if(any(id.xy>=uint2(region.zw)) || id.x>=w || id.y>=h || id.z>=d) return;
   float2 uv=(float2(id.xy)+.5)/float2(w,h);
   float3 dir=FogRay(uv);
-  uint sw,sh;
-  shadowMap.GetDimensions(sw,sh);
   uint mode=(uint)frame.fogVolume.y;
   if(mode==6) {
-    lighting[id]=id.z==0 ? AirShadow(frame.cameraPos.xyz+dir*frame.fogVolume.z,float2(sw,sh)) : 0;
+    lighting[id]=id.z==0 ? AirShadow(frame.cameraPos.xyz+dir*frame.fogVolume.z) : 0;
     return;
   }
   float reach=frame.fogVolume.x;
@@ -62,19 +60,19 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   if(m.a<=1e-6) { lighting[id]=0; return; }
   float3 tint=m.rgb/m.a;
   bool sunActive=settings.z>0 && frame.shadow.x>.5;
-  float visible=sunActive ? SunVis(p,float2(sw,sh)) : 0;
+  float visible=sunActive ? SunVis(p) : 0;
   if((mode==0 || mode==2) && sunActive && frame.fogTuning.y>0) {
     // The second stratum catches visibility changes inside a deep slice.
     float3 other=frame.cameraPos.xyz+dir*FogSlice(id.z+frac(offset+.5),reach);
-    float v=SunVis(other,float2(sw,sh));
+    float v=SunVis(other);
     if(abs(v-visible)>.5) {
-      float middle=SunVis(frame.cameraPos.xyz+dir*FogSlice(id.z+.5,reach),float2(sw,sh));
+      float middle=SunVis(frame.cameraPos.xyz+dir*FogSlice(id.z+.5,reach));
       visible=(visible+v+middle)/3;
     } else visible=.5*(visible+v);
   }
   if(mode==5 && uv.x<.5 && sunActive) visible=1;
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
-  float3 sun=SunTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);
+  float3 sun=AirTint(p)*frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase*visible);
   float3 local=SegmentLamps(dir,begin,end-begin,m.a,support,offset).rgb;
   float3 source=tint*(saturate(frame.params.y)*AmbientSky(lampPoint)+sun+local);
   if(mode==2) source=tint*sun;

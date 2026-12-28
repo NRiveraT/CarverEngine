@@ -1,4 +1,5 @@
 #include "Physics.h"
+#include <engine/scene/WaterField.h>
 #include <game/Gameplay.h>
 
 #include <Jolt/Jolt.h>
@@ -9,9 +10,16 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <glm/gtc/quaternion.hpp>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
@@ -24,10 +32,14 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
+#include <unordered_map>
 #include <bit>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <cmath>
 #include <cstdarg>
+#include <mutex>
+#include <tuple>
 #include <thread>
 
 namespace cave {
@@ -100,16 +112,65 @@ bool AssertFailedImpl(const char* expr, const char* msg, const char* file, uint 
 
 Vec3 ToJolt(const glm::vec3& v) { return Vec3(v.x, v.y, v.z); }
 
-// Jolt's stair walk lifts the capsule by the step-up, then moves it forward;
-// once lifted, the round bottom rolls over any edge below the hemisphere's
-// centre. So the height actually climbed is step-up + radius - a small margin
-// (measured: tests/test_physics.cpp "stepHeight is the height actually
-// climbed"). Subtracting it here makes PlayerDims::stepHeight mean the
-// climbable height, which the reachability check relies on. It cannot go below
-// about one radius: the round bottom alone climbs that much once stairs are on.
-constexpr float kRoundBottomMargin = 0.015f;
-float StairStepUp(const PlayerDims& s) { return std::max(0.01f, s.stepHeight - s.radius + kRoundBottomMargin); }
 glm::vec3 ToGlm(Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
+
+// A body carries the instance id of its actor plus one, zero is the level.
+uint64 OwnerData(uint32_t instance) { return uint64(instance)+1; }
+int64_t OwnerOf(uint64 data) { return data ? int64_t(data)-1 : BodyHit::kLevel; }
+
+// Jolt reports touches from its worker threads, and one for every triangle. Boards want one per pair: the hardest.
+class Touches final : public ContactListener, public CharacterContactListener {
+public:
+  void OnContactAdded(const Body& a, const Body& b, const ContactManifold& contact, ContactSettings&) override
+  {
+    const RVec3 at=contact.GetWorldSpaceContactPointOn1(0);
+    const auto towards=contact.mWorldSpaceNormal;  // from a to b
+    const float speed=(a.GetPointVelocity(at)-b.GetPointVelocity(at)).Dot(towards);
+    Add({OwnerOf(a.GetUserData()),OwnerOf(b.GetUserData()),speed,ToGlm(Vec3(at)),-ToGlm(towards)});
+  }
+  void OnContactAdded(const CharacterVirtual* character, const CharacterContact& contact, CharacterContactSettings&) override
+  {
+    if (!Begins(contact.mBodyB)) return;
+    const auto normal=contact.mContactNormal;  // towards the character
+    const float speed=(contact.mLinearVelocity-character->GetLinearVelocity()).Dot(normal);
+    Add({BodyHit::kPlayer,OwnerOf(contact.mUserData),speed,ToGlm(Vec3(contact.mPosition)),ToGlm(normal)});
+  }
+  void OnContactPersisted(const CharacterVirtual*, const CharacterContact& contact, CharacterContactSettings&) override { Begins(contact.mBodyB); }
+  void Forget() { Take(); before_.clear(); }
+  std::vector<BodyHit> Take()
+  {
+    std::scoped_lock lock(mutex_);
+    before_=std::exchange(touching_,{});
+    auto all=std::exchange(hits_,{});
+    // Worker threads add in any order. Boards must see the same one in every run.
+    std::sort(all.begin(),all.end(),[](auto& a,auto& b){return std::tie(a.a,a.b)<std::tie(b.a,b.b);});
+    return all;
+  }
+
+private:
+  // A body that pushes the character clear within one step leaves and touches again in the next one. That is one touch:
+  // a new one begins only after a whole step apart, as Jolt's own list of contacts does it for two bodies.
+  bool Begins(BodyID body)
+  {
+    touching_.insert(body);
+    return !before_.contains(body);
+  }
+  void Add(BodyHit hit)
+  {
+    if (hit.a==BodyHit::kLevel && hit.b==BodyHit::kLevel) return;
+    if (!(hit.speed>0)) return;
+    if (hit.a<hit.b) {std::swap(hit.a,hit.b);hit.normal=-hit.normal;}
+    std::scoped_lock lock(mutex_);
+    for (auto& known:hits_) if (known.a==hit.a && known.b==hit.b) {
+      if (hit.speed>known.speed) known=hit;
+      return;
+    }
+    hits_.push_back(hit);
+  }
+  std::mutex mutex_;
+  std::vector<BodyHit> hits_;
+  std::set<BodyID> touching_,before_;  // by the character, this step and the last
+};
 
 }  // namespace
 
@@ -129,23 +190,70 @@ struct Physics::Impl {
   StaticBodyStats staticStats;
   struct Box {
     BodyID id;
-    glm::vec3 size;
+    glm::mat3 form;
+    PrimitiveShape shape;
     glm::mat4 target;
     bool moving=false;
+    uint64_t seen=0;
   };
-  std::vector<Box> boxes;
+  std::map<std::pair<LevelKey,uint64_t>,Box> boxes;
+  uint64_t syncs=0;
+  Touches touches;
   struct Prop {
     BodyID id;
     uint32_t instance=0;
-    cave::Transform last;
+    cave::Transform last;      // where the actor was shown
+    RVec3 from,to;             // the last two steps. The actor is shown between them, like the player
+    Quat turnFrom,turnTo;
+    const MeshPart* settings=nullptr;  // of the actor, valid only within StepActors
+    MeshPart applied;
     ActorState* owner=nullptr; // valid only within StepActors
+    bool wet=false;
+    glm::vec2 rest{0};         // where it is in the water at rest, for the waves it makes
+    float deep=0,tall=0,wide=0,beats=0;
+    WaterTrail trail;
   };
   std::vector<Prop> props;
-  std::vector<glm::mat4> kinematic;
+  std::vector<WaterTouch> waterTouches;
+  std::set<uint32_t> refused;  // actors that cannot be bodies: said once
+  std::vector<MovingBox> kinematic;
   float remainder=0;
-  Ref<CharacterVirtual> character;
-  float characterRadius = 0.35f, characterHeight = 1.8f;
+  struct Walker {
+    Ref<CharacterVirtual> body;
+    float radius = 0.35f, height = 1.8f;
+    bool launch=false;    // the velocity was set by LaunchCharacter and has not been moved with yet
+    bool launched=false;  // still carries speed from a launch
+    uint32_t instance=0;  // of the actor, for people of the level
+  };
+  std::map<int,Walker> walkers;
+  int lastWalker=0;
+  CharacterVsCharacterCollisionSimple meet;
+  std::set<uint64> walking;  // owner data of the actors who walk: their boxes are not in anybody's way
   Vec3 gravity{0, -9.81f, 0};
+  Walker* Who(int who) { const auto it=walkers.find(who); return it==walkers.end()?nullptr:&it->second; }
+  void Remove(int who)
+  {
+    if (auto* w=Who(who)) {
+      meet.Remove(w->body);
+      if (who) walking.erase(OwnerData(w->instance));
+      walkers.erase(who);
+    }
+  }
+};
+
+// Everything but the boxes of the actors who walk by themselves.
+// What stops a person: not the things whose collision is switched off.
+class Touchable final : public ObjectLayerFilter {
+public:
+  bool ShouldCollide(ObjectLayer layer) const override { return layer!=Layers::GHOST; }
+};
+
+class NoWalkers final : public BodyFilter {
+public:
+  explicit NoWalkers(const std::set<uint64>& walking) : walking_(walking) {}
+  bool ShouldCollideLocked(const Body& body) const override { return !body.GetUserData() || !walking_.contains(body.GetUserData()); }
+private:
+  const std::set<uint64>& walking_;
 };
 
 Physics::Physics() = default;
@@ -165,13 +273,14 @@ bool Physics::Init()
   impl_->jobs = std::make_unique<JobSystemThreadPool>(cMaxPhysicsJobs, cMaxPhysicsBarriers, threads);
   impl_->system.Init(65536, 0, 65536, 10240, impl_->bpInterface, impl_->objectVsBp, impl_->objectPairs);
   impl_->system.SetGravity(impl_->gravity);
+  impl_->system.SetContactListener(&impl_->touches);
   return true;
 }
 
 void Physics::Shutdown()
 {
   if (!impl_) return;
-  impl_->character = nullptr;
+  while (!impl_->walkers.empty()) impl_->Remove(impl_->walkers.begin()->first);
   ClearActors();
   SetStaticMeshes({});
   impl_.reset();
@@ -189,6 +298,7 @@ void Physics::ClearActors()
   }
   impl_->props.clear();
   impl_->remainder=0;
+  impl_->touches.Forget();
   SyncBoxes({});
 }
 
@@ -205,28 +315,73 @@ static Quat Orientation(glm::mat3 basis)
   return Quat(q.x,q.y,q.z,q.w);
 }
 
+// The turn of a part and what is left when that is taken out: a plain scale, or a skewed box where a turned part
+// sits in an unevenly scaled one. The polar decomposition (Higham's Newton iteration) keeps the second one the same
+// while the whole thing turns, so that its shape is built once.
+struct Solid {
+  glm::mat3 turn{1},form{1};
+  bool Skewed() const { return form[1][0]!=0 || form[2][0]!=0 || form[2][1]!=0; }
+};
+static bool SplitTurn(const glm::mat3& matrix,Solid& out)
+{
+  glm::vec3 size;
+  for (int k=0;k<3;++k) {
+    size[k]=glm::length(matrix[k]);
+    if (!(size[k]>=.002f && size[k]<=10000)) return false;
+    out.turn[k]=matrix[k]/size[k];
+  }
+  const auto& t=out.turn;
+  constexpr float square=1e-3f;  // of an angle, in radians: less moves no corner by a thousandth of the size
+  if (std::max({std::abs(glm::dot(t[0],t[1])),std::abs(glm::dot(t[0],t[2])),std::abs(glm::dot(t[1],t[2]))})<square) {
+    if (glm::determinant(out.turn)<0) out.turn[0]=-out.turn[0];  // every shape here is the same mirrored
+    out.form=glm::mat3(size.x,0,0, 0,size.y,0, 0,0,size.z);
+    return true;
+  }
+  const glm::dmat3 m(matrix);
+  if (!(std::abs(glm::determinant(m))>1e-9)) return false;  // flat
+  glm::dmat3 r=m;
+  for (int i=0;i<40;++i) {
+    const double even=std::pow(std::abs(glm::determinant(r)),-1./3);
+    const auto next=.5*(even*r+glm::transpose(glm::inverse(r))/even);
+    double change=0;
+    for (int k=0;k<3;++k) change+=glm::distance(next[k],r[k]);
+    r=next;
+    if (change<1e-12) break;
+  }
+  if (glm::determinant(r)<0) r=-r;
+  out.turn=glm::mat3(r);
+  out.form=glm::mat3(glm::transpose(r)*m);
+  return true;
+}
+
+// Squashed balls and cylinders keep the widest radius.
+static RefConst<Shape> MakeSolid(PrimitiveShape shape,const Solid& solid)
+{
+  const auto half=glm::abs(glm::vec3(solid.form[0][0],solid.form[1][1],solid.form[2][2]))*.5f;
+  if (shape==PrimitiveShape::Sphere) return new SphereShape(std::max({half.x,half.y,half.z}));
+  if (shape==PrimitiveShape::Cylinder) return new CylinderShape(half.y,std::max(half.x,half.z),0);
+  if (solid.Skewed()) {
+    Vec3 corners[8];
+    for (int k=0;k<8;++k) corners[k]=ToJolt(solid.form*glm::vec3(k&1?.5f:-.5f,k&2?.5f:-.5f,k&4?.5f:-.5f));
+    const auto hull=ConvexHullShapeSettings(corners,8,0).Create();
+    if (!hull.HasError()) return hull.Get().GetPtr();
+  }
+  return new BoxShape(ToJolt(half),0);
+}
+
 // Compounds are authored relative to the actor pivot, not the center of mass.
 static BodyID CreateProp(BodyInterface& bodies,ActorState& actor,const MeshPart& settings)
 {
   auto pose=actor.Pose();
   StaticCompoundShapeSettings compound;
   const auto& parts=actor.asset.components;
-  int count=0;
   for (int i=0;i<int(parts.size());++i) {
     auto* mesh=std::get_if<MeshPart>(&parts[i]);
     if (!mesh || !mesh->collisionBox) continue;
-    if (++count>32) return {};
     auto shape=glm::scale(glm::mat4(1),pose.scale)*PartTransform(parts,i);
-    glm::mat3 axes(shape);
-    glm::vec3 half;
-    for (int k=0;k<3;++k) {
-      float size=glm::length(axes[k]);
-      if (!(size>=.002f && size<=10000 && std::abs(shape[3][k])<100000)) return {};
-      half[k]=size*.5f;
-      axes[k]/=size;
-    }
-    if (glm::determinant(axes)<0) axes[0]=-axes[0];
-    compound.AddShape(ToJolt(glm::vec3(shape[3])),Orientation(axes),new BoxShape(ToJolt(half),0));
+    Solid solid;
+    if (!SplitTurn(glm::mat3(shape),solid) || !glm::all(glm::lessThan(glm::abs(glm::vec3(shape[3])),glm::vec3(100000)))) return {};
+    compound.AddShape(ToJolt(glm::vec3(shape[3])),Orientation(solid.turn),MakeSolid(SolidShape(*mesh),solid));
   }
   auto result=compound.Create();
   if (result.HasError()) return {};
@@ -242,37 +397,156 @@ static BodyID CreateProp(BodyInterface& bodies,ActorState& actor,const MeshPart&
   body.mAngularDamping=std::clamp(settings.angularDamping,0.f,1.f);
   body.mGravityFactor=std::clamp(settings.gravityFactor,-10.f,10.f);
   body.mLinearVelocity=ToJolt(actor.velocity);
+  body.mUserData=OwnerData(actor.instance);
   return bodies.CreateAndAddBody(body,EActivation::Activate);
 }
 
-void Physics::StepActors(ActorWorld& world,float dt)
+// A board may change these while the body rolls.
+static bool SameBody(const MeshPart& a,const MeshPart& b)
+{
+  return a.massKg==b.massKg && a.friction==b.friction && a.restitution==b.restitution && a.gravityFactor==b.gravityFactor &&
+         a.linearDamping==b.linearDamping && a.angularDamping==b.angularDamping && DegreesOfFreedom(a)==DegreesOfFreedom(b);
+}
+static void ChangeBody(PhysicsSystem& system,BodyID id,const MeshPart& settings)
+{
+  BodyLockWrite lock(system.GetBodyLockInterface(),id);
+  if (!lock.Succeeded()) return;
+  auto& body=lock.GetBody();
+  body.SetFriction(std::clamp(settings.friction,0.f,1.f));
+  body.SetRestitution(std::clamp(settings.restitution,0.f,1.f));
+  auto& motion=*body.GetMotionProperties();
+  motion.SetLinearDamping(std::clamp(settings.linearDamping,0.f,1.f));
+  motion.SetAngularDamping(std::clamp(settings.angularDamping,0.f,1.f));
+  motion.SetGravityFactor(std::clamp(settings.gravityFactor,-10.f,10.f));
+  auto mass=body.GetShape()->GetMassProperties();
+  mass.ScaleToMass(std::clamp(settings.massKg,.01f,10000.f));
+  if (const auto freedom=DegreesOfFreedom(settings)) motion.SetMassProperties(static_cast<EAllowedDOFs>(freedom),mass);
+}
+
+std::vector<WaterTouch> Physics::TakeWaterTouches() { return std::exchange(impl_->waterTouches, {}); }
+
+std::vector<WaterStir> Physics::TakeWaterStirs()
+{
+  std::vector<WaterStir> stirs;
+  for (auto& prop:impl_->props)
+    if (const auto stir=prop.trail.Follow(prop.rest,prop.wide,prop.deep,prop.tall,std::exchange(prop.beats,0.f))) stirs.push_back(*stir);
+  return stirs;
+}
+
+// What lies in water is pushed up by the water it takes the place of. Light things float and lean with the waves, heavy
+// ones sink.
+void Physics::Float(const WaterField& water,float step)
+{
+  const auto ground=[this](glm::vec3 from,float down)->std::optional<float> {
+    RayHit hit;
+    if (!Raycast(from,{0,-1,0},down,hit,true)) return {};
+    return hit.position.y;
+  };
+  for (auto& prop:impl_->props) {
+    AABox box;
+    Vec3 middle,speed;
+    float mass=0,volume=0;
+    {
+      BodyLockRead lock(impl_->system.GetBodyLockInterface(),prop.id);
+      if (!lock.Succeeded() || !lock.GetBody().IsDynamic()) continue;
+      const auto& body=lock.GetBody();
+      box=body.GetWorldSpaceBounds();
+      middle=Vec3(body.GetCenterOfMassPosition());
+      speed=body.GetLinearVelocity();
+      const float less=body.GetMotionProperties()->GetInverseMass();
+      mass=less>0?1/less:0;
+      volume=body.GetShape()->GetVolume();
+    }
+    const glm::vec3 low(middle.GetX(),box.mMin.GetY(),middle.GetZ());
+    const auto here=prop.owner && mass>0?water.At(low,ground):WaterHere{};
+    if (prop.owner) prop.owner->going.water=here?here.depth:0;
+    if (bool(here)!=prop.wet) {
+      prop.wet=bool(here);
+      if (prop.owner) impl_->waterTouches.push_back({int64_t(prop.instance),prop.wet,std::abs(speed.GetY()),{low.x,here?here.surface:low.y,low.z}});
+    }
+    prop.deep=here?here.depth:0;
+    if (!here) continue;
+    const auto size=box.GetExtent();
+    prop.rest=here.rest;
+    prop.tall=2*size.GetY();
+    prop.wide=1.2f*std::sqrt(size.GetX()*size.GetZ());
+    prop.beats=std::max(prop.beats,std::clamp((glm::distance(ToGlm(speed),here.flow)-.7f)/2.5f,0.f,1.f));
+    // How the water leans over the size of the thing.
+    const auto lean=[&](int axis) {
+      const float reach=std::max(.7f*size[axis==0?0:2],.15f);
+      glm::vec3 a=low,b=low;
+      a[axis]-=reach;
+      b[axis]+=reach;
+      const auto left=water.At(a,ground,.5f),right=water.At(b,ground,.5f);
+      return left.body==here.body && right.body==here.body?(left.surface-right.surface)/(2*reach):0.f;
+    };
+    const auto up=glm::normalize(glm::vec3(lean(0),1,lean(2)));
+    impl_->system.GetBodyInterface().ActivateBody(prop.id);
+    BodyLockWrite lock(impl_->system.GetBodyLockInterface(),prop.id);
+    if (!lock.Succeeded()) continue;
+    auto& body=lock.GetBody();
+    const auto gravity=impl_->system.GetGravity()*body.GetMotionProperties()->GetGravityFactor();
+    body.ApplyBuoyancyImpulse(RVec3(low.x,here.surface,low.z),ToJolt(up),1000*volume/mass,.5f,.05f,ToJolt(here.flow),gravity,step);
+    // Slow bobbing and rolling dies away, too.
+    const float part=std::clamp(here.depth/std::max(2*size.GetY(),.01f),0.f,1.f),calm=1-std::exp(-1.8f*part*step);
+    body.SetLinearVelocity(body.GetLinearVelocity()+(ToJolt(here.flow)-body.GetLinearVelocity())*calm);
+    body.SetAngularVelocity(body.GetAngularVelocity()*(1-calm));
+  }
+}
+
+void Physics::StepActors(ActorWorld& world,float dt,const WaterField* water)
 {
   auto& bodies=impl_->system.GetBodyInterface();
   auto& props=impl_->props;
-  for (auto& prop:props) prop.owner=nullptr;
+  std::unordered_map<uint32_t,size_t> known;
+  for (size_t i=0;i<props.size();++i) {
+    props[i].owner=nullptr;
+    known[props[i].instance]=i;
+  }
   for (auto& actor:world.RuntimeTargets()) {
     actor.dynamicBody=false;
     if (!actor.alive || !actor.simulating || actor.holder!=-2 || actor.parented || actor.mobility!=Mobility::Movable) continue;
     auto pose=actor.Pose();
-    auto it=std::find_if(props.begin(),props.end(),[&](auto& p){return p.instance==actor.instance;});
+    const auto found=known.find(actor.instance);
+    auto it=found==known.end() ? props.end() : props.begin()+ptrdiff_t(found->second);
+    const MeshPart* settings=nullptr;
+    for (auto& part:actor.asset.components) {
+      settings=std::get_if<MeshPart>(&part);
+      if (settings && settings->collisionBox) break;
+      settings=nullptr;
+    }
+    auto refuse=[&](const char* why) {
+      if (impl_->refused.insert(actor.instance).second) world.Report(actor.name+" does not move by physics: "+why);
+    };
     if (it==props.end()) {
-      if (props.size()>=256) continue;
-      const MeshPart* settings=nullptr;
-      for (auto& part:actor.asset.components) {
-        settings=std::get_if<MeshPart>(&part);
-        if (settings && settings->collisionBox) break;
-        settings=nullptr;
-      }
-      if (!settings || !DegreesOfFreedom(*settings)) continue;
+      if (!settings) {refuse("none of its parts has a collision box");continue;}
+      if (!DegreesOfFreedom(*settings)) continue;
       auto id=CreateProp(bodies,actor,*settings);
-      if (id.IsInvalid()) continue;
-      props.push_back({id,actor.instance,pose});
+      if (id.IsInvalid()) {refuse("a collision box is flat, larger than 10 km or too far away");continue;}
+      Impl::Prop prop;
+      prop.id=id;
+      prop.instance=actor.instance;
+      prop.last=pose;
+      prop.applied=*settings;
+      bodies.GetPositionAndRotation(id,prop.to,prop.turnTo);
+      prop.from=prop.to;
+      prop.turnFrom=prop.turnTo;
+      props.push_back(std::move(prop));
       it=props.end()-1;
     }
     it->owner=&actor;
     actor.dynamicBody=true;
-    if (pose.position!=it->last.position || pose.rotationDeg!=it->last.rotationDeg)
-      bodies.SetPositionAndRotation(it->id,ToJolt(pose.position),Orientation(RotationMatrix(pose.rotationDeg)),EActivation::Activate);
+    if (settings && !SameBody(*settings,it->applied)) {
+      ChangeBody(impl_->system,it->id,*settings);
+      bodies.ActivateBody(it->id);
+      it->applied=*settings;
+    }
+    if (pose.position!=it->last.position || pose.rotationDeg!=it->last.rotationDeg) {
+      // Somebody put it elsewhere. It is there at once, not on its way.
+      it->from=it->to=ToJolt(pose.position);
+      it->turnFrom=it->turnTo=Orientation(RotationMatrix(pose.rotationDeg));
+      bodies.SetPositionAndRotation(it->id,it->to,it->turnTo,EActivation::Activate);
+    }
     auto layer=actor.collisionEnabled?Layers::MOVING:Layers::GHOST;
     if (bodies.GetObjectLayer(it->id)!=layer) bodies.SetObjectLayer(it->id,layer);
     // Integrate frame forces as momentum even on frames shorter than one tick.
@@ -296,18 +570,26 @@ void Physics::StepActors(ActorWorld& world,float dt)
   SyncBoxes(impl_->kinematic,integrate?interval:dt,integrate);
   while (impl_->remainder>=step) {
     if (!props.empty()) {
+      if (water) Float(*water,step);
       impl_->system.Update(step,1,impl_->temp.get(),impl_->jobs.get());
+      for (auto& prop:props) {
+        prop.from=prop.to;
+        prop.turnFrom=prop.turnTo;
+        bodies.GetPositionAndRotation(prop.id,prop.to,prop.turnTo);
+      }
     }
     impl_->remainder-=step;
   }
+  // Fixed steps, shown in between (Fiedler, "Fix Your Timestep"): smooth at any frame rate, one step behind.
+  const float part=std::clamp(impl_->remainder/step,0.f,1.f);
   for (auto& prop:props) {
     auto& actor=*prop.owner;
     actor.force={};
     actor.velocity=ToGlm(bodies.GetLinearVelocity(prop.id));
-    auto q=bodies.GetRotation(prop.id);
+    const auto q=prop.turnFrom.SLERP(prop.turnTo,part);
     auto angles=RotationDegFromMatrix(glm::mat3_cast(glm::quat(q.GetW(),q.GetX(),q.GetY(),q.GetZ())));
     actor.base.rotationDeg+=angles-actor.Pose().rotationDeg;
-    actor.base.position+=ToGlm(bodies.GetPosition(prop.id))-actor.Pose().position;
+    actor.base.position+=ToGlm(Vec3(prop.from+part*(prop.to-prop.from)))-actor.Pose().position;
     prop.last=actor.Pose();
     prop.owner=nullptr;
   }
@@ -321,69 +603,70 @@ void Physics::StepActors(ActorWorld& world,float dt)
   }
 }
 
-void Physics::SyncBoxes(const std::vector<glm::mat4>& boxes,float dt,bool integrate,bool afterPhysics)
+void Physics::SyncBoxes(const std::vector<MovingBox>& boxes,float dt,bool integrate,bool afterPhysics)
 {
-  auto& pool=impl_->boxes;
+  auto& known=impl_->boxes;
   auto& bodies=impl_->system.GetBodyInterface();
-  size_t used=0;
-  for (const auto& world:boxes) {
-    if (used>=1024) break;
-    glm::mat3 basis(world);
-    glm::vec3 extent;
-    bool valid=true;
-    for (int i=0;i<3;++i) {
-      float length=glm::length(basis[i]);
-      if (!(length>=.002f && length<=10000 && std::abs(world[3][i])<1000000)) { valid=false; break; }
-      extent[i]=length*.5f;
-      basis[i]/=length;
-    }
-    if (!valid || !(std::abs(glm::determinant(basis))>.9999f)) continue;
-    if (glm::determinant(basis)<0) basis[0]=-basis[0];
-    auto q=glm::normalize(glm::quat_cast(basis));
-    Quat orientation(q.x,q.y,q.z,q.w);
+  const auto now=++impl_->syncs;
+  for (const auto& moving:boxes) {
+    const auto& world=moving.world;
+    Solid solid;
+    if (!SplitTurn(glm::mat3(world),solid) || !glm::all(glm::lessThan(glm::abs(glm::vec3(world[3])),glm::vec3(1000000)))) continue;
+    const Quat orientation=Orientation(solid.turn);
     auto center=ToJolt(glm::vec3(world[3]));
-    if (used==pool.size()) {
-      BodyCreationSettings body(new BoxShape(ToJolt(extent),0),center,orientation,
+    const auto name=std::pair(moving.owner,moving.part);
+    const auto found=known.find(name);
+    if (found==known.end()) {
+      BodyCreationSettings body(MakeSolid(moving.shape,solid),center,orientation,
                                 EMotionType::Kinematic,Layers::MOVING);
+      body.mUserData=moving.owner.kind==LevelKind::Actor ? OwnerData(moving.owner.id) : 0;
       auto id=bodies.CreateAndAddBody(body,EActivation::DontActivate);
       if (id.IsInvalid()) break;
-      pool.push_back({id,extent,world});
-    } else {
-      auto& slot=pool[used];
-      if (world==slot.target) {
-        // A second sync for simulated branches must not zero the ground
-        // velocity of an unrelated platform that just moved.
-        if (slot.moving && !afterPhysics) {
-          bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
-          slot.moving=false;
-        }
-        ++used;
-        continue;
-      }
-      slot.target=world;
-      if (glm::any(glm::greaterThan(glm::abs(slot.size-extent),glm::vec3(.00001f)))) {
-        bodies.SetShape(slot.id,new BoxShape(ToJolt(extent),0),true,EActivation::DontActivate);
-        slot.size=extent;
-      }
-      // MoveKinematic provides ground velocity to the character and contacts
-      // to free bodies. Without a rigid-body step publish the pose ourselves.
-      const auto displacement=center-bodies.GetPosition(slot.id);
-      const bool continuous=dt>1.e-6f && displacement.LengthSq()<16.f;
-      slot.moving=continuous;
-      if (continuous) bodies.MoveKinematic(slot.id,center,orientation,dt);
-      else bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
-      if (!integrate || !continuous)
-        bodies.SetPositionAndRotationWhenChanged(slot.id,center,orientation,EActivation::DontActivate);
+      known[name]={id,solid.form,moving.shape,world,false,now};
+      continue;
     }
-    ++used;
+    auto& slot=found->second;
+    if (slot.seen==now) continue;  // the same name twice
+    slot.seen=now;
+    if (world==slot.target) {
+      // A second sync for simulated branches must not zero the ground
+      // velocity of an unrelated platform that just moved.
+      if (slot.moving && !afterPhysics) {
+        bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
+        slot.moving=false;
+      }
+      continue;
+    }
+    slot.target=world;
+    float change=0,largest=0;
+    for (int k=0;k<3;++k) {
+      change=std::max(change,glm::distance(slot.form[k],solid.form[k]));
+      largest=std::max(largest,glm::length(solid.form[k]));
+    }
+    if (slot.shape!=moving.shape || change>largest*.00001f) {
+      bodies.SetShape(slot.id,MakeSolid(moving.shape,solid),true,EActivation::DontActivate);
+      slot.form=solid.form;
+      slot.shape=moving.shape;
+    }
+    // MoveKinematic provides ground velocity to the character and contacts
+    // to free bodies. Without a rigid-body step publish the pose ourselves.
+    const auto displacement=center-bodies.GetPosition(slot.id);
+    const bool continuous=dt>1.e-6f && displacement.LengthSq()<16.f;
+    slot.moving=continuous;
+    if (continuous) bodies.MoveKinematic(slot.id,center,orientation,dt);
+    else bodies.SetLinearAndAngularVelocity(slot.id,Vec3::sZero(),Vec3::sZero());
+    if (!integrate || !continuous)
+      bodies.SetPositionAndRotationWhenChanged(slot.id,center,orientation,EActivation::DontActivate);
   }
-  while (pool.size()>used) {
-    auto id=pool.back().id;
-    bodies.RemoveBody(id);
-    bodies.DestroyBody(id);
-    pool.pop_back();
-  }
+  std::erase_if(known,[&](auto& entry){
+    if (entry.second.seen==now) return false;
+    bodies.RemoveBody(entry.second.id);
+    bodies.DestroyBody(entry.second.id);
+    return true;
+  });
 }
+
+std::vector<BodyHit> Physics::TakeHits() { return impl_ ? impl_->touches.Take() : std::vector<BodyHit>{}; }
 
 bool Physics::MatchesStatic(StaticKey key,uint64_t hash,size_t vertices,size_t indices) const
 {
@@ -500,85 +783,283 @@ static RefConst<Shape> CharacterCapsule(float radius, float height)
       .Get();
 }
 
+static Ref<CharacterVirtual> MakeWalker(const PlayerDims& s, const glm::vec3& feet, PhysicsSystem& system)
+{
+  Ref<CharacterVirtualSettings> settings = new CharacterVirtualSettings();
+  settings->mShape = CharacterCapsule(s.radius, s.height);
+  settings->mMaxSlopeAngle = DegreesToRadians(s.maxSlopeDeg);
+  settings->mSupportingVolume = Plane(Vec3::sAxisY(), -s.radius);  // only the bottom sphere supports
+  return new CharacterVirtual(settings, RVec3(feet.x, feet.y, feet.z), Quat::sIdentity(), &system);
+}
+
 void Physics::CreateCharacter(const PlayerDims& s, const glm::vec3& feet)
 {
-  const float radius = s.radius;
-  RefConst<Shape> shape = CharacterCapsule(radius, s.height);
-  impl_->characterRadius = radius;
-  impl_->characterHeight = s.height;
-  Ref<CharacterVirtualSettings> settings = new CharacterVirtualSettings();
-  settings->mShape = shape;
-  settings->mMaxSlopeAngle = DegreesToRadians(s.maxSlopeDeg);
-  settings->mSupportingVolume = Plane(Vec3::sAxisY(), -radius);  // only the bottom sphere supports
-  impl_->character = new CharacterVirtual(settings, RVec3(feet.x, feet.y, feet.z), Quat::sIdentity(), &impl_->system);
+  impl_->Remove(kPlayer);
+  auto& w = impl_->walkers[kPlayer];
+  w.body = MakeWalker(s, feet, impl_->system);
+  w.radius = s.radius;
+  w.height = s.height;
+  w.body->SetListener(&impl_->touches);
+  w.body->SetCharacterVsCharacterCollision(&impl_->meet);
+  impl_->meet.Add(w.body);
 }
+
+int Physics::AddPerson(const PlayerDims& s, const glm::vec3& feet, uint32_t instance)
+{
+  const int who = ++impl_->lastWalker;
+  auto& w = impl_->walkers[who];
+  w.body = MakeWalker(s, feet, impl_->system);
+  w.radius = s.radius;
+  w.height = s.height;
+  w.instance = instance;
+  w.body->SetCharacterVsCharacterCollision(&impl_->meet);
+  impl_->meet.Add(w.body);
+  impl_->walking.insert(OwnerData(instance));
+  return who;
+}
+
+void Physics::RemovePerson(int who) { if (impl_ && who != kPlayer) impl_->Remove(who); }
 
 // As Jolt's CharacterVirtual sample crouches: swap the shape, refused when the
 // new one would overlap something (no room to stand up).
-bool Physics::SetCharacterHeight(float height)
+bool Physics::SetCharacterHeight(float height, int who)
 {
-  CharacterVirtual* c = impl_->character;
-  if (!c) return false;
-  if (std::abs(height - impl_->characterHeight) < 1e-4f) return true;
-  RefConst<Shape> shape = CharacterCapsule(impl_->characterRadius, height);
-  if (!c->SetShape(shape, 1.5f * impl_->system.GetPhysicsSettings().mPenetrationSlop,
-                   impl_->system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING), impl_->system.GetDefaultLayerFilter(Layers::MOVING), {},
-                   {}, *impl_->temp))
+  auto* w = impl_->Who(who);
+  if (!w) return false;
+  if (std::abs(height - w->height) < 1e-4f) return true;
+  RefConst<Shape> shape = CharacterCapsule(w->radius, height);
+  if (!w->body->SetShape(shape, 1.5f * impl_->system.GetPhysicsSettings().mPenetrationSlop,
+                         impl_->system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING), impl_->system.GetDefaultLayerFilter(Layers::MOVING),
+                         NoWalkers(impl_->walking), {}, *impl_->temp))
     return false;
-  impl_->characterHeight = height;
+  w->height = height;
   return true;
 }
 
-float Physics::CharacterHeight() const { return impl_ ? impl_->characterHeight : 0.0f; }
+float Physics::CharacterHeight(int who) const { const auto* w = impl_ ? impl_->Who(who) : nullptr; return w ? w->height : 0.0f; }
 
-void Physics::TeleportCharacter(const glm::vec3& feet)
+void Physics::TeleportCharacter(const glm::vec3& feet, int who)
 {
-  if (!impl_->character) return;
-  impl_->character->SetPosition(RVec3(feet.x, feet.y, feet.z));
-  impl_->character->SetLinearVelocity(Vec3::sZero());
+  auto* w = impl_->Who(who);
+  if (!w) return;
+  w->body->SetPosition(RVec3(feet.x, feet.y, feet.z));
+  w->body->SetLinearVelocity(Vec3::sZero());
+  w->launch = w->launched = false;
 }
 
-void Physics::UpdateCharacter(float dt, const glm::vec3& wish, bool jump, const PlayerDims& s, float airControl)
+void Physics::LaunchCharacter(const glm::vec3& velocity, int who)
 {
-  CharacterVirtual* c = impl_->character;
-  if (!c || dt <= 0.0f) return;
+  auto* w = impl_->Who(who);
+  if (!w || !(glm::length(velocity) < 1000.0f)) return;
+  const glm::vec3 current = CharacterVelocity(who);
+  const float strength = glm::length(velocity);
+  const glm::vec3 along = strength > 1e-4f ? velocity / strength : glm::vec3(0, 1, 0);
+  w->body->SetLinearVelocity(ToJolt(velocity + current - along * glm::dot(current, along)));
+  w->launch = w->launched = true;
+}
+
+constexpr float kLaunchSteer = 20.0f, kLaunchFriction = 20.0f;  // m/s2
+
+void Physics::UpdateCharacter(float dt, const glm::vec3& wish, bool jump, const PlayerDims& s, float airControl, bool lateJump, const CharacterAir& air, int who)
+{
+  auto* w = impl_->Who(who);
+  if (!w || dt <= 0.0f) return;
+  CharacterVirtual* c = w->body;
   c->SetMaxSlopeAngle(DegreesToRadians(s.maxSlopeDeg));
+  c->SetMass(std::max(air.massKg, 0.1f));
+  c->SetMaxStrength(std::max(air.pushForce, 0.0f));
   c->UpdateGroundVelocity();
+  const Vec3 down(0, -std::max(air.gravity, 0.0f), 0);
+  const float height = air.jumpHeight >= 0.0f ? air.jumpHeight : s.jumpHeight;
+  const float leap = std::sqrt(2.0f * -down.GetY() * std::max(height, 0.0f));  // the speed that gets this high
 
   // Velocity rule from Jolt's CharacterVirtual sample.
   const Vec3 current = c->GetLinearVelocity();
   const Vec3 desired = ToJolt(wish);
+  const Vec3 across(1, 0, 1);
+  const bool grounded = c->GetGroundState() == CharacterBase::EGroundState::OnGround;
   Vec3 velocity;
-  if (c->GetGroundState() == CharacterBase::EGroundState::OnGround) {
+  const auto fall = [&] {
+    velocity += down * dt * (velocity.GetY() < 0.0f ? std::max(air.fallFactor, 0.0f) : 1.0f);
+    if (air.maxFall > 0.0f) velocity.SetY(std::max(velocity.GetY(), -air.maxFall));
+  };
+  if (std::exchange(w->launch, false)) {
+    velocity = current;
+    fall();
+  } else if (w->launched && !grounded) {
+    // Source and Quake steer in the air like this: a wish adds speed in its own direction up to the walking speed, and
+    // takes away none of the speed there is.
+    velocity = current;
+    const float wished = desired.Length();
+    if (wished > 1e-4f) {
+      const Vec3 way = desired / wished;
+      const float missing = wished - (current * across).Dot(way);
+      if (missing > 0.0f) velocity += way * std::min(missing, kLaunchSteer * std::clamp(airControl, 0.0f, 1.0f) * dt);
+    }
+    fall();
+  } else if (w->launched) {
+    const Vec3 ground = c->GetGroundVelocity();
+    const Vec3 gliding = (current - ground) * across, change = desired - gliding;
+    const float most = kLaunchFriction * dt;
+    const bool settled = change.Length() <= most;
+    velocity = ground + (settled ? desired : gliding + change.Normalized() * most);
+    w->launched = !settled;
+    if (jump) velocity += Vec3(0, leap, 0);
+    velocity += down * dt;
+  } else if (grounded) {
     velocity = c->GetGroundVelocity() + desired;
-    if (jump && s.jumpHeight > 0.0f) velocity += Vec3(0, std::sqrt(2.0f * 9.81f * s.jumpHeight), 0);
+    if (jump) velocity += Vec3(0, leap, 0);
+    velocity += down * dt;
   } else {
     // Steer towards the wished velocity by airControl; keep the vertical.
     const float a = std::clamp(airControl, 0.0f, 1.0f);
     velocity = Vec3(current.GetX() + (desired.GetX() - current.GetX()) * a, current.GetY(),
                     current.GetZ() + (desired.GetZ() - current.GetZ()) * a);
+    const bool steep = c->GetGroundState() == CharacterBase::EGroundState::OnSteepGround;
+    const bool leaps = jump && lateJump && height > 0.0f;
+    if (leaps) velocity.SetY(leap);
+    else if (air.cutRise >= 0.0f) velocity.SetY(std::min(velocity.GetY(), air.cutRise));
+    if (steep && !leaps && velocity.GetY() <= 0.0f) {
+      // Too steep to stand: nobody walks up here, and how fast it goes down is a setting.
+      const float hold = std::clamp(1.0f - air.slide, 0.0f, 1.0f);
+      Vec3 out = c->GetGroundNormal();
+      out.SetY(0);
+      if (out.LengthSq() > 1e-8f) {
+        out = out.Normalized();
+        const float into = std::min(0.0f, velocity.Dot(out));
+        velocity -= into * out * hold;
+      }
+      velocity = Vec3(velocity.GetX(), velocity.GetY() * (1.0f - hold), velocity.GetZ()) + down * dt * (1.0f - hold);
+      if (air.maxFall > 0.0f) velocity.SetY(std::max(velocity.GetY(), -air.maxFall));
+    } else {
+      fall();
+    }
   }
-  velocity += impl_->gravity * dt;
   c->SetLinearVelocity(velocity);
 
-  CharacterVirtual::ExtendedUpdateSettings update;
-  update.mWalkStairsStepUp = Vec3(0, StairStepUp(s), 0);
-  update.mStickToFloorStepDown = Vec3(0, -s.stepHeight, 0);
-  c->ExtendedUpdate(dt, impl_->gravity, update,
-                    impl_->system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
-                    impl_->system.GetDefaultLayerFilter(Layers::MOVING), {}, {}, *impl_->temp);
+  const RVec3 before = c->GetPosition();
+  const auto& broad = impl_->system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
+  const auto& layer = impl_->system.GetDefaultLayerFilter(Layers::MOVING);
+  const auto move = [&](float step) {
+    CharacterVirtual::ExtendedUpdateSettings update;
+    update.mWalkStairsStepUp = Vec3(0, step, 0);
+    update.mStickToFloorStepDown = Vec3(0, -s.stepHeight, 0);
+    c->ExtendedUpdate(dt, down, update, broad, layer, NoWalkers(impl_->walking), {}, *impl_->temp);
+  };
+  // Jolt's way up stairs: the body goes up by the whole step, on, and down again. That works at any speed, but the round
+  // bottom also gets onto edges that are higher than a step. Then it goes on without stairs, as against a wall.
+  move(s.stepHeight);
+  if (grounded && s.stepHeight > 0.0f) {
+    const CharacterContact* floor = nullptr;
+    for (const auto& contact : c->GetActiveContacts())
+      if (contact.mHadCollision && !contact.mWasDiscarded && (!floor || contact.mContactNormal.GetY() > floor->mContactNormal.GetY())) floor = &contact;
+    if (floor && floor->mContactNormal.GetY() > 1e-3f &&
+        float(floor->mPosition.GetY() - before.GetY()) + c->GetCharacterPadding() > s.stepHeight + 0.01f) {
+      c->SetPosition(before);
+      c->SetLinearVelocity(velocity);
+      c->RefreshContacts(broad, layer, NoWalkers(impl_->walking), {}, *impl_->temp);
+      move(0.0f);
+    }
+  }
+  // A launch ends at what it hits: no pressing on into a wall or a ceiling.
+  if (w->launched && c->GetGroundState() != CharacterBase::EGroundState::OnGround)
+    c->SetLinearVelocity(Vec3(c->GetPosition() - before) / dt);
 }
 
-glm::vec3 Physics::CharacterFeet() const
+void Physics::SwimCharacter(float dt, const glm::vec3& velocity, const PlayerDims& s, const CharacterAir& air, int who)
 {
-  if (!impl_ || !impl_->character) return glm::vec3(0.0f);
-  const RVec3 p = impl_->character->GetPosition();
-  return {static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ())};
+  auto* w = impl_->Who(who);
+  if (!w || dt <= 0.0f) return;
+  CharacterVirtual* c = w->body;
+  w->launch = w->launched = false;
+  c->SetMaxSlopeAngle(DegreesToRadians(89.0f));
+  c->SetMass(std::max(air.massKg, 0.1f));
+  c->SetMaxStrength(std::max(air.pushForce, 0.0f));
+  c->SetLinearVelocity(ToJolt(velocity));
+  const auto& broad = impl_->system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
+  const auto& layer = impl_->system.GetDefaultLayerFilter(Layers::MOVING);
+  c->Update(dt, Vec3::sZero(), broad, layer, NoWalkers(impl_->walking), {}, *impl_->temp);
+  // Whether it stands is asked with the slopes it can stand on.
+  c->SetMaxSlopeAngle(DegreesToRadians(s.maxSlopeDeg));
+  c->RefreshContacts(broad, layer, NoWalkers(impl_->walking), {}, *impl_->temp);
 }
 
-bool Physics::CharacterOnGround() const
+glm::vec3 Physics::CharacterFeet(int who) const
 {
-  return impl_ && impl_->character && impl_->character->GetGroundState() == CharacterBase::EGroundState::OnGround;
+  const auto* w = impl_ ? impl_->Who(who) : nullptr;
+  return w ? ToGlm(Vec3(w->body->GetPosition())) : glm::vec3(0.0f);
+}
+
+bool Physics::CharacterOnGround(int who) const
+{
+  const auto* w = impl_ ? impl_->Who(who) : nullptr;
+  return w && w->body->GetGroundState() == CharacterBase::EGroundState::OnGround;
+}
+
+bool Physics::CharacterOnSteepGround(int who) const
+{
+  const auto* w = impl_ ? impl_->Who(who) : nullptr;
+  return w && w->body->GetGroundState() == CharacterBase::EGroundState::OnSteepGround;
+}
+
+glm::vec3 Physics::CharacterVelocity(int who) const
+{
+  const auto* w = impl_ ? impl_->Who(who) : nullptr;
+  return w ? ToGlm(w->body->GetLinearVelocity()) : glm::vec3(0.0f);
+}
+
+glm::vec3 Physics::CharacterGroundVelocity(int who) const
+{
+  return CharacterOnGround(who) ? ToGlm(impl_->Who(who)->body->GetGroundVelocity()) : glm::vec3(0.0f);
+}
+
+bool Physics::WalkFloor(const glm::vec3& from, float down, float& height, glm::vec3& normal) const
+{
+  const RRayCast ray(RVec3(from.x, from.y, from.z), Vec3(0, -down, 0));
+  RayCastResult result;
+  if (!impl_->system.GetNarrowPhaseQuery().CastRay(ray, result, {}, Touchable(), NoWalkers(impl_->walking))) return false;
+  height = from.y - down * result.mFraction;
+  normal = {0, 1, 0};
+  BodyLockRead lock(impl_->system.GetBodyLockInterface(), result.mBodyID);
+  if (lock.Succeeded()) normal = ToGlm(lock.GetBody().GetWorldSpaceSurfaceNormal(result.mSubShapeID2, ray.GetPointOnRay(result.mFraction)));
+  return result.mFraction > 0;
+}
+
+bool Physics::WalkRoom(const glm::vec3& feet, float radius, float height, float climb) const
+{
+  const float half = std::max(0.01f, 0.5f * (height - climb) - radius);
+  const CapsuleShape body(half, radius);
+  body.SetEmbedded();
+  AnyHitCollisionCollector<CollideShapeCollector> any;
+  impl_->system.GetNarrowPhaseQuery().CollideShape(&body, Vec3::sReplicate(1.0f), RMat44::sTranslation(RVec3(feet.x, feet.y + climb + half + radius, feet.z)), {},
+                                                   RVec3::sZero(), any, {}, Touchable(), NoWalkers(impl_->walking));
+  return !any.HadHit();
+}
+
+float Physics::SphereWay(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, float radius) const
+{
+  if (!impl_ || !(maxDistance > 1e-4f) || !(glm::length(dir) > 1e-6f)) return 0.0f;
+  // Thrown boxes and other simulated things do not push a camera around.
+  class Solid final : public BodyFilter {
+  public:
+    bool ShouldCollideLocked(const Body& body) const override { return !body.IsDynamic() && !body.IsSensor(); }
+  } solid;
+  class Closest final : public CastShapeCollector {
+  public:
+    void AddHit(const ShapeCastResult& r) override
+    {
+      if (r.mFraction < fraction) { fraction = std::max(0.0f, r.mFraction); UpdateEarlyOutFraction(std::max(fraction, 1e-6f)); }
+    }
+    float fraction = 1.0f;
+  } closest;
+  SphereShape ball(radius);
+  ball.SetEmbedded();
+  const RShapeCast cast(&ball, Vec3::sReplicate(1.0f), RMat44::sTranslation(RVec3(origin.x, origin.y, origin.z)),
+                        ToJolt(glm::normalize(dir) * maxDistance));
+  ShapeCastSettings settings;
+  settings.mBackFaceModeTriangles = EBackFaceMode::CollideWithBackFaces;
+  impl_->system.GetNarrowPhaseQuery().CastShape(cast, settings, RVec3::sZero(), closest, {}, {}, solid);
+  return closest.fraction * maxDistance;
 }
 
 bool Physics::Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, RayHit& hit,bool terrainOnly) const
@@ -595,6 +1076,37 @@ bool Physics::Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDi
   if (lock.Succeeded())
     hit.normal = ToGlm(lock.GetBody().GetWorldSpaceSurfaceNormal(result.mSubShapeID2, ray.GetPointOnRay(result.mFraction)));
   return true;
+}
+
+bool Physics::Sweep(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, float radius, RayHit& hit) const
+{
+  if (!(radius > 0.0f)) return Raycast(origin, dir, maxDistance, hit, true);
+  const glm::vec3 way = glm::normalize(dir);
+  const SphereShape ball(radius);
+  ball.SetEmbedded();
+  const RShapeCast cast = RShapeCast::sFromWorldTransform(&ball, Vec3::sReplicate(1.0f), RMat44::sTranslation(RVec3(origin.x, origin.y, origin.z)),
+                                                          ToJolt(way * maxDistance));
+  ShapeCastSettings settings;
+  settings.mBackFaceModeTriangles = EBackFaceMode::CollideWithBackFaces;
+  ClosestHitCollisionCollector<CastShapeCollector> closest;
+  impl_->system.GetNarrowPhaseQuery().CastShape(cast, settings, RVec3::sZero(), closest, {},
+                                                SpecifiedObjectLayerFilter(Layers::NON_MOVING));
+  if (!closest.HadHit()) return false;
+  hit.distance = closest.mHit.mFraction * maxDistance;
+  hit.position = ToGlm(closest.mHit.mContactPointOn2);
+  const Vec3 into = closest.mHit.mPenetrationAxis;
+  hit.normal = into.LengthSq() > 1e-12f ? -ToGlm(into.Normalized()) : -way;
+  return true;
+}
+
+float Physics::LowestPoint() const
+{
+  float lowest = 1e30f;
+  if (!impl_) return lowest;
+  const auto& bodies = impl_->system.GetBodyInterface();
+  for (const auto& [key, body] : impl_->staticBodies)
+    lowest = std::min(lowest, bodies.GetTransformedShape(body.id).GetWorldSpaceBounds().mMin.GetY());
+  return lowest;
 }
 
 }  // namespace cave

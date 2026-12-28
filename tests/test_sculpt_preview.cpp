@@ -76,7 +76,10 @@ TEST_CASE("Sculpt preview keeps the published mesh and field until the stroke co
   mesher.Update(level);
   CHECK(mesher.Changed().empty());
   mesher.Update(draft);
-  CHECK(mesher.Chunks().at(key).mesh.indices==preview.mesh.indices);
+  // While dragging, the plain grid of the same rock is shown. The finished chunk adds its edges.
+  const auto plain=BuildChunk(*mesher.LastSdf(),draft.params,key,nullptr,false,true,true,nullptr,false);
+  CHECK(plain.mesh.indices==preview.mesh.indices);
+  CHECK(mesher.Chunks().at(key).collisionHash!=hash);
 }
 
 TEST_CASE("Invalid sculpt previews do not poison the next committed build")

@@ -1,0 +1,10 @@
+import sys
+import os; S=os.path.dirname(os.path.abspath(__file__))+'/'; M='../../' # the renders lie two folders up
+css='<!doctype html><meta charset=utf-8><style>*{margin:0;box-sizing:border-box}body{background:#16181b;font:600 21px "Segoe UI",sans-serif;color:#fff}div{position:absolute;overflow:hidden;background-size:cover;background-position:center}span{position:absolute;left:14px;top:14px;background:rgba(23,25,29,.88);border-radius:6px;padding:6px 13px 7px}</style>'
+def sheet(name,cells): open(S+name+'.html','w',encoding='utf8').write(css+''.join(f'<div style="left:{x}px;top:{y}px;width:{w}px;height:{h}px;background-image:url({M}{p});background-size:{z}%;background-position:{pos}"><span>{t}</span></div>' for x,y,w,h,p,t,z,pos in cells))
+sheet('result',[(0,0,1920,1080,'land/out/v_near.png','Alpine massif',100,'center'),(0,1092,954,537,'land/out/v_eye.png','The same land, standing in the valley',100,'center'),(966,1092,954,537,'land/out/h_eye.png','Old hills, other lines and values',100,'center')])
+sheet('cliffs',[(0,0,954,537,'cliff/pic/before_30.png','Today',100,'center'),(966,0,954,537,'cliff/pic/granite_30.png','Granite blocks with fallen rock',100,'center'),(0,549,954,537,'cliff/pic/tunnel.png','A tunnel cut through it',100,'center'),(966,549,954,537,'cliff/pic/first_sandstone_30.png','Sandstone ledges, our own earlier formula',100,'center')])
+sheet('reach',[(0,0,954,954,'design/reach_1.png','Whole land solved again',204,'0% 50%'),(966,0,954,954,'design/reach_1.png','The same edit, kept inside 120 m',204,'100% 50%')])
+c='<div style="left:0;top:0;width:1920px;height:1620px;background-size:100% 100%;background-image:url('+M+'land/out/compare_today_new.png)"><span>Today</span><span style="left:974px">New</span></div>'
+open(S+'compare.html','w',encoding='utf8').write(css+c)
+sheet('small',[(0,0,954,480,'repair/out/SmallOld_far.png','160 m wide: heights as in the pictures above',190,'46% 27%'),(966,0,954,480,'repair/out/held_far.png','The same lines, drawn heights held within 1.1 m',190,'46% 27%'),(0,492,1920,800,'repair/out/held_eye.png','Right version, standing in the grass, voxels of 0.5 m',100,'center')])

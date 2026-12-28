@@ -50,7 +50,72 @@ float MaxClimb(const PlayerDims& ps)
   return lo;
 }
 
+// Stairs of eleven steps that begin at z = -2. Returns the height reached after that many seconds of walking against them.
+float ClimbStairs(const PlayerDims& ps, float speed, float rise, float going, float seconds = 8)
+{
+  Physics physics;
+  physics.Init();
+  std::vector<StaticMesh> level{Box({0, -0.5f, 0}, {40, 1, 40})};
+  for (int i = 0; i < 11; ++i) level.push_back(Box({0, rise * float(i + 1) * .5f, -2 - going * (float(i) + .5f)}, {4, rise * float(i + 1), going}));
+  level.push_back(Box({0, rise * 5.5f, -2 - going * 11 - 5}, {4, rise * 11, 10}));
+  physics.SetStaticMeshes(level);
+  physics.CreateCharacter(ps, {0, 0.05f, 0});
+  for (int i = 0; i < int(seconds * 60); ++i) physics.UpdateCharacter(1.0f / 60.0f, {0, 0, -speed}, false, ps);
+  const float y = physics.CharacterFeet().y;
+  physics.Shutdown();
+  return y;
+}
+
+// On a slope this steep, without a key. Returns how far down it went in two seconds.
+float SlidesDown(float slope, float slide)
+{
+  Physics physics;
+  physics.Init();
+  Transform t;
+  t.scale = {4, 1, 12};
+  t.rotationDeg = {slope, 0, 0};
+  const glm::mat4 m = ToMatrix(t);
+  const MeshData data = MakePrimitive(PrimitiveShape::Box);
+  StaticMesh s;
+  for (const Vertex& v : data.vertices) s.positions.push_back(glm::vec3(m * glm::vec4(v.position, 1.0f)));
+  s.indices = data.indices;
+  physics.SetStaticMeshes({s});
+  PlayerDims ps;
+  ps.radius = .28f;
+  ps.maxSlopeDeg = 35;
+  physics.CreateCharacter(ps, {0, 1.6f, 0});
+  Physics::CharacterAir air;
+  air.slide = slide;
+  float first = 0;
+  for (int i = 0; i < 180; ++i) {
+    physics.UpdateCharacter(1.0f / 60.0f, {0, 0, 0}, false, ps, 1, false, air);
+    if (i == 60) first = physics.CharacterFeet().y;
+  }
+  const float y = first - physics.CharacterFeet().y;
+  physics.Shutdown();
+  return y;
+}
+
 }  // namespace
+
+// A wall takes the speed of a person away, so she stands before the first step almost without any.
+TEST_CASE("Stairs are walked up slowly and fast")
+{
+  for (const float rise : {.18f, .3f}) for (const float radius : {.28f, .35f, .45f}) for (const float speed : {.3f, 1.5f, 3.5f}) {
+    PlayerDims ps;
+    ps.radius = radius;
+    ps.maxSlopeDeg = 35;
+    INFO("rise " << rise << " radius " << radius << " speed " << speed);
+    CHECK(ClimbStairs(ps, speed, rise, .3f, 6 / speed + 2) > rise * 10);
+  }
+}
+
+TEST_CASE("Sliding is a setting: 0 holds on to steep ground")
+{
+  CHECK(SlidesDown(60, 0) < .001f);
+  CHECK(SlidesDown(60, .5f) < SlidesDown(60, 1));
+  CHECK(SlidesDown(60, 1) > 5);
+}
 
 TEST_CASE("Player climbs a step lower than stepHeight")
 {
@@ -68,14 +133,13 @@ TEST_CASE("Player is blocked by a step higher than stepHeight")
   CHECK(feet.z > -2.0f);
 }
 
-// Guards the calibration in Physics.cpp (StairStepUp): stepHeight must be the
-// height the character really climbs, for several capsule sizes.
+// Whatever the round bottom does: stepHeight must be the height the character really climbs, for several capsule sizes.
 TEST_CASE("stepHeight is the height actually climbed")
 {
   struct Case {
     float radius, stepHeight;
   };
-  for (const Case c : {Case{0.35f, 0.4f}, Case{0.25f, 0.4f}, Case{0.45f, 0.6f}, Case{0.35f, 0.7f}}) {
+  for (const Case c : {Case{0.35f, 0.4f}, Case{0.25f, 0.4f}, Case{0.45f, 0.6f}, Case{0.35f, 0.7f}, Case{0.28f, 0.15f}, Case{0.28f, 0.4f}, Case{0.45f, 0.25f}}) {
     PlayerDims ps;
     ps.radius = c.radius;
     ps.stepHeight = c.stepHeight;

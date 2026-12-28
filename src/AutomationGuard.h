@@ -17,6 +17,9 @@ namespace cave {
 class AutomationGuard {
 public:
   static constexpr int MaxFrames = 60;
+  // --bench runs uncapped so the GPU keeps its full clocks. The time and
+  // memory limits below still apply.
+  static constexpr int MaxBenchFrames = 3000;
 
   // Only the supervisor owns the job handle. Launch the same executable
   // suspended and assign it to the job before it can initialize SDL.
@@ -57,8 +60,17 @@ public:
     std::wstring command(GetCommandLineW());
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
+    // What the child prints, above all the reason of a failure, reaches whoever started the run.
+    const auto passOn = [](DWORD which) {
+      const HANDLE handle = GetStdHandle(which);
+      return handle && handle != INVALID_HANDLE_VALUE && SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) ? handle : nullptr;
+    };
+    startup.hStdOutput = passOn(STD_OUTPUT_HANDLE);
+    startup.hStdError = passOn(STD_ERROR_HANDLE);
+    const bool inherit = startup.hStdOutput || startup.hStdError;
+    if (inherit) startup.dwFlags |= STARTF_USESTDHANDLES;
     PROCESS_INFORMATION child{};
-    const bool launched = CreateProcessW(path, command.data(), nullptr, nullptr, FALSE,
+    const bool launched = CreateProcessW(path, command.data(), nullptr, nullptr, inherit,
                                         CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr, &startup, &child);
     SetEnvironmentVariableW(marker, nullptr);
     DWORD code = 25;

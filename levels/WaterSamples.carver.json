@@ -1,0 +1,1092 @@
+{
+ "background": "Legacy",
+ "chambers": [],
+ "exterior": {
+  "baseHeight": 0.0,
+  "meshRadius": 25.0,
+  "noiseAmp": 1.5,
+  "noiseFreq": 0.029999999329447746,
+  "rockThickness": 6.0,
+  "slopeDeg": 40.0,
+  "useBaseHeight": false
+ },
+ "nextId": 400,
+ "orderedShapes": false,
+ "params": {
+  "blend": 0.3499999940395355,
+  "domeClearance": 0.5,
+  "floorFillet": 0.25,
+  "floorNoise": 0.10000000149011612,
+  "mesher": "DualContouring",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.11999999731779099,
+  "noiseOctaves": 3,
+  "seed": 3434,
+  "simplify": true,
+  "simplifyError": 0.2,
+  "simplifyRegularize": "Full",
+  "voxelSize": 0.5
+ },
+ "passages": [],
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 1,
+   "mode": "Fill",
+   "name": "Sea bed",
+   "pathPoints": [
+    [
+     -60,
+     0,
+     -90
+    ],
+    [
+     70,
+     0,
+     -90
+    ],
+    [
+     70,
+     0,
+     -20
+    ],
+    [
+     -60,
+     0,
+     -20
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    -6.8,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 3,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-sand",
+    "noise": 0.4,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 2,
+   "mode": "Fill",
+   "name": "Beach",
+   "pathPoints": [
+    [
+     -46,
+     0,
+     -64
+    ],
+    [
+     40,
+     0,
+     -64
+    ],
+    [
+     40,
+     0,
+     40
+    ],
+    [
+     -46,
+     0,
+     40
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0,
+    4
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    -6,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 9,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-sand",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 3,
+   "mode": "Fill",
+   "name": "Plateau",
+   "pathPoints": [
+    [
+     14,
+     0,
+     40
+    ],
+    [
+     12,
+     0,
+     30
+    ],
+    [
+     15.5,
+     0,
+     24
+    ],
+    [
+     14,
+     0,
+     14
+    ],
+    [
+     16.5,
+     0,
+     6
+    ],
+    [
+     13.5,
+     0,
+     -3
+    ],
+    [
+     17,
+     0,
+     -12
+    ],
+    [
+     16,
+     0,
+     -20
+    ],
+    [
+     24,
+     0,
+     -26
+    ],
+    [
+     36,
+     0,
+     -25
+    ],
+    [
+     47,
+     0,
+     -28
+    ],
+    [
+     56,
+     0,
+     -20
+    ],
+    [
+     58,
+     0,
+     0
+    ],
+    [
+     57,
+     0,
+     40
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    9.4,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 19,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.9,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 1.4,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 4,
+   "mode": "Fill",
+   "name": "Headland",
+   "pathPoints": [
+    [
+     -46,
+     0,
+     40
+    ],
+    [
+     -15,
+     0,
+     40
+    ],
+    [
+     -14,
+     0,
+     28
+    ],
+    [
+     -17,
+     0,
+     16
+    ],
+    [
+     -14.5,
+     0,
+     6
+    ],
+    [
+     -17,
+     0,
+     -4
+    ],
+    [
+     -15.5,
+     0,
+     -12
+    ],
+    [
+     -21,
+     0,
+     -20
+    ],
+    [
+     -33,
+     0,
+     -25
+    ],
+    [
+     -46,
+     0,
+     -22
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    7.5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 16,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 1,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 1.2,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 5,
+   "mode": "Fill",
+   "name": "Stack 1",
+   "pathPoints": [
+    [
+     -4.116299202830387,
+     0,
+     -30.0
+    ],
+    [
+     -5.229559588030255,
+     0,
+     -28.409132382252114
+    ],
+    [
+     -6.496197107563904,
+     0,
+     -27.377124563866438
+    ],
+    [
+     -8.144234775216445,
+     0,
+     -27.953445431010596
+    ],
+    [
+     -9.728239023279105,
+     0,
+     -29.06242873977248
+    ],
+    [
+     -9.202995995400709,
+     0,
+     -30.784467672933385
+    ],
+    [
+     -8.375154891828029,
+     0,
+     -31.981537598823166
+    ],
+    [
+     -6.546454293748452,
+     0,
+     -32.55071000861853
+    ],
+    [
+     -5.1551870756271665,
+     0,
+     -31.66610403894476
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 14,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.6,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 6,
+   "mode": "Fill",
+   "name": "Stack 2",
+   "pathPoints": [
+    [
+     4.93217536183765,
+     0,
+     -38.0
+    ],
+    [
+     4.423668279021619,
+     0,
+     -36.69745689198687
+    ],
+    [
+     3.341932534227881,
+     0,
+     -35.919230748812836
+    ],
+    [
+     2.106240873425073,
+     0,
+     -36.327378738465256
+    ],
+    [
+     1.0598382954528747,
+     0,
+     -37.389589695614404
+    ],
+    [
+     1.4127955780775256,
+     0,
+     -38.59605606918019
+    ],
+    [
+     1.9362644888031968,
+     0,
+     -39.534970324651276
+    ],
+    [
+     3.2974538393446884,
+     0,
+     -39.6784244882099
+    ],
+    [
+     4.513412801243235,
+     0,
+     -39.34254721537119
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    3.2,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 12.2,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.6,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 7,
+   "mode": "Fill",
+   "name": "Stack 3",
+   "pathPoints": [
+    [
+     10.000102070619354,
+     0,
+     -20.0
+    ],
+    [
+     9.91636068150691,
+     0,
+     -19.208097659281304
+    ],
+    [
+     9.176386595177444,
+     0,
+     -18.811950890110925
+    ],
+    [
+     8.419284360560573,
+     0,
+     -18.943594337787367
+    ],
+    [
+     7.990120237998479,
+     0,
+     -19.66888710566698
+    ],
+    [
+     7.988716767625087,
+     0,
+     -20.386907289990617
+    ],
+    [
+     8.410641863699732,
+     0,
+     -20.997796599305346
+    ],
+    [
+     9.169822792399186,
+     0,
+     -20.96686844374662
+    ],
+    [
+     9.941040745192554,
+     0,
+     -20.78509864460354
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    1.6,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 10.6,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.6,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 8,
+   "mode": "Fill",
+   "name": "Stack 4",
+   "pathPoints": [
+    [
+     -4.380549639071703,
+     0,
+     -15.0
+    ],
+    [
+     -4.401358679013725,
+     0,
+     -14.521643559987215
+    ],
+    [
+     -4.892925649000016,
+     0,
+     -14.315828946038547
+    ],
+    [
+     -5.391842161007704,
+     0,
+     -14.332429796435811
+    ],
+    [
+     -5.584419298329194,
+     0,
+     -14.777079528574676
+    ],
+    [
+     -5.715421298828245,
+     0,
+     -15.266576307396374
+    ],
+    [
+     -5.33516236007673,
+     0,
+     -15.677980746111055
+    ],
+    [
+     -4.881052409490471,
+     0,
+     -15.680306795510786
+    ],
+    [
+     -4.417451019953389,
+     0,
+     -15.458939472143777
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0.7,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 9.7,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.6,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.3,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 9,
+   "mode": "Fill",
+   "name": "Stack 5",
+   "pathPoints": [
+    [
+     11.369823126194516,
+     0,
+     -9.0
+    ],
+    [
+     11.215839899753977,
+     0,
+     -8.451437789915815
+    ],
+    [
+     10.648133514838493,
+     0,
+     -8.206603021424996
+    ],
+    [
+     10.01699762210182,
+     0,
+     -8.220246267086395
+    ],
+    [
+     9.736748861125605,
+     0,
+     -8.678189695223798
+    ],
+    [
+     9.555889684642674,
+     0,
+     -9.336813527423523
+    ],
+    [
+     10.10281676854059,
+     0,
+     -9.842170477219506
+    ],
+    [
+     10.66999996983442,
+     0,
+     -9.96899417535688
+    ],
+    [
+     11.173289246018058,
+     0,
+     -9.527151929795375
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    1.0,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 10.0,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "asset://samples-rock",
+    "noise": 0.3,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.6,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 1.2,
+   "closedPath": false,
+   "floorCut": false,
+   "id": 10,
+   "mode": "Carve",
+   "name": "Lake basin",
+   "pathPoints": [],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    34,
+    10.2,
+    -3
+   ],
+   "primitives": [
+    {
+     "bevels": [],
+     "kind": "Ellipsoid",
+     "op": "Union",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "relax": [],
+     "rotationDeg": [
+      0,
+      0,
+      0
+     ],
+     "rounding": 0,
+     "size": [
+      15,
+      4.6,
+      11.5
+     ],
+     "smooth": 0,
+     "stretch": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 3,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "None",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.8,
+   "closedPath": false,
+   "floorCut": false,
+   "id": 11,
+   "mode": "Carve",
+   "name": "Cave",
+   "pathPoints": [],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    30,
+    3.4,
+    20
+   ],
+   "primitives": [
+    {
+     "bevels": [],
+     "kind": "Ellipsoid",
+     "op": "Union",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "relax": [],
+     "rotationDeg": [
+      0,
+      0,
+      0
+     ],
+     "rounding": 0,
+     "size": [
+      10.5,
+      3.7,
+      7.8
+     ],
+     "smooth": 0,
+     "stretch": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 3,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "None",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false
+   }
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.8,
+   "closedPath": false,
+   "floorCut": false,
+   "id": 12,
+   "mode": "Carve",
+   "name": "Way in",
+   "pathPoints": [],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    17,
+    3.3,
+    20.5
+   ],
+   "primitives": [
+    {
+     "bevels": [],
+     "kind": "Ellipsoid",
+     "op": "Union",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "relax": [],
+     "rotationDeg": [
+      0,
+      0,
+      0
+     ],
+     "rounding": 0,
+     "size": [
+      8,
+      1.9,
+      2.1
+     ],
+     "smooth": 0,
+     "stretch": [
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 3,
+    "frequency": 0.12,
+    "grading": "Both",
+    "kind": "None",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false
+   }
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4
+}

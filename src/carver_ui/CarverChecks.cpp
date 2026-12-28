@@ -9,6 +9,7 @@
 #include <carver/PassageGeometry.h>
 #include <carver/WorldCheck.h>
 #include <carver/Sdf.h>
+#include <live/EditorUi.h>
 #include <live/Inspector.h>
 
 #include <SDL3/SDL_log.h>
@@ -92,6 +93,9 @@ void CarverEditor::UpdateChecks(App& app)
   in.playerStart = app.scene.playerStart;
   in.settings = checkSettings_;
   job->result = std::async(std::launch::async, [in = std::move(in), cancel = job->cancel]() { return RunChecks(in, cancel.get()); });
+  // During a supervised offscreen measurement, release the check grid
+  // before allocating the full-size frame targets. Editing stays asynchronous.
+  if (app.options.offscreenSize.x) job->result.wait();
   checkJob_ = std::move(job);
 }
 
@@ -137,12 +141,13 @@ void CarverEditor::GoToIssue(App& app, const CheckIssue& issue)
 // The Checks tab (docked with the Output Log, like Unreal's Message Log).
 void CarverEditor::ChecksPanel(App& app)
 {
-  if (scrollToChecks_) {
+  if (reloaded_) { worldIssues_.clear(); worldChecked_=false; }
+  if (std::exchange(scrollToChecks_, false)) {
+    app.view.checksOpen = true;
     ImGui::SetNextWindowFocus();
-    scrollToChecks_ = false;
   }
-  if (ImGui::Begin("Checks")) {
-    if (reloaded_) { worldIssues_.clear(); worldChecked_=false; }
+  if (!app.view.checksOpen) return;
+  if (ui::BeginPanel("Checks", &app.view.checksOpen)) {
     const bool pending=mesher_.Busy() || requestedRevision_!=layoutRevision_ || !mesher_.LastSdf() ||
                        !mesher_.Error().empty() || reloaded_;
     ImGui::BeginDisabled(pending);

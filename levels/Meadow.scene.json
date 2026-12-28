@@ -1,0 +1,3289 @@
+{
+ "actors": [],
+ "lights": [],
+ "materials": {
+  "entries": [
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.092,
+      0.072,
+      0.048
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.3,
+    "metallic": 0.0,
+    "name": "Meadow / Soil",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "rotationDeg": 0.0,
+    "roughness": 0.95,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.185,
+      0.142,
+      0.094
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Scree",
+    "macroVariation": 0.34,
+    "metallic": 0.0,
+    "name": "Meadow / Path",
+    "normalMap": "",
+    "normalStrength": 0.28,
+    "occlusionStrength": 0.3,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "rotationDeg": 0.0,
+    "roughness": 0.95,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 3.7
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.24,
+      0.23,
+      0.212
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.55,
+    "floorTint": {
+     "rgb": [
+      0.62,
+      0.74,
+      0.4
+     ]
+    },
+    "geology": "Strata",
+    "macroVariation": 0.34,
+    "metallic": 0.0,
+    "name": "Meadow / Cliff",
+    "normalMap": "",
+    "normalStrength": 0.6,
+    "occlusionStrength": 0.25,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "rotationDeg": 0.0,
+    "roughness": 0.86,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.13
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.228,
+      0.22,
+      0.204
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.62,
+    "floorTint": {
+     "rgb": [
+      0.7,
+      0.82,
+      0.46
+     ]
+    },
+    "geology": "Strata",
+    "macroVariation": 0.3,
+    "metallic": 0.0,
+    "name": "Meadow / Boulder",
+    "normalMap": "",
+    "normalStrength": 0.4,
+    "occlusionStrength": 0.25,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "rotationDeg": 0.0,
+    "roughness": 0.86,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.45
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.105,
+      0.082,
+      0.06
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Bark",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.92,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.52,
+      0.49,
+      0.43
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Birch bark",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.85,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.048,
+      0.104,
+      0.025
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Leaf dark",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.72,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.08,
+      0.158,
+      0.034
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Leaf",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.7,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.135,
+      0.222,
+      0.046
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Leaf light",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.68,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.076,
+      0.14,
+      0.032
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Birch dark",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.72,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.125,
+      0.2,
+      0.042
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Birch",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.7,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "",
+    "baseColor": {
+     "rgb": [
+      0.2,
+      0.265,
+      0.058
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 1.0,
+    "dampHeight": 0.0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0,
+      0,
+      0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.65,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.0,
+    "metallic": 0.0,
+    "name": "Meadow / Birch light",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": 1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.68,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1.0
+   }
+  ],
+  "rock": "Meadow / Soil",
+  "cliff": {
+   "enabled": true,
+   "material": "Meadow / Cliff",
+   "slope": 39.0,
+   "slopeFade": 9.0,
+   "weathering": 0.45
+  },
+  "terrainContrast": 0.6
+ },
+ "models": [
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow oak A",
+   "revision": "11213177949659372499",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Bark",
+     "count": 3864,
+     "lo": [
+      -2.8777178147545346,
+      -0.5,
+      -3.914986879607775
+     ],
+     "hi": [
+      4.718887675106317,
+      8.28718834702834,
+      2.808600538363106
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Leaf dark",
+     "count": 20016,
+     "lo": [
+      -3.677497373461842,
+      1.2773124126233824,
+      -4.646896211174595
+     ],
+     "hi": [
+      5.40711983974109,
+      9.057275487680391,
+      3.193643762502177
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Leaf",
+     "count": 56028,
+     "lo": [
+      -3.7030407993697594,
+      1.2474759552416748,
+      -4.7802187514670695
+     ],
+     "hi": [
+      5.5525655843429504,
+      8.968156887617598,
+      3.6304721659481807
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Leaf light",
+     "count": 20052,
+     "lo": [
+      -2.632943326744743,
+      3.238472458852352,
+      -3.863927640879909
+     ],
+     "hi": [
+      3.926057780818348,
+      9.130162247778417,
+      3.7115638162606137
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow oak B",
+   "revision": "4877964840800006863",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Bark",
+     "count": 3702,
+     "lo": [
+      -1.6116096136796352,
+      -0.5,
+      -2.4489814566243906
+     ],
+     "hi": [
+      3.4794695206474304,
+      6.587307543953338,
+      2.395533984233173
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Leaf dark",
+     "count": 17352,
+     "lo": [
+      -2.3207103560518303,
+      0.6705800788652999,
+      -2.9831243227547373
+     ],
+     "hi": [
+      3.910129678254624,
+      6.8331154815786315,
+      3.090727709349741
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Leaf",
+     "count": 42336,
+     "lo": [
+      -2.278649279536939,
+      0.5576177966315871,
+      -3.2451872201630674
+     ],
+     "hi": [
+      4.15523103027546,
+      7.148995640515994,
+      2.8735138407873952
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Leaf light",
+     "count": 12732,
+     "lo": [
+      -1.9297200028271684,
+      3.067444852947076,
+      -2.509797887547589
+     ],
+     "hi": [
+      3.930471035804027,
+      7.326374811108418,
+      2.265313883003239
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow birch A",
+   "revision": "2856326745737506324",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Birch bark",
+     "count": 4320,
+     "lo": [
+      -1.490181260334244,
+      -0.5,
+      -1.8944446756315148
+     ],
+     "hi": [
+      1.4570137581761529,
+      7.7980697060414625,
+      1.1107938570626394
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Birch dark",
+     "count": 19188,
+     "lo": [
+      -2.062343803924674,
+      1.9628340168137792,
+      -2.306194084327219
+     ],
+     "hi": [
+      1.9640667842806045,
+      8.052069236848421,
+      1.6570565296855986
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Birch",
+     "count": 28788,
+     "lo": [
+      -2.098779876032855,
+      2.1336337232794165,
+      -2.3754741927740404
+     ],
+     "hi": [
+      2.0538546061117255,
+      8.264450013567142,
+      1.645316964415179
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Birch light",
+     "count": 7776,
+     "lo": [
+      -1.9510133158554013,
+      4.535150906001698,
+      -2.2580066709366884
+     ],
+     "hi": [
+      1.642838028889897,
+      8.197867951231824,
+      0.6850324354926982
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow birch B",
+   "revision": "14099214990959421817",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Birch bark",
+     "count": 4482,
+     "lo": [
+      -1.1104660537471192,
+      -0.5,
+      -0.8666149154354877
+     ],
+     "hi": [
+      1.2555397695110775,
+      6.670045201875125,
+      1.1629905846623627
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Birch dark",
+     "count": 16464,
+     "lo": [
+      -1.6492416330745496,
+      1.4209996112556869,
+      -1.217795616730313
+     ],
+     "hi": [
+      1.6717873234408207,
+      7.00805442078238,
+      1.598198700803043
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Birch",
+     "count": 19932,
+     "lo": [
+      -1.577860504956517,
+      1.4633497789912164,
+      -1.3298545135275333
+     ],
+     "hi": [
+      1.7031485365720678,
+      7.1436048289150875,
+      1.5201134618592582
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Birch light",
+     "count": 8544,
+     "lo": [
+      -1.4747116446684103,
+      3.7710130392611085,
+      -1.0679205734174493
+     ],
+     "hi": [
+      1.4170593612230689,
+      7.008589682350373,
+      1.4076887327349379
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow bush A",
+   "revision": "17102109765526446764",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Bark",
+     "count": 2538,
+     "lo": [
+      -1.0120237196514812,
+      -0.11467705367823462,
+      -1.0927060861061604
+     ],
+     "hi": [
+      1.0219717195019127,
+      1.6445501368980182,
+      0.9534872481550135
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Leaf dark",
+     "count": 6192,
+     "lo": [
+      -1.2656912794982351,
+      -0.16243485838585414,
+      -1.2432291016596033
+     ],
+     "hi": [
+      1.3473228865988618,
+      1.8851902361721802,
+      1.3263224685479684
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Leaf",
+     "count": 11952,
+     "lo": [
+      -1.4919840084441365,
+      -0.29704913058704135,
+      -1.53756395695731
+     ],
+     "hi": [
+      1.4541402247169433,
+      2.0562591393364738,
+      1.4479442039995367
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Leaf light",
+     "count": 3156,
+     "lo": [
+      -1.394108214410339,
+      0.26133593605752314,
+      -1.3366369295682548
+     ],
+     "hi": [
+      1.4071453689489546,
+      1.8632725272319737,
+      1.0299760968142715
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow bush B",
+   "revision": "447501385400510786",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Bark",
+     "count": 2592,
+     "lo": [
+      -0.7172327270322418,
+      -0.11543558092318298,
+      -0.7114572972285268
+     ],
+     "hi": [
+      0.9602774228123196,
+      1.3370104902985442,
+      0.8696756127945524
+     ]
+    },
+    {
+     "key": "slot1",
+     "material": "Meadow / Birch dark",
+     "count": 6324,
+     "lo": [
+      -1.025835661571675,
+      -0.3395798174176514,
+      -0.9249033998503092
+     ],
+     "hi": [
+      1.268267072009798,
+      1.4295923276143392,
+      1.3144166156229258
+     ]
+    },
+    {
+     "key": "slot2",
+     "material": "Meadow / Birch",
+     "count": 8136,
+     "lo": [
+      -1.087708135552869,
+      -0.28937233964972997,
+      -1.150275936350035
+     ],
+     "hi": [
+      1.3129899551159585,
+      1.5906770877645,
+      1.2837262550532684
+     ]
+    },
+    {
+     "key": "slot3",
+     "material": "Meadow / Birch light",
+     "count": 3060,
+     "lo": [
+      -1.0765465016743199,
+      -0.1164514963658749,
+      -0.8638271934983016
+     ],
+     "hi": [
+      1.3500990470931706,
+      1.7655167703162913,
+      1.0943733011420513
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow boulder A",
+   "revision": "16972952871947298860",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Boulder",
+     "count": 3840,
+     "lo": [
+      -1.1165618586997756,
+      -1.0224795734867933,
+      -1.1131761249386258
+     ],
+     "hi": [
+      1.5423025758590483,
+      1.063648919688443,
+      1.0436765420629852
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow boulder B",
+   "revision": "7462550486271690721",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Boulder",
+     "count": 3840,
+     "lo": [
+      -0.9152150255204519,
+      -0.6472686226805837,
+      -0.8922453132942907
+     ],
+     "hi": [
+      0.8515273143001084,
+      0.5720342441087123,
+      0.9176691851681008
+     ]
+    }
+   ]
+  },
+  {
+   "assetId": "",
+   "completeMaps": true,
+   "name": "Meadow boulder C",
+   "revision": "18147042510001005736",
+   "scale": 1.0,
+   "source": "",
+   "slots": [
+    {
+     "key": "slot0",
+     "material": "Meadow / Boulder",
+     "count": 3840,
+     "lo": [
+      -0.41317553193398626,
+      -0.2695704441421206,
+      -0.3341229002115352
+     ],
+     "hi": [
+      0.3887967328708276,
+      0.30297267199659006,
+      0.3734183900441528
+     ]
+    }
+   ]
+  }
+ ],
+ "nextId": 1000,
+ "objects": [
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 200,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak A",
+   "modelId": "",
+   "name": "Oak a 1",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     14.5,
+     2.088,
+     28
+    ],
+    "rotationDeg": [
+     0.0,
+     20.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 201,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak B",
+   "modelId": "",
+   "name": "Oak b 2",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     25,
+     4.49,
+     12
+    ],
+    "rotationDeg": [
+     0.0,
+     140.0,
+     0.0
+    ],
+    "scale": [
+     1.05,
+     1.05,
+     1.05
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 202,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak A",
+   "modelId": "",
+   "name": "Oak a 3",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -31,
+     4.023,
+     34
+    ],
+    "rotationDeg": [
+     0.0,
+     200.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 203,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak B",
+   "modelId": "",
+   "name": "Oak b 4",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -26,
+     0.766,
+     41
+    ],
+    "rotationDeg": [
+     0.0,
+     60.0,
+     0.0
+    ],
+    "scale": [
+     0.95,
+     0.95,
+     0.95
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 204,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak A",
+   "modelId": "",
+   "name": "Oak a 5",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     38,
+     3.716,
+     -8
+    ],
+    "rotationDeg": [
+     0.0,
+     300.0,
+     0.0
+    ],
+    "scale": [
+     1.15,
+     1.15,
+     1.15
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 205,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak B",
+   "modelId": "",
+   "name": "Oak b 6",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     45,
+     5.773,
+     -2
+    ],
+    "rotationDeg": [
+     0.0,
+     15.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 206,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak A",
+   "modelId": "",
+   "name": "Oak a 7",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -36,
+     3.516,
+     -22
+    ],
+    "rotationDeg": [
+     0.0,
+     80.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 207,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow oak B",
+   "modelId": "",
+   "name": "Oak b 8",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -41,
+     5.413,
+     -15
+    ],
+    "rotationDeg": [
+     0.0,
+     170.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 208,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch A",
+   "modelId": "",
+   "name": "Birch a 9",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -13,
+     -0.859,
+     -24
+    ],
+    "rotationDeg": [
+     0.0,
+     10.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 209,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch B",
+   "modelId": "",
+   "name": "Birch b 10",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -10.4,
+     -0.511,
+     -26.5
+    ],
+    "rotationDeg": [
+     0.0,
+     120.0,
+     0.0
+    ],
+    "scale": [
+     1.05,
+     1.05,
+     1.05
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 210,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch A",
+   "modelId": "",
+   "name": "Birch a 11",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -15.6,
+     -0.63,
+     -28
+    ],
+    "rotationDeg": [
+     0.0,
+     230.0,
+     0.0
+    ],
+    "scale": [
+     0.92,
+     0.92,
+     0.92
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 211,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch B",
+   "modelId": "",
+   "name": "Birch b 12",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -17.5,
+     -0.684,
+     -23
+    ],
+    "rotationDeg": [
+     0.0,
+     320.0,
+     0.0
+    ],
+    "scale": [
+     0.95,
+     0.95,
+     0.95
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 212,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch A",
+   "modelId": "",
+   "name": "Birch a 13",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     22,
+     -0.888,
+     -33
+    ],
+    "rotationDeg": [
+     0.0,
+     75.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 213,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch B",
+   "modelId": "",
+   "name": "Birch b 14",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     25,
+     -0.587,
+     -30.6
+    ],
+    "rotationDeg": [
+     0.0,
+     190.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 214,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch A",
+   "modelId": "",
+   "name": "Birch a 15",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     27,
+     0.448,
+     52
+    ],
+    "rotationDeg": [
+     0.0,
+     40.0,
+     0.0
+    ],
+    "scale": [
+     1.05,
+     1.05,
+     1.05
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 215,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow birch B",
+   "modelId": "",
+   "name": "Birch b 16",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     30,
+     0.518,
+     49
+    ],
+    "rotationDeg": [
+     0.0,
+     290.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 216,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 17",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -17,
+     -0.692,
+     2.4
+    ],
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 217,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 18",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -14.2,
+     -0.876,
+     3.4
+    ],
+    "rotationDeg": [
+     0.0,
+     90.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 218,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 19",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     10.6,
+     1.207,
+     30.8
+    ],
+    "rotationDeg": [
+     0.0,
+     200.0,
+     0.0
+    ],
+    "scale": [
+     0.9,
+     0.9,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 219,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 20",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     18.6,
+     3.11,
+     24.4
+    ],
+    "rotationDeg": [
+     0.0,
+     30.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 220,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 21",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -24.4,
+     -0.879,
+     14.6
+    ],
+    "rotationDeg": [
+     0.0,
+     70.0,
+     0.0
+    ],
+    "scale": [
+     1.15,
+     1.15,
+     1.15
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 221,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 22",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -9.6,
+     -0.642,
+     -21.4
+    ],
+    "rotationDeg": [
+     0.0,
+     10.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 222,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 23",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     17.4,
+     -0.909,
+     -36
+    ],
+    "rotationDeg": [
+     0.0,
+     120.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 223,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 24",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -28,
+     1.38,
+     36
+    ],
+    "rotationDeg": [
+     0.0,
+     250.0,
+     0.0
+    ],
+    "scale": [
+     1.2,
+     1.2,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 224,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 25",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     34,
+     1.702,
+     -12
+    ],
+    "rotationDeg": [
+     0.0,
+     160.0,
+     0.0
+    ],
+    "scale": [
+     1.2,
+     1.2,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 225,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 26",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     30,
+     -0.007,
+     -5
+    ],
+    "rotationDeg": [
+     0.0,
+     300.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 226,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush A",
+   "modelId": "",
+   "name": "Bush a 27",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -20,
+     -0.929,
+     52
+    ],
+    "rotationDeg": [
+     0.0,
+     20.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 227,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow bush B",
+   "modelId": "",
+   "name": "Bush b 28",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     13,
+     2.022,
+     60
+    ],
+    "rotationDeg": [
+     0.0,
+     80.0,
+     0.0
+    ],
+    "scale": [
+     0.9,
+     0.9,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 228,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder A",
+   "modelId": "",
+   "name": "Boulder a 29",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -10.4,
+     -0.346,
+     57.4
+    ],
+    "rotationDeg": [
+     0.0,
+     30.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 229,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder B",
+   "modelId": "",
+   "name": "Boulder b 30",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -9.0,
+     -0.404,
+     55.8
+    ],
+    "rotationDeg": [
+     0.0,
+     110.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 230,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder C",
+   "modelId": "",
+   "name": "Boulder c 31",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -8.2,
+     -0.107,
+     57.2
+    ],
+    "rotationDeg": [
+     0.0,
+     10.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 231,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder A",
+   "modelId": "",
+   "name": "Boulder a 32",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     7.6,
+     0.056999999999999995,
+     -15.0
+    ],
+    "rotationDeg": [
+     0.0,
+     250.0,
+     0.0
+    ],
+    "scale": [
+     1.3,
+     1.3,
+     1.3
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 232,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder B",
+   "modelId": "",
+   "name": "Boulder b 33",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     9.0,
+     0.297,
+     -13.2
+    ],
+    "rotationDeg": [
+     0.0,
+     60.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 233,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder C",
+   "modelId": "",
+   "name": "Boulder c 34",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     6.2,
+     0.377,
+     -13.4
+    ],
+    "rotationDeg": [
+     0.0,
+     200.0,
+     0.0
+    ],
+    "scale": [
+     1.2,
+     1.2,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 234,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder B",
+   "modelId": "",
+   "name": "Boulder b 35",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -9.0,
+     -0.462,
+     16.4
+    ],
+    "rotationDeg": [
+     0.0,
+     300.0,
+     0.0
+    ],
+    "scale": [
+     1.2,
+     1.2,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 235,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder C",
+   "modelId": "",
+   "name": "Boulder c 36",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -8.2,
+     -0.508,
+     14.6
+    ],
+    "rotationDeg": [
+     0.0,
+     45.0,
+     0.0
+    ],
+    "scale": [
+     1.1,
+     1.1,
+     1.1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 236,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder A",
+   "modelId": "",
+   "name": "Boulder a 37",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -3.0,
+     -0.025999999999999968,
+     -38
+    ],
+    "rotationDeg": [
+     0.0,
+     100.0,
+     0.0
+    ],
+    "scale": [
+     1.5,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 237,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder C",
+   "modelId": "",
+   "name": "Boulder c 38",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     7.0,
+     0.116,
+     40.2
+    ],
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 238,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder B",
+   "modelId": "",
+   "name": "Boulder b 39",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     8.4,
+     0.227,
+     41.8
+    ],
+    "rotationDeg": [
+     0.0,
+     180.0,
+     0.0
+    ],
+    "scale": [
+     0.9,
+     0.9,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 239,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder A",
+   "modelId": "",
+   "name": "Boulder a 40",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     29,
+     1.7619999999999998,
+     30
+    ],
+    "rotationDeg": [
+     0.0,
+     15.0,
+     0.0
+    ],
+    "scale": [
+     1.2,
+     1.2,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Standalone",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 240,
+   "material": "",
+   "mobility": "Static",
+   "model": "Meadow boulder B",
+   "modelId": "",
+   "name": "Boulder b 41",
+   "overrides": [],
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -40,
+     8.496,
+     20
+    ],
+    "rotationDeg": [
+     0.0,
+     210.0,
+     0.0
+    ],
+    "scale": [
+     1.6,
+     1.6,
+     1.6
+    ]
+   }
+  }
+ ],
+ "organization": [],
+ "playerStart": [
+  0.0,
+  0.58,
+  58.0
+ ],
+ "rockPaint": [],
+ "scatter": [],
+ "render": {
+  "sun": {
+   "azimuthDeg": 262.0,
+   "elevationDeg": 27.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.9,
+     0.74
+    ]
+   },
+   "sunIntensity": 3.4,
+   "skyTop": {
+    "rgb": [
+     0.2,
+     0.35,
+     0.6
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.6,
+     0.73,
+     0.86
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.13,
+     0.14,
+     0.075
+    ]
+   }
+  },
+  "clouds": {
+   "enabled": true,
+   "base": 150.0,
+   "thickness": 46.0,
+   "size": 170.0,
+   "coverage": 0.33,
+   "density": 0.75,
+   "reach": 1300.0,
+   "wind": [
+    4.0,
+    2.0
+   ],
+   "quality": 1,
+   "seed": 11
+  },
+  "plants": {
+   "cover": {
+    "preset": "Meadow",
+    "amount": 1.0,
+    "height": 1.06,
+    "flowers": 1.2,
+    "wild": 0.0,
+    "dry": 0.1,
+    "steepest": 57.0,
+    "heights": [
+     -10000.0,
+     10000.0
+    ],
+    "seed": 7,
+    "rules": 1
+   },
+   "windDeg": 63.4,
+   "windSpeed": 2.9,
+   "gusts": 0.6
+  },
+  "ambient": 0.95,
+  "exposure": 0.76,
+  "fovDeg": 70.0,
+  "fogColor": {
+   "rgb": [
+    0.55,
+    0.68,
+    0.8
+   ]
+  },
+  "fogDensity": 0.0021,
+  "fogStart": 18.0,
+  "skyOcclusion": false,
+  "skyAmbientFloor": 0.41,
+  "hybridLighting": false,
+  "lightingMode": "Approximate",
+  "autoBakeProbes": false,
+  "autoReflections": false,
+  "sunShadows": true,
+  "sunAngularDiameter": 0.9,
+  "volumetricFog": false,
+  "grade": {
+   "bloom": true,
+   "contrast": 1.06,
+   "radius": 1.0,
+   "saturation": 1.04,
+   "strength": 0.04,
+   "threshold": 1.2,
+   "warmth": 0.02
+  }
+ }
+}

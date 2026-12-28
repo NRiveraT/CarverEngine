@@ -3,6 +3,7 @@
 #include <glm/gtc/packing.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include "Content.h"
+#include "MoveLibrary.h"
 #include <random>
 #include <map>
 #include <set>
@@ -12,10 +13,16 @@
 #include "../../../third_party/cgltf/cgltf.h"
 
 namespace cave {
+struct PersonImport {
+  const RigSettings& settings;
+  BodyReport& report;
+};
 namespace modelio {
 namespace fs=std::filesystem;
 constexpr size_t MiB=1024*1024, maxVertices=500000, maxIndices=1500000;
-constexpr size_t projectLimit=64*MiB;
+constexpr size_t projectLimit=64*MiB; // one file
+// A level holds what memory holds. These only stop a broken file.
+constexpr size_t levelModels=4096, levelBytes=4096*MiB;
 constexpr uint32_t magic=0x314d5643;
 struct Header { uint32_t tag, vertices, indices; };
 static_assert(sizeof(Vertex)==28 && sizeof(Header)==12);
@@ -102,8 +109,32 @@ size_t ResidentBytes(const fs::path& path) {
   std::error_code ec;
   return ResidentBytes(path,ec);
 }
+// The same picture as a PNG whose longer side has `most` pixels.
+Bytes Smaller(const Bytes& bytes,int most) {
+  int x,y,c;
+  std::unique_ptr<stbi_uc,decltype(&stbi_image_free)> pixels(stbi_load_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c,4),stbi_image_free);
+  Require(bool(pixels),"Cannot decode texture");
+  const int by=(std::max(x,y)+most-1)/most,w=std::max(1,x/by),h=std::max(1,y/by);
+  Bytes small(size_t(w)*h*4);
+  for (int j=0;j<h;++j) for (int i=0;i<w;++i) for (int k=0;k<4;++k) {
+    unsigned sum=0;
+    for (int v=0;v<by;++v) for (int u=0;u<by;++u) sum+=pixels.get()[4*(size_t(j*by+v)*x+i*by+u)+k];
+    small[4*(size_t(j)*w+i)+k]=uint8_t(sum/(by*by));
+  }
+  std::unique_ptr<SDL_Surface,decltype(&SDL_DestroySurface)> surface(SDL_CreateSurfaceFrom(w,h,SDL_PIXELFORMAT_RGBA32,small.data(),w*4),SDL_DestroySurface);
+  auto* io=SDL_IOFromDynamicMem();
+  Require(surface && io && SDL_SavePNG_IO(surface.get(),io,false),"Cannot make a texture smaller");
+  Bytes out(size_t(SDL_GetIOSize(io)));
+  SDL_SeekIO(io,0,SDL_IO_SEEK_SET);
+  const bool read=SDL_ReadIO(io,out.data(),out.size())==out.size();
+  SDL_CloseIO(io);
+  Require(read,"Cannot make a texture smaller");
+  return out;
+}
 struct Import {
   RigBuilder rig;
+  const PersonImport* person=nullptr;
+  std::map<int,FaceShapes> faces;
   SourceReader source;
   ContentAsset* content=nullptr;
   ImportProgress* progress=nullptr;
@@ -170,8 +201,9 @@ struct Import {
     }
     imageBudget-=bytes.size();
     int x,y,c;
-    Require(stbi_info_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c) && x>0 && y>0 && x<=2048 && y<=2048,
-            "Expected a PNG/JPEG up to 2048 pixels per axis");
+    Require(stbi_info_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c) && x>0 && y>0 && x<=8192 && y<=8192,
+            "Expected a PNG/JPEG up to 8192 pixels per axis");
+    if (std::max(x,y)>2048) bytes=Smaller(bytes,2048);
     std::string file="imported/"+Key(bytes)+(bytes[0]==137 ? ".png" : ".jpg");
     if (content && !averages.contains(file)) {
       // Decode one image at a time. Linear diffuse proxy for nonresident maps.
@@ -225,8 +257,8 @@ struct Import {
     return m;
   }
 
-  void Primitive(cgltf_data& data,const cgltf_primitive& prim,const glm::mat4& model,const cgltf_skin* skin) {
-    Require(prim.type==cgltf_primitive_type_triangles && !prim.has_draco_mesh_compression && !prim.targets_count,
+  void Primitive(cgltf_data& data,const cgltf_primitive& prim,const glm::mat4& model,const cgltf_skin* skin,const cgltf_mesh* named=nullptr) {
+    Require(prim.type==cgltf_primitive_type_triangles && !prim.has_draco_mesh_compression && (person || !prim.targets_count),
             "Use uncompressed triangle primitives without morph targets");
     const auto* pos=cgltf_find_accessor(&prim,cgltf_attribute_type_position,0);
     const auto* normal=cgltf_find_accessor(&prim,cgltf_attribute_type_normal,0);
@@ -239,7 +271,7 @@ struct Import {
     vertexCount+=pos->count; indexCount+=count;
     int group=prim.material ? int(prim.material-data.materials) : -1;
     auto& mesh=groups[group];
-    if (skin || !rig.offsets.empty()) Require(vertexCount<=Skeleton::maxVertices,"Skeletal model exceeds 160,000 vertices");
+    if (skin || person || !rig.offsets.empty()) Require(vertexCount<=Skeleton::maxVertices,"A model with bones has more than 500,000 points");
     if (skin) rig.Weights(skin,prim,group,mesh.vertices.size(),pos->count);
     auto linear=glm::mat3(model);
     float det=glm::determinant(linear);
@@ -255,6 +287,23 @@ struct Import {
       Require(glm::all(glm::lessThan(glm::abs(p),glm::vec3(1e6f))) && std::isfinite(glm::dot(a,a))
           && std::abs(t[0])<65504 && std::abs(t[1])<65504,"Invalid vertex range");
       mesh.vertices.push_back({p,a,glm::packHalf2x16(glm::make_vec2(t))});
+    }
+    if (person && named) for (size_t t=0;t<prim.targets_count && t<named->target_names_count;++t) {
+      const int kind=named->target_names[t]?FaceShapeOf(named->target_names[t]):0;
+      if (!kind) continue;
+      auto& shape=kind==1?faces[group].blink:faces[group].mouth;
+      shape.resize(mesh.vertices.size(),glm::vec3(0));
+      for (size_t a=0;a<prim.targets[t].attributes_count;++a) {
+        const auto& attribute=prim.targets[t].attributes[a];
+        if (attribute.type!=cgltf_attribute_type_position || attribute.data->count!=pos->count || attribute.data->type!=cgltf_type_vec3) continue;
+        std::vector<float> moved(3*pos->count);
+        if (!cgltf_accessor_unpack_floats(attribute.data,moved.data(),moved.size())) continue;
+        // Left and right eye are two shapes, some files have both in a third one.
+        for (size_t i=0;i<pos->count;++i) {
+          const auto d=linear*glm::make_vec3(&moved[3*i]);
+          if (std::isfinite(glm::dot(d,d)) && glm::length(d)>glm::length(shape[base+i])) shape[base+i]=d;
+        }
+      }
     }
     for (size_t i=0;i<count;i+=3) {
       uint32_t idx[3];
@@ -278,6 +327,7 @@ struct Import {
     }
   }
 };
+#include "MoveFile.inl"
 } // namespace modelio
 
 const ModelAsset* FindModel(const Scene& scene,const std::string& name) {
@@ -316,25 +366,31 @@ const MeshData* ModelAsset::Geometry() const {
           !std::isfinite(glm::dot(v.normal,v.normal)) || !std::isfinite(glm::dot(uv,uv))) return nullptr;
     }
     if (h.tag==skinMagic) ReadRig(*result,bytes,offset+4*h.indices);
-    if (result->skin) result->skin->MotionFile(assetId,false);
+    if (result->skin) {
+      result->skin->owner=assetId;
+      result->skin->MotionFile(assetId,false);
+    }
     mesh=std::move(result);
   } catch (const std::exception&) { return nullptr; }
   return mesh.get();
 }
 
 static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const std::string& name,float scale,
-                         std::string& error,ContentAsset* content,ImportProgress* progress,bool analysis,bool attach=false) {
+                         std::string& error,ContentAsset* content,ImportProgress* progress,bool analysis,bool attach=false,
+                         const PersonImport* person=nullptr,bool leaveMoves=false) {
   using namespace modelio;
   error.clear();
   try {
     Require(!name.empty() && name.size()<=128 && scale>0 && scale<=10000,"Choose a model name and a positive import scale");
     auto existing=std::find_if(scene.models.begin(),scene.models.end(),[&](auto& m){return m.name==name;});
-    Require(existing!=scene.models.end() || scene.models.size()<64,"Level model limit reached");
+    Require(existing!=scene.models.end() || scene.models.size()<levelModels,"The level has more than 4096 models");
     Import job;
     job.scale=scale;
     job.directory=fs::canonical(path).parent_path();
     job.content=content;
     job.progress=progress;
+    job.person=person;
+    job.rig.person=person!=nullptr;
     job.Check(1);
     auto file=job.source.Open(path);
     if (content && !attach) {
@@ -379,19 +435,30 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
               "Invalid buffer view");
     }
     size_t geometryBudget=32*MiB;
+    std::set<const cgltf_accessor*> shapes; // of faces, written as few changed points by many programs
+    if (person) for (size_t m=0;m<data->meshes_count;++m) for (size_t k=0;k<data->meshes[m].primitives_count;++k)
+      for (size_t t=0;t<data->meshes[m].primitives[k].targets_count;++t) for (size_t a=0;a<data->meshes[m].primitives[k].targets[t].attributes_count;++a)
+        shapes.insert(data->meshes[m].primitives[k].targets[t].attributes[a].data);
+    const auto load=[&](cgltf_buffer_view* view) {
+      if (!view || analysis || view->data || !job.source.Embedded(*view)) return;
+      Require(view->size && view->size<=geometryBudget,"Geometry streams exceed 32 MiB");
+      geometryBudget-=view->size;
+      view->data=std::malloc(view->size); // cgltf_free owns per-view overrides
+      Require(view->data!=nullptr,"Cannot allocate geometry stream");
+      job.source.Copy(*view,view->data);
+    };
     for (size_t i=0;i<data->accessors_count;++i) {
       auto& a=data->accessors[i];
+      if (shapes.contains(&a)) {
+        load(a.buffer_view);
+        if (a.is_sparse) {load(a.sparse.indices_buffer_view);load(a.sparse.values_buffer_view);}
+        continue;
+      }
       Require(!a.is_sparse && a.buffer_view && a.count && a.count<=maxIndices && a.stride && a.stride<=252 &&
               a.offset<=a.buffer_view->size,"Invalid or sparse accessor");
       auto& view=*a.buffer_view;
       Require(!view.has_meshopt_compression,"Compressed geometry requires offline decompression");
-      if (!analysis && !view.data && job.source.Embedded(view)) {
-        Require(view.size && view.size<=geometryBudget,"Geometry streams exceed 32 MiB");
-        geometryBudget-=view.size;
-        view.data=std::malloc(view.size); // cgltf_free owns per-view overrides
-        Require(view.data!=nullptr,"Cannot allocate geometry stream");
-        job.source.Copy(view,view.data);
-      }
+      load(&view);
     }
     Require(cgltf_validate(data.get())==cgltf_result_success,"Invalid glTF data or scene graph");
     if (attach) {
@@ -414,7 +481,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       job.Check(100);
       return true;
     }
-    Require(data->meshes_count || !data->animations_count,"Animation only. Double-click its skeletal mesh and choose Import animation.");
+    Require(data->meshes_count || !data->animations_count,"This file holds a move and no body. Drop it on the tool Moves in the window People.");
     const auto* active=data->scene ? data->scene : data->scenes_count ? data->scenes : nullptr;
     for (size_t i=0;i<data->nodes_count;++i) {
       auto* node=&data->nodes[i];
@@ -435,7 +502,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       if (content) content->nodes.back().active=true;
       if (!node->mesh) continue;
       if (content && content->selectedNode>=0 && int(i)!=content->selectedNode) continue;
-      if (analysis && node->skin) Require(node->skin->joints_count<=Skeleton::maxJoints,"Skin exceeds 256 joints");
+      if (analysis && node->skin) Require(node->skin->joints_count<=Skeleton::maxJoints,"The model has more than 4096 bones");
       glm::mat4 matrix(1);
       if (!node->skin) cgltf_node_transform_world(node,glm::value_ptr(matrix));
       for (size_t j=0;j<node->mesh->primitives_count;++j) {
@@ -449,7 +516,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
           Require(count<=maxIndices-content->indices,"Geometry exceeds 500,000 triangles");
           content->indices+=count;
         }
-        if (!analysis) job.Primitive(*data,prim,matrix,node->skin);
+        if (!analysis) job.Primitive(*data,prim,matrix,node->skin,node->mesh);
       }
     }
     if (analysis) {
@@ -466,6 +533,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     merged->vertices.reserve(job.vertexCount);
     merged->indices.reserve(job.indexCount);
     auto library=scene.materials;
+    FaceShapes face;
     std::set<std::string> keys;
     for (auto& [id,group]:job.groups) {
       if (group.indices.empty()) continue;
@@ -509,6 +577,10 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       }
       result.slots.push_back(slot);
       auto base=uint32_t(merged->vertices.size());
+      if (const auto it=job.faces.find(id);it!=job.faces.end()) for (auto [from,to]:{std::pair(&it->second.blink,&face.blink),{&it->second.mouth,&face.mouth}}) if (!from->empty()) {
+        to->resize(base,glm::vec3(0));
+        to->insert(to->end(),from->begin(),from->end());
+      }
       merged->vertices.insert(merged->vertices.end(),group.vertices.begin(),group.vertices.end());
       for (auto index:group.indices) merged->indices.push_back(base+index);
       if (!job.rig.offsets.empty()) {
@@ -521,6 +593,19 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       group=MeshData{};
     }
     Require(!result.slots.empty(),"No visible triangles");
+    std::shared_ptr<Skeleton> before;
+    if (person) {
+      job.Check(45);
+      if (job.rig.offsets.empty()) job.rig.rig.reset();
+      else before=std::make_shared<Skeleton>(*job.rig.rig);
+      for (auto* shape:{&face.blink,&face.mouth}) if (!shape->empty()) shape->resize(merged->vertices.size(),glm::vec3(0));
+      FitBody(*merged,job.rig.rig,person->settings,person->report,&face);
+      if (before) {
+        // The moves of the file itself come along like moves of any other person.
+        before->influences.clear();
+        for (const auto& bone:person->report.bones) if (!bone.ours.empty()) before->nodes[&bone-person->report.bones.data()].name=bone.ours;
+      }
+    }
     if (!content) {
       auto pages=library.Pages();
       Require(!pages->overflow,"Import would exceed the 12 material pages");
@@ -542,7 +627,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
         Store(path,detail.blocks);
         TexturePages preview;
         Require(LoadPage(preview,key),"Cannot prepare preview texture");
-        Store(PreviewPath(key),preview.pixels);
+        Store(PreviewPath(key),PreviewFile(preview));
       };
       for (auto& slot:content->materials) {
         auto& m=slot.surface;
@@ -551,7 +636,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       }
     }
     job.Check(96);
-    Header h{job.rig.offsets.empty()?magic:skinMagic,uint32_t(merged->vertices.size()),uint32_t(merged->indices.size())};
+    Header h{job.rig.offsets.empty() && !person?magic:skinMagic,uint32_t(merged->vertices.size()),uint32_t(merged->indices.size())};
     const size_t offset=sizeof(h)+sizeof(Vertex)*h.vertices;
     Bytes bytes(offset+4*h.indices);
     std::memcpy(bytes.data(),&h,sizeof(h));
@@ -559,15 +644,34 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     std::memcpy(bytes.data()+offset,merged->indices.data(),4*h.indices);
     if (h.tag==skinMagic) {
       auto& rig=*job.rig.rig;
+      const auto fresh=job.rig.rig;
       rig.scale=scale;
-      ImportClips(*data,job.rig,name,false);
+      if (!person) ImportClips(*data,job.rig,name,false);
+      else if (before && data->animations_count) {
+        for (auto& n:before->nodes) if (n.parent<0) {
+          n.local=glm::mat4_cast(person->report.turned)*n.local;
+          n.translation=glm::vec3(n.local[3]);
+          const auto q=person->report.turned*AsQuat(n.rotation);
+          n.rotation={q.x,q.y,q.z,q.w};
+        }
+        const ClipFit fit(*before,rig);
+        const auto faces=rig.clips;
+        if (fit.usable) try {
+          job.rig.rig=before;
+          ImportClips(*data,job.rig,name,false);
+          job.rig.rig=fresh;
+          for (const auto& clip:before->clips) if (clip.duration>.1f) rig.clips.push_back(fit.Put(clip));
+          CheckClips(rig);
+        } catch (const std::exception&) {job.rig.rig=fresh;rig.clips=faces;} // they are a gift, not a condition
+      }
       if (content && !content->model.assetId.empty() && fs::exists(ProjectRoot()/"assets"/"catalog"/(content->model.assetId+".asset"))) {
         const auto old=ReadContent(content->model.assetId);
         const auto* mesh=old.model.Geometry();
         if (mesh && mesh->skin) {
           const auto& previous=*mesh->skin;
           for (const auto& clip:previous.clips) {
-            if (rig.FindClip(clip.name)) continue;
+            // What the library has is not kept a second time in the mesh of a person.
+            if (rig.OwnClip(clip.name) || (leaveMoves && HasMove(clip.name))) continue;
             auto& kept=rig.clips.emplace_back(clip);
             for (auto& t:kept.tracks) {
               auto& oldNode=previous.nodes[t.node];
@@ -602,7 +706,7 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
       std::error_code ec;
       Require(other.revision.find_first_not_of("0123456789")==std::string::npos,"Invalid existing cache key");
       auto size=ResidentBytes(Revision(other.revision),ec);
-      if (!ec) { Require(size<=projectLimit-total,"Level exceeds 64 MiB of model geometry"); total+=size; }
+      if (!ec) { Require(size<=levelBytes-total,"The models of the level need more than 4 GB"); total+=size; }
     }
     Require(ModelPlacementsFit(scene,&result),"Reimport exceeds static placement budget");
     Store(Revision(result.revision),bytes);
@@ -618,6 +722,21 @@ static bool ConvertModel(Scene& scene,const std::filesystem::path& path,const st
     return true;
   } catch(const std::exception& e) { error=e.what(); return false; }
 }
+bool ReadMove(const std::filesystem::path& path,Skeleton& out,const std::string& name,std::string& error) {
+  error.clear();
+  try {modelio::ReadMoveFile(path,out,name);} catch (const std::exception& e) {error=e.what();}
+  return error.empty();
+}
+Skeleton::Clip FitMove(const Skeleton& from,const Skeleton::Clip& clip,const Skeleton& to) { return modelio::PutOn(from,clip,to); }
+bool WriteMove(const std::filesystem::path& path,const Skeleton& rig,std::string& error) {
+  error.clear();
+  try {
+    const auto bytes=modelio::MoveBytes(rig);
+    modelio::Require(WriteFileAtomic(path.string(),bytes.data(),bytes.size()),"Cannot write the move");
+  } catch (const std::exception& e) {error=e.what();}
+  return error.empty();
+}
+
 bool ImportModel(Scene& scene,const std::filesystem::path& path,const std::string& name,float scale,std::string& error) {
   return ConvertModel(scene,path,name,scale,error,nullptr,nullptr,false);
 }

@@ -5,6 +5,61 @@
 #include <engine/scene/Content.h>
 using namespace cave;
 
+TEST_CASE("Outliner preserves the type and composition of protected Carver objects")
+{
+  using namespace carver;
+  Scene scene;
+  Layout layout;
+  Shape land;
+  land.id=11;
+  land.name="Wash / connected sand bed";
+  land.terrain.kind=TerrainKind::Landmass;
+  land.layer.visible=false;
+  land.terrain.depth=4.14f;
+  Shape cut;
+  cut.id=12;
+  cut.name="Undercut";
+  cut.layer.locked=true;
+  cut.mode=ShapeMode::Carve;
+  cut.primitives.resize(3);
+  cut.primitives[0].kind=cut.primitives[2].kind=PrimitiveKind::Box;
+  cut.primitives[1].kind=PrimitiveKind::Ellipsoid;
+  auto fill=cut;
+  fill.id=13;
+  fill.layer={};
+  fill.mode=ShapeMode::Fill;
+  fill.primitives.resize(1);
+  fill.primitives[0].kind=PrimitiveKind::Cone;
+  layout.shapes={land,cut,fill};
+  const auto saved=LevelSnapshot(scene,layout);
+  const auto rows=LevelItems{scene,layout}.Rows();
+  REQUIRE(rows.size()==3);
+  CHECK(rows[0].type=="Landmass");
+  CHECK(rows[0].parts.empty());
+  CHECK(rows[0].rank==1);
+  CHECK(rows[1].type=="Subtractive");
+  CHECK(rows[1].parts=="Box x2, Ellipsoid");
+  CHECK(rows[1].rank==2);
+  CHECK(rows[2].type=="Additive");
+  CHECK(rows[2].parts=="Cone");
+  CHECK(rows[2].rank==3);
+  CHECK_FALSE(layout.shapes[0].Editable());
+  CHECK_FALSE(layout.shapes[1].Editable());
+  CHECK(layout.shapes[2].Editable());
+  CHECK(LevelSnapshot(scene,layout)==saved);
+
+  Shape path;
+  path.terrain.kind=TerrainKind::SurfacePath;
+  path.layer.locked=true;
+  CHECK(std::string(LevelItems::ShapeType(path))=="Surface path");
+  path.terrain.kind=TerrainKind::None;
+  path.pathPoints={{0,0,0},{0,0,2}};
+  CHECK(LevelItems::ShapeParts(path)=="Path");
+  cut.primitives[0].relax={1};
+  CHECK(std::string(LevelItems::ShapeType(cut))=="Smooth");
+  CHECK(LevelItems::ShapeParts(cut).empty());
+}
+
 TEST_CASE("Batch details resolve in pick order and never edit stale or mixed selections")
 {
   std::vector<Light> lights(3);
@@ -295,16 +350,14 @@ TEST_CASE("35H missed handles pass plain clicks to level selection")
   CHECK(LevelPickAllowed(false,false,true,true,true,false,false));
 }
 
-TEST_CASE("35I before and after drops are distinct from parenting and reject cross-stack moves")
+TEST_CASE("35I before and after drops are distinct from parenting")
 {
   using K = LevelKind;
   LevelKey a{K::Shape,1}, b{K::Shape,2}, other{K::Object,2};
-  CHECK(OutlinerDrop(a,b,true,.15f) == RowDrop::Before);
-  CHECK(OutlinerDrop(a,b,true,.5f) == RowDrop::Parent);
-  CHECK(OutlinerDrop(a,b,true,.91f) == RowDrop::After);
-  CHECK(OutlinerDrop(a,other,true,.8f) == RowDrop::Incompatible);
-  CHECK(OutlinerDrop(a,other,true,.4f) == RowDrop::Parent);
-  CHECK(OutlinerDrop(a,b,false,.05f) == RowDrop::Parent);
+  CHECK(OutlinerDrop(true,.15f) == RowDrop::Before);
+  CHECK(OutlinerDrop(true,.5f) == RowDrop::Parent);
+  CHECK(OutlinerDrop(true,.91f) == RowDrop::After);
+  CHECK(OutlinerDrop(false,.05f) == RowDrop::Parent);
 
   Scene scene;
   carver::Layout l;
@@ -331,7 +384,6 @@ TEST_CASE("35I before and after drops are distinct from parenting and reject cro
   SnapshotHistory history;
   const auto before = LevelSnapshot(scene,l);
   history.Reset(before);
-  CHECK_FALSE(edit.Reorder({a,other,true}));
   CHECK_FALSE(edit.Reorder({a,b,false}));
   CHECK_FALSE(l.orderedShapes);
   REQUIRE(carver::CaveSdf(l).Eval({0,0,0}) < 0);
@@ -359,8 +411,8 @@ TEST_CASE("35I before and after drops are distinct from parenting and reject cro
   CHECK(rows[2].type == "Additive");
   CHECK(rows[3].type == rows[0].type);
   CHECK(rows[4].type == rows[2].type);
-  CHECK(rows[3].rank == 1);
-  CHECK(rows[4].rank == 2);
+  CHECK(rows[3].rank == 3);
+  CHECK(rows[4].rank == 4);
 
   // An initially subtractive Legacy world must retain surrounding rock.
   l = carver::Layout{};

@@ -1,5 +1,17 @@
 # Carver Engine roadmap
 
+## Current integration order
+
+Start at [STATUS.md](STATUS.md) and [TASKS.md](TASKS.md). Run `Carver.cmd brief` for live checkout and test context.
+
+1. Set up the shared workflow, verify recovery and consolidate with a single integrator.
+2. Reproduce and fix the six regressions. Check old levels before Landmass and Water land separately.
+3. Establish explicit game roots and pass two-project Grass and GLB import. Address authoring limits individually.
+4. Prove the static game target, then one end-to-end component with Logic Board permissions.
+5. Review evidence before expanding the registry, packaging formats or runtime migrations.
+
+The older milestones below remain as the development record. See [DECISIONS.md](DECISIONS.md) for current scope.
+
 ## 38 — Davy Jones’ Locker surface detail
 
 [Locker setup and checks](assets/textures/locker/README.md#checking-38a-and-38b). Source changes are ready for build and visual validation.
@@ -213,7 +225,7 @@ The laptop currently runs most of the engine at 1080p around 30 FPS according to
 - [x] 35J. Direct path handles and point-specific editing. Bevel button beside Scale with Ctrl+B, V or unbound. Test cancellation, point limits and copied overrides.
 - [x] 35K. Preserve matching additive box and cylinder top planes across overlaps. Keep separate side blends and ordered cuts.
 - [x] 35L. Prefer better triangle pairs, skip zero-area faces, simplify planar interiors with locked borders, and preserve mixed material ranges. Compare raw, final and field samples across edits, undo and full rebuilds.
-  - [x] **Lit > Geometry > Cluster LOD** reports actual full, coarse, unavailable and bypassed geometry. Freeze frustum and LOD for inspection. Limit screen-depth occlusion to the existing 1080p pyramid.
+  - [x] **Lit > Geometry > Cluster LOD** reports actual full, coarse, unavailable and bypassed geometry. Freeze frustum, LOD and occlusion for inspection. Screen-depth occlusion works at any size of the view and of the object.
   - [x] Spatial leaves with two GPU-selected parent levels within eligible terrain material runs. Cutout, sorted glass, ordinary model slots and single shadow commands use indirect draws where supported.
   - [ ] Hardware check of cluster splits, mixed painted slots, cutouts, transparent ordering, shadow attribution and frozen frustum cuts on wide and laptop viewports.
 - [x] 35M. Validate a separate collision index reduction, reuse unchanged Jolt static bodies, and show triangle totals and reuse in Cave Stats. CPU tests include seams, a sloped path, a step, a ledge, a cutout and moving attachments.

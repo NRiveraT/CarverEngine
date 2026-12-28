@@ -53,21 +53,50 @@ struct OperationMove {
   LevelSelection moving;
 };
 
-enum class RowDrop { Parent, Before, After, Incompatible };
+enum class RowDrop { Parent, Before, After };
 
-inline RowDrop OutlinerDrop(LevelKey source, LevelKey target, bool brushes, float rowFraction)
+// ordered: both rows have a place in the one order.
+inline RowDrop OutlinerDrop(bool ordered, float rowFraction)
 {
-  if (!brushes || (rowFraction >= .28f && rowFraction <= .72f)) return RowDrop::Parent;
-  if (source.kind != target.kind) return RowDrop::Incompatible;
+  if (!ordered || (rowFraction >= .28f && rowFraction <= .72f)) return RowDrop::Parent;
   return rowFraction < .28f ? RowDrop::Before : RowDrop::After;
 }
 
 struct LevelItems {
   using K=LevelKind;
   using Box=carver::Aabb;
-  struct Row {LevelKey key;std::string name,type;int rank=0;uint32_t scope=0;};
+  struct Row {LevelKey key;std::string name,type;int rank=0;uint32_t scope=0;std::string parts;};
+  static const char* ShapeType(const carver::Shape& s) {
+    return s.terrain.kind==carver::TerrainKind::Landmass ? "Landmass" :
+           s.IsTerrain() ? "Surface path" : s.IsSmooth() ? "Smooth" :
+           s.mode==carver::ShapeMode::Fill ? "Additive" : "Subtractive";
+  }
+  // A brush's operation and its geometry are independent. Keep both
+  // searchable, including every kind in a compound brush.
+  static std::string ShapeParts(const carver::Shape& s) {
+    if (s.IsTerrain() || s.IsSmooth()) return {};
+    if (!s.pathPoints.empty()) return "Path";
+    std::map<carver::PrimitiveKind,int> counts;
+    for (const auto& p:s.primitives) ++counts[p.kind];
+    std::string parts;
+    for (auto [kind,n]:counts) {
+      if (!parts.empty()) parts+=", ";
+      parts+=boost::describe::enum_to_string(kind,"?");
+      if (n>1) parts+=" x"+std::to_string(n);
+    }
+    return parts;
+  }
   static bool IsBrush(const Object& o) { return o.brushType != BrushType::Standalone; }
   static bool IsBrush(const carver::Shape& s) { return s.OrderedBrush(); }
+  // Whether it has a place of its own in the one order of everything solid (engine/scene/Cut.h).
+  static bool InOrder(const Object& o) { return IsBrush(o); }
+  static bool InOrder(const carver::Shape& s) { return !s.IsSmooth() && !s.JoinsRoom() && s.terrain.kind!=carver::TerrainKind::SurfacePath; }
+  static bool InOrder(const carver::Chamber&) { return true; }
+  static bool InOrder(const carver::Passage&) { return true; }
+  static bool IsCut(const Object& o) { return o.brushType==BrushType::Subtractive; }
+  static bool IsCut(const carver::Shape& s) { return InOrder(s) && !s.IsTerrain() && s.mode==carver::ShapeMode::Carve; }
+  static bool IsCut(const carver::Chamber&) { return true; }
+  static bool IsCut(const carver::Passage&) { return true; }
   Scene& scene;
   carver::Layout& layout;
   const carver::CaveSdf* built=nullptr;
@@ -78,38 +107,43 @@ struct LevelItems {
     for (auto& x:scene.lights) visit(LevelKey{K::Light,x.id},x);
     for (auto& x:scene.render.fogZones) visit(LevelKey{K::Fog,x.id},x);
     for (auto& x:scene.render.reflectionProbes) visit(LevelKey{K::Reflection,x.id},x);
+    for (auto& x:scene.render.water.bodies) visit(LevelKey{K::Water,x.id},x);
     for (auto& x:layout.shapes) visit(LevelKey{K::Shape,x.id},x);
     for (auto& x:layout.chambers) visit(LevelKey{K::Chamber,x.id},x);
     for (auto& x:layout.passages) visit(LevelKey{K::Passage,x.id},x);
   }
   std::vector<Row> Rows() const {
     std::vector<Row> rows;
-    int csg = 0, carverOrder = 0;
+    std::vector<std::pair<uint32_t,size_t>> places;
     Visit([&](LevelKey k,const auto& x){
       const char* type="Object";
-      int rank = 0;
       if constexpr (requires {x.brushType;}) {
         if (IsBrush(x)) {
           type = x.brushType == BrushType::Additive ? "Additive" : "Subtractive";
-          rank = ++csg;
         } else type = IsSkinned(scene,x.model) ? "Skeletal mesh" : "Mesh";
       } else if constexpr (requires {x.terrain;}) {
-        type = x.terrain.kind == carver::TerrainKind::Landmass ? "Landmass" :
-               x.IsTerrain() ? "Surface path" : x.IsSmooth() ? "Smooth" : x.mode == carver::ShapeMode::Fill ? "Additive" : "Subtractive";
-        if (IsBrush(x)) rank = ++carverOrder;
+        type = ShapeType(x);
       }
       else if constexpr (requires {x.asset;}) type=x.asset.c_str();
+      else if constexpr (requires {x.waveHeight;}) type=x.Endless() ? "Sea" : "Water";
       else if (k.kind==K::Chamber) type="Chamber";
       else if (k.kind==K::Passage) type="Passage";
       else if (k.kind==K::Light) type="Light";
       else if (k.kind==K::Fog) type="Fog";
       else if (k.kind==K::Reflection) type="Reflection";
-      rows.push_back({k,x.name,type,rank});
+      if constexpr (requires {x.order;}) if (InOrder(x)) places.push_back({Turn(x.order),rows.size()});
+      rows.push_back({k,x.name,type});
+      if constexpr (requires {x.terrain;}) rows.back().parts=ShapeParts(x);
       if constexpr (requires { x.booleanScope; }) rows.back().scope=x.booleanScope;
     });
+    std::sort(places.begin(),places.end());
+    for (size_t i=0;i<places.size();++i) rows[places[i].second].rank=int(i)+1;
     return rows;
   }
+  // Both sides mark an id of the other one with kOtherSide.
+  LevelKey ObjectKey(uint32_t id) const { return id&kOtherSide ? CarverKey(id&~kOtherSide) : LevelKey{K::Object,id}; }
   LevelKey CarverKey(uint32_t id) const {
+    if (id&kOtherSide) return {K::Object,id&~kOtherSide};
     if (layout.FindShape(id)) return {K::Shape,id};
     if (layout.FindChamber(id)) return {K::Chamber,id};
     if (layout.FindPassage(id)) return {K::Passage,id};
@@ -141,6 +175,11 @@ struct LevelItems {
         }
         if (!b.Valid()) b.Expand(x.transform.position);
       } else if constexpr (requires {x.transform;}) mesh(ToMatrix(x.transform),"");
+      else if constexpr (requires {x.waveHeight;}) {
+        // Its surface at rest. A sea has no end: a square around its place stands for it.
+        for (const glm::vec3& corner:x.Corners()) b.Expand(corner);
+        b.min.y-=.02f; b.max.y+=.02f;
+      }
       else if constexpr (requires {x.position;}) {b.Expand(x.position); b=b.Inflated(.23f);}
       else if constexpr (requires {x.terrain;}) {
         carver::ShapeFrame frame;

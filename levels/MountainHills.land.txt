@@ -1,0 +1,29 @@
+# Soft hills: old, round and green. x runs right, y runs down, then the height. All in metres.
+size 512
+points 512
+seed 21
+edge 18
+
+round 1
+rain .45
+crumble .3
+settle .5
+patchy .6
+layers 0
+
+# the northern hills and their spurs
+crest 74 164 26  124 132 40  176 150 58  222 122 46  282 136 72  338 116 52  392 142 44  440 128 24
+crest 176 150 58  164 200 40  180 236 24
+crest 282 136 72  300 184 46  288 224 24
+crest 392 142 44  400 192 28
+crest 222 122 46  214 76 24
+crest 338 116 52  350 70 26
+# the southern hills and their spurs
+crest 92 336 24  142 362 46  196 342 54  250 370 66  312 350 48  362 378 56  424 362 28
+crest 250 370 66  240 414 38  252 448 20
+crest 362 378 56  380 424 30
+crest 142 362 46  126 408 26
+crest 196 342 54  208 310 30
+
+river 500 262 1  440 254 2  380 276 3  310 262 5  240 284 7  170 270 9  104 262 12
+flat 330 256 6 10

@@ -1,0 +1,84 @@
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Vector helpers: eight points at a time (AVX2). No fused steps, so every machine with AVX2 gives the same bits.
+typedef __m256 F8;
+static F8 K(float v){ return _mm256_set1_ps(v); } static F8 Ld(const float* p){ return _mm256_loadu_ps(p); } static void St(float* p,F8 v){ _mm256_storeu_ps(p,v); }
+static F8 Add(F8 a,F8 b){ return _mm256_add_ps(a,b); } static F8 Sub(F8 a,F8 b){ return _mm256_sub_ps(a,b); } static F8 Mul(F8 a,F8 b){ return _mm256_mul_ps(a,b); }
+static F8 Pow8(F8 x,float p) { // x^p for x>0, relative error about 1e-4
+  const __m256i b=_mm256_castps_si256(x); const F8 e=_mm256_cvtepi32_ps(_mm256_sub_epi32(_mm256_srli_epi32(b,23),_mm256_set1_epi32(127)));
+  const F8 m=_mm256_or_ps(_mm256_castsi256_ps(_mm256_and_si256(b,_mm256_set1_epi32(0x7fffff))),K(1)); const F8 s=_mm256_div_ps(Sub(m,K(1.41421356f)),Add(m,K(1.41421356f))),s2=Mul(s,s);
+  const F8 l=Add(Add(e,K(.5f)),Mul(s,Add(K(2.88539008f),Mul(s2,Add(K(.96179669f),Mul(s2,K(.59897f)))))));
+  const F8 y=_mm256_max_ps(Mul(l,K(p)),K(-126)); const F8 f=_mm256_floor_ps(y),r=Sub(y,f);
+  const F8 q=Add(K(1),Mul(r,Add(K(.69314718f),Mul(r,Add(K(.24022651f),Mul(r,Add(K(.05550411f),Mul(r,Add(K(.00961813f),Mul(r,K(.00133336f)))))))))));
+  return _mm256_castsi256_ps(_mm256_add_epi32(_mm256_castps_si256(q),_mm256_slli_epi32(_mm256_cvtps_epi32(f),23)));
+}
+// Simplex noise in three dimensions, as in the thermal shader below (Ashima Arts / Stefan Gustavson, MIT), point by point.
+static float Simplex(float vx,float vy,float vz) {
+  const auto m289=[](float x){ return x-std::floor(x*(1.f/289))*289; }; const auto perm=[&](float x){ return m289((x*34+1)*x); };
+  const float s=(vx+vy+vz)/3; float i[3]={std::floor(vx+s),std::floor(vy+s),std::floor(vz+s)}; const float t=(i[0]+i[1]+i[2])/6; const float x0[3]={vx-i[0]+t,vy-i[1]+t,vz-i[2]+t};
+  const float g[3]={x0[0]>=x0[1]?1.f:0.f,x0[1]>=x0[2]?1.f:0.f,x0[2]>=x0[0]?1.f:0.f},l[3]={1-g[0],1-g[1],1-g[2]};
+  const float i1[3]={min(g[0],l[2]),min(g[1],l[0]),min(g[2],l[1])},i2[3]={max(g[0],l[2]),max(g[1],l[0]),max(g[2],l[1])}; const float o[4][3]={{0,0,0},{i1[0],i1[1],i1[2]},{i2[0],i2[1],i2[2]},{1,1,1}};
+  for (float& a:i) a=m289(a); float r=0;
+  for (int k=0;k<4;++k) { float x[3]; for (int a=0;a<3;++a) x[a]=x0[a]-o[k][a]+k/6.f; const float p=perm(perm(perm(i[2]+o[k][2])+i[1]+o[k][1])+i[0]+o[k][0]);
+    const float j=p-49*std::floor(p/49),xx=std::floor(j/7),yy=std::floor(j-7*xx); const float a=xx*2/7+.5f/7-1+1.f/14,b=yy*2/7+.5f/7-1+1.f/14,h=1-std::fabs(a)-std::fabs(b); const float sh=h<=0?-1.f:0.f; float q[3]={a+(std::floor(a)*2+1)*sh,b+(std::floor(b)*2+1)*sh,h}; const float n=1/std::sqrt(max(1e-9f,q[0]*q[0]+q[1]*q[1]+q[2]*q[2]));
+    float m=max(.6f-(x[0]*x[0]+x[1]*x[1]+x[2]*x[2]),0.f); m*=m; r+=m*m*n*(q[0]*x[0]+q[1]*x[1]+q[2]*x[2]); }
+  return 42*r;
+}
+
+// Schott, Galin, Guerin, Paris, Peytavie 2024, "Terrain Amplification using Multi-scale Erosion". The three compute shaders
+// erosion.glsl, thermal.glsl and deposition.glsl of github.com/H-Schott/MultiScaleErosion (MIT, copyright 2023 Schott), ported
+// to rows of eight points on all cores, with their constants. Lengths and heights inside are in the metres of the paper: the
+// whole land counts as 10 km, as in its main.cpp. A mountain of 512 m is a scale model of a range of 10 km.
+struct Amplifier {
+  int n=0,s=0; float cd=0,diag=0; vector<float> h,next,stream,sed,move,limit,hard; vector<float> flux[8],load[8]; // one empty ring around the points
+  size_t At(int x,int y) const { return size_t(y+1)*s+x+8; } int off[8]; double cut=0,laid=0;
+  void Start(const Grid& g,float up,const vector<float>& locked,const vector<float>& hardness) { // locked: 1 where nothing may move
+    n=g.n; s=n+16; cd=g.dx*up; diag=cd*1.41421356f; const size_t S=size_t(s)*(n+2); h.assign(S,1e30f); next=h; stream.assign(S,0); sed=stream; move=stream; limit=stream; hard=stream; for (int k=0;k<8;++k) { flux[k].assign(S,0); load[k].assign(S,0); off[k]=DY[k]*s+DX[k]; }
+    for (int y=0;y<n;++y) for (int x=0;x<n;++x) { const size_t i=size_t(y)*n+x,o=At(x,y); h[o]=next[o]=g.h[i]*up; move[o]=1-locked[i]; hard[o]=hardness[i]; } }
+  void Finish(Grid& g,float up) { for (int y=0;y<n;++y) for (int x=0;x<n;++x) if (move[At(x,y)]>0) g(x,y)=h[At(x,y)]/up; }
+  void Clear() { std::fill(stream.begin(),stream.end(),0.f); std::fill(sed.begin(),sed.end(),0.f); }
+  // Every point hands its water (and sediment) to its lower neighbours, weighted with slope^1.3
+  template<bool Load> void Share(int y) {
+    F8 inv[8]; for (int k=0;k<8;++k) inv[k]=K(1/(DL[k]*cd)); const F8 zero=_mm256_setzero_ps();
+    for (int x=0;x<n;x+=8) { const size_t o=At(x,y); const F8 z=Ld(&h[o]); F8 w[8],sum=zero; for (int k=0;k<8;++k) { const F8 d=Mul(Sub(z,Ld(&h[o+off[k]])),inv[k]); const F8 m=_mm256_cmp_ps(d,K(1e-7f),_CMP_GT_OQ); w[k]=_mm256_and_ps(Pow8(_mm256_max_ps(d,K(1e-7f)),1.3f),m); sum=Add(sum,w[k]); }
+      const F8 each=_mm256_div_ps(K(1),_mm256_max_ps(sum,K(1e-12f))); const F8 a=Mul(Ld(&stream[o]),each),b=Load?Mul(Ld(&sed[o]),each):zero; for (int k=0;k<8;++k) { St(&flux[k][o],Mul(w[k],a)); if (Load) St(&load[k][o],Mul(w[k],b)); } } }
+  void Below(size_t o,F8 z,F8& slope,F8& low) { slope=_mm256_setzero_ps(); low=z; for (int k=0;k<8;++k) { const F8 q=Ld(&h[o+off[k]]); const F8 d=Mul(Sub(z,q),K(1/(DL[k]*cd))); const F8 m=_mm256_cmp_ps(d,slope,_CMP_GT_OQ); slope=_mm256_blendv_ps(slope,d,m); low=_mm256_blendv_ps(low,q,m); } }
+  void Erosion(int steps,float k=.0005f) { Clock c{"erosion"}; Clear();
+    for (int t=0;t<steps;++t) { Rows(n,[&](int y){ Share<false>(y); });
+      Rows(n,[&](int y){ for (int x=0;x<n;x+=8) { const size_t o=At(x,y); F8 w=K(diag); for (int d=0;d<8;++d) w=Add(w,Ld(&flux[d][o-off[d]])); const F8 z=Ld(&h[o]); F8 slope,low; Below(o,z,slope,low);
+          const F8 spe=Mul(Mul(Pow8(w,.8f),_mm256_min_ps(Mul(slope,slope),K(1))),Mul(K(k),Ld(&hard[o]))); const F8 v=_mm256_max_ps(Sub(z,_mm256_min_ps(spe,K(10000*k))),low);
+          St(&next[o],_mm256_blendv_ps(z,v,_mm256_cmp_ps(Ld(&move[o]),K(.5f),_CMP_GT_OQ))); St(&stream[o],w); } });
+      std::swap(h,next); } }
+  void Thermal(int steps,float lo=.9f,float hi=1.4f) { Clock c{"thermal"}; const float matter=.00005f*cd*cd;
+    for (int t=0;t<steps;++t) {
+      if (t%32==0) Rows(n,[&](int y){ for (int x=0;x<n;++x) { const size_t o=At(x,y); limit[o]=Mix(lo,hi,Simplex(x*cd*.0023f,y*cd*.0023f,h[o]*.0023f)*.5f+.5f); } }); // the threshold follows the height slowly: refreshed every 32 steps
+      Rows(n,[&](int y){ if (y==0 || y==n-1) { for (int x=0;x<n;++x) next[At(x,y)]=h[At(x,y)]; return; }
+        for (int x=0;x<n;x+=8) { const size_t o=At(x,y); const F8 z=Ld(&h[o]),a=Ld(&limit[o]); F8 in=_mm256_setzero_ps(),out=in; for (int d=0;d<8;++d) { const F8 q=Mul(Sub(Ld(&h[o+off[d]]),z),K(1/(DL[d]*cd))); in=Add(in,_mm256_and_ps(K(1),_mm256_cmp_ps(q,a,_CMP_GT_OQ))); out=Add(out,_mm256_and_ps(K(1),_mm256_cmp_ps(Sub(_mm256_setzero_ps(),q),a,_CMP_GT_OQ))); }
+          St(&next[o],Add(z,Mul(Mul(K(matter),Sub(in,out)),Ld(&move[o])))); } next[At(0,y)]=h[At(0,y)]; next[At(n-1,y)]=h[At(n-1,y)]; });
+      std::swap(h,next); } }
+  void Deposition(int steps,float strength=1) { Clock c{"deposition"}; Clear(); const float rain=2.6f*cd*cd*.00001f;
+    for (int t=0;t<steps;++t) { Rows(n,[&](int y){ Share<true>(y); });
+      Rows(n,[&](int y){ for (int x=0;x<n;x+=8) { const size_t o=At(x,y); const F8 z=Ld(&h[o]); F8 slope,low; Below(o,z,slope,low); F8 w=K(rain),q=_mm256_and_ps(Ld(&sed[o]),_mm256_cmp_ps(slope,_mm256_setzero_ps(),_CMP_LE_OQ)); for (int d=0;d<8;++d) { w=Add(w,Ld(&flux[d][o-off[d]])); q=Add(q,Ld(&load[d][o-off[d]])); }
+          const F8 power=Mul(Pow8(w,.3f),_mm256_min_ps(Mul(slope,slope),K(1))); const F8 more=Sub(Mul(K(strength),q),power); const F8 lay=Mul(_mm256_max_ps(_mm256_min_ps(q,Mul(more,K(.1f))),_mm256_setzero_ps()),Ld(&move[o]));
+          St(&next[o],Add(z,lay)); St(&stream[o],w); St(&sed[o],Add(_mm256_max_ps(Sub(q,lay),_mm256_setzero_ps()),Mul(K(.1f),power))); } });
+      std::swap(h,next); } }
+};
+
+struct Water { vector<int> order; vector<float> full; }; // order: from the outlets upward
+// Priority-Flood with a small rise (Barnes, Lehman, Mulla 2014), written from the paper: from the lowest outlet upward, pits filled until they spill.
+static Water Flood(const Grid& g,const vector<uint8_t>& kind,float eps=.0006f) {
+  Clock c{"flood"}; const int n=g.n; const size_t N=g.h.size(); Water w; w.order.reserve(N); w.full=g.h; vector<uint8_t> seen(N,0);
+  const auto key=[&](int i){ union{float f;uint32_t u;} a; a.f=w.full[i]+4096.f; return (uint64_t(a.u)<<32)|uint32_t(i); };
+  std::priority_queue<uint64_t,vector<uint64_t>,std::greater<uint64_t>> q; for (int i=0;i<int(N);++i) if (kind[i]==1) { seen[i]=1; q.push(key(i)); }
+  while (!q.empty()) { const int i=int(uint32_t(q.top())); q.pop(); w.order.push_back(i); const int x=i%n,y=i/n;
+    for (int k=0;k<8;++k) { const int X=x+DX[k],Y=y+DY[k]; if (X<0||Y<0||X>=n||Y>=n) continue; const int j=Y*n+X; if (seen[j]) continue; seen[j]=1; w.full[j]=max(w.full[j],w.full[i]+eps*DL[k]); q.push(key(j)); } }
+  return w;
+}
+// Multiple flow (Freeman 1991): water goes to every lower neighbour, weighted with slope^1.3 as in Schott 2024. Drawn crests take no water from their sides.
+static void Gather(const Grid& g,const vector<uint8_t>& kind,const Water& w,vector<float>& area,vector<float>& share) {
+  Clock c{"gather"}; const int n=g.n; const size_t N=g.h.size(); area.assign(N,g.dx*g.dx); share.assign(N*8,0.f);
+  for (size_t o=N;o-->0;) { const int i=w.order[o]; const int x=i%n,y=i/n; float s[8],sum=0;
+    for (int pass=0;pass<2 && sum<=0;++pass) for (int k=0;k<8;++k) { s[k]=0; const int X=x+DX[k],Y=y+DY[k]; if (X<0||Y<0||X>=n||Y>=n) continue; const int j=Y*n+X; if (!pass && kind[j]==2 && kind[i]!=2) continue; const float d=w.full[i]-w.full[j]; if (d>0) sum+=s[k]=std::pow(d/(DL[k]*g.dx),1.3f); }
+    if (sum>0) for (int k=0;k<8;++k) if (s[k]>0) { const float q=s[k]/sum; share[size_t(i)*8+k]=q; area[size_t(y+DY[k])*n+x+DX[k]]+=area[i]*q; } }
+}
+static void Bmp(const std::string& f,int n,const std::function<void(int,int,float*)>& px) { const int row=(n*3+3)&~3; vector<uint8_t> d(54+size_t(row)*n,0); const auto put=[&](int o,uint32_t v){ memcpy(&d[o],&v,4); }; d[0]='B'; d[1]='M'; put(2,uint32_t(d.size())); put(10,54); put(14,40); put(18,n); put(22,n); d[26]=1; d[28]=24; Rows(n,[&](int y){ for (int x=0;x<n;++x) { float c[3]; px(x,n-1-y,c); for (int k=0;k<3;++k) d[54+size_t(y)*row+x*3+2-k]=uint8_t(std::clamp(c[k],0.f,1.f)*255); } }); std::ofstream(f,std::ios::binary).write((char*)d.data(),d.size()); }

@@ -4,6 +4,14 @@
 namespace cave { struct Scene; }
 namespace cave::carver {
 
+// The full saved surface, before simplification for streaming. Both standalone
+// Play and cooking require solved mountains, including after the build.
+struct LevelTerrain {
+  std::shared_ptr<const CaveSdf> field;
+  ChunkMap chunks;
+};
+LevelTerrain BuildLevelTerrain(const Layout&,const std::vector<PaintStamp>&);
+
 // Offline Carver output only. One independently readable region per source
 // chunk. An empty collision stream means the render topology is also solid.
 class RegionCook {
@@ -22,9 +30,16 @@ public:
         +sizeof(TerrainPalette)+(coat0?coat0+16u:0u)+(coat1?coat1+16u:0u);
     }
   };
+  // Of everything the regions are cooked from: the layout, the paint, the cuts of buildings that reach the rock
+  // (Layout::fromBuildings, so after ShareCuts) and the solved land of every mountain (LandStore::Solved). The plants
+  // and the name of such a cut do not count. A level whose mountain is not made yet has no revision: this throws
+  // std::runtime_error with the name of the mountain and what to do. Streamed Play asks before it opens a package.
   static uint64_t Revision(const Layout&, const std::vector<PaintStamp>&);
+  // Writes the package, reads all of it back and only then puts it in the place of the one before. A level with a
+  // mountain is cooked from the solved land of that mountain or not at all. `published` is rock that is built already,
+  // and `madeFrom` the field of that rock (CaveMesher::LastSdf): without it such a level is not taken.
   static bool Cook(const std::string& package, const Layout&, const std::vector<PaintStamp>&, std::string& message,
-                   const Scene* scene=nullptr, const ChunkMap* published=nullptr);
+                   const Scene* scene=nullptr, const ChunkMap* published=nullptr, const CaveSdf* madeFrom=nullptr);
 
   // A manifest requires a matching source revision. Read leaves the last
   // good output intact if a payload is missing, damaged or replaced.

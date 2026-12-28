@@ -1,8 +1,10 @@
 #include "RegionPlayer.h"
 #include "RegionScatter.h"
 #include "RegionLighting.h"
+#include <carver/PlantPlaces.h>
 #include <carver/RegionPlan.h>
-#include <engine/gpu/ClusterLod.h>
+#include <carver/RegionLightingData.h>
+#include <engine/scene/ClusterTree.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
 #include <imgui.h>
@@ -17,26 +19,34 @@ using namespace carver;
 
 struct Page {
   ChunkMesh mesh;
-  ClusterLod lod;
+  ClusterBuild clusters;
   size_t index=0;
   std::string error;
 };
 
+enum class Source { Layout, Regions };
+
 class RegionPlayer final : public RuntimeTerrain {
+  const Source source_;
   Layout layout_;
   RegionCook file_;
   RegionPlan plan_;
   RegionScatter scatter_;
+  PlantPlaces plants_;
+  uint64_t revision_=1; // of the finest rock there is right now
   std::shared_ptr<const CaveSdf> field_;
   ChunkMap base_;
   struct Tile {
+    ChunkKey key;
     GpuMesh base,detail;
     std::unique_ptr<ChunkMesh> mesh;
+    uint64_t revision=0;
+    size_t clusterBytes=0;
   };
   std::vector<Tile> tiles_;
   Gpu* gpu_=nullptr;
   std::future<std::vector<Page>> read_;
-  size_t resident_=0, clusterBytes_=0, ranges_=0, fine_=0;
+  size_t resident_=0, clusterBytes_=0, fine_=0;
   unsigned loaded_=0, evicted_=0, failed_=0;
   bool show_=false, paused_=false;
   uint64_t retry_=0;
@@ -45,21 +55,17 @@ class RegionPlayer final : public RuntimeTerrain {
 
   // The worker owns only the immutable manifest, bounded CPU meshes and
   // index suffixes. Upload and destruction stay on the render thread.
-  std::vector<Page> Fetch(const std::vector<size_t>& requests,size_t spare,size_t records) const {
+  std::vector<Page> Fetch(const std::vector<size_t>& requests) const {
     std::vector<Page> done;
     done.reserve(requests.size());
     for (auto index:requests) {
       auto& p=done.emplace_back();
       p.index=index;
       if (!file_.Read(index,p.mesh,p.error)) continue;
-      if (!records) continue;
-      auto& lod=p.lod;
-      lod.BuildRuns(p.mesh.mesh,spare,p.mesh.terrainSlots);
-      if (lod.Bytes()>spare || lod.ranges.size()>records) lod={};
-      else {
-        spare-=lod.Bytes();
-        records-=lod.ranges.size();
-      }
+      std::vector<uint32_t> counts;
+      for (const auto& slot:p.mesh.terrainSlots) counts.push_back(slot.count);
+      if (counts.empty()) counts.push_back(uint32_t(p.mesh.mesh.indices.size()));
+      p.clusters=BuildClusters(p.mesh.mesh,counts,true);
     }
     return done;
   }
@@ -68,12 +74,11 @@ class RegionPlayer final : public RuntimeTerrain {
     auto& s=plan_.slots[i];
     auto& tile=tiles_[i];
     if (!s.resident) return;
-    if (tile.detail.clusters) {
-      ranges_-=tile.detail.clusters->size();
-      for (auto& r:*tile.detail.clusters) clusterBytes_-=r.Bytes();
-    }
+    clusterBytes_-=tile.clusterBytes;
+    tile.clusterBytes=0;
     gpu_->DestroyMesh(tile.detail);
     tile.mesh.reset();
+    tile.revision=++revision_;
     s.resident=false;
     resident_-=file_.Entries()[i].Charge();
     --fine_;
@@ -96,29 +101,26 @@ class RegionPlayer final : public RuntimeTerrain {
       }
       const auto bytes=file_.Entries()[i].Charge();
       if (!s.wanted || s.resident || bytes>kTerrainBytes-resident_) continue;
-      const size_t suffix=p.lod.Bytes();
-      if (suffix>ClusterLod::indexBudget-clusterBytes_ ||
-          p.lod.ranges.size()>ClusterLod::limit-ranges_) p.lod={};
+      const size_t suffix=p.clusters.indices.size()*4;
       // Include the transfer buffer as well as the final buffers.
-      if (gpu_->memory.Available() && !gpu_->memory.FitsOptional(2*(bytes+p.lod.Bytes()))) {
+      if (gpu_->memory.Available() && !gpu_->memory.FitsOptional(2*(bytes+suffix))) {
         retry_=SDL_GetTicks()+500;
         continue;
       }
       auto mesh=std::make_unique<ChunkMesh>(std::move(p.mesh));
-      auto clusters=std::make_shared<std::vector<ClusterRange>>(std::move(p.lod.ranges));
-      auto upload=gpu_->CreateMeshes({&mesh->mesh},false,{},std::span<const ClusterLod>(&p.lod,1));
+      const std::span<const uint32_t> extra=p.clusters.indices;
+      auto upload=gpu_->CreateMeshes({&mesh->mesh},false,{&extra,1});
       if (upload.empty() || !upload.front().indexCount) {
         paused_=true;
         break;
       }
       auto& tile=tiles_[i];
       tile.detail=std::move(upload.front());
-      if (!clusters->empty()) {
-        for (auto& r:*clusters) clusterBytes_+=r.Bytes();
-        ranges_+=clusters->size();
-        tile.detail.clusters=std::move(clusters);
-      }
+      tile.detail.clusters=p.clusters.set;
+      tile.clusterBytes=suffix;
+      clusterBytes_+=suffix;
       tile.mesh=std::move(mesh);
+      tile.revision=++revision_;
       resident_+=bytes;
       s.resident=true;
       ++fine_;
@@ -130,30 +132,82 @@ class RegionPlayer final : public RuntimeTerrain {
     return changed;
   }
 
+  // Plants stand on the mesh that is drawn, so they move with it when a region gets finer.
+  void GrowPlants(App& app) {
+    PlantPlaces::World world;
+    world.layout=&layout_;
+    world.scene=&app.scene;
+    world.field=field_;
+    world.revision=revision_;
+    world.eye=app.camera.position;
+    world.rock=[&](std::vector<PlantPlaces::Rock>& all) {
+      for (const auto& tile:tiles_)
+        all.push_back({tile.key,tile.mesh ? tile.mesh.get() : &base_.at(tile.key),tile.revision});
+    };
+    // A run of a few frames cannot wait for work in the background.
+    if (app.options.offscreenSize.x) plants_.Finish(world);
+    else plants_.Update(world);
+    app.renderer.plants.ground=plants_.Ground();
+  }
+
   void UploadBase() {
-    // Pack only permanent fallbacks. Evictable meshes own private buffers.
+    // Pack permanent geometry only. Evictable meshes own private buffers.
     std::vector<const MeshData*> batch;
     size_t first=0, bytes=0;
     auto flush=[&] {
       if (batch.empty()) return;
       auto meshes=gpu_->CreateMeshes(batch,true);
       for (auto& m:meshes) {
-        if (!m.indexCount) throw std::runtime_error("Terrain fallback upload failed.");
+        if (!m.indexCount) throw std::runtime_error("Terrain mesh upload failed.");
         tiles_[first++].base=std::move(m);
       }
       bytes=0;
       batch.clear();
     };
-    for (const auto& e:file_.Base()) {
-      if (bytes+e.Charge()>RegionPlan::batchBytes || batch.size()==64) flush();
-      bytes+=e.Charge();
-      batch.push_back(&base_.at(e.key).mesh);
+    for (size_t i=0;i<tiles_.size();++i) {
+      const auto& mesh=base_.at(tiles_[i].key).mesh;
+      const size_t charge=source_==Source::Regions?file_.Base()[i].Charge():
+          mesh.vertices.size()*sizeof(Vertex)+mesh.indices.size()*sizeof(uint32_t);
+      if (bytes+charge>RegionPlan::batchBytes || batch.size()==64) flush();
+      bytes+=charge;
+      batch.push_back(&mesh);
     }
     flush();
   }
 
+  bool StartLevel(App& app) {
+    PaintField paint;
+    for (const auto& stamp:app.scene.rockPaint)
+      if (!paint.Add(stamp)) throw std::runtime_error("Invalid paint or paint budget exceeded.");
+    auto terrain=BuildLevelTerrain(layout_,app.scene.rockPaint);
+    field_=std::move(terrain.field);
+    base_=std::move(terrain.chunks);
+    // Compute the same lighting signature as the cook, before resolving paint.
+    if (app.scene.render.StaticProbes()) {
+      try {
+        lighting_=RestoreRegionLighting(app,BuildRegionLighting(app.scene,base_),field_.get());
+        if (!lighting_.empty()) SDL_Log("Level lighting: %s",lighting_.c_str());
+      } catch (const std::exception& e) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,"Saved probe lighting unavailable. %s",e.what());
+      }
+    }
+    tiles_.reserve(base_.size());
+    for (auto& [key,chunk]:base_) {
+      if (!chunk.palette.Active() && !paint.Stamps().empty()) {
+        bool overflow=false;
+        chunk.terrainSlots=PaintRuns(chunk.mesh,paint,chunk.terrainSlots,&overflow);
+        if (overflow) throw std::runtime_error("Too many terrain paint ranges in a chunk.");
+      }
+      tiles_.emplace_back().key=key;
+    }
+    scatter_.Prepare(app,base_,*field_,layout_.params.voxelSize);
+    UploadBase();
+    SDL_Log("Built %zu terrain chunks from the saved level.",tiles_.size());
+    return !gpu_->UploadFailed();
+  }
+
 public:
-  explicit RegionPlayer(Layout&& data):layout_(std::move(data)) {}
+  RegionPlayer(Layout&& data,Source source):source_(source),layout_(std::move(data)) {}
   ~RegionPlayer() override {
     if (read_.valid()) read_.wait();
     if (gpu_) for (auto& t:tiles_) {
@@ -165,6 +219,7 @@ public:
   bool Start(App& app) override {
     try {
       gpu_=&app.gpu;
+      if (source_==Source::Layout) return StartLevel(app);
       const auto& settings=app.scene.render;
       if (!settings.fogZones.empty() || (!settings.StaticProbes() &&
           (settings.UsesSurfaces() || settings.skyOcclusion || settings.autoReflections || !settings.reflectionProbes.empty())))
@@ -180,11 +235,12 @@ public:
       tiles_.resize(plan_.slots.size());
       resident_=plan_.baseline;
       if (settings.StaticProbes()) {
-        lighting_=RestoreRegionLighting(app,file_,field_.get());
+        lighting_=RestoreRegionLighting(app,file_.Lighting(),field_.get());
         if (!lighting_.empty()) SDL_Log("Streamed lighting: %s",lighting_.c_str());
       }
       for (size_t i=0;i<tiles_.size();++i) {
-        auto& proxy=base_[file_.Entries()[i].key];
+        tiles_[i].key=file_.Entries()[i].key;
+        auto& proxy=base_[tiles_[i].key];
         if (!file_.ReadBase(i,proxy,error)) throw std::runtime_error("Damaged terrain fallback. "+error);
       }
       scatter_.Prepare(app,base_,*field_,file_.Spacing());
@@ -197,19 +253,20 @@ public:
       for (;;) {
         auto first=plan_.Next(file_,resident_,true);
         if (first.empty()) break;
-        const auto bytes=app.renderer.driven.options.lod?ClusterLod::indexBudget-clusterBytes_:0;
-        if (!Publish(app,Fetch(first,bytes,ClusterLod::limit-ranges_)) || paused_ || retry_) break;
+        if (!Publish(app,Fetch(first)) || paused_ || retry_) break;
       }
       SDL_Log("Streaming %zu terrain regions, %.2f MiB base, %.1f m radius. F3 shows residency.",
               tiles_.size(),double(plan_.baseline)/MemoryBudget::MiB,plan_.radius);
       return !gpu_->UploadFailed();
     } catch (const std::exception& e) {
-      SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"Terrain startup failed. %s",e.what());
+      app.startError=std::string("Terrain startup failed. ")+e.what();
+      SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"%s",app.startError.c_str());
       return false;
     }
   }
 
   void Update(App& app) override {
+    if (source_==Source::Layout) return GrowPlants(app);
     if (app.input.Pressed(SDL_SCANCODE_F3)) show_=!show_;
     const auto eye=app.camera.position, feet=app.physics.CharacterFeet();
     try {
@@ -231,23 +288,20 @@ public:
       if (!paused_ && !read_.valid() && SDL_GetTicks()>=retry_) {
         auto requests=plan_.Next(file_,resident_);
         if (!requests.empty()) {
-          const auto bytes=app.renderer.driven.options.lod?ClusterLod::indexBudget-clusterBytes_:0;
-          const auto count=ClusterLod::limit-ranges_;
-          read_=std::async(std::launch::async,[this,ids=std::move(requests),bytes,count] {
-            return Fetch(ids,bytes,count);
-          });
+          read_=std::async(std::launch::async,[this,ids=std::move(requests)] {return Fetch(ids);});
         }
       }
     } catch (const std::exception& e) {
       paused_=true;
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,"Terrain detail paused. %s",e.what());
     }
+    GrowPlants(app);
     if (!show_ || app.options.hideUi) return;
     ImGui::SetNextWindowPos({12,64},ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Terrain streaming",nullptr,ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings)) {
       ImGui::Text("%zu regions    %zu detailed    %.0f m radius",tiles_.size(),fine_,plan_.radius);
-      ImGui::Text("Mesh data  %.2f / 96 MiB    Cluster data  %.2f / 4 MiB",
+      ImGui::Text("Mesh data  %.2f / 96 MiB    Cluster data  %.2f MiB",
                   double(resident_)/MemoryBudget::MiB,double(clusterBytes_)/MemoryBudget::MiB);
       ImGui::Text("Loaded  %u    Evicted  %u    Failed  %u",loaded_,evicted_,failed_);
       ImGui::TextUnformatted(paused_?"Detail paused":SDL_GetTicks()<retry_?"Waiting for GPU memory":
@@ -258,9 +312,9 @@ public:
   }
 
   void AddStaticMeshes(App& app,std::vector<StaticMesh>& meshes,bool reuse) override {
-    for (size_t i=0;i<tiles_.size();++i) {
-      const auto k=file_.Entries()[i].key;
-      const auto& c=tiles_[i].mesh?*tiles_[i].mesh:base_.at(k);
+    for (const auto& tile:tiles_) {
+      const auto k=tile.key;
+      const auto& c=tile.mesh?*tile.mesh:base_.at(k);
       auto& m=meshes.emplace_back();
       m.key={StaticKey::Chunk,k.x,k.y,k.z};
       m.hash=c.collisionHash;
@@ -277,9 +331,8 @@ public:
     scatter_.Draw(app,items);
     const auto& materials=app.scene.materials;
     const bool sealed=field_->SealedAir(app.camera.position);
-    for (size_t i=0;i<tiles_.size();++i) {
-      const auto& tile=tiles_[i];
-      const auto& c=tile.mesh?*tile.mesh:base_.at(file_.Entries()[i].key);
+    for (const auto& tile:tiles_) {
+      const auto& c=tile.mesh?*tile.mesh:base_.at(tile.key);
       const auto& m=tile.mesh?tile.detail:tile.base;
       DrawItem item;
       item.mesh=&m;
@@ -311,7 +364,11 @@ public:
 };
 } // namespace
 
+std::unique_ptr<RuntimeTerrain> MakeLevelPlayer(carver::Layout&& layout) {
+  return std::make_unique<RegionPlayer>(std::move(layout),Source::Layout);
+}
+
 std::unique_ptr<RuntimeTerrain> MakeRegionPlayer(carver::Layout&& layout) {
-  return std::make_unique<RegionPlayer>(std::move(layout));
+  return std::make_unique<RegionPlayer>(std::move(layout),Source::Regions);
 }
 } // namespace cave

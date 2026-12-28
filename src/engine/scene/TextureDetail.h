@@ -2,6 +2,7 @@
 #include "Material.h"
 #include <array>
 #include <algorithm>
+#include <bitset>
 #include <future>
 #include <cstring>
 
@@ -13,9 +14,9 @@ struct TextureDetail {
   static constexpr unsigned fineSide=1024, fineSlots=6, linearSlots=4;
   static constexpr size_t bytes=(side*side-4)*4/3;
   static constexpr size_t fineBytes=fineSide*fineSide+bytes;
-  // Four normal/height BC3 chains, two RGB-only BC1 chains. BC3's RGB
-  // block is already BC1 in four-colour order. The encoder stores selector
-  // zero when both endpoints coincide. Mask coverage uses the preview.
+  // Data maps keep all four channels in BC3. Colour is BC1, half as large: BC3's RGB
+  // block is already BC1 in four-colour order, the encoder stores selector zero when both
+  // endpoints coincide, and mask coverage uses the preview.
   static constexpr size_t finePoolBytes=fineBytes*linearSlots+fineBytes/2*(fineSlots-linearSlots);
   static_assert(finePoolBytes+bytes<=slots*bytes);
   static void CopyRGB(void* target,const uint8_t* rgba,size_t size) {
@@ -25,6 +26,8 @@ struct TextureDetail {
   static constexpr size_t Bytes(unsigned width) {
     return width==side ? bytes : width==fineSide ? fineBytes : 0;
   }
+  // Any power of two from 8 up, mips down to 4x4.
+  static constexpr size_t ChainBytes(unsigned width) {return (size_t(width)*width*4-16)/3;}
   // A 1K top mip is four whole-block stripes. The final transfer is the
   // unchanged 512..4 chain. No single staging buffer grows with the tier.
   struct Band {
@@ -40,9 +43,12 @@ struct TextureDetail {
   }
 
   std::vector<uint8_t> blocks;
+  unsigned width=0;
   static bool FineEligible(const MaterialLibrary&,const TexturePages&,int requested);
   static TextureDetail Read(const std::string& key,bool normal);
   static TextureDetail ReadSized(const std::string& key,bool normal,unsigned width);
+  // At the picture's own size, rounded down to a power of two and at most limit.
+  static TextureDetail ReadNative(const std::string& key,bool normal,unsigned limit);
 };
 // The original preview and detail ceilings apply independently.
 static constexpr size_t previewMipBytes=TexturePages::side*TexturePages::side*4ull*4/3;
@@ -62,9 +68,13 @@ struct TextureDemand {
     }
   }
 };
+// The streamed maps of a backend without a texture table. A texture array has one format, so
+// colour and data have an array each.
 struct DetailPool {
   std::array<int,TextureDetail::slots> pages;
   std::array<bool,TextureDemand::count> failed{};
+  std::bitset<TexturePages::limit> color; // which of the maps are colour
+  int maps=0;
   int capacity=TextureDetail::slots;
   // A changed set of preview maps invalidates both the tier and any
   // partially transferred page. Only finished pages enter the slot table.
@@ -75,8 +85,19 @@ struct DetailPool {
     unsigned part=0;
   } upload;
   DetailPool() {pages.fill(-1);}
+  explicit DetailPool(const TexturePages& set) : DetailPool() {
+    for (auto& name:set.names) color[size_t(maps++)]=IsColorPage(name);
+    Limit(capacity);
+  }
+  // Slots are dealt out in the ratio of the maps, both kinds in turn. So a lower limit takes
+  // from both, and neither has more slots than maps.
+  int ColorSlots(int among) const {return maps ? (among*int(color.count())+maps-1)/maps : 0;}
+  bool Color(int slot) const {return ColorSlots(slot+1)>ColorSlots(slot);}
+  // The slot's place in the array of its kind.
+  int Layer(int slot) const {return Color(slot) ? ColorSlots(slot) : slot-ColorSlots(slot);}
+  size_t Bytes(int count) const {return TextureDetail::Bytes(targetSide)*size_t(2*count-ColorSlots(count))/2;}
   void Limit(int requested) {
-    capacity=std::clamp(requested,1,int(pages.size()));
+    capacity=std::clamp(requested,1,std::clamp(maps,1,int(pages.size())));
     std::fill(pages.begin()+capacity,pages.end(),-1);
   }
   void FinishBand(bool final) {
@@ -91,39 +112,22 @@ struct DetailPool {
     return it==pages.end() ? -1 : int(it-pages.begin());
   }
   // Return one replacement, with hysteresis for camera motion.
-  std::pair<int,int> Next(const TextureDemand& demand,const TexturePages* maps=nullptr) const {
-    if(targetSide==TextureDetail::fineSide) {
-      // Partition the same logical slots by GPU format. On a reduced
-      // budget an unavailable colour slot stays on its resident preview.
-      if(!maps) return {-1,0};
-      std::pair<int,int> result{-1,0};
-      float best=0;
-      for(int id=0;id<TextureDemand::count;++id) {
-        if(failed[id] || demand.score[id]<=best || size_t(id/2)>=maps->names.size() || Slot(id)>=0) continue;
-        const bool color=maps->names[id/2].starts_with("s:");
-        const int split=int(TextureDetail::linearSlots);
-        const int lo=color ? split : 0,hi=std::min(capacity,color ? int(TextureDetail::fineSlots) : split);
-        if(hi<=lo) continue;
-        int slot=lo;
-        for(int i=lo;i<hi;++i) {
-          if(pages[i]<0) {slot=i;break;}
-          if(demand.score[pages[i]]<demand.score[pages[slot]]) slot=i;
-        }
-        if(pages[slot]>=0 && demand.score[id]<=1.15f*demand.score[pages[slot]]) continue;
-        result={id,slot};
-        best=demand.score[id];
-      }
-      return result;
-    }
-    int incoming=-1,victim=0;
+  std::pair<int,int> Next(const TextureDemand& demand) const {
+    std::pair<int,int> result{-1,0};
     float best=0;
-    for (int i=0;i<TextureDemand::count;i++)
-      if (!failed[i] && demand.score[i]>best && Slot(i)<0) {incoming=i;best=demand.score[i];}
-    for (int i=0;i<capacity;i++) {
-      if (pages[i]<0) return {incoming,i};
-      if (demand.score[pages[i]]<demand.score[pages[victim]]) victim=i;
+    for (int id=0;id<2*maps;++id) {
+      if (failed[id] || demand.score[id]<=best || Slot(id)>=0) continue;
+      int slot=-1;
+      for (int i=0;i<capacity;++i) {
+        if (Color(i)!=color[size_t(id/2)]) continue;
+        if (pages[i]<0) {slot=i;break;}
+        if (slot<0 || demand.score[pages[i]]<demand.score[pages[slot]]) slot=i;
+      }
+      if (slot<0 || (pages[slot]>=0 && demand.score[id]<=1.15f*demand.score[pages[slot]])) continue;
+      result={id,slot};
+      best=demand.score[id];
     }
-    return {best>1.15f*demand.score[pages[victim]] ? incoming : -1,victim};
+    return result;
   }
 };
 } // namespace cave

@@ -15,6 +15,7 @@
 
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace cave {
 
@@ -60,6 +61,33 @@ void from_json(const json& j, E& e)
   else if (j.is_number_integer()) e = static_cast<E>(j.get<int>());
 }
 
+namespace inspect {
+
+template <class T>
+inline constexpr bool kIsVector = false;
+template <class T, class A>
+inline constexpr bool kIsVector<std::vector<T, A>> = true;
+
+// Equality for anything that is saved (described structs member by member).
+template <class T>
+bool Same(const T& a, const T& b)
+{
+  if constexpr (kDescribedStruct<T>) {
+    bool same = true;
+    boost::mp11::mp_for_each<boost::describe::describe_members<T, boost::describe::mod_public>>(
+        [&](auto D) { same = same && Same(a.*D.pointer, b.*D.pointer); });
+    return same;
+  } else if constexpr (kIsVector<T>) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+      if (!Same(a[i], b[i])) return false;
+    return true;
+  } else {
+    return a == b;
+  }
+}
+
+}  // namespace inspect
 }  // namespace cave
 
 // glm vectors as JSON arrays.

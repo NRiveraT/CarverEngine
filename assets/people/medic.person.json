@@ -1,0 +1,7 @@
+{
+  "name": "Medic",
+  "body": "medic/medic.glb",
+  "walkSpeed": 1.5,
+  "runSpeed": 3.5,
+  "jumpHeight": 0.85
+}

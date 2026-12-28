@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include <cmath>
 
 namespace cave {
 enum class Projection { Auto, Triplanar, Dominant, XY, XZ, ZY, Primitive, Authored };
@@ -35,11 +36,19 @@ struct SurfaceMaterial {
   float floorSlope = .65f, dampHeight = 0, dampFalloff = 1, macroVariation = 0;
   static constexpr float maxEmissionStrength=1000.f;
   float emissionStrength=1.f;
+  bool displacement=true; // Enable geometric and parallax relief without erasing the authored depth.
+  bool operator==(const SurfaceMaterial&) const = default;
 };
-BOOST_DESCRIBE_STRUCT(SurfaceMaterial, (), (name,baseColor,roughness,metallic,normalStrength,opacity,emission,baseMap,normalMap,ormMap,emissionMap,projection,tilesPerMeter,offsetU,offsetV,rotationDeg,floorTint,floorSlope,dampTint,dampHeight,dampFalloff,macroVariation,assetId,shaderId,parentId,occlusionStrength,alphaMask,textureOpacity,alphaCutoff,alphaImported,overrides,geology,ormHeight,reliefCm,emissionStrength))
+BOOST_DESCRIBE_STRUCT(SurfaceMaterial, (), (name,baseColor,roughness,metallic,normalStrength,opacity,emission,baseMap,normalMap,ormMap,emissionMap,projection,tilesPerMeter,offsetU,offsetV,rotationDeg,floorTint,floorSlope,dampTint,dampHeight,dampFalloff,macroVariation,assetId,shaderId,parentId,occlusionStrength,alphaMask,textureOpacity,alphaCutoff,alphaImported,overrides,geology,ormHeight,reliefCm,emissionStrength,displacement))
+
+// A page is named after its picture and what the material reads from it. This decides for
+// pages, detail, caches and GPU formats alike: colour stays in the sRGB bytes of the
+// picture, which hold dark tones 13 times finer than linear bytes, and is decoded before it
+// is filtered or averaged. Data is plain numbers.
+inline std::string PageName(const std::string& path,bool color) {return (color ? "s:" : "l:")+path;}
+inline bool IsColorPage(const std::string& name) {return name.starts_with("s:");}
 
 // Fixed page dimensions and count bound both upload staging and residency.
-// Colour pages are decoded to linear before filtering. Data pages stay linear.
 struct TexturePages {
   static constexpr unsigned side = 128, limit = 96;
   std::vector<std::string> names, requested;
@@ -49,6 +58,9 @@ struct TexturePages {
   bool zeroRed[limit]{};
   std::string errors;
   int Find(const std::string& path, bool color) const;
+  // Tells the stored bytes apart. The hashes are of linear bytes, as baked lighting knows
+  // them, and close dark colours share one.
+  uint64_t Content(size_t layer) const;
   glm::vec4 SampleRGBA(int layer,glm::vec2 uv) const;
   glm::vec3 Sample(int layer, glm::vec2 uv) const;
 };
@@ -61,6 +73,25 @@ struct MaterialParams {
   glm::ivec4 layers{-1};
 };
 static_assert(sizeof(MaterialParams)==128);
+// What one object changes of its material, also while the game runs. The defaults change nothing.
+struct SurfaceLook {
+  glm::vec3 tint{1}, glow{0};   // times the colour, added to the emission
+  float ownGlow=1, roughness=1; // times the emission and the roughness of the material
+  glm::vec2 slide{0};           // of the texture, in tiles
+  bool operator==(const SurfaceLook&) const = default;
+  void Apply(MaterialParams& p) const {
+    if (*this==SurfaceLook{}) return;
+    // A plain colour takes the path of a material without maps: only that one has a roughness and glows.
+    if (p.pbr.w==0) p.pbr.w=float(Projection::Dominant);
+    for (int k=0;k<3;++k) {
+      p.tint[k]=glm::clamp(p.tint[k]*tint[k],0.f,1.f);
+      p.emission[k]=glm::clamp(p.emission[k]*ownGlow+glow[k],0.f,60000.f);
+    }
+    p.pbr.x=glm::clamp(p.pbr.x*roughness,.045f,1.f);
+    p.uv.z+=slide.x-std::floor(slide.x);
+    p.uv.w+=slide.y-std::floor(slide.y);
+  }
+};
 struct DiffuseTerms {
   glm::vec3 base;
   float ao, metal, height=.5f;
@@ -78,6 +109,7 @@ struct TerrainCliff {
   bool enabled=false;
   std::string material;
   float slope=42.f, slopeFade=18.f, weathering=.5f;
+  bool operator==(const TerrainCliff&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(TerrainCliff, (), (enabled,material,slope,slopeFade,weathering))
 
@@ -93,6 +125,7 @@ struct TerrainSnow {
   std::string material;
   float elevation = 65.f, transition = 12.f;
   float slope = 42.f, slopeFade = 14.f;
+  bool operator==(const TerrainSnow&) const = default;
 };
 BOOST_DESCRIBE_STRUCT(TerrainSnow, (), (enabled, material, elevation, transition, slope, slopeFade))
 
@@ -127,6 +160,10 @@ struct MaterialLibrary {
   }
   CliffLayer ResolveCliff(const TexturePages& pages) const;
   SnowLayer ResolveSnow(const TexturePages& pages) const;
+  // The authored values. The page cache is derived from them.
+  bool operator==(const MaterialLibrary& o) const {
+    return entries==o.entries && rock==o.rock && snow==o.snow && cliff==o.cliff && terrainContrast==o.terrainContrast;
+  }
   mutable std::shared_ptr<const TexturePages> cached;
   static constexpr size_t maxChain=16;
   const SurfaceMaterial* Parent(const std::string& id) const;

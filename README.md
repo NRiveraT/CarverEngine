@@ -23,17 +23,17 @@ collision use the boolean result. Carver, CSG and standalone meshes contribute t
 
 ## Scenes and primitives
 
-File > New scene (Ctrl+N) creates an empty scene and cave in the active level
-folder. Enter a base name only. Open scene (Ctrl+O) lists that folder. Ctrl+S
-saves all. Save scene as (Ctrl+Shift+S) writes both files under a new name.
-An empty cave has no start until you add a chamber and configure its start.
+File > New level (Ctrl+N) makes a level in the folder of the open one: a copy of
+the test yard (levels/Template) or an empty floor with sun and sky. Enter a base
+name only. Open level (Ctrl+O) lists that folder. Save level as (Ctrl+Shift+S)
+writes both files under a new name.
 
 Q selects and resizes faces. W moves, E rotates, R scales. Holding the right
 mouse button reserves these keys for camera flight. Alt at the start of a
 handle drag mirrors it. Ctrl during a resize temporarily inverts grid snapping.
 
-Drag a box, sphere, cylinder or plane from Place > Primitives. Alternatively,
-click its tile, then click to place or drag a horizontal footprint. B arms Box.
+Drag a box, sphere, cylinder or plane from Place > Block. Alternatively,
+click its tile, then click to place or drag a horizontal footprint. 3 or B arms Box.
 New objects are Additive. Select one and change Brush Type in Details.
 
 - Additive adds volume to the world.
@@ -46,6 +46,26 @@ select its cutter. Select hidden or fully removed brushes in the Outliner.
 Planes are flat in Standalone mode. CSG planes have 2 cm thickness at unit scale.
 Legacy nested brushes expand into world rows on load. Their cuts can now
 affect other earlier objects. Save As preserves the original level files.
+
+## Saving and recovery
+
+Ctrl+S, Save in the toolbar and File > Save all write everything that is open:
+the level (scene and cave together), the player, object actors, and an event,
+fragment or animation board that is being edited. It works in any window and
+while you type in a field. During a drag it saves when the drag ends. The status
+bar lists what is unsaved.
+
+Closing the window, Alt+F4 and File > Quit ask first when something is unsaved.
+Opening or creating another level asks about the level, closing an asset's
+window about that asset. If a file cannot be written, nothing closes and the
+question says why.
+
+Every two minutes, unsaved work is also copied to
+`%LOCALAPPDATA%\CarverEngine\recovery`, never into the project. After a crash
+Carver offers it when that level is open again. Restored work is unsaved until
+you save it. Saving, or closing without saving, removes the copies. Windows
+does not wait for the question when it shuts down or logs off. Only the copies
+cover that.
 
 ## Hybrid cave terrain
 
@@ -62,9 +82,12 @@ In a chamber or passage, choose Details > Rock mode.
   a sloping dome can be thicker. Adjacent shells merge with each other and
   with terrain from buried elements. An exposed shell alone can float.
 
-Use Place > Shapes to carve or fill rock. Box, Sphere, Cylinder, Capsule,
-Cone, Ellipsoid, Torus and Path are available alongside the original presets.
-Place > Primitives creates separate Manifold objects.
+Rock set breaks the walls of land, a chamber or a passage into blocks, ledges, columns
+or boulders, and Edges rounds them. See [Rock](docs/guide/rock.md).
+
+Use the rock shapes in Place > Block to carve or fill rock: Rock box, Rock sphere,
+Rock cylinder, Capsule, Cone, Ellipsoid, Torus and the original presets. Path stands
+under Tunnel. Box, Sphere, Cylinder and Plane create separate Manifold objects.
 
 On an exposed wall, Cylinder and Path sample along the surface normal for
 up to 40 m of cover when placed. They start inside and extend through the
@@ -86,13 +109,14 @@ A small engine for one game: a first-person horror game in a cave system.
 Carver, the cave editor, and a light live editor run as a debug mode inside
 the engine (F1). Shipping builds compile them out (`-DCAVE_TOOLS=OFF`).
 
-Stack: SDL3 + SDL3 GPU (Vulkan/D3D12; HLSL compiled with the Vulkan SDK's dxc),
+Stack: SDL3 + SDL3 GPU or Carver's own Vulkan 1.3 backend (HLSL compiled with the Vulkan SDK's dxc),
+volk, Vulkan Memory Allocator,
 Jolt, Dear ImGui (docking), im3d, Boost.Describe, nlohmann/json, meshoptimizer,
 par_shapes, enkiTS, FastNoiseLite, doctest. All are fetched by CMake at pinned versions.
 
 ## Build and run
 
-Needs Visual Studio 2022 (C++ workload) and the Vulkan SDK (for `dxc`).
+Needs Visual Studio 2022 (C++ workload) and the Vulkan SDK (for `dxc` and the Vulkan headers).
 
 Easiest: double-click `build.bat`. It builds Release, runs the unit tests and offers to start Cave.
 From a terminal: `build.bat [debug|release] [notest] [nopause] [target]`. Or by hand:
@@ -103,9 +127,15 @@ build\Debug\bin\CarverEngine.exe           # any current directory: levels\ is f
 build\Debug\bin\CarverEngineTests.exe      # unit tests
 ```
 
-Options: `CarverEngine.exe [scene.json] [--play] [--gpu-debug] [--frames N [--screenshot out.bmp]] [--select <name>] [--play-keys "W,Left Shift"]`.
+Options: `CarverEngine.exe [scene.json] [--play] [--gpu-debug] [--frames N [--screenshot out.bmp]] [--select <name>] [--play-keys "W,Left Shift"] [--renderer sdl|vulkan] [--gpu-info]`.
 `--play-keys` holds those keys (SDL key names) for the whole run, for offscreen Play tests; Play then logs the
 player state every 30 frames.
+Carver draws with its own Vulkan backend (`src/engine/gpu/vk`). `--renderer sdl` runs the same passes and shaders
+on SDL's renderer instead. When no renderer is named and Vulkan cannot start on a computer, SDL's renderer takes
+over and the status bar says why. A renderer named with `--renderer` draws or the start fails with the reason, so
+that a run measures what it asked for. `--carver-debug novulkan` acts as a computer without a usable GPU, to try
+that. With `--gpu-debug` Vulkan also reports missing barriers. `--gpu-info` lists each GPU and the optional features
+it has. `scripts\laptop-check.cmd` measures both renderers at 1920x1080 against the 30 FPS floor.
 The scene defaults to `levels/main.scene.json`; a built-in test scene is used if the file doesn't exist.
 
 ## Editor layout
@@ -130,11 +160,32 @@ downloaded to `bin/fonts` at configure) with IconFontCppHeaders' `IconsLucide.h`
   snapping while held), camera speed.
 - All of it is editor state, kept in imgui.ini, never in a level.
 
+**Measuring the renderer**
+
+Press **F4** in Edit or Play to see CPU and GPU times. **Shift+F4** clears both histories.
+The GPU panel sorts passes by average milliseconds per frame and also shows peaks.
+Skipped passes contribute zero on those frames. The times measure intervals on the GPU
+queue, so overlapping work can affect the split. **Opaque** and **Glass** include work
+inside the material shader, including specular filtering and height-field shadows.
+**SSR history** measures the copy. The reflection lookup runs during shading.
+
+With the SDL renderer, use the SDL3 library built with this project for Vulkan timestamps. The overlay reports
+when the driver or library lacks support. Timing queries stop when the overlay is off.
+
+**Checking surface detail**
+
+- **World Settings → Exposure & Camera** contains bloom and specular antialiasing.
+- **Lit → Local Lights → Height-field Shadows** shows the strongest shadow from surface
+  relief among enabled local lights at each pixel. Test with a light shining along a
+  wall and the camera within 4 m. Orange marks blocked light, teal marks a clear path,
+  blue means no eligible light, yellow means the height map is missing, and gray means
+  relief is inactive.
+
 **Adding things** (one list, three ways in; each tool layer contributes its items):
-- **Place** panel (left): categories Cave, Shapes, Lights, Primitives as tiles with drawn icons. Click a tile, then
+- **Place** panel (left): one group for each tool that places something, as tiles with drawn icons. Click a tile, then
   click in the view; or drag a tile into the view.
 - **Shift+A** in the view (Blender): the same list as a menu at the cursor; what you pick goes where you pressed it.
-- **Tool palette** on the view's left edge: Select, the cave tools, and flyouts for shapes, lights and primitives.
+- **Tool card** on the view's left edge: the tools with their keys 1 to 0. The bar above the view shows what the tool can place.
 - While placing, a yellow ghost follows the surface under the cursor (a red dot: nothing it can go on there).
   Click places and selects it; **Shift+click** keeps placing; **Esc** stops. Cave items: *Chamber* (on the floor
   you click), *Passage* (click a chamber, then another chamber or a passage to branch off it), *Wall Path* (a
@@ -155,7 +206,7 @@ downloaded to `bin/fonts` at configure) with IconFontCppHeaders' `IconsLucide.h`
 | Edit | Delete or Backspace | Delete the selection or the active sub-element in Edit points |
 | Edit | Shift+A, Esc | add menu at the cursor, stop placing |
 | Edit | W / E / R, L, hold Ctrl | gizmo move / rotate / scale, local/world, snap |
-| Edit | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, F | undo / redo, save, duplicate, delete, focus |
+| Edit | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, F | undo / redo, save all, duplicate, delete, focus |
 
 ## Level editing
 
@@ -186,7 +237,7 @@ See [Runtime parenting](RUNTIME_PARENTING.md) for attachment rules, limitations 
 ## Carver (spike)
 
 `build\Release\bin\CarverEngine.exe levels\spike.scene.json` opens the spike: two chambers and a passage.
-The cave layout lives next to the scene, in `levels\spike.carver.json` (written by Save / Ctrl+S; File menu: save,
+The cave layout lives next to the scene, in `levels\spike.carver.json` (saved together with the scene; File menu:
 reload or reset just the cave).
 Use the Release build for Carver: Debug is about 10x slower at regenerating.
 
@@ -217,7 +268,7 @@ Use the Release build for Carver: Debug is about 10x slower at regenerating.
     normal cross-section over `falloff`; nearby wall paths blend into each other.
   - Dome start is automatic: walls stay vertical until just above the highest passage opening into the
     chamber (`domeClearance`). Untick *auto dome start* to set it by hand.
-  - Free shapes (Place > Shapes, Details): carve open space or fill rock anywhere, built from primitives (sphere, box,
+  - Free shapes (Place > Block, Details): carve open space or fill rock anywhere, built from primitives (sphere, box,
     capsule, cylinder, cone, ellipsoid, torus) combined top to bottom: union, subtract or intersect, each sharp
     or smooth. Pick a preset (*Skylight*, *Alcove*, *Lobed room*, *Shaft*, *Pillar*, *Boulder*, *Arch*, *Empty*)
     and click the cave to place it (**Esc** cancels): skylights and alcoves stay on the chamber or passage
@@ -232,7 +283,7 @@ Use the Release build for Carver: Debug is about 10x slower at regenerating.
     don't raise it), falling away at `slopeDeg`. Its surface is only generated within `meshRadius` of each
     opening (an open-edged patch).
   - **Ctrl+Z / Ctrl+Y** (or Ctrl+Shift+Z) undo/redo the most recent edit, wherever it was made (cave, scene
-    or World Settings): one undo order across tools, named in the Edit menu. **Ctrl+S** saves both files.
+    or World Settings): one undo order across tools, named in the Edit menu.
   - Level paths on the command line are relative to the project root (the folder with `CMakeLists.txt` and
     `levels/`), not the current directory, so CarverEngine.exe started from `build\<cfg>\bin` still opens and saves
     the real `levels\`. A stray `levels\` folder next to the exe (from older builds) is reported in the status
@@ -256,8 +307,9 @@ Use the Release build for Carver: Debug is about 10x slower at regenerating.
 
 ## The player (Player window)
 
-The player is an **actor asset**, `assets/player.actor.json`, shared by every level (a level keeps only its player
-start). Open it from **Window > Player**, the **Game > Player** row in the Outliner, *Edit the player...* in World
+The player is an **actor asset**, `assets/player.actor.json`, shared by every level (a level keeps its player
+start, and may name another player, see [People](docs/guide/characters.md)). New levels begin with
+[Carver](docs/guide/characters.md#carver-the-template-character), who also plays where that file is missing. Open the player from **Window > Player**, the **Game > Player** row in the Outliner, *Edit the player...* in World
 Settings > Player Start, or by double-clicking the player-start capsule in the view. Like a Blueprint editor:
 
 - **Components** (left): the player's parts. **+ Add Component**; right-click a row (or Del, Ctrl+D, F2) to remove,
@@ -274,8 +326,8 @@ Settings > Player Start, or by double-clicking the player-start capsule in the v
 - **Input**: actions and their keys. Click a key and press the new one (a mouse button works on the button; Esc
   cancels); + adds another key, x removes one; *Add action* makes a new one. Components pick actions by name.
   Keys bound to two actions are red; an action a component uses with no key is orange.
-- Edits are undoable (Ctrl+Z, "Player edit") and apply at once, also to the next Play. **Ctrl+S** saves the file
-  (the tab shows `*` while unsaved).
+- Edits are undoable (Ctrl+Z, "Player edit") and apply at once, also to the next Play. **Save** in this window
+  writes the changed actors, Ctrl+S everything (the tab shows `*` while unsaved).
 - Levels saved before this kept the player in the level's `"player"` block: when `assets/player.actor.json` does not
   exist yet, the player is made from that block and written on the next save.
 - Code: `src/game/ActorAsset.*` (components, JSON, input map), `src/game/Player.*` (Play),
@@ -310,7 +362,93 @@ lists have no arrow. In code: `inspect::Inspect(label, v, def)` / `inspect::Memb
 - The old *Preview light down each opening* spot lights are gone: the volume replaces them. Exporting the volume
   for the game comes with M7.
 
+## Render settings on this device
+
+Open **Window → Render Settings** in Edit. The editor saves these preferences locally.
+On Windows the file is `%LOCALAPPDATA%\CarverEngine\render-settings.json`. The first launch
+can read the older quality settings. A level save never carries your device profile to another machine.
+The `--no-vsync` override lasts for one run. The FPS limit is independent of VSync.
+
+- **Scene resolution** starts at Native. Choose an [AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/)
+  preset or a fixed 50–99% custom scale. At 1920 × 1080, Quality renders 1280 × 720.
+  Upscaling and optional sharpening follow tone mapping. HUD, tools and picking stay at display
+  resolution. Set sharpness to zero to skip sharpening. FSR 1 can soften fine textures or accentuate
+  jagged edges. Changing the quality preset leaves your resolution choice alone.
+- **High fog scale** sets the ray spacing relative to the scene. Half uses 960 × 540 rays at native
+  1080p and 1720 × 720 at native 3440 × 1440 in both Edit and Play. There is no automatic rescaling.
+  The three screen textures and the translucent fog grid together take up to about 36 MiB and
+  69 MiB respectively. The larger allocation requires GPU budget telemetry and available headroom.
+  If it cannot fit, the overlay reports the grid fallback or basic haze. For a visible shaft, enable
+  volumetric fog, screen-space scattering, and **Lights Fog** on the light, and supply haze or a volume.
+- **Light cutoff** and **Shadow cutoff** set separate end distances in metres from camera to light
+  origin. Zero means unlimited. Both fade over the final **Fade length** metres. Turning shadows off
+  sooner can expose light through walls. The distances affect live local illumination and fog.
+  Baked light and saved reflection captures keep their original contributions.
+- **Terrain and textures** controls displacement and adaptive tessellation separately.
+  See [material editing](MATERIALS.md) for per-surface controls.
+
+In **Lit → Local Lights → Cluster Candidates**, red means eight or more possible lights.
+Use **Direct Contributors** to check actual surface coverage before shadows. Beyond the two
+camera grids, the renderer intersects three sets of candidate lights along the world axes.
+The additional masks cost 6 KiB per grid for all 256 lights. Range, cone and shadow tests still apply.
+
 ## Measuring
+
+Press **F4** in Edit or Play to see scene and output sizes, active fog path, light counts and GPU
+pass times where supported. **Shift+F4** clears the sample history. The overlay resets when the
+render settings change. Compare the same camera and let textures and terrain settle first.
+
+For a finite, supervised GPU comparison, run
+`CarverEngine.exe levels\DavyJonesLocker.scene.json --offscreen --offscreen-size 1920x1080 --play --hide-ui --no-vsync --frames 60 --screenshot locker.bmp`.
+The size option accepts 320 × 180 through 3840 × 2160, waits for terrain, and uses the live GPU
+path and local resolution settings. It is separate from fixed-size tile checks. The companion
+`locker.bmp.render.txt` includes the actual render sizes and pass costs. The median excludes the
+first eight completed GPU samples. The automation frame cap still applies to wall time.
+For an Edit capture, remove `--play --hide-ui` and add `--carver-debug rendersettings`
+or `--carver-debug levelmaterials`. To compare light coverage, use `--carver-debug view:candidates`
+and `--carver-debug view:contributors` from the same camera.
+
+**Probe Lit** in F4 means at least one opaque batch used the static probe variant of
+`mesh.hlsl`. It keeps the material, PCSS filter, receiver correction, and probe interpolation
+settings. Inspection views use the general shader. Both normal and GPU-driven draws fall back
+independently if their specialized pipeline is unavailable.
+
+To compare the two opaque shaders, save the level with a current static probe bake first.
+Use a Release build. This example runs from the project root and targets the torch in Node 3.
+
+```powershell
+.\build\Release\bin\CarverEngine.exe levels\DavyJonesLocker.scene.json --offscreen --offscreen-size 2542x1372 --play --hide-ui --no-vsync --frames 60 --camera "-73.797,4.673,-54.642,96.944,5.005" --static-probe-gi --probe-cache --compare-cost probe-shader --screenshot torch.bmp
+```
+
+With `--offscreen-size`, `--probe-cache` reads the level's existing lighting without baking
+or writing caches. Missing or stale required data fails the check. `--compare-cost probe-shader`
+alternates optimized and general shading in an A/B/B/A pattern. Both render the same GI and
+shadows. The final screenshot uses the optimized path. In `torch.bmp.render.txt`, compare
+the “with” and “without” GPU samples from the same run. Timings follow the submitted frame
+through the GPU fence and exclude the first eight completed samples after lighting is ready.
+The frame cap and watchdog still apply. Compare GPU timestamps because the automated
+run limits wall-clock FPS. For a full-size viewport, keep both `--play` and `--hide-ui`.
+
+Add `--bench` for numbers you intend to act on. Without it, automated runs are capped at 30 FPS and
+the GPU can drop to a third of its clock speed, which inflates every pass time. `--bench` removes the cap,
+allows up to 3000 frames, and also logs CPU stage times and slow frames. It still stops after 15 seconds.
+The first run after a shader change compiles pipelines, so discard it.
+
+Other `--compare-cost` options measure the effect of temporarily omitting work. Choose one of
+`gather`, `local`, `surface-lights`, `fog-lights`, `shadow-filter`, `height-shadows`, `fog`, `ssr`,
+`hiz`, `lod`, `multidraw` or `lit-shader`. `multidraw` returns depth and shadow passes to one call
+per draw, which mainly costs CPU time. `lit-shader` uses the general shader with its inspection views
+instead of the lit-only one. `shadow-filter` bypasses local shadow tests on surfaces, including height-field
+shadows. Map generation is timed separately. These costs interact, so avoid adding them together.
+
+To prove that occlusion culling leaves out only what nobody can see, add `--check-culling`:
+`CarverEngine.exe levels\BobOmbBattlefield.scene.json --offscreen --offscreen-size 1280x720 --play --hide-ui --no-vsync --frames 60 --camera 26.3,8.5,33.8,12.5,-20.5 --check-culling --screenshot culling.bmp`.
+It draws the last frame without the depth test, with it, and with two-phase depth, and ends with exit code 5
+unless all pictures are equal, hidden objects were left out, and a frozen view keeps what its camera saw when
+seen from another place.
+`culling.bmp.render.txt` lists the counts and `culling.bmp.frozen.bmp` shows that other place. Use a view with
+something behind a wall. Without `--play --hide-ui` it checks the editor's view between its panels. Fog,
+reflections, auto exposure and SMAA reuse earlier frames, so the check leaves them off.
 
 Benchmarks: `build\Release\bin\CarverEngineTests.exe -tc="bench*" --no-skip` (mesher), and
 `CarverEngine.exe levels\spike.scene.json --no-vsync --carver-drag-bench 300` (editor frame time while dragging).
@@ -320,6 +458,10 @@ Extra options for measuring: `--offscreen` (hidden window, no input: for automat
 addmenu: open Shift+A; placing: arm a Place item such as `cave.shape.room` or `scene.light.spot`, aimed at the
 view's centre; placenow: place it there once the cave is built; player: open the Player window,
 playercomp:<name> select a component in it, playerinput show its Input tab).
+`--script "12 key Ctrl+D; 20 click 25,41; 25 close"` sends keys, text and clicks at those frames, so an automated run
+can use the editor: `key`, `text <words>`, `move`, `down`, `up` and `click` at x,y in pixels, and `close` for the
+window's close button. Its questions then wait for an answer. `--recovery-dir <folder>` lets such a run write and
+offer recovery copies there. Both need `--frames`.
 
 ## Layout
 
@@ -351,7 +493,7 @@ accept 1-60 frames at up to 30 FPS. On Windows a supervisor puts the suspended
 child in a job with a 1 GiB process commit limit and a 15 second deadline.
 The child stops at 768 MiB private commit and watches available RAM and commit. Exit codes include 1 for init
 failure, 2 for invalid arguments, 3 for watchdog startup failure, 4 for a GPU
-failure, 21-23 for memory checks, 24 for timeout and 25 for supervision failure.
+failure, 5 for a failed check, 21-23 for memory checks, 24 for timeout and 25 for supervision failure.
 A driver or OS hang can still prevent recovery.
 
 Window > Performance shows engine buffer counts and process memory from DXGI.
@@ -364,10 +506,9 @@ or reaching 90% of a reported budget stops rendering. Individual engine
 allocation requests are limited to 256 MiB. Automation also stops after
 384 MiB of sampled growth. These are conservative estimates, not VRAM quotas.
 
-On a detected interactive rendering failure, look for a timestamped folder
-under Recovery. The scene and Carver file are paired. The player copy is
-separate. Check failure.txt before restoring anything. No original asset
-is overwritten. Recovery is best effort and cannot run during a hard lock.
+On a detected interactive rendering failure the editor copies unsaved work
+before it ends and offers it at the next start (see Saving and recovery). No
+original asset is overwritten. This is best effort and cannot run during a hard lock.
 Keep the offscreen SDL fence wait even if the fence has already signaled.
 With SDL 3.4.16 a claimed hidden window without swapchain acquisition skips
 submission cleanup. Waiting retires completed commands and their resources.
@@ -429,8 +570,10 @@ Existing lights default to 0.05 m. Range still controls falloff. Spot Softness s
 the cone edge. Zero radius skips blocker search and retains a small antialiasing filter.
 
 The GameEngine receiver-plane correction is evaluated at the sampled depth texel.
-Point-light samples can switch cube faces across seams. The local path reads raw depth
-from the existing atlas with nearest filtering and performs its own comparisons.
+When the full search and filter disc, including jitter, fits on one point-light cube
+face, the shader rotates the receiver plane and sampling axes into that face once.
+Near a seam each tap still selects its own face. Spotlights retain their cone projection.
+Both paths reconstruct the snapped texel ray and compare raw depth from the same atlas.
 A bounded 21-tap search estimates blocker distance. When blockers are found, a
 weighted 16- or 32-tap Poisson filter widens with blocker separation. The minimum
 radius is 1.5 texels. No extra depth texture or mip chain is allocated. Sun shadows

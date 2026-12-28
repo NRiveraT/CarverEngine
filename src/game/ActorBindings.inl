@@ -112,22 +112,6 @@ struct BindingScope {
   }
 };
 
-static void ReportLimits(const ActorAsset& a,uint32_t instance,std::vector<ActorIssue>* errors)
-{
-  auto limit=[&](bool exceeded,const char* cause) {
-    if (!exceeded) return;
-    ActorIssue issue{instance,a.name,"",cause};
-    if (errors) errors->push_back(issue);
-    else SDL_Log("%s",issue.Text().c_str());
-  };
-  limit(a.logic.behaviors.size()>LogicBoard::maxBehaviors,"Behavior limit exceeded");
-  limit(a.logic.variables.size()>LogicBoard::maxVariables,"Variable limit exceeded");
-  limit(a.logic.rules.size()>LogicBoard::kMaxRules,"Rule limit exceeded");
-  limit(std::any_of(a.logic.rules.begin(),a.logic.rules.end(),[](auto& r){
-    return r.actions.size()>LogicBoard::kMaxActions;
-  }),"Rule action limit exceeded");
-}
-
 static std::vector<ActorIssue> ResolveBindings(ActorAsset& a,uint32_t instance,const ActorBindings& bindings,
                                              const BindingScope& scope,std::vector<bool>* blocked=nullptr)
 {
@@ -186,22 +170,10 @@ static std::vector<ActorIssue> ResolveBindings(ActorAsset& a,uint32_t instance,c
   return errors;
 }
 
-template<class Report>
-static void CountShapes(const ActorAsset& asset,uint32_t id,size_t& boxes,size_t& participants,Report report)
-{
-  for (auto& c:asset.components) if (auto* m=std::get_if<MeshPart>(&c)) {
-    if (m->collisionBox && ++boxes==1025)
-      report(ActorIssue{id,asset.name,"","Collision box capacity exceeded (1024), starting at "+m->name});
-    if ((m->collisionBox || m->overlapBox) && ++participants==1025)
-      report(ActorIssue{id,asset.name,"","Overlap participant capacity exceeded (1024), starting at "+m->name});
-  }
-}
-
 std::vector<ActorIssue> ValidateActors(const Scene& scene,const std::vector<ActorAsset>& assets,const ActorAsset* player)
 {
   std::vector<ActorIssue> issues;
   auto check=[&](const ActorAsset& asset,uint32_t id,const ActorBindings& bindings) {
-    ReportLimits(asset,id,&issues);
     ActorAsset copy=asset;
     std::vector<bool> blocked(copy.logic.behaviors.size());
     auto errors=ResolveBindings(copy,id,bindings,{scene.actors,assets,&scene.objects},&blocked);
@@ -224,17 +196,10 @@ std::vector<ActorIssue> ValidateActors(const Scene& scene,const std::vector<Acto
     }
   };
   if (player) check(*player,0,scene.playerBindings);
-  size_t count=0,boxes=0,participants=0;
   for (auto& p:scene.actors) if (p.enabled) {
     const auto* asset=FindActorAsset(assets,p.asset);
     if (!asset || asset->kind!=ActorKind::Object) issues.push_back({p.id,p.asset,"","Missing actor class"});
-    else if (++count>ActorWorld::kMaxActors) {
-      issues.push_back({p.id,p.asset,"","Actor capacity reached. Remaining placements skipped."});
-      break;
-    } else {
-      CountShapes(*asset,p.id,boxes,participants,[&](ActorIssue issue){issues.push_back(issue);});
-      check(*asset,p.id,p.bindings);
-    }
+    else check(*asset,p.id,p.bindings);
   }
   return issues;
 }

@@ -100,6 +100,9 @@ struct ArrangeLevel {
           FlipBevels(v.bevels);
           for (auto& cut:v.cutBevels.entries) {cut.a.x=-cut.a.x;cut.b.x=-cut.b.x;}
         }
+      } else if constexpr (requires {v.waveHeight;}) {
+        v.position=point(v.position);
+        if (axis!=1) v.turnDeg=-v.turnDeg;
       } else if constexpr (requires {v.position;}) {
         v.position=point(v.position);
         v.rotationDeg=rotation(v.rotationDeg);

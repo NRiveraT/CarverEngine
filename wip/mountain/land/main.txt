@@ -1,0 +1,39 @@
+
+int main(int argc,char** argv) {
+  Scene s; if (argc<3 || !Load(argv[1],s)) { std::puts("land scene.txt out_prefix [points]"); return 1; } if (argc>3) s.points=atoi(argv[3]);
+  threads=getenv("THREADS")?atoi(getenv("THREADS")):int(std::thread::hardware_concurrency()); pool.Start(threads); const std::string out=argv[2]; const bool quiet=getenv("QUIET")!=nullptr;
+  const double begin=Now(); const float size=s.size,up=10000/size; vector<uint8_t> kind; vector<float> pin,area,share; Grid h; Water w;
+  const auto edgeOf=[&](V2 q){ return min(min(q.x,q.y),min(size-q.x,size-q.y)); };
+  const auto lines=[&](int n){ Clock c{"lines"}; const size_t N=size_t(n)*n; kind.assign(N,0); pin.assign(N,0); const float dx=size/(n-1); Rows(n,[&](int y){ for (int x=0;x<n;++x) { const size_t i=size_t(y)*n+x; const V2 q{x*dx,y*dx};
+      if (edgeOf(q)<=max(s["edge"]*(.6f+.4f*Noise(q.x/60,q.y/60,s.seed+9)),dx*.5f)) { kind[i]=1; continue; }
+      if (const Near r=Nearest(s.crests,q);r.d<dx*.71f) { kind[i]=2; pin[i]=max(.5f,r.z); } if (!s.rivers.empty()) if (const Near r=Nearest(s.rivers,q);r.d<dx*.71f) { kind[i]=1; pin[i]=r.z; } } }); };
+  // Built ground: distance to the nearest flat or road, and its height
+  const auto built=[&](V2 q,float& z){ float d=1e9f; if (!s.roads.empty()) { const Near r=Nearest(s.roads,q); d=r.d; z=r.z; } for (size_t i=0;i<s.flats.size();++i) { const float e=std::hypot(q.x-s.flats[i].x,q.y-s.flats[i].y)-s.flatR[i]; if (e<d || e<0) { d=e; z=s.flats[i].z; if (e<0) break; } } return d; };
+  const auto flatten=[&](Grid& g,vector<float>* locked){ if (locked) locked->assign(g.h.size(),0.f); if (s.flats.empty() && s.roads.empty()) return; const float bank=s["bank"]; Rows(g.n,[&](int y){ for (int x=0;x<g.n;++x) { float z=0; const float d=built({x*g.dx,y*g.dx},z); float& v=g(x,y); if (d<1.5f) { v=z; if (locked) (*locked)[size_t(y)*g.n+x]=1; } else if (d<80) { const float r=(d-1.5f)*bank; v=std::clamp(v,z-r*.8f,z+r+.02f*r*r); } } }); }; // cuts and embankments of an even slope beside built ground
+  // What the drawn lines still miss is spread between them (Hnaidi and others 2010, with the pull and push of Gortler and others 1996). Done on 8 m, so the notches that erosion cut into a crest stay.
+  const auto hold=[&](Grid& g){ Clock c{"hold lines"}; const int m=65; Grid v=Make(m,size); vector<float> q(size_t(m)*m,0.f); for (int y=0;y<g.n;++y) for (int x=0;x<g.n;++x) { const size_t i=size_t(y)*g.n+x; if (!kind[i] || (kind[i]==1 && pin[i]==0)) continue; const size_t o=size_t(int(y*g.dx/v.dx+.5f))*m+int(x*g.dx/v.dx+.5f); v.h[o]+=pin[i]-g.h[i]; q[o]+=1; }
+    for (int y=0;y<m;++y) for (int x=0;x<m;++x) { const size_t o=size_t(y)*m+x; if (q[o]>0) { v.h[o]/=q[o]; q[o]=1; } else if (edgeOf({x*v.dx,y*v.dx})<v.dx*1.5f) q[o]=1; } const Grid r=Spread(v,q,size); Rows(g.n,[&](int y){ for (int x=0;x<g.n;++x) g(x,y)+=Cubic(r,x*g.dx,y*g.dx); }); };
+
+  // 1. The range. Steady river profiles solved from the outlets upward (Steer 2021, after github.com/philippesteer/Saleve, MIT): height = height below + uplift x travel time, on water spread over several neighbours.
+  // m = 0.4 (0.8 / 2, the exponents of Schott 2024). A0: below this area loose rock instead of rivers sets the slope (debris term of Schott 2023), which gives straight upper slopes.
+  // The uplift comes from the drawn crests: (drawn height - height of the mouth) / travel time (chi, Perron and Royden 2013), spread between the lines by diffusion.
+  const float A0=std::pow(s["hillslope"],.4f); Grid lift;
+  for (int n=64;n<=256;n*=2) { const double t0=Now(); lines(n); const size_t N=size_t(n)*n; const float dx=size/(n-1);
+    if (n==64) { h=Make(n,size); vector<float> q(N,0.f); for (size_t i=0;i<N;++i) if (kind[i]) { q[i]=1; h.h[i]=pin[i]; } h=Spread(h,q,size); lift=Make(n,size,1); } else { h=Resize(h,n,size); lift=Resize(lift,n,size); }
+    Rows(n,[&](int y){ for (int x=0;x<n;++x) h(x,y)+=(n==64?6:1)*dx*.12f*s["wild"]*Fbm(x*dx/60*n/64,y*dx/60*n/64,s.seed+n,4); });
+    for (int it=0,rounds=n==64?40:n==128?20:10;it<rounds;++it) { for (size_t i=0;i<N;++i) if (kind[i]) h.h[i]=pin[i]; w=Flood(h,kind); Gather(h,kind,w,area,share); Clock c{"range"}; vector<float> chi(N,0.f),foot(N,0.f);
+      for (size_t o=0;o<N;++o) { const int i=w.order[o]; if (kind[i]==1) { h.h[i]=foot[i]=pin[i]; continue; } float z=0,b=0,t=0,d=0; const int x=i%n,y=i/n; for (int k=0;k<8;++k) if (const float q=share[size_t(i)*8+k];q>0) { const size_t j=size_t(y+DY[k])*n+x+DX[k]; z+=q*h.h[j]; b+=q*foot[j]; t+=q*chi[j]; d+=q*DL[k]*dx; }
+        const float travel=d/(std::pow(area[i],.4f)+A0); chi[i]=t+travel; foot[i]=b; h.h[i]=z+lift.h[i]*travel; }
+      Grid v=Make(n,size); vector<float> q(N,0.f); for (size_t i=0;i<N;++i) if (kind[i]==2 && chi[i]>0) { v.h[i]=std::clamp((pin[i]-foot[i])/chi[i],0.f,400.f); q[i]=1; } const Grid r=Spread(v,q,size); for (size_t i=0;i<N;++i) lift.h[i]=Mix(lift.h[i],r.h[i],it?.5f:1.f); }
+    if (!quiet) std::printf("range %d (%.1f m): %.0f ms\n",n,dx,Now()-t0); }
+  if (s["creep"]>0) Blur(h,s["creep"]); lines(256); hold(h); const Grid coarse=h;
+
+  // 2. Amplification (Schott and others 2024): erosion, loose rock, deposits, then twice the points, with the numbers of steps of PredefinedErosion() in its main.cpp
+  struct Stage { int n,e,t,d; }; const Stage stages[]={{256,3000,600,2000},{512,1500,1000,700},{1024,700,2000,200},{2048,400,6000,150}}; Grid deposit; vector<float> locked,hard;
+  double cut=0,laid=0;
+  for (const Stage& a:stages) { if (a.n>s.points) break; const double t0=Now(); if (a.n>h.n) { h=Bicubic(h,a.n,size); deposit=Resize(deposit,a.n,size); } else deposit=Make(a.n,size); lines(a.n); flatten(h,&locked); const size_t N=h.h.size(); hard.assign(N,1.f);
+    Amplifier f; f.Start(h,up,locked,hard); Grid g=h; const int rounds=1; for (int r=0;r<rounds;++r) { 
+      f.Erosion(int(a.e*s["water"]),.0005f); f.Finish(g,up); for (size_t i=0;i<N;++i) { const float d=h.h[i]-g.h[i]; if (d>0) cut+=double(d)*h.dx*h.dx; deposit.h[i]=max(0.f,deposit.h[i]-max(0.f,d)); }
+      const Grid rock=g; f.Thermal(int(a.t*s["scree"])); f.Deposition(int(a.d*s["settle"])); f.Finish(g,up); for (size_t i=0;i<N;++i) { const float d=g.h[i]-rock.h[i]; laid+=double(d)*h.dx*h.dx; deposit.h[i]=max(0.f,deposit.h[i]+d); } h=g; }
+    hold(h); if (!quiet) std::printf("amplify %d (%.2f m): %.0f ms\n",a.n,h.dx,Now()-t0); }
+  const int n=h.n; const size_t N=h.h.size(); const float dx=h.dx; Rows(n,[&](int y){ for (int x=0;x<n;++x) h(x,y)*=Smooth(0,6,edgeOf({x*dx,y*dx})); }); flatten(h,&locked);

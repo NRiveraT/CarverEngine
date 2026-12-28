@@ -216,10 +216,11 @@ float TerrainGrid::At(int i, int j) const
 float TerrainGrid::Height(float x, float z) const
 {
   if (h_.empty()) return kNone;
-  const glm::vec2 g = (glm::vec2(x, z) - origin_) / cell_;
-  const glm::vec2 f = glm::floor(g);
-  const int i = static_cast<int>(f.x), j = static_cast<int>(f.y);
-  const glm::vec2 t = g - f;
+  // The place inside a cell comes from the world position itself. Measured from the corner of the grid it would be rounded
+  // another way whenever a far room moves that corner, and ground that nobody touched would shift by a hair.
+  const glm::vec2 g = glm::vec2(x, z) / cell_, f = glm::floor(g), t = g - f;
+  const glm::ivec2 n = glm::ivec2(f) - Corner();
+  const int i = n.x, j = n.y;
   return glm::mix(glm::mix(At(i, j), At(i + 1, j), t.x), glm::mix(At(i, j + 1), At(i + 1, j + 1), t.x), t.y);
 }
 
@@ -239,7 +240,7 @@ glm::vec2 TerrainGrid::HeightRange(glm::vec2 c, float r) const
 {
   glm::vec2 range(1e30f, -1e30f);
   if (h_.empty()) return glm::vec2(0.0f);
-  const glm::ivec2 a(glm::floor((c - glm::vec2(r) - origin_) / cell_)), b(glm::ceil((c + glm::vec2(r) - origin_) / cell_));
+  const glm::ivec2 a = glm::ivec2(glm::floor((c - glm::vec2(r)) / cell_)) - Corner(), b = glm::ivec2(glm::ceil((c + glm::vec2(r)) / cell_)) - Corner();
   for (int j = a.y; j <= b.y; ++j)
     for (int i = a.x; i <= b.x; ++i) {
       const float v = At(i, j);

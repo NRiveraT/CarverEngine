@@ -1,0 +1,9 @@
+{
+  "base": "walk",
+  "speed": 1.35,
+  "seconds": 1.1,
+  "corrections": [
+    { "name": "chest out, chin up", "by": "AI", "add": { "spine.bend": -9, "head.bend": -5, "arms.shrug": -4 } },
+    { "name": "wide arms", "by": "AI", "add": { "arms.out": 9, "arms.elbow": 8 }, "scale": { "arms.forward": 1.25, "spine.twist": 1.5 } }
+  ]
+}

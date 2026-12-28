@@ -1,0 +1,7 @@
+{
+  "name": "Builder",
+  "body": "builder/builder.glb",
+  "walkSpeed": 1.6,
+  "runSpeed": 3.7,
+  "jumpHeight": 0.9
+}

@@ -1,0 +1,54 @@
+{
+  "name": "Mira",
+  "look": {
+    "made": true,
+    "female": 1,
+    "age": 29,
+    "height": 155,
+    "weight": 0.45,
+    "muscle": 0.95,
+    "proportions": 0.8,
+    "african": 0,
+    "asian": 0.8,
+    "european": 0.2,
+    "tone": 34,
+    "shape": {
+      "arm_muscle": 0.3
+    },
+    "worn": [
+      {
+        "item": "hair_ponytail",
+        "colour": [
+          0.016,
+          0.01,
+          0.007
+        ]
+      },
+      {
+        "item": "sports_top",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "item": "leggings",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "item": "shoes_canvas",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  "states": "walker_crouch"
+}

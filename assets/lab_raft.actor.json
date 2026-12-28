@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "name": "Lab raft",
+ "kind": "Object",
+ "category": "Character lab",
+ "components": [
+  {
+   "type": "MeshPart",
+   "componentId": 771000397,
+   "name": "Raft",
+   "shape": "Box",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    2.2,
+    0.35,
+    2.2
+   ],
+   "albedo": {
+    "rgb": [
+     0.62,
+     0.42,
+     0.2
+    ]
+   },
+   "mobility": "Movable",
+   "collisionBox": true,
+   "simulatePhysics": true,
+   "massKg": 420,
+   "friction": 0.8
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 #include <carver/TerrainScatter.h>
 #include <engine/TerrainScatterDraw.h>
 #include <SDL3/SDL_log.h>
-#include <array>
+#include <vector>
 #include <utility>
 
 namespace cave {
@@ -13,13 +13,13 @@ class RegionScatter {
     ScatterRule rule;
     std::vector<carver::ScatterPlacement> placements;
   };
-  std::array<Patch,ScatterData::maxRules> patches_;
+  std::vector<Patch> patches_;
   std::vector<DrawItem> scratch_;
 public:
   void Prepare(App& app,const carver::ChunkMap& base,const carver::CaveSdf& field,float voxel) {
-    patches_={};
+    patches_.clear();
     const auto& rules=app.scene.scatter.rules;
-    if (rules.size()>patches_.size()) return;
+    patches_.resize(rules.size());
     for (size_t i=0;i<rules.size();++i) {
       if (!rules[i].enabled || !ValidScatter(rules[i])) continue;
       auto& patch=patches_[i];

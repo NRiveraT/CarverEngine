@@ -1,6 +1,7 @@
 #pragma once
 #include "LevelKey.h"
 #include "Light.h"
+#include "Object.h"
 #include <map>
 #include <set>
 #include <vector>
@@ -36,6 +37,15 @@ inline bool UsableFrame(const Transform& t) {
 }
 void ValidateLevelLinks(std::vector<LevelLink>& links,const std::set<LevelKey>& valid);
 
+// A box that moves without forces, under a name that stays with it: whatever else comes and goes, physics
+// knows it again and gives it its own velocity.
+struct MovingBox {
+  LevelKey owner;
+  uint64_t part=0;  // of an actor: the component
+  glm::mat4 world{1};
+  PrimitiveShape shape=PrimitiveShape::Box;
+};
+
 struct MotionNode {
   LevelKey parent;
   Transform pose,offset;
@@ -58,7 +68,7 @@ struct LevelMotion {
   bool Moving(LevelKey key) const;
   Transform World(LevelKey key,const Transform& authored) const;
   void AppendLights(const std::vector<Light>& placed,std::vector<Light>& out,bool dynamic) const;
-  void AppendBoxes(std::vector<glm::mat4>& out) const;
+  void AppendBoxes(std::vector<MovingBox>& out) const;
   void ApplyFog(struct RenderSettings& settings) const;
 };
 } // namespace cave

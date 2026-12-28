@@ -1,18 +1,27 @@
 // Included by LiveEditor.cpp in namespace cave. A new outline stays local
 // until closed. Drag edits only publish candidate solids that can be built.
+struct ProfileDraft {
+  ImGuiID id = 0;
+  int frame = 0;
+  std::vector<glm::vec2> points;
+  bool Drawing() const { return id && ImGui::GetFrameCount() - frame <= 1; }
+};
+static ProfileDraft& OutlineDraft()
+{
+  static ProfileDraft draft;
+  return draft;
+}
+bool LiveEditor::DrawingOutline() const { return OutlineDraft().Drawing(); }
+void LiveEditor::DropOutline() { OutlineDraft() = {}; }
+
 static bool EditProfileGrid(const char* name, std::vector<glm::vec2>& points, bool path, bool radial)
 {
   using Point = glm::vec2;
-  struct Draft {
-    ImGuiID id = 0;
-    int frame = 0;
-    std::vector<Point> points;
-  };
-  static Draft draft;
+  auto& draft = OutlineDraft();
   ImGui::PushID(name);
   const auto id = ImGui::GetID("draw");
   int frame = ImGui::GetFrameCount();
-  bool drawing = draft.id == id && frame - draft.frame <= 1;
+  bool drawing = draft.id == id && draft.Drawing();
   const size_t limit = path ? BrushProfile::maxPath : BrushProfile::maxPoints;
   const size_t minimum = path ? 2 : 3;
   bool edited = false;
@@ -33,7 +42,7 @@ static bool EditProfileGrid(const char* name, std::vector<glm::vec2>& points, bo
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::SmallButton("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
+    if (ImGui::SmallButton("Cancel")) {
       draft = {};
       drawing = false;
     }

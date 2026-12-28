@@ -5,6 +5,7 @@
 #include "LiveEditor.h"
 #include <game/Fragments.h>
 #include "RootMotion.h"
+#include <engine/scene/MoveLibrary.h>
 
 #include <game/Gameplay.h>
 #include <live/EditorUi.h>
@@ -19,8 +20,11 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <live/TagField.h>
+
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace cave {
 
@@ -42,7 +46,15 @@ void AllowedCombo(const char* label, E& value, Allowed allowed)
       if (v == LogicActionType::SetPlayerLight) return "Set Light";
       if (v == LogicActionType::TogglePlayerLight) return "Toggle Light";
     }
-    return boost::describe::enum_to_string(v,"?");
+    // "SetCheckpoint" reads "Set Checkpoint".
+    static std::map<E,std::string> words;
+    auto& text = words[v];
+    if (text.empty())
+      for (const char* c = boost::describe::enum_to_string(v,"?"); *c; ++c) {
+        if (!text.empty() && *c >= 'A' && *c <= 'Z') text += ' ';
+        text += *c;
+      }
+    return text.c_str();
   };
   ImGui::SetNextItemWidth(-1.f);
   if (!ImGui::BeginCombo(label,display(value))) return;
@@ -82,7 +94,7 @@ void LightTarget(LogicActionNode& node,const ActorAsset& actor)
   }
 }
 
-void EventNode(LogicEventNode& e, ActorKind kind, bool hasKey)
+void EventNode(LogicEventNode& e, ActorKind kind, bool hasKey, const App& app)
 {
   AllowedCombo("##eventType", e.type, [&](LogicEventType type) { return LogicEventAllowed(kind, type); });
   if (!LogicEventAllowed(kind, e.type)) {
@@ -109,6 +121,15 @@ void EventNode(LogicEventNode& e, ActorKind kind, bool hasKey)
     e.radius = std::max(e.radius, 0.0f);
     ImGui::TextDisabled("Metres between the player's feet and this actor.");
     break;
+  case LogicEventType::Hit:
+    ImGui::TextUnformatted("By (Player, Anything or a tag)");
+    TagPicker(app, "who", e.who);
+    inspect::Inspect("speed", e.speed);
+    e.speed = std::max(e.speed, 0.0f);
+    ImGui::TextDisabled(kind == ActorKind::Player ? "The player and something met faster than this (m/s)." :
+                                                    "A collision box of this actor was hit faster than this (m/s).");
+    break;
+  case LogicEventType::PlayerRespawned: ImGui::TextDisabled("The player came back at a checkpoint."); break;
   }
 }
 
@@ -137,6 +158,21 @@ void ActionNode(LogicActionNode& a, const ActorAsset& actor)
   case LogicActionType::ToggleMoving:
   case LogicActionType::ReverseMover:
   case LogicActionType::ToggleVisible: break;
+  case LogicActionType::TeleportPlayer: inspect::Inspect("world position", a.vector); break;
+  case LogicActionType::LaunchPlayer:
+    inspect::Inspect("velocity", a.vector);
+    ImGui::TextDisabled(actor.kind == ActorKind::Player ? "m/s: X right, Y up, -Z where the player looks." : "m/s along this actor: X right, Y up, -Z ahead.");
+    break;
+  case LogicActionType::SetCheckpoint:
+    ImGui::TextDisabled(actor.kind == ActorKind::Player ? "Where the player stands." : "At this actor, looking where it points.");
+    break;
+  case LogicActionType::RespawnPlayer: ImGui::TextDisabled("Back to the last checkpoint."); break;
+  case LogicActionType::DamagePlayer:
+    inspect::Inspect("damage", a.number);
+    ImGui::Checkbox("Times the speed of the hit", &a.flag);
+    ImGui::SetItemTooltip("With the event Hit: 5 damage at 4 m/s takes 20 health.");
+    break;
+  case LogicActionType::RestartLevel: ImGui::TextDisabled("Everything as it was when Play began."); break;
   }
 }
 
@@ -324,7 +360,7 @@ void DrawPreviewMesh(const PreviewView& view,App& app,const std::string& asset,
   const auto* mesh=asset.empty()?&UnitMesh(shape):model ? model->Geometry() : nullptr;
   if (!mesh || !remaining) return;
   std::vector<glm::mat4> palette;
-  auto sample=model?EvaluatePose(*model,pose):pose;
+  auto sample=model?EvaluatePose(*model,pose,seconds):pose;
   bool posed=mesh->skin && mesh->skin->Pose(sample,palette,sample.cursor>=0?sample.cursor:seconds*sample.speed);
   if (posed && model) {
     auto tint=ImGui::ColorConvertU32ToFloat4(color);
@@ -367,6 +403,7 @@ void DrawPreviewMesh(const PreviewView& view,App& app,const std::string& asset,
 
 }  // namespace
 
+#include "GameNodes.inl"
 #include "BehaviorCanvas.inl"
 
 // --- Logic ------------------------------------------------------------------------
@@ -408,8 +445,6 @@ void PlayerEditor::LogicTab(App& app)
       ImGui::SameLine();
       if (ImGui::SmallButton(ICON_LC_TRASH_2)) removeRule = r;
       ImGui::SetItemTooltip("Remove this rule");
-      if (static_cast<size_t>(r) >= LogicBoard::kMaxRules)
-        ImGui::TextColored(ui::kWarning, "Over the limit of %d rules: not run.", static_cast<int>(LogicBoard::kMaxRules));
 
       if (ImGui::BeginTable("##nodes", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableNextColumn();
@@ -418,7 +453,7 @@ void PlayerEditor::LogicTab(App& app)
           return b.action == rule.event.action.name && !b.key.empty();
         });
         ImGui::PushID("event");
-        EventNode(rule.event, kind, hasKey);
+        EventNode(rule.event, kind, hasKey, app);
         ImGui::PopID();
         ImGui::TableNextColumn();
         ImGui::TextColored(ui::kGood, "DO");
@@ -431,9 +466,7 @@ void PlayerEditor::LogicTab(App& app)
           ImGui::PopID();
         }
         if (removeAction >= 0) rule.actions.erase(rule.actions.begin() + removeAction);
-        ImGui::BeginDisabled(rule.actions.size() >= LogicBoard::kMaxActions);
         if (ImGui::SmallButton(ICON_LC_PLUS "  Add action")) rule.actions.push_back(newAction());
-        ImGui::EndDisabled();
         ImGui::EndTable();
       }
     }
@@ -442,14 +475,12 @@ void PlayerEditor::LogicTab(App& app)
   }
   if (removeRule >= 0) rules.erase(rules.begin() + removeRule);
 
-  ImGui::BeginDisabled(rules.size() >= LogicBoard::kMaxRules);
   if (ImGui::Button(ICON_LC_PLUS "  Add rule")) {
     LogicRule rule;
     rule.name = "Rule " + std::to_string(rules.size() + 1);
     rule.actions.push_back(newAction());
     rules.push_back(std::move(rule));
   }
-  ImGui::EndDisabled();
   SetActionChoices(nullptr);
 }
 
@@ -484,7 +515,7 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
   const auto* asset=selectedMesh ? FindModel(app.scene,selectedMesh->model) : nullptr;
   const auto* geometry=asset ? asset->Geometry() : nullptr;
   const auto* rig=geometry ? geometry->skin.get() : nullptr;
-  if (rig && !rig->clips.empty()) {
+  if (rig) {
     ImGui::BeginDisabled(simulate_);
     BoardPicker(*asset,selectedMesh->pose);
     if (!selectedMesh->pose.board.empty()) {
@@ -493,23 +524,31 @@ void PlayerEditor::ViewportPanel(App& app, float dt)
         for (auto& g:actor.logic.behaviors) for (auto& n:g.nodes)
           if (n.op==Operation::WriteField && n.binding=="MeshPart.animSpeed" &&
               n.componentId==selectedMesh->componentId) bound=true;
-        if (!bound && actor.logic.behaviors.size()<LogicBoard::maxBehaviors &&
-            ImGui::Button("Bind Ground Speed in Logic Board"))
+        if (!bound && ImGui::Button("Bind Ground Speed in Logic Board"))
           actor.logic.behaviors.push_back(MovementBinding(movement->componentId,selectedMesh->componentId));
       }
     }
     ImGui::EndDisabled();
     auto previewPose=selectedMesh->pose;
     previewPose.travel=selectedMesh->animSpeed;
-    JointPose resolved=EvaluatePose(*asset,previewPose);
-    bool board=!selectedMesh->pose.board.empty();
+    bool board=BoardFor(*asset,selectedMesh->pose)!=nullptr;
+    JointPose resolved=previewPose;
+    if (board) {
+      // The first state stands for the set. Everything else is tried out in its window.
+      const auto still=EvaluatePose(*asset,previewPose);
+      if (!still.mix.empty() && !still.mix[0].plays.empty()) {
+        resolved.clip=still.mix[0].plays.back().clip;
+        resolved.loop=still.mix[0].plays.back().loop;
+      }
+      resolved.blendClip.clear();
+    }
     auto& pose=board?resolved:selectedMesh->pose;
     ImGui::BeginDisabled(board);
     auto select=[&](const char* label,std::string& name,const char* empty) {
       ImGui::SetNextItemWidth(std::max(100.f,ImGui::GetContentRegionAvail().x*.34f));
       if (ImGui::BeginCombo(label,name.empty()?empty:name.c_str())) {
         if (ImGui::Selectable(empty,name.empty())) name.clear();
-        for (const auto& c:rig->clips) if (ImGui::Selectable(c.name.c_str(),name==c.name)) name=c.name;
+        for (const auto& move:MovesOf(*rig)) if (ImGui::Selectable(move.c_str(),name==move)) name=move;
         ImGui::EndCombo();
       }
     };
@@ -1023,7 +1062,6 @@ void PlayerEditor::Compile(App& app)
     return std::string(b);
   };
 
-  if (actor.logic.behaviors.size() > LogicBoard::maxBehaviors) error("Too many behaviors");
   for (const auto& graph : actor.logic.behaviors) {
     auto issue = CheckBehavior(graph,actor);
     if (!issue.empty()) diagnostics_.push_back({true,graph.name+" - "+issue,-1,
@@ -1083,14 +1121,15 @@ void PlayerEditor::Compile(App& app)
       if (light->range <= 0.0f) warn(name + ": range is 0, it lights nothing.", i);
       if (light->lightType == LightType::Spot && (light->spotAngleDeg < 1.0f || light->spotAngleDeg > LightSettings::maxSpotAngle))
         warn(name + ": Play keeps the spot angle between 1 and 175 degrees.", i);
-      if (light->emitterRadius < 0.0f) warn(name + ": emitter radius is below 0.", i);
+      if (light->emitterRadius < 0.0f || light->emitterRadius > LightSettings::maxEmitterRadius)
+        warn(name + ": Play keeps the emitter radius between 0 and 3 metres.", i);
       if (!light->toggleAction.name.empty() && !hasKey(light->toggleAction.name))
         warn(name + ": its Toggle Action \"" + light->toggleAction.name + "\" has no key (Input tab).", i);
       if (!light->startEnabled) {
         bool switched = !light->toggleAction.name.empty();
-        for (size_t r = 0; !switched && r < actor.logic.rules.size() && r < LogicBoard::kMaxRules; ++r) {
+        for (size_t r = 0; !switched && r < actor.logic.rules.size(); ++r) {
           const LogicRule& rule = actor.logic.rules[r];
-          for (size_t a = 0; rule.enabled && a < rule.actions.size() && a < LogicBoard::kMaxActions; ++a) {
+          for (size_t a = 0; rule.enabled && a < rule.actions.size(); ++a) {
             const LogicActionNode& node = rule.actions[a];
             const bool turnsOn = node.type == LogicActionType::TogglePlayerLight || (node.type == LogicActionType::SetPlayerLight && node.flag);
             switched = switched || (turnsOn && Targets(node, *light));
@@ -1132,10 +1171,6 @@ void PlayerEditor::Compile(App& app)
   for (size_t r = 0; r < actor.logic.rules.size(); ++r) {
     const LogicRule& rule = actor.logic.rules[r];
     const std::string label = "Rule \"" + rule.name + "\"";
-    if (r >= LogicBoard::kMaxRules) {
-      warn(label + " is over the limit of " + std::to_string(LogicBoard::kMaxRules) + " rules: not run.");
-      continue;
-    }
     if (!rule.enabled) continue;
     if (!LogicEventAllowed(actor.kind, rule.event.type)) error(label + ": its event is not one for this kind of actor, it never runs.");
     else if (rule.event.type == LogicEventType::ActionPressed) {
@@ -1145,9 +1180,7 @@ void PlayerEditor::Compile(App& app)
       warn(label + ": its timer has no time.");
     }
     if (rule.actions.empty()) warn(label + " has no actions.");
-    if (rule.actions.size() > LogicBoard::kMaxActions)
-      warn(label + ": only the first " + std::to_string(LogicBoard::kMaxActions) + " actions run.");
-    for (size_t a = 0; a < rule.actions.size() && a < LogicBoard::kMaxActions; ++a) {
+    for (size_t a = 0; a < rule.actions.size(); ++a) {
       const LogicActionNode& node = rule.actions[a];
       if (!LogicActionAllowed(actor.kind, node.type)) {
         error(label + ": action " + std::to_string(a + 1) + " is not one for this kind of actor, it does nothing.");

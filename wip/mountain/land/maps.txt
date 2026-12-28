@@ -1,0 +1,4 @@
+  // 3. Maps from the finished surface
+  Grid hand=Make(n,size),flow=Make(n,size),wear=Make(n,size); { for (size_t i=0;i<N;++i) kind[i]=(i%n==0||i%n==size_t(n-1)||i<size_t(n)||i>=N-n)?1:0; w=Flood(h,kind,.0001f); Gather(h,kind,w,area,share); Clock c{"maps"};
+    for (size_t o=0;o<N;++o) { const int i=w.order[o]; flow.h[i]=area[i]; if (kind[i]==1 || area[i]>1200) { hand.h[i]=0; continue; } float z=0; const int x=i%n,y=i/n; for (int k=0;k<8;++k) if (const float q=share[size_t(i)*8+k];q>0) { const size_t j=size_t(y+DY[k])*n+x+DX[k]; z+=q*(hand.h[j]+max(0.f,h.h[i]-h.h[j])); } hand.h[i]=z; }
+    Grid env=h; Blur(env,14); for (size_t i=0;i<N;++i) wear.h[i]=max(0.f,env.h[i]-h.h[i]); }

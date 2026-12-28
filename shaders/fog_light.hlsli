@@ -22,8 +22,8 @@ struct Zone {
   float4 enclosure; // x: eye inside sealed Carver air, y: device step ceiling
   float4 region; // half-open froxel bounds
 };
-[[vk::combinedImageSampler]][[vk::binding(0,0)]] Texture2D<float> shadowMap : register(t0,space0);
-[[vk::combinedImageSampler]][[vk::binding(0,0)]] SamplerState shadowSampler : register(s0,space0);
+[[vk::combinedImageSampler]][[vk::binding(0,0)]] Texture2DArray<float> sunMap : register(t0,space0);
+[[vk::combinedImageSampler]][[vk::binding(0,0)]] SamplerState sunSampler : register(s0,space0);
 [[vk::combinedImageSampler]][[vk::binding(1,0)]] Texture2D<float> atlas : register(t1,space0);
 [[vk::combinedImageSampler]][[vk::binding(1,0)]] SamplerState atlasSampler : register(s1,space0);
 [[vk::combinedImageSampler]][[vk::binding(3,0)]] Texture3D<float4> skyGrid : register(t3,space0);
@@ -31,9 +31,9 @@ struct Zone {
 [[vk::image_format("rgba16f")]][[vk::binding(0,1)]] RWTexture3D<float4> lighting : register(u0,space1);
 
 // The first 1024 words are 256 lights. The remaining words are cell lists.
-[[vk::combinedImageSampler]][[vk::binding(5,0)]] Texture2D<float4> transmission : register(t5,space0);
-[[vk::combinedImageSampler]][[vk::binding(5,0)]] SamplerState transmitSampler : register(s5,space0);
-[[vk::binding(6,0)]] StructuredBuffer<uint4> gridData : register(t6,space0);
+[[vk::combinedImageSampler]][[vk::binding(4,0)]] Texture2D<float4> transmission : register(t4,space0);
+[[vk::combinedImageSampler]][[vk::binding(4,0)]] SamplerState transmitSampler : register(s4,space0);
+[[vk::binding(5,0)]] StructuredBuffer<uint4> gridData : register(t5,space0);
 uint4 FogCell(float3 p)
 {
   int3 c=int3(floor((p-frame.fogGrid.xyz)*frame.fogGrid.w));
@@ -171,13 +171,11 @@ float4 SegmentMedium(float3 start,float3 ray,float hazeFraction,uint zoneMask,
   anchor=saturate(moment*norm);
   return medium;
 }
-[[vk::combinedImageSampler]][[vk::binding(4,0)]] Texture2D<float> nearSun : register(t4,space0);
-[[vk::combinedImageSampler]][[vk::binding(4,0)]] SamplerState nearSampler : register(s4,space0);
 #include "sun_depth.hlsli"
-float SunVis(float3 p,float2 size)
+float SunVis(float3 p)
 {
   if (Contained(p,frame.sunDir.xyz,frame.sunFilter.w)) return 0;
-  return AirShadow(p,size).z;
+  return AirShadow(p).z;
 }
 // Optical fraction along a single slice. The column is flat in clear
 // air, even when a step begins before the authored fog start or crosses
@@ -219,6 +217,7 @@ bool ClipLamp(float4 sphere,float4 direction,float3 ray,float2 bounds,out Beam b
 float LampVisibility(Lamp light,float3 delta)
 {
   if(light.extra.y<0) return 1;
+  if(light.extra.y<1) return 0; // No atlas face for this shadow caster.
   uint index=uint(light.extra.y)-1;
   if(light.direction.w<-1) {
     float3 a=abs(delta);
@@ -231,8 +230,8 @@ float LampVisibility(Lamp light,float3 delta)
   if(clip.w<=0 || any(abs(clip.xy)>clip.w) || clip.z<0 || clip.z>clip.w) return 0;
   float4 tile=frame.localTiles[index];
   float2 uv=clip.xy/clip.w*float2(.5,-.5)+.5;
-  float2 pixel=tile.xy+clamp(floor(uv*tile.z),0,tile.z-1)+.5;
-  return FogVisibility(clip.z/clip.w,atlas.SampleLevel(atlasSampler,pixel/2048.,0),light.extra.z);
+  float2 pixel=tile.xy+clamp(floor(uv*tile.z),0,tile.z-1);
+  return FogVisibility(clip.z/clip.w,atlas.Load(int3(pixel,0)),light.extra.z);
 }
 
 // Importance sample the engine's 1/(1+d^2) law. In angle coordinates
@@ -285,7 +284,7 @@ float4 IntegrateLamp(Lamp light,Beam beam,float3 ray,float begin,float dt,
                       (ends.y-ends.x)*invScale/max(1e-8,interval.y-interval.x);
     // Stratify shadow visibility independently of the smooth kernel.
     float shadowX=lerp(interval.x,interval.y,jitter);
-    float vis=LampVisibility(light,beam.radial+ray*shadowX);
+    float vis=lerp(1.,LampVisibility(light,beam.radial+ray*shadowX),LocalShadowStrength(light.extra.y));
     float mass=vis*weight*cone*falloff*falloff*min(1,attenuation)*FogPhase(dot(ray,-unit),temporal.w);
     sum+=mass;
     moment+=mass*(beam.centre+x);

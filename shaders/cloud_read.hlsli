@@ -11,10 +11,8 @@ float3 ThroughClouds(float3 color,float3 dir,float metres,float2 pixel)
   float slice=CloudIndex(span.x,span.y,end);
   float2 uv=(pixel-frame.fogViewport.xy)*frame.fogViewport.zw;
   float2 xy=clamp(uv*cloudGrid.xy,.5,cloudGrid.xy-.5)*cloudGrid.zw;
-  uint w,h,d;
-  cloudField.GetDimensions(w,h,d);
-  float4 value=cloudField.SampleLevel(cloudSampler,float3(xy,(slice*(d-1)+.5)/d),0);
-  if(frame.fogVolume.x>0. && value.a<.9999) {
+  float4 value=cloudField.SampleLevel(cloudSampler,float3(xy,(slice*(CloudSlices-1)+.5)/AirLayers),0);
+  if((frame.fogVolume.x>0. || frame.ground.w>0.) && value.a<.9999) {
     // Approximate the visible mean depth from three intervals, using
     // each drop in transmission as its weight. A mountain inside the
     // layer clips all three intervals, including the one nearest the eye.
@@ -24,7 +22,7 @@ float3 ThroughClouds(float3 color,float3 dir,float metres,float2 pixel)
     [unroll] for(int j=1;j<=3;++j) {
       float u=float(j)/3.;
       float k=CloudIndex(span.x,span.y,lerp(span.x,end,u));
-      float T=j==3 ? value.a : cloudField.SampleLevel(cloudSampler,float3(xy,(k*(d-1)+.5)/d),0).a;
+      float T=j==3 ? value.a : cloudField.SampleLevel(cloudSampler,float3(xy,(k*(CloudSlices-1)+.5)/AirLayers),0).a;
       depth+=(previous-T)*(u-1./6.);
       previous=T;
     }

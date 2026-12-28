@@ -1,0 +1,10 @@
+f_300 exit 0
+C:/carver-scratch/wt/work/mountain/land/out/f_300.png
+Carver build: 1331.4 ms (sdf 16800.3, extract 6567.2, simplify 10615.8 ms CPU), upload 135.8 ms, 928/823 chunks, 1724112 -> 1051086 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.59 ms over 30 frames (no vsync); last frame: 542 draws, 1051098 triangles, 28 culled
+Draws 542, triangles 1051098, clusters 4096, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 488 sent, 466 in view, 218 drawn. Clusters 4039, 3850, 1057. Triangles 1051098, 1030013, 432559
+Process memory 724 MiB, peak 729 MiB, streamed textures 6 at 2048 px, 1 MiB
+Plants: 0 drawn of 0 asked about in view, 0 planned, 0 triangles. On
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

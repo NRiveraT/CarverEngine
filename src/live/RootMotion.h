@@ -9,17 +9,17 @@ inline void BoardPicker(const ModelAsset& model,JointPose& pose)
   const auto& entries=Boards().entries;
   auto it=entries.find(pose.board);
   const char* label=pose.board.empty()?"Use clip":it==entries.end()?"Missing board":it->second.name.c_str();
-  if (ImGui::BeginCombo("Anim Board",label)) {
+  if (ImGui::BeginCombo("States",label)) {
     if (ImGui::Selectable("Use clip",pose.board.empty())) pose.board.clear();
-    for (auto& [id,b]:entries) if (b.Matches(model)) {
+    for (auto& [id,b]:entries) if (Fits(b,model)) {
       ImGui::PushID(id.c_str());
       if (ImGui::Selectable(b.name.c_str(),id==pose.board)) pose.board=id;
       ImGui::PopID();
     }
     ImGui::EndCombo();
   }
-  if (!pose.board.empty() && &ResolveBoard(model,pose)==&pose)
-    ImGui::TextWrapped("Board or clips missing. Using fallback clip.");
+  if (!pose.board.empty() && !BoardFor(model,pose))
+    ImGui::TextWrapped("These states are missing, so the clip plays.");
 }
 inline void RootMotionPicker(const Skeleton& rig,JointPose& pose)
 {

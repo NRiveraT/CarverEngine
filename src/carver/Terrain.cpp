@@ -1,10 +1,13 @@
 #include "Terrain.h"
 
+#include <array>
 #include <carver/Sdf.h>
 #include <engine/scene/BevelProfile.h>
 #include <carver/Spline.h>
+#include <land/LandMath.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace cave::carver {
@@ -180,6 +183,22 @@ void BuildSpans(TerrainField::Form& f, bool closed)
 }
 } // namespace
 
+json TerrainSource(const Shape& shape,uint64_t land)
+{
+  auto base=shape;
+  base.sculpt={};
+  auto& relief=base.terrain.relief;
+  // A new plan changes nothing until its heights are there. Then the id of the land differs.
+  if (land) relief.plan=std::to_string(land);
+  auto source=json(base);
+  // The fold asks for the order and for what cuts what. The land itself does not change with them.
+  for (const char* other : {"order","cut","sculpt","name"}) source.erase(other);
+  source["layer"].erase("visible");
+  source["layer"].erase("locked");
+  source["terrain"].erase("plants");
+  return source;
+}
+
 TerrainField::TerrainField(const Layout& layout)
 {
   size_t total = 0, reliefSamples = 0;
@@ -199,6 +218,8 @@ TerrainField::TerrainField(const Layout& layout)
       Require(shape.attach.kind == AttachKind::None && ShapeFrameOf(layout, shape, f.frame), "Terrain must be a free shape.");
       f.strength = shape.LayerStrength();
       f.settings = shape.terrain;
+      const bool broken = land && shape.terrain.set.On();
+      if (shape.exact || broken || layout.params.mesher == MesherKind::DualContouring) f.edge = shape.blend;
       if (!land && f.settings.relative && shape.layer.support) {
         const Form* target = Find(shape.layer.support);
         // Muting or removing the named support suspends its dependents.
@@ -206,41 +227,39 @@ TerrainField::TerrainField(const Layout& layout)
         if (!target || target->settings.kind != TerrainKind::Landmass) continue;
       }
       const auto& cfg = f.settings;
-      Require(cfg.depth >= .25f && cfg.depth <= 256 && std::abs(cfg.skirt) <= 64 && cfg.noise >= 0 && cfg.noise <= 16 &&
+      Require(cfg.depth >= minDepth && cfg.depth <= maxDepth && std::abs(cfg.skirt) <= 64 && cfg.noise >= 0 && cfg.noise <= 16 &&
                   cfg.frequency >= .001f && cfg.frequency <= 4 && cfg.reach >= .1f && cfg.reach <= 64 && shape.blend >= 0 &&
                   shape.blend <= 16,
               "Terrain depth, taper, noise, rounding or path reach is outside limits.");
       Validate(cfg.profile);
       for (const auto& o : cfg.overrides) {
         Validate(o.profile);
-        if (o.bezier) Require(glm::all(glm::lessThanEqual(glm::abs(o.incoming),glm::vec3(512.f))) &&
-                              glm::all(glm::lessThanEqual(glm::abs(o.outgoing),glm::vec3(512.f))),
-                              "Invalid path tangent.");
+        if (o.bezier) Require(ValidTangent(o.incoming) && ValidTangent(o.outgoing), "Invalid path tangent.");
       }
-      materials_ |= !cfg.material.empty();
+      materials_ |= !cfg.material.empty() || (cfg.relief.enabled && !cfg.relief.land.empty());
       f.noise.SetSeed(layout.params.seed);
       f.noise.SetFrequency(cfg.frequency);
       for (auto v : shape.pathPoints) {
         auto p = f.frame.ToWorld(v);
-        Require(glm::all(glm::lessThan(glm::abs(p), glm::vec3(100000.f))), "Non-finite or out-of-world terrain point.");
+        Require(glm::all(glm::lessThan(glm::abs(p), glm::vec3(worldLimit))), "Non-finite or out-of-world terrain point.");
         if (!land && cfg.relative) p.y += ReferenceHeight({p.x, 0, p.z}, shape.layer.support);
         if (!f.points.empty()) {
-          Require(glm::distance(XZ(p), XZ(f.points.back())) > .01f, "Adjacent terrain points must be distinct in plan.");
+          Require(glm::distance(XZ(p), XZ(f.points.back())) > minGap, "Adjacent terrain points must be distinct in plan.");
           if (p.y != f.points.front().y) f.flat = false;
         }
         f.points.push_back(p);
         f.bounds.Expand(p);
       }
       if (land || shape.closedPath)
-        Require(glm::distance(XZ(f.points.front()), XZ(f.points.back())) > .01f, "Duplicate closing point.");
+        Require(glm::distance(XZ(f.points.front()), XZ(f.points.back())) > minGap, "Duplicate closing point.");
       if (land) {
         f.rim = shape.blend;
+        f.join=cfg.join; joins_|=f.join>0;
         const float base = f.frame.origin.y - cfg.depth;
-        Require(f.bounds.min.y - cfg.noise*cfg.domainScale.y > base + .01f, "Increase landmass depth below the lowest edge.");
+        Require(f.bounds.min.y - cfg.noise*cfg.domainScale.y > base + minGap, "Increase landmass depth below the lowest edge.");
         f.bounds.min.y = base;
         const auto scale=cfg.domainScale;
-        Require(glm::all(glm::greaterThanEqual(scale,glm::vec3(.00001f))) &&
-                glm::all(glm::lessThanEqual(scale,glm::vec3(1.e5f))),"Invalid terrain scale.");
+        Require(ValidScale(scale),"Invalid terrain scale.");
         auto lo=XZ(f.bounds.min),hi=XZ(f.bounds.max);
         if (cfg.domainLocked) {
           Require(glm::all(glm::lessThanEqual(glm::abs(cfg.domainOrigin),glm::vec2(1.e5f))) &&
@@ -249,12 +268,12 @@ TerrainField::TerrainField(const Layout& layout)
           const auto source=RotationFromEulerDeg(cfg.domainRotation);
           const auto rot=f.frame.rot;
           const glm::mat2 fromPlan(XZ(rot[0]),XZ(rot[2]));
-          Require(std::abs(glm::determinant(fromPlan))>.0001f,"A scaled landmass needs an upright footprint.");
+          Require(std::abs(glm::determinant(fromPlan))>minPlanDeterminant,"A scaled landmass needs an upright footprint.");
           f.toDomain=glm::mat2(XZ(source[0])/scale.x,XZ(source[2])/scale.z)*glm::inverse(fromPlan);
           f.planOrigin=XZ(f.frame.origin);
           f.sourceOrigin=cfg.domainOrigin;
           lo=hi=f.Domain(XZ(f.points.front()));
-          Require(std::abs(glm::determinant(glm::mat2(XZ(source[0]),XZ(source[2]))))>.0001f,
+          Require(std::abs(glm::determinant(glm::mat2(XZ(source[0]),XZ(source[2]))))>minPlanDeterminant,
                   "Invalid source footprint.");
           // The cap, edge bevels, skirt and relief all live in the same
           // plan coordinates. Keep Y and the public bounds in world metres.
@@ -275,10 +294,23 @@ TerrainField::TerrainField(const Layout& layout)
         Require(glm::all(glm::lessThanEqual(glm::max(glm::abs(lo),glm::abs(hi)),glm::vec2(2.e5f))),
                 "Terrain source footprint outside limits.");
         ApplyTerrainBevels(f,true,true);
+        if (f.edge>=0) f.Nest();
+        if (broken) {
+          const auto axes=cfg.domainLocked ? RotationFromEulerDeg(cfg.domainRotation) : f.frame.rot;
+          f.fromBlocks=glm::mat2(XZ(axes[0]),XZ(axes[2]));
+          f.toBlocks=glm::inverse(f.fromBlocks);
+          f.blocksAt=cfg.domainLocked ? f.sourceOrigin : XZ(f.frame.origin);
+          f.blocks=RockBlocks(cfg.set,land::Hash(int(shape.id),layout.params.seed,0x51u),.5f*f.most);
+        }
         f.mountain.Build(cfg.relief,lo,hi,reliefSamples);
-        f.bounds.max.y += cfg.ReliefHeight();
+        if (f.mountain.land) { // the stored heights know their own top and bottom
+          f.bounds.max.y += cfg.domainScale.y*(cfg.noise+std::max(f.mountain.land->highest,0.f));
+          f.bounds.min.y += cfg.domainScale.y*std::min(f.mountain.land->lowest,0.f);
+        } else f.bounds.max.y += cfg.ReliefHeight();
         const auto rows=glm::transpose(glm::inverse(f.toDomain));
-        const auto pad=std::max(0.f,cfg.skirt)*glm::vec3(glm::length(rows[0]),0,glm::length(rows[1]));
+        // Walls that lean out meet farther away than each of them alone.
+        for (const auto& t:f.turns) if (t.sign>0) f.mitre=std::max(f.mitre,1/std::sqrt(std::max(1-.5f*std::max(t.soft,t.soft2),.0025f)));
+        const auto pad=f.mitre*std::max(0.f,cfg.skirt)*glm::vec3(glm::length(rows[0]),0,glm::length(rows[1]));
         f.bounds.min -= pad;
         f.bounds.max += pad;
         ++lands_;
@@ -290,13 +322,7 @@ TerrainField::TerrainField(const Layout& layout)
       Require(glm::all(glm::lessThanEqual(f.bounds.max - f.bounds.min, glm::vec3(1024))), "Terrain footprint too large.");
       // Track relative order locally. Inserting a layer before a distant
       // valley must not change that valley's geometry key.
-      auto baseShape=shape;
-      baseShape.sculpt={};
-      auto source = json(baseShape);
-      source.erase("sculpt");
-      source.erase("name");
-      source["layer"].erase("visible");
-      source["layer"].erase("locked");
+      const auto source=TerrainSource(shape,f.mountain.land?f.mountain.land->id:0);
       f.key = std::hash<std::string>{}(source.dump() + json(f.points).dump()) | 1ull;
       for (const auto& earlier : forms_)
         if (earlier.settings.kind == kind && f.bounds.Inflated(2.f).Overlaps(earlier.bounds))
@@ -334,21 +360,121 @@ float TerrainField::Form::Top(glm::vec2 q) const
     h = sum / weight;
   }
   if (settings.noise > 0) h += settings.domainScale.y * settings.noise * noise.GetNoise(source.x,source.y);
-  if (!mountain.heights.empty()) h+=settings.domainScale.y*mountain.Sample(source);
+  if (!mountain.Empty()) h+=settings.domainScale.y*mountain.Sample(source);
   return strength == 1.f ? h : glm::mix(bounds.min.y, h, strength);
 }
 
-float TerrainField::Form::Rock(glm::vec3 p) const
+void TerrainField::Form::Nest()
+{
+  const int n=int(outline.size());
+  const auto at=[&](int i) { return outline[(i%n+n)%n]; };
+  float area=0;
+  for (int i=0;i<n;++i) area+=at(i).x*at(i+1).y-at(i).y*at(i+1).x;
+  side=area>0 ? 1.f : -1.f;
+  walls.clear(); turns.clear(); nest.clear();
+  for (int i=0;i<n;++i) {
+    const auto t=glm::normalize(at(i+1)-at(i));
+    const auto out=side*glm::vec2(t.y,-t.x);
+    walls.push_back({out,glm::dot(out,at(i))});
+  }
+  const auto corner=[&](int k) {
+    const auto &b=walls[((k-1)%n+n)%n].out, &a=walls[(k%n+n)%n].out;
+    const float turn=b.x*a.y-b.y*a.x; // the same sign as the way round at an outer corner
+    const float soft=1-glm::dot(a,b);
+    return Turn{soft,side*turn>=0 ? 1.f : -1.f,{},0,soft};
+  };
+  const auto build=[&](auto&& self, int i, int count) -> void {
+    if (count==1) { nest.push_back(i%n); return; }
+    const auto a=at(i), e=at(i+count)-a;
+    float most=-1;
+    int k=i+count/2;
+    for (int j=i+1;j<i+count;++j) {
+      const auto w=at(j)-a;
+      const float d=std::abs(e.x*w.y-e.y*w.x);
+      if (d>most*1.0001f) { most=d; k=j; }
+    }
+    self(self,i,k-i);
+    self(self,k,i+count-k);
+    turns.push_back(corner(k));
+    nest.push_back(-int(turns.size()));
+  };
+  // Two corners of the hull split the closed outline.
+  int s=0;
+  for (int i=1;i<n;++i) if (at(i).x<at(s).x || (at(i).x==at(s).x && at(i).y<at(s).y)) s=i;
+  int f=s;
+  for (int i=0;i<n;++i) if (glm::distance(at(i),at(s))>glm::distance(at(f),at(s))) f=i;
+  build(build,s,((f-s)%n+n)%n);
+  build(build,f,((s-f)%n+n)%n);
+  auto root=corner(f);
+  const auto e=at(s)-at(f);
+  root.axis=e/glm::dot(e,e);
+  root.from=glm::dot(root.axis,at(f));
+  root.soft2=corner(s).soft;
+  turns.push_back(root);
+  nest.push_back(-int(turns.size()));
+  // The deepest point decides how large a radius fits: there the top must still reach its height.
+  bend=0;
+  glm::vec2 lo=at(0), hi=at(0), deep=at(0);
+  for (const auto& p:outline) { lo=glm::min(lo,p); hi=glm::max(hi,p); }
+  float best=-1e9f;
+  for (glm::vec2 step=(hi-lo)/24.f; glm::length(step)>1e-3f*glm::length(hi-lo); step*=.25f) {
+    const auto middle=best>-1e8f ? deep : .5f*(lo+hi);
+    for (int y=-12;y<=12;++y) for (int x=-12;x<=12;++x) {
+      const auto p=middle+step*glm::vec2(x,y);
+      if (const float d=-Walls(p); d>best) { best=d; deep=p; }
+    }
+  }
+  float large=glm::length(hi-lo);
+  most=0;
+  for (int i=0;i<24;++i) { bend=.5f*(most+large); (-Walls(deep)>=bend ? most : large)=bend; }
+  bend=std::min(std::max(edge,0.f),most);
+}
+
+float TerrainField::Form::Walls(glm::vec2 p) const
+{
+  std::array<float,256> stack;
+  int n=0;
+  for (const int k:nest) {
+    if (k>=0) { stack[n++]=walls[k].at-glm::dot(walls[k].out,p); continue; }
+    const auto& t=turns[-1-k];
+    const float b=stack[--n], a=stack[n-1];
+    float soft=t.soft;
+    if (t.soft2!=soft) soft=glm::mix(soft,t.soft2,glm::smoothstep(.3f,.7f,glm::dot(t.axis,p)-t.from));
+    stack[n-1]=t.sign*Rounded(t.sign*a,t.sign*b,bend,soft);
+  }
+  return -stack[0];
+}
+
+float TerrainField::Form::Outside(glm::vec2 p) const { return edge>=0 ? Walls(p) : SdPolygon(outline,p); }
+
+float TerrainField::Form::Rock(glm::vec3 p, float* height) const
 {
   const float top = Top(XZ(p)), bottom = bounds.min.y;
+  if (height) *height=top;
   const float skirt = settings.skirt * glm::clamp((top - p.y) / std::max(top - bottom, .00001f), 0.f, 1.f);
   // Evaluate in source metres. Returning vertical metres keeps the field
   // compatible with path grading and makes side edits scale with the wall.
   const auto source=Domain(XZ(p));
   const float sy=settings.domainScale.y;
-  const float cap = (top - p.y)/sy, wall = skirt - SdPolygon(outline,source);
-  const float blend = rim > 0 ? std::max(rim - std::abs(cap - wall), 0.f) / rim : 0;
-  float rock = std::min((p.y - bottom)/sy, std::min(cap, wall) - .25f * rim * blend * blend);
+  const float cap = (top - p.y)/sy, base = (p.y - bottom)/sy;
+  float rock, foot=0, round=0;
+  if (edge>=0) {
+    // The wall is measured straight away from its surface, however far it leans.
+    const float lean=settings.skirt*sy/std::max(top-bottom,.00001f), slope=1/std::sqrt(1+lean*lean), sine=lean*slope;
+    round=std::min(bend,.45f*(top-bottom)/sy);
+    foot=1+sine;
+    float side=(skirt-Outside(source))*slope;
+    if (blocks.Depth()>0) {
+      const auto q=toBlocks*(source-blocksAt);
+      // Elsewhere the wall is that of a flat top. It only has to tell which blocks are there.
+      side=blocks.Break(side,{q.x,(p.y-frame.origin.y)/sy,q.y},bend,[&](const glm::vec3& at) {
+        const float deep=std::max(frame.origin.y-bottom,.00001f), leans=settings.skirt*sy/deep;
+        const float out=Outside(fromBlocks*glm::vec2(at.x,at.z)+blocksAt)-settings.skirt*glm::clamp(-at.y*sy/deep,0.f,1.f);
+        return -out/std::sqrt(1+leans*leans);
+      });
+    }
+    rock=Rounded(cap,side,round,1-sine);
+  } else rock=std::min(base,Rounded(cap,skirt-Outside(source),rim));
   // Distance to the finite edge rather than the nearest polygon index.
   // Taper at either end so adjacent unselected sides keep their profile.
   for (const auto& edge : rimCuts) {
@@ -365,6 +491,7 @@ float TerrainField::Form::Rock(glm::vec3 p) const
     }
     rock = std::min(rock, std::max(cut, rock - w));
   }
+  if (edge>=0) rock=Rounded(rock,base,round,foot);
   return rock*sy;
 }
 
@@ -380,20 +507,59 @@ float TerrainField::ReferenceHeight(glm::vec3 p, uint32_t support) const
   return h == -1e9f ? p.y : h;
 }
 
-float TerrainField::Land(glm::vec3 p, uint32_t* owner, SculptRead edits) const
+thread_local const Near* Near::current = nullptr;
+thread_local bool Near::whole = false, Near::doubt = false;
+thread_local uint64_t Near::outside = 0;
+
+void TerrainField::Pick(Near& near, float reach, const Near* within, const SculptStack& edits) const
 {
-  float rock = -1e9f;
-  for (size_t i = 0; i < lands_; ++i) {
-    const auto& form = forms_[i];
+  const size_t count = within ? within->lands.size() : lands_;
+  for (size_t n = 0; n < count; ++n) {
+    const uint32_t i = within ? within->lands[n] : uint32_t(n);
+    const float away = near.box.Distance(forms_[i].bounds);
+    if (away <= std::max(reach, forms_[i].join) || edits.Has(forms_[i].id)) near.lands.push_back(i);
+    else near.land = std::min(near.land, away);
+  }
+}
+
+float TerrainField::Land(glm::vec3 p, uint32_t* owner, SculptRead edits, std::vector<Share>* shares) const
+{
+  const Near* near = Near::At(p);
+  const size_t count = near ? near->lands.size() : lands_;
+  float rock = -1e9f, height = -1e9f;             // the land so far, and its top
+  float bound = near ? -near->land : -1e9f;       // no land can be nearer than this
+  for (size_t i = 0; i < count; ++i) {
+    const size_t index = near ? near->lands[i] : i;
+    if (edits.Late(index)) continue;
+    const auto& form = forms_[index];
     const float dist = form.bounds.Distance(p);
     const float delta = edits(form.id,p);
-    const float value = dist > 2.f && delta==0 ? -dist : form.Rock(p)+delta;
+    if (dist > std::max(2.f,form.join) && delta==0) { bound = std::max(bound,-dist); continue; }
+    float top=-1e9f;
+    uint32_t id = form.id;
+    const float value = edits.Trim(id,form.Rock(p,&top)+delta,p);
+    float soft=0, mix=0;
+    if (form.join>0 && top>-1e8f && height>-1e8f) {
+      // A fillet is never larger than the step it fills, so level tops stay level.
+      const float k=std::min(Rounding::Of(form.join),std::max(std::abs(top-height),std::min(top,height)-p.y));
+      const float h=k>0 ? std::max(k-std::abs(value-rock),0.f)/k : 0.f;
+      soft=.25f*k*h*h;
+      mix=.5f*h*h;
+    }
+    if (shares) {
+      const float mine=value>rock ? 1-mix : mix;
+      for (auto& s : *shares) s.weight*=1-mine;
+      shares->push_back({&form,mine});
+    }
     if (value > rock) {
       rock = value;
-      if (owner) *owner = form.id;
+      height = top;
+      if (owner) *owner = id;
     }
+    rock+=soft;
   }
-  return rock;
+  if (near) near->Check(std::max(rock,bound) <= -near->land, &Near::land);
+  return std::max(rock,bound);
 }
 
 bool CanAddTerrainPoint(const Layout& layout, const Shape& path)
@@ -489,7 +655,7 @@ float TerrainField::Form::Tread(glm::vec3 p) const
   const float far = bounds.Distance(p);
   if (far > 1.f) return -far;
   float closest = 1e9f, verticalGap = 1.f, rock = -1.f;
-  const float depth = settings.depth * strength;
+  const float depth = settings.depth * strength, round = std::min(std::max(edge, 0.f), .45f * depth);
   const bool loop = glm::distance(spans.front().a, spans.back().b) < .001f;
   for (size_t g = 0; g < groups.size(); ++g) {
     if (groups[g].Distance(p) > 1.f) continue;
@@ -523,7 +689,7 @@ float TerrainField::Form::Tread(glm::vec3 p) const
       const float shoulder = side < 0 ? profile.left : profile.right;
       const float radius = half + shoulder * glm::clamp(below / depth, 0.f, 1.f);
       if (distance > radius + 1.f) continue;
-      rock = std::min({below, depth - below, radius - distance});
+      rock = Rounded(Rounded(below, radius - distance, round), depth - below, round);
       verticalGap = gap;
       closest = distance;
     }
@@ -536,11 +702,12 @@ float TerrainField::SolidPaths(glm::vec3 p, uint32_t* owner, SculptRead edits) c
   float rock = -1e9f;
   for (size_t i = lands_; i < forms_.size(); ++i) {
     const auto& path = forms_[i];
-    if (!path.settings.solidPath) continue;
-    const float value = path.Tread(p)+edits(path.id,p);
+    if (!path.settings.solidPath || edits.Late(i)) continue;
+    uint32_t id = path.id;
+    const float value = edits.Trim(id,path.Tread(p)+edits(path.id,p),p);
     if (value > rock) {
       rock = value;
-      if (owner) *owner = path.id;
+      if (owner) *owner = id;
     }
   }
   return rock;
@@ -586,7 +753,13 @@ float TerrainField::Grade(glm::vec3 p, float rock, uint32_t* owner, SculptRead e
     // the ground must not create a suspended ribbon or a buried air pocket.
     const float elevation = p.y + target;
     const glm::vec3 high(p.x, elevation + cfg.reach, p.z);
-    if (Land(high,nullptr,edits) > 0) continue;
+    const auto buried = [&] {
+      const Near::Elsewhere above; // edits there: the key of the path and the sculpt boxes in CaveMesher::Prepare
+      auto all = edits;
+      all.uncut = true; // every land carries the road, whatever its place in the order is
+      return Land(high,nullptr,all) > 0;
+    };
+    if (buried()) continue;
     float support = 0;
     for (size_t j = 0; j < lands_; ++j) {
       const auto& f = forms_[j];

@@ -1,0 +1,16 @@
+# small mountain, 160 m, closer to today's levels
+size 160
+points 512
+seed 5
+edge 6
+crest 30 66 14  48 60 25  70 58 41  92 62 33  112 58 37  130 66 18
+crest 70 58 41  66 78 24  72 98 9
+crest 112 58 37  116 80 20  112 96 8
+crest 70 58 41  76 38 22  72 26 9
+river 156 116 0.6  128 112 1.5  92 116 2.6  50 114 4
+flat 92 122 3 5
+patchy 1.8
+water .6
+bands .7
+bandheight 5
+dip .35

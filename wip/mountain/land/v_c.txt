@@ -1,0 +1,28 @@
+# canyon with table mountains: a high plain, a river cut deep into it, hard and soft layers
+size 512
+points 1024
+seed 33
+edge 44
+plateau 92
+bands 1.5
+bandheight 17
+dip .03
+water .35
+lift 9
+scree .8
+settle .6
+patchy .6
+river 500 300 2  440 282 4  392 322 6  330 338 8  282 292 10  232 252 12  176 270 14  120 236 17  60 252 20
+river 392 322 6  404 380 14  372 430 26  384 480 44
+river 282 292 10  300 226 18  274 170 30  292 110 46  276 60 64
+river 176 270 14  160 330 24  182 390 40  164 440 58
+river 440 282 4  452 220 12  430 160 26  446 96 46
+river 120 236 17  112 170 30  134 110 48  118 60 66
+hillslope 60
+uplift 24
+
+lift 30
+water .6
+settle .3
+hillslope 200
+wild .5

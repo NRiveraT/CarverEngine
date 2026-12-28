@@ -1,0 +1,518 @@
+{
+  "version": 1,
+  "name": "Checkpoint",
+  "kind": "Object",
+  "category": "Game",
+  "tags": [
+    "Checkpoint"
+  ],
+  "input": {
+    "bindings": []
+  },
+  "components": [
+    {
+      "type": "MeshPart",
+      "componentId": 351001001,
+      "name": "Foot",
+      "shape": "Cylinder",
+      "offset": [
+        1.8,
+        0.09,
+        -1.7
+      ],
+      "scale": [
+        1.1,
+        0.18,
+        1.1
+      ],
+      "albedo": {
+        "rgb": [
+          0.36,
+          0.34,
+          0.31
+        ]
+      },
+      "mobility": "Movable",
+      "collisionBox": true,
+      "roundCollision": true
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001002,
+      "name": "Ring",
+      "shape": "Cylinder",
+      "offset": [
+        1.8,
+        0.19,
+        -1.7
+      ],
+      "scale": [
+        0.8,
+        0.03,
+        0.8
+      ],
+      "albedo": {
+        "rgb": [
+          0.05,
+          0.62,
+          0.66
+        ]
+      },
+      "mobility": "Movable",
+      "glow": {
+        "rgb": [
+          0.1,
+          0.9,
+          0.95
+        ]
+      },
+      "glowStrength": 0.15
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001003,
+      "name": "Pole",
+      "shape": "Cylinder",
+      "offset": [
+        1.8,
+        1.5,
+        -1.7
+      ],
+      "scale": [
+        0.075,
+        2.7,
+        0.075
+      ],
+      "albedo": {
+        "rgb": [
+          0.55,
+          0.53,
+          0.5
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.6
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001004,
+      "name": "Knob",
+      "shape": "Sphere",
+      "offset": [
+        1.8,
+        2.9,
+        -1.7
+      ],
+      "scale": [
+        0.17,
+        0.17,
+        0.17
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable",
+      "roughness": 0.4
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001005,
+      "name": "Banner",
+      "shape": "Box",
+      "offset": [
+        2.22,
+        0.85,
+        -1.7
+      ],
+      "scale": [
+        0.74,
+        0.62,
+        0.035
+      ],
+      "albedo": {
+        "rgb": [
+          0.05,
+          0.2,
+          0.22
+        ]
+      },
+      "mobility": "Movable",
+      "glow": {
+        "rgb": [
+          0.1,
+          0.9,
+          0.95
+        ]
+      },
+      "glowStrength": 0
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001006,
+      "name": "Stripe",
+      "shape": "Box",
+      "offset": [
+        2.22,
+        0.85,
+        -1.7
+      ],
+      "scale": [
+        0.75,
+        0.1,
+        0.045
+      ],
+      "albedo": {
+        "rgb": [
+          0.95,
+          0.62,
+          0.16
+        ]
+      },
+      "mobility": "Movable"
+    },
+    {
+      "type": "MeshPart",
+      "componentId": 351001007,
+      "name": "Area",
+      "shape": "Box",
+      "offset": [
+        0,
+        1.2,
+        -0.6
+      ],
+      "scale": [
+        5.4,
+        2.6,
+        3
+      ],
+      "albedo": {
+        "rgb": [
+          0.05,
+          0.62,
+          0.66
+        ]
+      },
+      "mobility": "Movable",
+      "visible": false,
+      "triggerBox": true
+    }
+  ],
+  "logic": {
+    "rules": [],
+    "variables": [],
+    "slots": [],
+    "behaviors": [
+      {
+        "name": "Reached",
+        "nodes": [
+          {
+            "op": "OverlapBegin",
+            "x": 20,
+            "y": 20,
+            "componentId": 351001007,
+            "target": "Area"
+          },
+          {
+            "op": "FilterActor",
+            "x": 270,
+            "y": 20,
+            "binding": "Player",
+            "target": "Player"
+          },
+          {
+            "op": "SetCheckpoint",
+            "x": 520,
+            "y": 20
+          },
+          {
+            "op": "Tween",
+            "x": 520,
+            "y": 201.50000000000003,
+            "value": 0.7,
+            "easing": 3
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 201.50000000000003,
+            "binding": "Lerp vector",
+            "first": {
+              "pose": {
+                "position": [
+                  2.22,
+                  0.85,
+                  -1.7
+                ]
+              }
+            },
+            "second": {
+              "pose": {
+                "position": [
+                  2.22,
+                  2.42,
+                  -1.7
+                ]
+              }
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 201.50000000000003,
+            "componentId": 351001005,
+            "target": "Banner",
+            "binding": "MeshPart.offset",
+            "type": "Vector"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 366.5,
+            "binding": "Lerp vector",
+            "first": {
+              "pose": {
+                "position": [
+                  2.22,
+                  0.85,
+                  -1.7
+                ]
+              }
+            },
+            "second": {
+              "pose": {
+                "position": [
+                  2.22,
+                  2.42,
+                  -1.7
+                ]
+              }
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 366.5,
+            "componentId": 351001006,
+            "target": "Stripe",
+            "binding": "MeshPart.offset",
+            "type": "Vector"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 531.5,
+            "binding": "Mix",
+            "first": {
+              "number": 0.0
+            },
+            "second": {
+              "number": 0.5
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 531.5,
+            "componentId": 351001005,
+            "target": "Banner",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 696.4999999999999,
+            "binding": "Mix",
+            "first": {
+              "number": 0.15
+            },
+            "second": {
+              "number": 1.6
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 696.4999999999999,
+            "componentId": 351001002,
+            "target": "Ring",
+            "binding": "MeshPart.glowStrength",
+            "type": "Number"
+          },
+          {
+            "op": "Function",
+            "x": 770,
+            "y": 861.4999999999999,
+            "binding": "Lerp vector",
+            "first": {
+              "pose": {
+                "position": [
+                  0.05,
+                  0.2,
+                  0.22
+                ]
+              }
+            },
+            "second": {
+              "pose": {
+                "position": [
+                  0.05,
+                  0.62,
+                  0.66
+                ]
+              }
+            }
+          },
+          {
+            "op": "WriteField",
+            "x": 1020,
+            "y": 861.4999999999999,
+            "componentId": 351001005,
+            "target": "Banner",
+            "binding": "MeshPart.albedo",
+            "type": "Vector"
+          }
+        ],
+        "wires": [
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 0,
+            "to": 1,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 2,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 1,
+            "to": 3,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 4,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 4,
+            "to": 5,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 5,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 6,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 6,
+            "to": 7,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 7,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 8,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 8,
+            "to": 9,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 9,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 10,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 10,
+            "to": 11,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 11,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 12,
+            "pin": 3,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 12,
+            "to": 13,
+            "pin": 0,
+            "signal": 0,
+            "fields": 511
+          },
+          {
+            "from": 3,
+            "to": 13,
+            "pin": 2,
+            "signal": 0,
+            "fields": 511
+          }
+        ]
+      }
+    ]
+  }
+}

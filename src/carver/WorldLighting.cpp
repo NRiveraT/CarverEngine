@@ -127,7 +127,8 @@ WorldLighting::WorldLighting(const Scene& scene,const ChunkMap& chunks,const std
   }
   // CSG vertices are already in world space. Cutters contribute only the
   // exposed cut faces returned by Manifold, never their original solids.
-  for (const auto& object : scene.objects) {
+  for (const auto* solid : geometry->Solids(scene.objects)) {
+    const auto& object = *solid;
     const Visibility visibility{object.affectsGI,object.visibleInReflectionProbes};
     if (!object.Baked() || (!visibility.gi && !visibility.reflections) || IsSkinned(scene,object.model)) continue;
     const bool standalone = object.brushType == BrushType::Standalone;

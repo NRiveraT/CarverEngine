@@ -6,26 +6,58 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
 #define STBI_NO_STDIO
-#define STBI_MAX_DIMENSIONS 2048
+#define STBI_MAX_DIMENSIONS 8192 // only the import takes pictures over 2048, to make them smaller
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../../third_party/stb/stb_image.h"
 
 namespace cave {
 namespace {
-#include "Geology.inl"
-std::string PageName(const std::string& path,bool color) {
-  return (color ? "s:" : "l:")+path;
+// Linear light of each sRGB byte, and back to the closest byte.
+struct SrgbTable {
+  float light[256],above[256];
+  uint8_t first[4096];
+  SrgbTable() {
+    auto decode=[](float v) {return v<=.04045f ? v/12.92f : std::pow((v+.055f)/1.055f,2.4f);};
+    for (int i=0;i<256;++i) {
+      light[i]=decode(i/255.f);
+      above[i]=i<255 ? decode((i+.5f)/255.f) : std::numeric_limits<float>::max();
+    }
+    for (int i=0,byte=0;i<4096;++i) {
+      while (above[byte]<=i/4096.f) ++byte;
+      first[i]=uint8_t(byte);
+    }
+  }
+  // Two bytes are at least 1/4096 of light apart, so one step is enough.
+  uint8_t Byte(float v) const {
+    const uint8_t byte=first[std::min(int(v*4096),4095)];
+    return uint8_t(byte+(v>=above[byte]));
+  }
+};
+const SrgbTable& Srgb() {
+  static const SrgbTable table;
+  return table;
 }
+#include "Geology.inl"
 // Imported paths are content-addressed. Author-edited maps always read
 // their source. Preview reads have a fixed byte count and no image decode.
 std::filesystem::path PreviewPath(const std::string& key) {
   if (!key.substr(2).starts_with("imported/") || key.size()>36 ||
       !(key.ends_with(".jpg") || key.ends_with(".png")) ||
       key.find_first_not_of("0123456789",11)!=key.size()-4) return {};
-  return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(key[0]=='s'?".color":".linear")+".v2.thumb");
+  return ProjectRoot()/"assets"/"mips"/(key.substr(11)+(IsColorPage(key)?".color.v3":".linear.v2")+".thumb");
+}
+// Baked lighting is signed with a hash of the linear bytes. sRGB bytes cannot give it back,
+// so a colour preview starts with it.
+size_t PreviewHead(const std::string& key) {return IsColorPage(key) ? sizeof(uint64_t) : 0;}
+std::vector<uint8_t> PreviewFile(const TexturePages& page) {
+  const auto* hash=reinterpret_cast<const uint8_t*>(page.hashes.data());
+  std::vector<uint8_t> file(hash,hash+PreviewHead(page.names[0]));
+  file.insert(file.end(),page.pixels.begin(),page.pixels.end());
+  return file;
 }
 bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages::side) {
   if (name.size()>2 && name.compare(2,16,"builtin/geology/")==0)
@@ -39,12 +71,14 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
     if (!preview.empty()) {
       std::ifstream input(preview,std::ios::binary|std::ios::ate);
       constexpr size_t stride=TexturePages::side*TexturePages::side*4;
-      if (input && input.tellg()==std::streamoff(stride)) {
+      const size_t head=PreviewHead(name);
+      if (input && input.tellg()==std::streamoff(head+stride)) {
         auto start=pages.pixels.size();
         pages.pixels.resize(start+stride);
-        if (input.seekg(0).read(reinterpret_cast<char*>(pages.pixels.data()+start),stride)) {
-          uint64_t hash=1469598103934665603ull;
-          for(size_t i=start;i<start+stride;i+=4)
+        uint64_t hash=1469598103934665603ull;
+        if (input.seekg(0).read(reinterpret_cast<char*>(&hash),head) &&
+            input.read(reinterpret_cast<char*>(pages.pixels.data()+start),stride)) {
+          for(size_t i=start;!head && i<start+stride;i+=4)
             for(int k=0;k<4;k++) hash=(hash^pages.pixels[i+k])*1099511628211ull;
           pages.names.push_back(name);
           pages.hashes.push_back(hash);
@@ -64,14 +98,21 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
   std::unique_ptr<stbi_uc,decltype(&stbi_image_free)> image(
     stbi_load_from_memory(bytes.data(),int(bytes.size()),&w,&h,&c,4),stbi_image_free);
   if (!image) return false;
-  float lut[256];
-  for (int i=0;i<256;++i) {
-    float v = i/255.f;
-    lut[i] = name[0]=='l' ? v : v<=.04045f ? v/12.92f : std::pow((v+.055f)/1.055f,2.4f);
-  }
-  uint64_t hash = 1469598103934665603ull;
   const size_t base = pages.pixels.size();
   pages.pixels.resize(base+size*size*4);
+  uint64_t hash = 1469598103934665603ull;
+  // Only pages have a hash. Detail at the size of the picture is the picture.
+  const bool page=size==TexturePages::side;
+  if (!page && w==size && h==size) {
+    std::memcpy(pages.pixels.data()+base,image.get(),size*size*4);
+    pages.hashes.push_back(0);
+    pages.names.push_back(name);
+    return true;
+  }
+  const bool color=IsColorPage(name);
+  const auto& srgb=Srgb();
+  float lut[256];
+  for (int i=0;i<256;++i) lut[i]=color ? srgb.light[i] : i/255.f;
   for (int y=0;y<size;++y) for (int x=0;x<size;++x) {
     const int x0=x*w/size, y0=y*h/size;
     const int x1=std::max(x0+1,(x+1)*w/size), y1=std::max(y0+1,(y+1)*h/size);
@@ -84,8 +125,11 @@ bool LoadPage(TexturePages& pages, const std::string& name,int size=TexturePages
     }
     auto* dst = pages.pixels.data()+base+4*(y*size+x);
     for(int k=0;k<3;++k) {
-      dst[k]=uint8_t(std::round(255.f*sum[k]/float((x1-x0)*(y1-y0))));
-      hash=(hash^dst[k])*1099511628211ull;
+      if (color) dst[k]=srgb.Byte(sum[k]/float((x1-x0)*(y1-y0)));
+      if (color && !page) continue;
+      const auto linear=uint8_t(std::round(255.f*sum[k]/float((x1-x0)*(y1-y0))));
+      if (!color) dst[k]=linear;
+      hash=(hash^linear)*1099511628211ull;
     }
     dst[3]=uint8_t(std::round(float(alpha)/((x1-x0)*(y1-y0))));
     hash=(hash^dst[3])*1099511628211ull;
@@ -196,7 +240,7 @@ std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
   for (const auto& key:keys) {
     // A partially typed filename must not force twelve decodes per keystroke.
     if (cached) {
-      const int old=cached->Find(key.substr(2),key[0]=='s');
+      const int old=cached->Find(key.substr(2),IsColorPage(key));
       if (old>=0) {
         constexpr auto stride=TexturePages::side*TexturePages::side*4;
         auto begin=cached->pixels.begin()+old*stride;
@@ -223,6 +267,12 @@ std::shared_ptr<const TexturePages> MaterialLibrary::Pages() const {
   cached=pages;
   return pages;
 }
+uint64_t TexturePages::Content(size_t layer) const {
+  constexpr size_t stride=side*side*4;
+  uint64_t hash=hashes[layer];
+  for (size_t i=layer*stride;i<std::min(pixels.size(),(layer+1)*stride);++i) hash=(hash^pixels[i])*1099511628211ull;
+  return hash;
+}
 glm::vec3 TexturePages::Sample(int layer,glm::vec2 uv) const {
   return glm::vec3(SampleRGBA(layer,uv));
 }
@@ -230,10 +280,12 @@ glm::vec4 TexturePages::SampleRGBA(int layer,glm::vec2 uv) const {
   if (layer<0 || size_t(layer)>=names.size()) return glm::vec4(1);
   auto p=glm::fract(uv)*float(side)-.5f;
   auto f=glm::fract(p);
+  const auto* light=IsColorPage(names[layer]) ? Srgb().light : nullptr;
   auto read=[&](int x,int y) {
     auto i=glm::ivec2(glm::floor(p))+glm::ivec2(x,y);
-    size_t at=4*((layer*side+(unsigned(i.y)%side))*side+(unsigned(i.x)%side));
-    return glm::vec4(pixels[at],pixels[at+1],pixels[at+2],pixels[at+3])/255.f;
+    const auto* c=&pixels[4*((layer*side+(unsigned(i.y)%side))*side+(unsigned(i.x)%side))];
+    if (light) return glm::vec4(light[c[0]],light[c[1]],light[c[2]],c[3]/255.f);
+    return glm::vec4(c[0],c[1],c[2],c[3])/255.f;
   };
   return glm::mix(glm::mix(read(0,0),read(1,0),f.x),glm::mix(read(0,1),read(1,1),f.x),f.y);
 }
@@ -281,11 +333,11 @@ MaterialInstance MaterialLibrary::Resolve(const std::string& name,glm::vec3 lega
     // or changing the mask/opacity channel. Decode in Evaluate and ReadLayer.
     const bool height=p.layers.z>=0 && (m.ormHeight || (m.geology!=Geology::Off && m.ormMap.empty()));
     p.variation.z=height ? ao-2.f : 1.f-ao;
-    // Only primitive UVs consume the non-negative shape code. Negative W
-    // carries metres of inward relief without increasing the constant block.
+    // Shapes are integer codes. A fractional depth keeps the same stone
+    // normal and damp response. Only negative metres enable displacement.
     if (height && automatic==Projection::Triplanar && projection==Projection::Triplanar &&
         !m.alphaMask && !m.textureOpacity && p.tint.a==1 && std::isfinite(m.reliefCm) && m.reliefCm>0)
-      p.emission.w=-.01f*std::min(m.reliefCm,12.f);
+      p.emission.w=(m.displacement ? -.01f : .01f)*std::min(m.reliefCm,12.f);
     break;
   }
   return result;
@@ -386,7 +438,13 @@ SurfaceSample MaterialInstance::Evaluate(const TexturePages& pages,glm::vec3 pos
   if (mode==Projection::Triplanar && m.variation.y<0)
     weights=glm::max(weights-.2f,glm::vec3(0));
   weights*=weights; weights*=weights;
-  if (mode==Projection::Triplanar) weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+  if (mode==Projection::Triplanar) {
+    weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+    if (m.variation.y<0) { // as in RockWeights
+      weights=glm::max(weights-.02f,glm::vec3(0));
+      weights/=std::max(1e-8f,weights.x+weights.y+weights.z);
+    }
+  }
   else {
     int axis=weights.y>=weights.x && weights.y>=weights.z ? 1 : weights.x>=weights.z ? 0 : 2;
     if (mode==Projection::XY) axis=2;

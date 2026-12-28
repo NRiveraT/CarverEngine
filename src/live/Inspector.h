@@ -41,30 +41,6 @@ const T& Defaults()
   return d;
 }
 
-template <class T>
-inline constexpr bool kIsVector = false;
-template <class T, class A>
-inline constexpr bool kIsVector<std::vector<T, A>> = true;
-
-// Equality for anything the inspector shows (described structs member by member).
-template <class T>
-bool Same(const T& a, const T& b)
-{
-  if constexpr (kDescribedStruct<T>) {
-    bool same = true;
-    boost::mp11::mp_for_each<boost::describe::describe_members<T, boost::describe::mod_public>>(
-        [&](auto D) { same = same && Same(a.*D.pointer, b.*D.pointer); });
-    return same;
-  } else if constexpr (kIsVector<T>) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i)
-      if (!Same(a[i], b[i])) return false;
-    return true;
-  } else {
-    return a == b;
-  }
-}
-
 // A value as text for the reset tooltip ("" when there's no short form).
 template <class T>
 std::string ValueText(const T& v)

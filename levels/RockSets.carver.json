@@ -1,0 +1,486 @@
+{
+ "background": "Empty",
+ "chambers": [],
+ "exterior": {
+  "baseHeight": 0.0,
+  "meshRadius": 25.0,
+  "noiseAmp": 1.5,
+  "noiseFreq": 0.029999999329447746,
+  "rockThickness": 6.0,
+  "slopeDeg": 40.0,
+  "useBaseHeight": false
+ },
+ "nextId": 10,
+ "orderedShapes": true,
+ "params": {
+  "blend": 0.5,
+  "domeClearance": 0.5,
+  "floorFillet": 0.4000000059604645,
+  "floorNoise": 0.10000000149011612,
+  "materialTransition": 0.75,
+  "mesher": "SurfaceNets",
+  "noiseAmp": 0.0,
+  "noiseFreq": 0.11999999731779099,
+  "noiseOctaves": 3,
+  "seed": 1234,
+  "simplify": true,
+  "simplifyError": 0.5,
+  "simplifyRegularize": "Full",
+  "voxelSize": 0.25
+ },
+ "passages": [],
+ "sculpt": {
+  "blocks": [],
+  "enabled": true,
+  "grids": [],
+  "spacing": 0.0
+ },
+ "shapes": [
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 1,
+   "mode": "Fill",
+   "name": "Ground",
+   "pathPoints": [
+    [
+     -46,
+     0,
+     -22
+    ],
+    [
+     46,
+     0,
+     -22
+    ],
+    [
+     46,
+     0,
+     34
+    ],
+    [
+     -46,
+     0,
+     34
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 3,
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0,
+    "solidPath": false,
+    "join": 0
+   },
+   "exact": true,
+   "order": 1
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.12,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 2,
+   "mode": "Fill",
+   "name": "Blocks",
+   "pathPoints": [
+    [
+     -6,
+     0,
+     -4
+    ],
+    [
+     -1,
+     0,
+     -5
+    ],
+    [
+     5.5,
+     0,
+     -4
+    ],
+    [
+     6.5,
+     0,
+     0.5
+    ],
+    [
+     4,
+     0,
+     3.6
+    ],
+    [
+     -1.5,
+     0,
+     4.6
+    ],
+    [
+     -6,
+     0,
+     3.4
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    -24,
+    7.5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 8.5,
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.9,
+    "solidPath": false,
+    "join": 0,
+    "set": {
+     "pattern": "Blocks",
+     "depth": 1.3,
+     "size": 2.6,
+     "tilt": 8
+    }
+   },
+   "exact": true,
+   "order": 2
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.12,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 3,
+   "mode": "Fill",
+   "name": "Ledges",
+   "pathPoints": [
+    [
+     -6,
+     0,
+     -4
+    ],
+    [
+     -1,
+     0,
+     -5
+    ],
+    [
+     5.5,
+     0,
+     -4
+    ],
+    [
+     6.5,
+     0,
+     0.5
+    ],
+    [
+     4,
+     0,
+     3.6
+    ],
+    [
+     -1.5,
+     0,
+     4.6
+    ],
+    [
+     -6,
+     0,
+     3.4
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    -8,
+    7.5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 8.5,
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.9,
+    "solidPath": false,
+    "join": 0,
+    "set": {
+     "pattern": "Ledges",
+     "depth": 1.4,
+     "size": 3,
+     "tilt": 6
+    }
+   },
+   "exact": true,
+   "order": 3
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.12,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 4,
+   "mode": "Fill",
+   "name": "Columns",
+   "pathPoints": [
+    [
+     -6,
+     0,
+     -4
+    ],
+    [
+     -1,
+     0,
+     -5
+    ],
+    [
+     5.5,
+     0,
+     -4
+    ],
+    [
+     6.5,
+     0,
+     0.5
+    ],
+    [
+     4,
+     0,
+     3.6
+    ],
+    [
+     -1.5,
+     0,
+     4.6
+    ],
+    [
+     -6,
+     0,
+     3.4
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    8,
+    7.5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 8.5,
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.9,
+    "solidPath": false,
+    "join": 0,
+    "set": {
+     "pattern": "Columns",
+     "depth": 1.0,
+     "size": 1.2,
+     "tilt": 4
+    }
+   },
+   "exact": true,
+   "order": 4
+  },
+  {
+   "alignToNormal": true,
+   "aroundDeg": 90.0,
+   "attach": {
+    "height": 0.0,
+    "id": 0,
+    "kind": "None",
+    "s": 0.0
+   },
+   "blend": 0.12,
+   "closedPath": true,
+   "floorCut": false,
+   "id": 5,
+   "mode": "Fill",
+   "name": "Boulders",
+   "pathPoints": [
+    [
+     -6,
+     0,
+     -4
+    ],
+    [
+     -1,
+     0,
+     -5
+    ],
+    [
+     5.5,
+     0,
+     -4
+    ],
+    [
+     6.5,
+     0,
+     0.5
+    ],
+    [
+     4,
+     0,
+     3.6
+    ],
+    [
+     -1.5,
+     0,
+     4.6
+    ],
+    [
+     -6,
+     0,
+     3.4
+    ]
+   ],
+   "pathRadius": 1.600000023841858,
+   "pos": [
+    24,
+    7.5,
+    0
+   ],
+   "primitives": [],
+   "rotationDeg": [
+    0,
+    0,
+    0
+   ],
+   "terrain": {
+    "depth": 8.5,
+    "frequency": 0.11999999731779099,
+    "grading": "Both",
+    "kind": "Landmass",
+    "material": "",
+    "noise": 0,
+    "overrides": [],
+    "profile": {
+     "bankDeg": 0.0,
+     "left": 2.0,
+     "right": 2.0,
+     "width": 4.0
+    },
+    "reach": 4.0,
+    "relative": false,
+    "skirt": 0.9,
+    "solidPath": false,
+    "join": 0,
+    "set": {
+     "pattern": "Boulders",
+     "depth": 1.2,
+     "size": 2.4,
+     "tilt": 14
+    }
+   },
+   "exact": true,
+   "order": 5
+  }
+ ],
+ "standaloneBase": false,
+ "version": 4
+}

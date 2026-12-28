@@ -1,5 +1,7 @@
 #include "RegionCook.h"
+#include <carver/LandStore.h>
 #include <carver/RegionLightingData.h>
+#include <carver/SolidMesh.h>
 #include <algorithm>
 #include <meshoptimizer.h>
 #include <engine/scene/TerrainCoverage.h>
@@ -18,7 +20,9 @@ namespace {
 namespace fs = std::filesystem;
 using Entry = RegionCook::Entry;
 constexpr uint32_t magic = 0x4e475243; // CRGN
-constexpr uint32_t version = 4;
+// 5: the revision holds the cuts of buildings that reach the rock. A package from before cannot say which of them it
+// was cooked with, so none of those is taken.
+constexpr uint32_t version = 5;
 constexpr size_t maxLighting=1024*1024;
 constexpr uint64_t basis = 14695981039346656037ull;
 struct Header {
@@ -145,19 +149,57 @@ bool MakeProxy(const ChunkMesh& source,const std::vector<PaintRun>& runs,float s
   return true;
 }
 
+// A mountain whose heights are a solved land (LandStore) and not the relief that is generated from its settings.
+bool FromLand(const Shape& shape)
+{
+  const auto& relief=shape.terrain.relief;
+  return shape.terrain.kind==TerrainKind::Landmass && shape.Active() && relief.enabled && !relief.land.empty();
+}
+
+// The solved land of a mountain. While a mountain is made the editor shows what stands in for it: the land of the text
+// before, a preview, a file of another text, level ground (LandStore::For). Regions of those are rock that nobody asked
+// for. So there is no such land here, only the reason with the name of the mountain.
+std::shared_ptr<const LandMap> LandOf(const Shape& mountain)
+{
+  const auto& relief=mountain.terrain.relief;
+  const std::string name="The mountain \""+mountain.name+"\" ";
+  std::shared_ptr<const LandMap> land;
+  try { land=LandStore::Solved(relief); }
+  catch (const std::invalid_argument& e) {
+    throw std::runtime_error(name+(relief.plan.empty()?"has no land. ":"has a mistake in its text. ")+e.what());
+  }
+  if (!land)
+    throw std::runtime_error(name+"is not finished: the land of its text is not made yet. Open the level in the editor, "
+                             "wait until the mountain is made and save the level, or run CarverEngine --land \""+
+                             relief.land+".txt\". Then cook the terrain regions.");
+  return land;
+}
+
+// The rock that is about to be written was built from the solved land of every mountain. `rock` is the field of that
+// rock. Chunks that come without it say nothing about their land.
+void RequireRockOf(const Layout& layout,const CaveSdf* rock)
+{
+  for (const auto& shape:layout.shapes) if (FromLand(shape)) {
+    const auto land=LandOf(shape);
+    const std::string name="the mountain \""+shape.name+"\"";
+    if (!rock) throw std::runtime_error("The rock of a level with "+name+" is cooked together with the field it was built from.");
+    const auto* form=rock->Land()?rock->Land()->Find(shape.id):nullptr;
+    if (!form || !form->mountain.land || form->mountain.land->id!=land->id)
+      throw std::runtime_error("The rock was not built from the finished land of "+name+
+                               ". Wait until the rock is built again, then cook the terrain regions.");
+  }
+}
+
 void WritePackage(const fs::path& file,const Layout& layout,const std::vector<PaintStamp>& stamps,uint64_t revision,
-                  const Scene* scene,const ChunkMap* published)
+                  const Scene* scene,const ChunkMap* published,const CaveSdf* rock)
 {
   PaintField field;
   for (const auto& stamp:stamps) Check(field.Add(stamp),"Invalid paint or paint budget exceeded.");
-  std::unique_ptr<CaveMesher> mesher;
+  LevelTerrain terrain;
   if (!published) {
-    mesher=std::make_unique<CaveMesher>();
-    mesher->RequireTerrainBudget();
-    mesher->Update(layout,stamps);
-    if (!mesher->Error().empty()) throw std::runtime_error(mesher->Error());
-    published=&mesher->Chunks();
-  }
+    terrain=BuildLevelTerrain(layout,stamps);
+    published=&terrain.chunks;
+  } else RequireRockOf(layout,rock);
   const auto& chunks=*published;
   Check(chunks.size()<=kTerrainChunks,"Carver exceeds the 4096 chunk limit.");
   Header header;
@@ -239,13 +281,48 @@ void WritePackage(const fs::path& file,const Layout& layout,const std::vector<Pa
 }
 } // namespace
 
+LevelTerrain BuildLevelTerrain(const Layout& layout,const std::vector<PaintStamp>& stamps)
+{
+  // The editor may preview a missing land. Never launch a game on that preview.
+  for (const auto& shape:layout.shapes) if (FromLand(shape)) LandOf(shape);
+  CaveMesher mesher;
+  mesher.RequireTerrainBudget();
+  mesher.Update(layout,stamps);
+  if (!mesher.Error().empty()) throw std::runtime_error(mesher.Error());
+  auto field=mesher.LastSdf();
+  Check(bool(field),"Terrain field was not built.");
+  RequireRockOf(layout,field.get());
+  return {std::move(field),std::move(mesher).TakeChunks()};
+}
+
 uint64_t RegionCook::Revision(const Layout& layout,const std::vector<PaintStamp>& stamps)
 {
-  const auto source=json(layout).dump();
+  auto shapes=json(layout);
+  for (auto& shape:shapes["shapes"]) shape["terrain"].erase("plants");
+  const auto source=shapes.dump();
   uint64_t hash=Hash(basis,source.data(),source.size());
   for (const auto& stamp:stamps) {
     const auto paint=json(stamp).dump();
     hash=Hash(hash,paint.data(),paint.size());
+  }
+  // The cuts of buildings shape the rock as its own shapes do, and the layout file does not hold them. The name of
+  // one is a label. A solid without a formula counts by what it was made from.
+  for (const auto& cut:layout.fromBuildings) {
+    auto entry=json(cut);
+    entry.erase("name");
+    for (size_t i=0;i<cut.primitives.size();++i)
+      if (const auto& solid=cut.primitives[i].mesh) entry["primitives"][i]["solid"]=solid->Source();
+    const auto text=entry.dump();
+    hash=Hash(hash,text.data(),text.size());
+  }
+  // A mountain that is made from a solved land is that land, and the layout only names it: by its text or by its file.
+  // The land counts by its id. A level whose mountain is not made yet has no revision, and this throws the reason.
+  for (const auto& shape:layout.shapes) if (FromLand(shape)) {
+    const uint64_t land=LandOf(shape)->id;
+    hash=Hash(hash,&land,sizeof land);
+    // The corrected cubic changes the surface and collision of solved mountains even with the same .land file.
+    constexpr uint32_t samplerVersion=2;
+    hash=Hash(hash,&samplerVersion,sizeof samplerVersion);
   }
   return hash;
 }
@@ -365,15 +442,15 @@ bool RegionCook::ReadFrom(const std::vector<Entry>& table,size_t index,ChunkMesh
 }
 
 bool RegionCook::Cook(const std::string& package,const Layout& layout,const std::vector<PaintStamp>& stamps,
-                      std::string& message,const Scene* scene,const ChunkMap* published)
+                      std::string& message,const Scene* scene,const ChunkMap* published,const CaveSdf* madeFrom)
 {
   fs::path stage;
   try {
     Check(fs::path(package).extension()==".regions","Cooked data needs a .regions destination.");
     Check(stamps.size()<=PaintField::maxStamps,"Paint stamp budget exceeded.");
-    const auto revision=Revision(layout,stamps);
+    const auto revision=Revision(layout,stamps); // stops here when a mountain is not made, before any rock is built
     stage=package+"."+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".partial";
-    WritePackage(stage,layout,stamps,revision,scene,published);
+    WritePackage(stage,layout,stamps,revision,scene,published,madeFrom);
     // Mesher and paint data are gone before checking one region at a time.
     RegionCook check;
     std::string error;

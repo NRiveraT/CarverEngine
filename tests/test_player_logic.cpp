@@ -345,15 +345,15 @@ TEST_CASE("Player logic: a changed player starts again; a player without lights 
   CHECK(none.Log().empty());
 }
 
-TEST_CASE("Player logic: bounded: extra rules and actions are ignored, long frames are clamped, the log is capped")
+TEST_CASE("Player logic: every rule and action runs, long frames are clamped, the log is capped")
 {
   ActorAsset player = PlayerWithLights();
   LogicRule many = Rule(LogicEventType::PlayStart, LogicActionType::Log);
-  for (size_t i = 0; i < LogicBoard::kMaxActions + 4; ++i) many.actions.push_back(many.actions[0]);
+  for (size_t i = 0; i < 11; ++i) many.actions.push_back(many.actions[0]);
   player.logic.rules.push_back(many);
   PlayerLogic logic;
   logic.Step(player, 1.0f / 60.0f, {});
-  CHECK(logic.Log().size() == LogicBoard::kMaxActions);
+  CHECK(logic.Log().size() == 12);
 
   player.logic.rules.clear();
   LogicRule spam = Rule(LogicEventType::Timer, LogicActionType::Log);
@@ -366,8 +366,8 @@ TEST_CASE("Player logic: bounded: extra rules and actions are ignored, long fram
   CHECK(logic.Log().size() == ActorWorld::kMaxLog);
 
   player.logic.rules.clear();
-  for (size_t i = 0; i < LogicBoard::kMaxRules + 5; ++i) player.logic.rules.push_back(Rule(LogicEventType::PlayStart, LogicActionType::Log));
+  for (size_t i = 0; i < 60; ++i) player.logic.rules.push_back(Rule(LogicEventType::PlayStart, LogicActionType::Log));
   logic.Begin(player);
   logic.Step(player, 1.0f / 60.0f, {});
-  CHECK(logic.Log().size() == LogicBoard::kMaxRules);
+  CHECK(logic.Log().size() == 60);
 }

@@ -4,3 +4,6 @@
 *.glb binary
 *.bin binary
 *.png binary
+# The land of a mountain and the text it is made from. The text is compared letter by letter with the copy in the level.
+*.land binary
+*.land.txt text eol=lf

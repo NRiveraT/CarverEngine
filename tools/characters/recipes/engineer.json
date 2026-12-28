@@ -1,0 +1,13 @@
+{
+  "name": "Engineer",
+  "gender": "female",
+  "age": 29,
+  "height": 1.66,
+  "build": {"muscle": 0.5, "weight": 0.42},
+  "ethnicity": {"african": 1},
+  "skin": "young_african_female",
+  "hair": "braid01",
+  "eyes": "brown",
+  "clothes": ["female_casualsuit01", "shoes05"],
+  "rig": "game_engine"
+}

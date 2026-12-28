@@ -153,6 +153,23 @@ TEST_CASE("Checks: a skylight is a planned opening")
   CHECK(Count(r, IssueKind::Isolated) == 0);
 }
 
+TEST_CASE("Checks: a tunnel with free ends may open to the outside")
+{
+  Layout l = NewWorld();
+  Shape hill = MakeShapePreset(ShapePreset::Box);
+  hill.id = l.NewId();
+  hill.mode = ShapeMode::Fill;
+  hill.primitives.front().size = glm::vec3(6.0f);
+  l.shapes.push_back(hill);
+  Passage p;
+  p.id = l.NewId();
+  p.points = {{{-9, -2, 0}, 2, 2.5f}, {{9, -2, 0}, 2, 2.5f}};
+  l.passages.push_back(p);
+  const CheckReport r = Check(l, glm::vec3(0.0f, -1.9f, 0.0f));
+  CHECK(Count(r, IssueKind::UnplannedOpening) == 0);
+  CHECK(Count(r, IssueKind::ThinRock) == 0);
+}
+
 TEST_CASE("Checks: thin rock between two separate chambers")
 {
   Layout l;

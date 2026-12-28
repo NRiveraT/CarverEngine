@@ -1,12 +1,14 @@
 #pragma once
-// The editor's look: a dark theme in the style of Unreal Editor 5 (charcoal
-// panels, near-black fields, one blue accent), and property rows laid out
-// like its Details panel: the name on the left, the value filling the right.
+// The editor's look: dark blue-grey panels, slightly lighter fields and one
+// blue accent. Property rows have the name on the left, the value filling the
+// right. The bars that float over the level are cards (BeginCard).
 //
 //   ImGui::DragFloat(ui::Label("radius"), &r);   // "Radius" | [ 8.000      ]
 //
 // Label draws the name, sets the next widget's width and returns a hidden
 // ImGui label ("##radius") for the widget, so any widget becomes a row.
+
+#include <live/Pictograms.h>
 
 #include <glm/glm.hpp>
 #include <imgui.h>
@@ -31,13 +33,48 @@ inline bool BrushResize(float& radius,float minimum,float maximum)
 }
 
 // Colours shared by the editor panels.
-inline constexpr ImVec4 kAccent{0.05f, 0.45f, 0.90f, 1.0f};
-inline constexpr ImVec4 kTextDim{0.55f, 0.55f, 0.55f, 1.0f};
+inline constexpr ImVec4 Rgb(int hex, float alpha = 1.0f)
+{
+  return ImVec4(float((hex >> 16) & 255) / 255.0f, float((hex >> 8) & 255) / 255.0f, float(hex & 255) / 255.0f, alpha);
+}
+inline constexpr ImVec4 kPanel = Rgb(0x1b1d21);
+inline constexpr ImVec4 kField = Rgb(0x282c31);
+inline constexpr ImVec4 kLine = Rgb(0x33383f);
+inline constexpr ImVec4 kText = Rgb(0xdfe3e8);
+inline constexpr ImVec4 kTextDim = Rgb(0x8d949e);
+inline constexpr ImVec4 kAccent = Rgb(0x3b9bff);
+inline constexpr ImVec4 kSelectedRow = Rgb(0x1f5fa8);  // white text stays readable on it
 inline constexpr ImVec4 kError{1.0f, 0.38f, 0.33f, 1.0f};
 inline constexpr ImVec4 kWarning{1.0f, 0.72f, 0.25f, 1.0f};
 inline constexpr ImVec4 kGood{0.45f, 0.85f, 0.45f, 1.0f};
 
 void ApplyStyle();
+// The same font a little heavier, for the words that matter in a line. Null: only the plain one is there.
+inline ImFont* boldFont = nullptr;
+// The id of the dock space all panels and the level share.
+inline constexpr const char* kEditorDockName = "CaveEditorDock";
+
+// A bar that floats over the level: rounded, with a soft shadow, as large as its content. Always followed by EndCard.
+// `pivot` is the corner of the card that lies at `pos`.
+bool BeginCard(const char* name, ImVec2 pos, ImVec2 pivot = ImVec2(0, 0), ImGuiWindowFlags more = 0);
+void EndCard();
+// A button of a card or bar: an icon, words, or both. Scripts and checks find it by `name`, which is not shown.
+// `width` 0: as wide as it needs. `pictogram` (>= 0) is drawn in place of the icon.
+struct BarItem {
+  const char* name;
+  const char* icon = nullptr;
+  const char* text = nullptr;
+  const char* tip = nullptr;
+  bool active = false;       // filled with the accent colour
+  bool dim = false;          // quieter: nothing this button stands for is on
+  float width = 0, height = 0;
+  const char* key = nullptr; // its shortcut, in a small box at the right end
+  int pictogram = -1;
+};
+bool BarButton(const BarItem& item);
+float BarButtonWidth(const BarItem& item);
+// A thin upright line between groups of a bar.
+void BarDivider(float height = 0);
 
 // "capsuleRadius" -> "Capsule Radius", "position on wall (deg)" -> "Position on wall (deg)".
 // Anything after "##" is dropped.
@@ -50,6 +87,10 @@ bool ButtonInRow(const char* label, bool first = false);
 
 // Starts a property row (see above). The returned string lives until the next call.
 const char* Label(const char* label);
+// A panel in the frame around the level, in place of ImGui::Begin. The tab in front is decided here: one that you open
+// comes to the front, but when all of them come back at once (the start, after Play) the one that was in front stays.
+bool BeginPanel(const char* name, bool* open = nullptr);
+
 // Fraction of the row given to names.
 inline constexpr float kLabelFraction = 0.40f;
 
@@ -86,14 +127,6 @@ bool IconButton(const char* icon, const char* tooltip, bool active = false);
 // An icon toggle: flips *v on click.
 bool IconToggle(const char* icon, const char* tooltip, bool* v);
 
-// Small line drawings for things that can be placed (Lucide-like strokes).
-enum Pictogram {
-  kPicChamber, kPicPassage, kPicWallPath, kPicPassageWall,
-  kPicSkylight, kPicAlcove, kPicRoom, kPicShaft, kPicPillar, kPicBoulder, kPicArch, kPicEmpty,
-  kPicPointLight, kPicSpotLight, kPicBox, kPicSphere, kPicCylinder, kPicPlane,
-  kPicCapsule, kPicCone, kPicEllipsoid, kPicTorus, kPicPath,
-  kPicCount
-};
 void DrawPictogram(ImDrawList* dl, int pictogram, ImVec2 min, ImVec2 max, ImU32 color);
 // A Place panel tile: the pictogram over its label, highlighted while active.
 // True when clicked; the tile is the last item (drag sources attach to it).
@@ -104,9 +137,9 @@ bool PictogramMenuItem(int pictogram, const char* label, bool selected = false);
 // Selected rows in lists (outliner, tables) use the accent colour.
 inline void PushSelectionColors()
 {
-  ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.75f));
-  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.26f, 0.26f, 0.26f, 1.0f));
-  ImGui::PushStyleColor(ImGuiCol_HeaderActive, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_Header, kSelectedRow);
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, Rgb(0x2b3037));
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, kSelectedRow);
 }
 inline void PopSelectionColors() { ImGui::PopStyleColor(3); }
 

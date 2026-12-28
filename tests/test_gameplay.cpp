@@ -2,15 +2,18 @@
 // app, renderer, physics or lighting code.
 #include <doctest/doctest.h>
 
+#include <engine/core/Files.h>
 #include <engine/scene/Scene.h>
 #include <game/ActorAsset.h>
 #include <game/Gameplay.h>
 #include <game/Fragments.h>
 #include <live/History.h>
 #include <live/ActorEdits.h>
+#include <live/ActorCompare.h>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -347,7 +350,7 @@ TEST_CASE("External trigger drives a reversible hinged door with live Jolt colli
   start();
   Physics physics;
   REQUIRE(physics.Init());
-  std::vector<glm::mat4> boxes;
+  std::vector<MovingBox> boxes;
   auto step=[&] {
     world.Step(.1f,c);
     world.CollectBoxes(boxes);
@@ -389,7 +392,7 @@ TEST_CASE("External trigger drives a reversible hinged door with live Jolt colli
   CHECK_FALSE(blocked());
   CHECK(walk()<-.5f);
   RayHit hit;
-  CHECK(physics.Raycast({2,1,boxes[0][3].z},{-1,0,0},4,hit));
+  CHECK(physics.Raycast({2,1,boxes[0].world[3].z},{-1,0,0},4,hit));
   c.playerPosition.x=6;
   for (int i=0;i<4;++i) step();
   CHECK(blocked());
@@ -1213,7 +1216,7 @@ TEST_CASE("Gameplay: draws come from visible mesh parts at the moved pose")
   CHECK(play[1].model[3].y == doctest::Approx(1.0f));
 }
 
-TEST_CASE("Gameplay: only enabled instances of known object actors are spawned, up to the limit")
+TEST_CASE("Gameplay: only enabled instances of known object actors are spawned, all of them")
 {
   const std::vector<ActorAsset> assets{Slider(), MakeDefaultPlayer()};
   std::vector<ActorInstance> placed{Place(assets[0], {0, 0, 0}, 1), Place(assets[0], {0, 0, 0}, 2), Place(assets[1], {0, 0, 0}, 3)};
@@ -1227,9 +1230,9 @@ TEST_CASE("Gameplay: only enabled instances of known object actors are spawned, 
   CHECK(world.Actors()[0].instance == 1);
 
   std::vector<ActorInstance> many;
-  for (uint32_t i = 0; i < ActorWorld::kMaxActors + 20; ++i) many.push_back(Place(assets[0], {0, 0, 0}, i + 1));
+  for (uint32_t i = 0; i < 1200; ++i) many.push_back(Place(assets[0], {0, 0, 0}, i + 1));
   world.Begin(many, assets);
-  CHECK(world.Actors().size() == ActorWorld::kMaxActors);
+  CHECK(world.Actors().size() == 1200);
 }
 
 TEST_CASE("Logic: PlayStart fires once; a repeating timer toggles the mover; a one-shot timer fires once")
@@ -1362,24 +1365,24 @@ TEST_CASE("Logic: teleport, translate, reverse, speed and visibility change the 
   CHECK(placed[0].transform.position.x == doctest::Approx(1.0f));
 }
 
-TEST_CASE("Logic: bounded: extra rules and actions are ignored, long frames are clamped, the log is capped")
+TEST_CASE("Logic: every rule and action runs, long frames are clamped, the log is capped")
 {
   ActorAsset a = MakeObjectActor("Busy");
   LogicRule spam = Rule(LogicEventType::Timer, LogicActionType::Log);
   spam.event.seconds = 0.05f;
-  for (size_t i = 0; i < LogicBoard::kMaxActions + 4; ++i) spam.actions.push_back(spam.actions[0]);
+  for (size_t i = 0; i < 11; ++i) spam.actions.push_back(spam.actions[0]);
   a.logic.rules.push_back(spam);
-  for (size_t i = 0; i < LogicBoard::kMaxRules + 5; ++i) a.logic.rules.push_back(Rule(LogicEventType::PlayStart, LogicActionType::Translate));
+  for (size_t i = 0; i < 60; ++i) a.logic.rules.push_back(Rule(LogicEventType::PlayStart, LogicActionType::Translate));
   for (size_t i = 1; i < a.logic.rules.size(); ++i) a.logic.rules[i].actions[0].vector = {1, 0, 0};
 
   ActorWorld world;
   world.Begin({Place(a, {0, 0, 0})}, {a});
-  REQUIRE(world.Actors()[0].rules.size() == LogicBoard::kMaxRules);
+  REQUIRE(world.Actors()[0].rules.size() == 61);
   world.Step(1.0f / 60.0f, {});
-  CHECK(world.Actors()[0].base.position.x == doctest::Approx(static_cast<float>(LogicBoard::kMaxRules - 1)));
+  CHECK(world.Actors()[0].base.position.x == doctest::Approx(60.0f));
 
   world.Step(1000.0f, {});  // a hitch: one clamped step, one timer firing
-  CHECK(world.Log().size() == LogicBoard::kMaxActions);
+  CHECK(world.Log().size() == 12);
   Run(world, 5.0f);
   CHECK(world.Log().size() == ActorWorld::kMaxLog);
 }
@@ -1474,7 +1477,7 @@ TEST_CASE("Two copies of one hinged door listen to separate pressure plates")
     world.Step(.1f,c);
     CHECK(world.Actors()[0].Pose().rotationDeg.y==doctest::Approx(west));
     CHECK(world.Actors()[1].Pose().rotationDeg.y==doctest::Approx(east));
-    std::vector<glm::mat4> boxes;
+    std::vector<MovingBox> boxes;
     world.CollectBoxes(boxes);
     REQUIRE(boxes.size()==2);
     std::vector<ActorDraw> draws;
@@ -1482,13 +1485,13 @@ TEST_CASE("Two copies of one hinged door listen to separate pressure plates")
     REQUIRE(draws.size()>=2);
     for (int i=0;i<2;++i) {
       CHECK(draws[i].mobility==Mobility::Movable);
-      CHECK(draws[i].model==boxes[i]);
+      CHECK(draws[i].model==boxes[i].world);
       CHECK(draws[i].castShadows);
     }
     AppendBakeDraws(saved.actors,assets,bake);
     CHECK(bake.empty());
-    CHECK(boxes[0][3].x==doctest::Approx(std::cos(glm::radians(west))));
-    CHECK(boxes[1][3].x==doctest::Approx(10+std::cos(glm::radians(east))));
+    CHECK(boxes[0].world[3].x==doctest::Approx(std::cos(glm::radians(west))));
+    CHECK(boxes[1].world[3].x==doctest::Approx(10+std::cos(glm::radians(east))));
   };
   step(5,45,0); step(5,90,0);
   step(15,45,45); step(15,0,90);
@@ -1594,7 +1597,7 @@ TEST_CASE("33A spawn and retire safely at step boundaries")
   CHECK(world.QueueSpawn(cup,{}, {})==2);
   world.Step(.01f,{});
   CHECK(world.Actors()[0].variables[1].number==0);
-  std::vector<glm::mat4> boxes;
+  std::vector<MovingBox> boxes;
   world.CollectBoxes(boxes);
   CHECK(boxes.size()==1);
 }
@@ -1858,7 +1861,7 @@ TEST_CASE("33F2 shipped player, door and cup use board wiring only")
   CHECK(world.Actors()[1].Pose().position.z==doctest::Approx(-1.15f));
   CHECK(world.Actors()[0].Pose().rotationDeg.y==0);
   CHECK(controller.State().variables.back().valid);
-  std::vector<glm::mat4> boxes;
+  std::vector<MovingBox> boxes;
   world.CollectBoxes(boxes);
   CHECK(boxes.size()==1);
   c.forward={1,0,0};
@@ -1873,8 +1876,8 @@ TEST_CASE("33F2 shipped player, door and cup use board wiring only")
   world.CollectBoxes(boxes);
   REQUIRE(boxes.size()==1);
   CHECK(world.Actors()[1].dynamicBody);
-  CHECK(boxes[0][3].x==doctest::Approx(-.6f));
-  c.eye={-2,1,boxes[0][3].z};
+  CHECK(boxes[0].world[3].x==doctest::Approx(-.6f));
+  c.eye={-2,1,boxes[0].world[3].z};
   c.forward={1,0,0};
   step(true);
   for (int i=0;i<40;++i) step();
@@ -1925,20 +1928,38 @@ TEST_CASE("33F2 Jolt body mass, world locks, floor contact and simulation change
   physics.ClearActors();
 }
 
-TEST_CASE("Anim Board falling and landing use boolean equality even with stale numeric thresholds")
+TEST_CASE("Boards of the old kind are read as states and decide the same")
 {
-  AnimBoard board;
-  board.states.push_back({"Air","Fall"});
-  board.edges={{0,1,2,false,77,0},{1,0,2,true,-9,0}};
-  JointPose pose;
-  pose.fade=1;
-  for (bool falling:{false,true,true,false}) {
-    board.Step(pose,.016f,100,falling);
-    CHECK(pose.state==(falling?1:0));
+  const auto set=LoadStates(json::parse(R"({"name":"Old","output":{"clip":"Idle","blendClip":"Walk"},"run":"Run","locomotion":true,"walkAt":2,"runAt":5,
+    "states":[{"name":"Air","clip":"Fall"}],
+    "edges":[{"from":0,"to":1,"input":2,"less":false,"threshold":77,"seconds":0},{"from":1,"to":0,"input":2,"less":true,"threshold":-9,"seconds":0}]})"));
+  REQUIRE(set.layers.size()==1);
+  const auto& body=set.layers[0];
+  REQUIRE(body.states.size()==2);
+  CHECK(body.states[0].steps);
+  REQUIRE(body.states[0].moves.size()==3);
+  CHECK(body.states[0].moves[2].x==5);
+  Skeleton rig;
+  rig.nodes.push_back({"Root"});
+  for (const char* name:{"Idle","Walk","Run","Fall"}) {
+    Skeleton::Clip clip;
+    clip.name=name;
+    clip.duration=1;
+    rig.clips.push_back(clip);
   }
-  PoseEdge numeric{0,1,0,false,3,0};
-  CHECK_FALSE(numeric.Matches(2,100,true));
-  CHECK(numeric.Matches(3,0,false));
+  StateRun run;
+  JointPose pose;
+  for (bool falling:{false,true,true,false}) {
+    run.Set("speed",3.5f);
+    run.Set("falling",falling);
+    run.Advance(rig,&set,pose,{.016f,1,1,3.5f});
+    CHECK(pose.state==(falling?1:0));
+    REQUIRE(pose.mix.size()==1);
+    CHECK(pose.mix[0].plays.size()==(falling?1:2));
+  }
+  CHECK(pose.mix[0].plays[0].clip=="Walk");
+  CHECK(pose.mix[0].plays[0].weight==doctest::Approx(.5f));
+  CHECK(Problems(set,&rig).empty());
 }
 
 TEST_CASE("33F2 arbitrary input actions fire pressed held and released independently")
@@ -1975,4 +1996,195 @@ TEST_CASE("33F2 arbitrary input actions fire pressed held and released independe
   held=false;
   controller.Step(a,.01f,c);
   CHECK(vars[2].number==1);
+}
+
+// The editor skips its undo snapshot when SameActor says nothing changed, so
+// a saved field it misses would silently lose undo steps. Change every saved
+// value in turn and require the compare to see each one.
+TEST_CASE("Actor compare notices a change to every saved value")
+{
+  ActorAsset a=MakeDefaultPlayer();
+  a.input.bindings.push_back({});
+  a.components.clear();
+  for(Component c:{Component(CharacterMovement{}),Component(PlayerCamera{}),Component(PlayerLight{}),Component(MeshPart{}),Component(Mover{})}) {
+    std::visit([](auto& v){v.componentId=NewComponentId();},c);
+    a.components.push_back(std::move(c));
+  }
+  LogicRule rule;
+  rule.actions.emplace_back();
+  Behavior behavior;
+  BehaviorNode node;
+  node.eventFields.emplace_back();
+  behavior.nodes.push_back(node);
+  behavior.wires.emplace_back();
+  behavior.privateVariables.push_back(7);
+  a.logic.rules.push_back(rule);
+  a.logic.behaviors.push_back(behavior);
+  a.logic.variables.emplace_back();
+  a.logic.slots.emplace_back();
+  CHECK(SameActor(a,a));
+
+  // Start from what loading produces, so only the edited value differs.
+  const json saved=json(json(a).get<ActorAsset>());
+  const ActorAsset base=saved.get<ActorAsset>();
+  const auto flat=saved.flatten();
+  int changed=0;
+  for(const auto& [path,value]:flat.items()) {
+    std::vector<json> edits;
+    if(value.is_boolean()) edits={!value.get<bool>()};
+    else if(value.is_number_float()) edits={value.get<double>()+.25};
+    else if(value.is_number()) edits={value.get<int64_t>()+1};
+    else if(value.is_string()) edits={value.get<std::string>()+"x","Object","Sphere","Loop","Spot","Timer","Log","Tick","Switch","Actor","Movable"};
+    for(const auto& edit:edits) {
+      auto doc=saved;
+      doc[json::json_pointer(path)]=edit;
+      ActorAsset next;
+      try { next=doc.get<ActorAsset>(); } catch(const std::exception&) { continue; }
+      if(json(next)==saved) continue; // rejected or normalized on load
+      ++changed;
+      CHECK_MESSAGE(!SameActor(base,next),path);
+      break;
+    }
+  }
+  CHECK(changed>150);
+  auto fewer=base;
+  fewer.components.pop_back();
+  CHECK_FALSE(SameActor(base,fewer));
+  CHECK_FALSE(SameActors({base},{base,base}));
+}
+
+// Saving one new block once rewrote every actor file of the project that was in an older format.
+TEST_CASE("Save leaves an actor file of an older format alone until its actor is changed")
+{
+  const auto dir=std::filesystem::temp_directory_path()/("CarverOldActor"+std::to_string(NewComponentId()));
+  REQUIRE(std::filesystem::create_directory(dir));  // made new, so it belongs to this test alone
+  const struct Gone {
+    std::filesystem::path dir;
+    ~Gone() {std::error_code ec;std::filesystem::remove_all(dir,ec);}
+  } gone{dir};
+  const auto path=(dir/"old.actor.json").string();
+  json old=MakeDefaultPlayer();
+  old.erase("version");
+  REQUIRE(WriteFileAtomic(path,old.dump()));
+  ActorAsset read;
+  std::string issue;
+  REQUIRE_MESSAGE(LoadActor(path,read,&issue),issue);
+  REQUIRE(read.needsMigration);
+  CHECK(NeedOfSave(&read,true,read)==SaveNeed::None);
+  auto changed=read;
+  changed.name="Another name";
+  CHECK(NeedOfSave(&read,true,changed)==SaveNeed::Unsaved);
+  CHECK(NeedOfSave(&read,false,read)==SaveNeed::Write);  // a player that was made at start has no file yet
+  CHECK(NeedOfSave(nullptr,true,read)==SaveNeed::Unsaved);
+}
+
+// One behavior per job is why a board holds several. No count may stop them.
+static Behavior Counter(const std::string& name,Operation event,uint64_t variable)
+{
+  Behavior g;
+  g.name=name;
+  g.nodes.resize(4);
+  g.nodes[0].op=event;g.nodes[0].target=name;
+  g.nodes[1].op=Operation::GetVariable;g.nodes[1].componentId=variable;
+  g.nodes[2].op=Operation::Function;g.nodes[2].binding="Add";g.nodes[2].second.number=1;
+  g.nodes[3].op=Operation::SetVariable;g.nodes[3].componentId=variable;
+  g.wires={{1,2,0},{2,3,0},{0,3,2}};
+  return g;
+}
+// One event running a row of calls to the same function.
+static Behavior Caller(const std::string& name,Operation event,const std::string& function,int calls)
+{
+  Behavior g;
+  g.name=name;
+  g.nodes.resize(size_t(calls)+1);
+  g.nodes[0].op=event;g.nodes[0].target=name;
+  for (int i=1;i<=calls;++i) {
+    g.nodes[i].op=Operation::Call;
+    g.nodes[i].target=function;
+    g.wires.push_back({0,i,2});
+  }
+  return g;
+}
+
+TEST_CASE("An actor runs every behavior and variable it holds, placed or spawned")
+{
+  constexpr int count=150;
+  auto a=MakeObjectActor("Busy");
+  for (int i=0;i<count;++i) {
+    auto& v=a.logic.variables.emplace_back();
+    v.name="Count "+std::to_string(i);
+    a.logic.behaviors.push_back(Counter("Job "+std::to_string(i),Operation::Tick,v.id));
+  }
+  const auto saved=json(a).get<ActorAsset>();
+  REQUIRE(saved.logic.behaviors.size()==count);
+  Scene scene;
+  scene.actors={Place(saved,{})};
+  const auto issues=ValidateActors(scene,{saved});
+  CHECK_MESSAGE(issues.empty(),(issues.empty() ? "" : issues.front().Text()));
+
+  ActorWorld world;
+  world.Begin(scene.actors,{saved});
+  CHECK(world.QueueSpawn(saved,{},{})==1);
+  for (int i=0;i<4;++i) world.Step(.02f,{});
+  REQUIRE(world.Actors().size()==2);
+  // The spawned one is published at the end of the first step.
+  for (int which=0;which<2;++which) {
+    const auto& values=world.Actors()[which].variables;
+    REQUIRE(values.size()==count);
+    for (int i=0;i<count;++i) CHECK(values[i].number==4-which);
+  }
+}
+
+TEST_CASE("An actor takes as many fragments as it is given")
+{
+  constexpr int count=40;
+  ActorAsset def;
+  def.name="Ability";def.kind=ActorKind::Object;
+  for (int i=0;i<4;++i) def.logic.variables.emplace_back().name="Value "+std::to_string(i);
+  def.logic.behaviors.push_back(Counter("Use",Operation::Entry,def.logic.variables[0].id));
+  auto actor=MakeObjectActor("Hero");
+  for (int i=0;i<count;++i) {
+    const auto issue=AttachFragment(actor,def,"77","Ability "+std::to_string(i),{},false);
+    REQUIRE_MESSAGE(issue.empty(),i<<": "<<issue);
+  }
+  CHECK(actor.logic.behaviors.size()==count);
+  CHECK(actor.logic.variables.size()==4*count);
+}
+
+TEST_CASE("Every behavior can call one shared function in a step")
+{
+  constexpr int count=200;
+  auto a=MakeObjectActor("Shared");
+  auto& total=a.logic.variables.emplace_back();
+  total.name="Total";
+  a.logic.behaviors.push_back(Counter("Count",Operation::Entry,total.id));
+  for (int i=0;i<count;++i) a.logic.behaviors.push_back(Caller("Caller "+std::to_string(i),Operation::Tick,"Count",1));
+  for (const auto& g:a.logic.behaviors) REQUIRE(CheckBehavior(g,a).empty());
+  ActorWorld world;
+  world.Begin({Place(a,{})},{a});
+  world.Step(.02f,{});
+  CHECK(world.Actors()[0].variables[0].number==count);
+  CHECK(world.Log().empty());
+}
+
+TEST_CASE("Runaway function calls stop, and say so once per step")
+{
+  // Eight calls each, seven deep: over two million without a stop.
+  auto a=MakeObjectActor("Runaway");
+  auto& total=a.logic.variables.emplace_back();
+  total.name="Total";
+  a.logic.behaviors.push_back(Counter("Level 6",Operation::Entry,total.id));
+  for (int i=5;i>=0;--i)
+    a.logic.behaviors.push_back(Caller("Level "+std::to_string(i),Operation::Entry,"Level "+std::to_string(i+1),8));
+  a.logic.behaviors.push_back(Caller("Start",Operation::Tick,"Level 0",8));
+  for (const auto& g:a.logic.behaviors) REQUIRE(CheckBehavior(g,a).empty());
+  ActorWorld world;
+  world.Begin({Place(a,{})},{a});
+  for (int step=1;step<=2;++step) {
+    world.Step(.02f,{});
+    CHECK(world.Actors()[0].variables[0].number>0);
+    CHECK(world.Actors()[0].variables[0].number<10000*step);
+    REQUIRE(int(world.Log().size())==step);
+    CHECK(world.Log().back().find("function calls in one step")!=std::string::npos);
+  }
 }

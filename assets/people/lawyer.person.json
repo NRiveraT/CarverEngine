@@ -1,0 +1,7 @@
+{
+  "name": "Lawyer",
+  "body": "lawyer/lawyer.glb",
+  "walkSpeed": 1.6,
+  "runSpeed": 3.5,
+  "jumpHeight": 0.8
+}

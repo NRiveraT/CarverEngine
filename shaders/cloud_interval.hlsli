@@ -1,3 +1,6 @@
+// Values per side of the sunlight under the clouds. CloudPass.inl makes room for them.
+static const int CloudSunSide=128;
+
 // The compute grid and every Lit receiver use the same clipped interval.
 // Froxel zero is the identity at entry. The final slice stores the full ray.
 // Near-horizontal rays must remain inside the slab when the eye is inside.

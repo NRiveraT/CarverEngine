@@ -139,6 +139,16 @@ void BatchDetails(App& app,LevelCommands& edit,const LevelSelection& selection)
         f.Row("noise strength",&FogZone::noise,nullptr,0,1);
       });
       break;
+    case K::Water:
+      show("waters",app.scene.render.water.bodies,[](auto f) {
+        f.Row("Visible",&WaterBody::enabled);
+        f.Row("Wave height",&WaterBody::waveHeight,"From trough to crest.",0,12);
+        f.Row("Sharp crests",&WaterBody::choppiness,nullptr,0,1.5f);
+        f.Row("Foam",&WaterBody::foam,nullptr,0,3);
+        f.Row("Clear for",&WaterBody::clarity,"Metres one can look into the water.",.05f,60);
+        f.Row("Deep colour",&WaterBody::color);
+      });
+      break;
     case K::Reflection:
       show("reflection probes",app.scene.render.reflectionProbes,[](auto f){f.Row("enabled",&ReflectionProbe::enabled);});
       break;
@@ -146,7 +156,9 @@ void BatchDetails(App& app,LevelCommands& edit,const LevelSelection& selection)
       show("shapes",edit.layout.shapes,[](auto f) {
         f.Row("enabled",[](auto& s)->auto&{return s.layer.enabled;});
         f.Row("strength",[](auto& s)->auto&{return s.layer.strength;},nullptr,0,1);
-        f.Row("blend",&carver::Shape::blend,nullptr,0,50);
+        const bool exact=f.All([](const auto& s){return s.exact;});
+        f.Row("Exact edges",&carver::Shape::exact,"Off: rock from an older level keeps its averaged edges.");
+        f.Row(exact && f.All([](const auto& s){return s.IsTerrain();}) ? "Edges" : "blend",&carver::Shape::blend,nullptr,0,50);
         if (f.All([](const auto& s){return s.mode==carver::ShapeMode::Carve;})) f.Row("floorCut",&carver::Shape::floorCut);
       });
       break;

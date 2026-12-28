@@ -25,7 +25,7 @@ void PrecisionMark(const App& app, glm::vec3 p)
   if (!app.WorldToPixels(p,pixel)) return;
   const auto vp=app.viewRect;
   if(pixel.x<vp.x || pixel.y<vp.y || pixel.x>vp.x+vp.z || pixel.y>vp.y+vp.w) return;
-  auto* list=ImGui::GetForegroundDrawList();
+  auto* list=ImGui::GetBackgroundDrawList();
   list->AddCircle(Screen(pixel),6,IM_COL32_BLACK,16,4.f);
   list->AddCircle(Screen(pixel),6,precisionColor,16,2.f);
 }
@@ -84,8 +84,12 @@ bool LiveEditor::PrecisionTarget(App& app, glm::vec3 ro, glm::vec3 rd, glm::vec3
       if (rock && sdf) {
         const auto id=sdf->ElementAt(ro+rd*t);
         const auto* shape=carver_.layout_.FindShape(id);
+        if (id&kOtherSide) {
+          const LevelKey cut{Kind::Object,id&~kOtherSide};
+          if (app.EditorHidden(cut) || (skipEdited && selected_.Has(cut))) continue;
+        }
         const auto kind=shape?Kind::Shape:carver_.layout_.FindChamber(id)?Kind::Chamber:Kind::Passage;
-        if (id && (app.EditorHidden({kind,id}) || (skipRock && selected_.Has({kind,id})) ||
+        if (id && !(id&kOtherSide) && (app.EditorHidden({kind,id}) || (skipRock && selected_.Has({kind,id})) ||
                    (shape && !shape->layer.visible))) continue;
       }
       hit=&mesh;
@@ -94,7 +98,8 @@ bool LiveEditor::PrecisionTarget(App& app, glm::vec3 ro, glm::vec3 rd, glm::vec3
       transform=world;
     }
   };
-  for (const auto& object:app.scene.objects) {
+  for (const auto* solid:geometry->Solids(app.scene.objects)) {
+    const auto& object=*solid;
     if (app.EditorHidden({Kind::Object,object.id})) continue;
     if (skipEdited && (selected_.Has({Kind::Object,object.id}) || (app.focusOwner==this && selection_==LevelKey{Kind::Object,object.id}))) continue;
     if (object.brushType!=BrushType::Standalone) {
@@ -216,15 +221,15 @@ bool LiveEditor::PrecisionInput(App& app)
   auto& p=precision_;
   const bool active=p.tool!=PrecisionState::None;
   if (!active && !p.count && !(p.showGrid && (p.plane || app.camera.Orthographic()))) return false;
-  if (active && (!app.placing.empty() || (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape)))) {
+  if (active && !app.placing.empty()) {
     p.tool=PrecisionState::None;
     p.count=0;
     return true;
   }
 
   const auto v=viewRectPoints_;
-  auto* list=ImGui::GetForegroundDrawList();
-  list->PushClipRect({v.x,v.y+toolbarHeight_},{v.x+v.z,v.y+v.w},true);
+  auto* list=ImGui::GetBackgroundDrawList();
+  list->PushClipRect({v.x,v.y},{v.x+v.z,v.y+v.w},true);
   auto line=[&](glm::vec3 a, glm::vec3 b, ImU32 color, float width) {
     glm::vec2 pa,pb;
     if (app.WorldToPixels(a,pa) && app.WorldToPixels(b,pb)) list->AddLine(Screen(pa),Screen(pb),color,width);
@@ -284,15 +289,11 @@ bool LiveEditor::PrecisionInput(App& app)
   }
   auto label=[&](float y,const char* text) {
     const auto size=ImGui::CalcTextSize(text);
-    const float x=v.x+12.f;
+    const float x=v.x+(v.z-size.x)*.5f;
     list->AddRectFilled({x-5,y-3},{x+size.x+5,y+size.y+3},IM_COL32(11,18,22,226),3.f);
     list->AddText({x,y},precisionColor,text);
   };
-  const float bottom=v.y+v.w-ImGui::GetTextLineHeight()-12.f;
-  if (p.tool!=PrecisionState::None)
-    label(bottom-ImGui::GetTextLineHeight()-10.f,picking?"Pick a face for the workplane   |   Esc to cancel":
-      p.tool==PrecisionState::Angle?"Pick three points. The middle point is the corner.   |   Esc to cancel":
-      "Pick two points to measure   |   Esc to cancel");
+  const float bottom=v.y+v.w-ImGui::GetFontSize()*5.f;  // above the hint line
   if (count>=2) {
     char text[200];
     const auto delta=p.points[1]-p.points[0];

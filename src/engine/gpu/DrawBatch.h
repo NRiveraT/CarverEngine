@@ -16,12 +16,12 @@ inline bool SameBuffers(const DrawItem& a,const DrawItem& b) {
 inline bool SameSurface(const DrawItem& a,const DrawItem& b) {
   const bool sameCoats=a.terrainCoats==b.terrainCoats ||
       (a.terrainCoats && b.terrainCoats && *a.terrainCoats==*b.terrainCoats);
-  return sameCoats && a.terrainBase==b.terrainBase && a.materialName==b.materialName && a.albedo==b.albedo &&
+  return sameCoats && a.terrainBase==b.terrainBase && a.materialName==b.materialName && a.albedo==b.albedo && a.look==b.look &&
     a.projection==b.projection && a.primitive==b.primitive &&
     (!a.terrainVolume && !b.terrainVolume || a.mesh==b.mesh) &&
     a.cover==b.cover && a.grid==b.grid && a.unlit==b.unlit &&
     a.sealedRock==b.sealedRock && a.staticSurface==b.staticSurface &&
-    a.solidBehind==b.solidBehind && !a.wireframe && !b.wireframe;
+    a.solidBehind==b.solidBehind && a.castShadows==b.castShadows && !a.wireframe && !b.wireframe;
 }
 struct DrawBatch {
   const DrawItem* first;
@@ -71,7 +71,7 @@ inline bool ClusterCandidate(const DrawItem& item,bool imports) {
   return item.mesh->clusters && ((imports && item.staticImport) ||
           (item.solidBehind && item.staticSurface && item.model==glm::mat4(1)));
 }
-inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true,bool preserveClusters=false,bool imports=true) {
+inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>& out,BatchStats& stats,bool requireOwner=true) {
   std::stable_sort(solid.begin(),solid.end(),[](auto& a,auto& b) {
     if (a.Bucket()!=b.Bucket()) return a.Bucket()<b.Bucket();
     if (a.masked!=b.masked) return a.masked<b.masked;
@@ -88,7 +88,6 @@ inline void PlanVisible(std::vector<DrawCandidate>& solid,std::vector<DrawBatch>
       auto& batch=out.back();
       if (entry.Bucket()!=solid[i-1].Bucket()) ++stats.bucket;
       else if (entry.refined || solid[batch.start].refined) ++stats.geometry;
-      else if (preserveClusters && (ClusterCandidate(item,imports) || ClusterCandidate(*batch.first,imports))) ++stats.geometry;
       else if (batch.AppendOpaque(item,false,requireOwner)) {++stats.merged; continue;}
       else if (batch.Instance(item)) {
         ++stats.instances;

@@ -1,0 +1,21 @@
+{
+ "name": "Manager",
+ "gender": "male",
+ "age": 70,
+ "height": 1.7,
+ "build": {
+  "muscle": 0.3,
+  "weight": 0.95
+ },
+ "ethnicity": {
+  "asian": 1
+ },
+ "skin": "old_asian_male",
+ "hair": "short01",
+ "eyes": "brown",
+ "clothes": [
+  "male_elegantsuit01",
+  "shoes04"
+ ],
+ "rig": "game_engine"
+}

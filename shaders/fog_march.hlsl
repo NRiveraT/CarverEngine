@@ -89,8 +89,6 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   float end=min(distanceM,start+frame.fogVolume.x);
   uint mode=uint(frame.fogVolume.y);
   float jitter=mode==0 ? SliceOffset(id) : .5;
-  uint sw,sh;
-  shadowMap.GetDimensions(sw,sh);
   float phase=frame.fogTuning.z*FogPhase(dot(dir,frame.sunDir.xyz),temporal.z);
   float3 sun=frame.sunColor.rgb*(frame.sunDir.w*settings.z*phase);
   float3 sum=0;
@@ -114,7 +112,6 @@ void CSMain(uint3 id:SV_DispatchThreadID)
   // The sun visibility budget is independent of local lamp quadrature.
   bool traceSun=settings.z>0 && frame.shadow.x>.5;
   bool edges=traceSun && frame.fogTuning.y>0 && end>start;
-  float2 dims=float2(sw,sh);
   float spatial=frac(52.9829189*frac(dot(float2(id.xy),float2(.06711056,.00583715))));
   float rotation=frac(spatial+ShaftPhase(int(temporal.x)));
   int budget=8;
@@ -144,7 +141,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       [loop] for(int j=0;j<taps;++j) {
         float t=edges ? (j+offset)/taps : phaseInCell;
         float d=next-dt*(1-t);
-        float v=mode==5 && uv.x<.5 ? 1 : SunVis(eye+dir*d,dims);
+        float v=mode==5 && uv.x<.5 ? 1 : SunVis(eye+dir*d);
         lit+=v;
         litDistance+=v*d;
       }
@@ -153,7 +150,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
         scatter=(through*opacity).xxx;
       } else if(lit>0) {
         float centre=litDistance/lit;
-        float3 beam=sun*SunTint(eye+dir*centre)*(lit/taps);
+        float3 beam=sun*AirTint(eye+dir*centre)*(lit/taps);
         float w=dot(scatter*beam,float3(.2126,.7152,.0722));
         energy+=w;
         moment+=w*centre;
@@ -184,8 +181,8 @@ void CSMain(uint3 id:SV_DispatchThreadID)
       float extent=min(400.,distanceM-end);
       [unroll] for(int sampleIndex=0;sampleIndex<3;++sampleIndex) {
         float3 tailPoint=from+dir*(extent*((sampleIndex+jitter)/3));
-        float v=mode==5 && uv.x<.5 ? 1 : SunVis(tailPoint,dims);
-        ambient+=sun*SunTint(tailPoint)*(v/3);
+        float v=mode==5 && uv.x<.5 ? 1 : SunVis(tailPoint);
+        ambient+=sun*AirTint(tailPoint)*(v/3);
       }
     }
     sum+=through*(1-tail)*frame.fog.rgb*ambient;

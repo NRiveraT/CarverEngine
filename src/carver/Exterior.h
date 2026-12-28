@@ -53,7 +53,8 @@ public:
 
 private:
   float At(int i, int j) const;
-  glm::vec2 origin_{0.0f};
+  glm::ivec2 Corner() const { return glm::ivec2(origin_ / cell_); }
+  glm::vec2 origin_{0.0f};  // a whole number of cells
   float cell_ = 1.0f;
   int nx_ = 0, nz_ = 0;
   std::vector<float> h_;

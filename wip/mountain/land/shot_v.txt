@@ -1,0 +1,10 @@
+v_foot exit 0
+C:/carver-scratch/wt/work/mountain/land/out/v_foot.png
+Carver build: 1276.7 ms (sdf 16070.8, extract 6201.3, simplify 10636.8 ms CPU), upload 185.5 ms, 866/782 chunks, 1559296 -> 887342 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 35.23 ms over 30 frames (no vsync); last frame: 472 draws, 887330 triangles, 71 culled
+Draws 472, triangles 887330, clusters 4096, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 376 sent, 342 in view, 97 drawn. Clusters 3949, 3575, 665. Triangles 887354, 858381, 252158
+Process memory 740 MiB, peak 745 MiB, streamed textures 6 at 2048 px, 1 MiB
+Plants: 0 drawn of 0 asked about in view, 0 planned, 0 triangles. On
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

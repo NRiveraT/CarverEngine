@@ -5,6 +5,7 @@
 // constant-source contribution over ds is therefore L*(1-exp(-sigma*ds)).
 #include "common.hlsli"
 #include "cloud_interval.hlsli"
+#include "air.hlsli"
 
 [[vk::binding(0,2)]] cbuffer Frame : register(b0,space2) { FrameUniforms frame; };
 [[vk::binding(1,2)]] cbuffer Clouds : register(b1,space2) {
@@ -17,7 +18,7 @@
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] Texture3D<float4> noiseTile : register(t0,space0);
 [[vk::combinedImageSampler]][[vk::binding(0,0)]] SamplerState noiseSampler : register(s0,space0);
 [[vk::image_format("rgba16f")]][[vk::binding(0,1)]] RWTexture3D<float4> volume : register(u0,space1);
-[[vk::image_format("rgba16f")]][[vk::binding(1,1)]] RWTexture2D<float4> sunlight : register(u1,space1);
+[[vk::binding(1,1)]] RWStructuredBuffer<float> sunlight : register(u1,space1);
 
 // Broad coverage and cell edges use different frequencies and axes so
 // the small repeating source does not stamp a visible grid on the sky.
@@ -41,19 +42,17 @@ float CloudDensity(float3 p)
 // It affects the direct sun only. Geometry above the layer stays clear.
 void ProjectSun(uint2 id)
 {
-  uint w,h;
-  sunlight.GetDimensions(w,h);
-  if(any(id>=uint2(w,h))) return;
+  if(any(id>=uint(CloudSunSide))) return;
   float depth=0;
   if(layer.w>0.) {
-    float2 xz=footprint.xy+(float2(id)+.5)/float2(w,h)*footprint.z;
+    float2 xz=footprint.xy+(float2(id)+.5)/CloudSunSide*footprint.z;
     float3 p=float3(xz.x,layer.x,xz.y);
     float stride=(layer.y-layer.x)/(8.*max(.08,frame.sunDir.y));
     [loop] for (int i=0;i<8;++i)
       depth+=CloudDensity(p+frame.sunDir.xyz*((i+.5)*stride));
     depth*=stride*profile.z;
   }
-  sunlight[id]=float4(exp(-depth),0.,0.,1.);
+  sunlight[id.y*CloudSunSide+id.x]=exp(-depth);
 }
 
 // Integrate extinction towards the light using progressively larger
@@ -71,6 +70,8 @@ float3 CloudLight(float3 p,float h,float phase)
   }
   float3 sun=frame.sunColor.rgb*frame.sunDir.w*smoothstep(0.,.12,up.y);
   float3 diffuse=lerp(frame.skyHorizon.rgb,frame.skyTop.rgb,.42)*frame.params.y;
+  // Under the atmosphere these are the light from above and from below. The horizon alone would be the glow of dusk.
+  if(frame.ground.w>0.) diffuse=lerp(frame.ground.rgb,frame.skyTop.rgb,.6);
   float3 ambient=diffuse*(.42+.76*h);
   float scatter=.62*phase*exp(-tau)+.28*exp(-.23*tau);
   return ambient+sun*scatter;
@@ -81,8 +82,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
 {
   ProjectSun(id.xy);
   if(any(id.xy>=uint2(grid.xy))) return;
-  uint w,h,d;
-  volume.GetDimensions(w,h,d);
+  const uint d=CloudSlices; // the layers behind them belong to the air
   float2 uv=(float2(id.xy)+.5)/grid.xy;
   float4 world=mul(frame.invViewProj,float4(uv*float2(2.,-2.)+float2(-1.,1.),.5,1.));
   float3 eye=frame.cameraPos.xyz;
@@ -110,7 +110,7 @@ void CSMain(uint3 id:SV_DispatchThreadID)
           float3 radiance=CloudLight(p,height,phase);
           // Analytic haze between eye and each cloud sample. When the
           // separate volumetric fog volume is active, compose it at readout.
-          if(frame.fogVolume.x<=0.)
+          if(frame.fogVolume.x<=0. && frame.ground.w<=0.)
             radiance=ApplyFog(radiance,t,eye.y,p.y,frame.fog,frame.fogHeight);
           float absorbed=1.-exp(-density*lengthM*profile.z);
           sum+=through*absorbed*radiance;

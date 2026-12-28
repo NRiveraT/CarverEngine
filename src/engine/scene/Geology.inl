@@ -137,6 +137,7 @@ bool Generate(TexturePages& pages,const std::string& key,int side)
   };
   if (plane==1) { load(-1); load(0); }
   uint64_t hash=1469598103934665603ull;
+  const bool color=IsColorPage(key);
   for (int y=0;y<side;++y) {
     if (plane==1) load(y+1);
     for (int x=0;x<side;++x) {
@@ -162,8 +163,10 @@ bool Generate(TexturePages& pages,const std::string& key,int side)
       }
       auto* dst=pages.pixels.data()+start+4*(y*side+x);
       for(int i=0;i<3;++i) {
-        dst[i]=uint8_t(std::round(255.f*glm::clamp(value[i],0.f,1.f)));
-        hash=(hash^dst[i])*1099511628211ull;
+        const float v=glm::clamp(value[i],0.f,1.f);
+        const auto linear=uint8_t(std::round(255.f*v));
+        dst[i]=color ? Srgb().Byte(v) : linear;
+        hash=(hash^linear)*1099511628211ull;
       }
       dst[3]=uint8_t(std::round(255.f*alpha));
       if (plane==2) hash=(hash^dst[3])*1099511628211ull;

@@ -207,7 +207,102 @@ void CarverEditor::AddShape(App& app, Shape s)
 // ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
-// World Settings: the ground over the cave.
+bool CarverEditor::HasEdges()
+{
+  const auto* s = SelectedShape();
+  return s ? s->IsTerrain() && (s->terrain.kind == TerrainKind::Landmass || s->terrain.solidPath) : SelectedChamber() || SelectedPassage();
+}
+
+void CarverEditor::EdgesRow(const char* label)
+{
+  auto* s = SelectedShape();
+  auto* c = s ? nullptr : SelectedChamber();
+  auto* p = s || c ? nullptr : SelectedPassage();
+  if (!HasEdges()) return;
+  float radius = 0, most = 0;
+  bool exact = false;
+  const auto room = [&](float edges, float before, float size) {
+    exact = edges >= 0;
+    radius = exact ? edges : before;
+    most = .5f * size;
+  };
+  if (c) room(c->edges, layout_.params.floorFillet, std::min(c->radius, c->height));
+  else if (p) room(p->edges, layout_.params.blend, std::min(p->width, p->height));
+  else {
+    exact = s->exact;
+    radius = s->blend;
+    most = .45f * s->terrain.depth;
+    if (s->terrain.kind == TerrainKind::Landmass) {
+      const auto field = mesher_.LastSdf();
+      const auto* form = field && field->Land() ? field->Land()->Find(s->id) : nullptr;
+      most = form && form->most > 0 ? std::max(.05f, std::min(form->most, .45f * (form->bounds.max.y - form->bounds.min.y))) : 16.f;
+    }
+  }
+  exact |= layout_.params.mesher == MesherKind::DualContouring;
+  if (!exact) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+  const bool changed = ImGui::SliderFloat(label, &radius, 0, std::max(most, .1f),
+      !exact ? "soft, as in older levels" : radius < .0005f ? "razor sharp" : "%.2f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+  if (!exact) ImGui::PopStyleColor();
+  ImGui::SetItemTooltip("%s", exact ? "The radius of every edge of this rock. Left is razor sharp, 0.6 m looks weathered. Ctrl+click to type metres."
+                                    : "This rock comes from an older level and looks as it did there. Move the slider to give it exact edges.");
+  if (!changed) return;
+  if (c) c->edges = radius;
+  else if (p) p->edges = radius;
+  else s->blend = radius, s->exact = true;
+}
+
+RockSet* CarverEditor::SelectedRockSet()
+{
+  if (auto* s = SelectedShape()) return s->terrain.kind == TerrainKind::Landmass ? &s->terrain.set : nullptr;
+  if (auto* c = SelectedChamber()) return &c->set;
+  if (auto* p = SelectedPassage()) return &p->set;
+  return nullptr;
+}
+
+void CarverEditor::RockSetRow(const char* label)
+{
+  auto* set = SelectedRockSet();
+  if (!set) return;
+  static constexpr const char* names[] = {"None", "Blocks", "Ledges", "Columns", "Boulders"};
+  int chosen = int(set->pattern);
+  if (ImGui::Combo(label, &chosen, names, IM_ARRAYSIZE(names))) {
+    set->pattern = RockPattern(chosen);
+    // The edges of the blocks are true edges, so rock from an older level gets them too.
+    if (chosen) {
+      if (auto* s = SelectedShape()) s->exact = true;
+      else if (auto* c = SelectedChamber()) c->edges = std::max(c->edges, 0.f);
+      else if (auto* p = SelectedPassage()) p->edges = std::max(p->edges, 0.f);
+    }
+  }
+  ImGui::SetItemTooltip("Breaks the walls of this rock into blocks. They are part of the solid: you can stand on them, cut and sculpt them.\nEdges rounds them.");
+}
+
+void CarverEditor::RockSetRows()
+{
+  auto* set = SelectedRockSet();
+  if (!set) return;
+  ImGui::PushID("rock set");
+  RockSetRow("Rock set");
+  if (set->pattern != RockPattern::None) {
+    constexpr auto flags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic;
+    ImGui::SliderFloat("Depth", &set->depth, .1f, 6, "%.2f m", flags);
+    ImGui::SetItemTooltip("How far a block may stand back. Rock is only taken away, so nothing grows out of the drawn wall.");
+    ImGui::SliderFloat("Size", &set->size, .5f, 20, "%.2f m", flags);
+    ImGui::SetItemTooltip("Metres across one block.");
+    ImGui::SliderFloat("Tilt", &set->tilt, 0, 80, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("How much the beds of the rock lean.");
+    const float cells = set->size / layout_.params.voxelSize;
+    if (cells < 6) ImGui::TextColored(ui::kWarning, "Blocks of this size are only %.0f voxels wide and look ragged. Make them larger, or raise the density in World Settings.", cells);
+    if (const auto* s = SelectedShape()) {
+      const auto field = mesher_.LastSdf();
+      const auto* form = field && field->Land() ? field->Land()->Find(s->id) : nullptr;
+      if (form && form->settings.set == *set && form->blocks.Depth() < .99f * set->depth)
+        ImGui::TextDisabled("The blocks go %.2f m deep at most: deeper needs thicker rock or larger blocks.", form->blocks.Depth());
+    }
+  }
+  ImGui::PopID();
+}
+
 void CarverEditor::ShellSection(RockShell& shell)
 {
   ImGui::PushID("shell");
@@ -228,6 +323,7 @@ void CarverEditor::ShellSection(RockShell& shell)
   ImGui::PopID();
 }
 
+// World Settings: the ground over the cave.
 void CarverEditor::ExteriorSettings()
 {
   ImGui::PushID("exterior");
@@ -240,29 +336,9 @@ void CarverEditor::ExteriorSettings()
   ImGui::PopID();
 }
 
-// The shape presets in the Place list (ids "cave.shape.<slug>").
+// The shape presets by their ids in the list of placeable things (live/EditTool.h): "cave.shape.<slug>".
 namespace {
 constexpr const char* kPresetSlug[] = {"skylight", "alcove", "room", "shaft", "pillar", "boulder", "arch", "empty", "box", "sphere", "cylinder", "capsule", "cone", "ellipsoid", "torus", "path","landmass","surfacepath"};
-}
-
-void CarverEditor::ShapePlaceItems(std::vector<PlaceItem>& items)
-{
-  for (ShapePreset preset : kPresets) {
-    const int i = static_cast<int>(preset);
-    if (preset == ShapePreset::Landmass || preset == ShapePreset::SurfacePath) {
-      const bool land = preset == ShapePreset::Landmass;
-      items.push_back({std::string("cave.shape.") + kPresetSlug[i], "Shapes", ShapePresetName(preset),
-                       land ? ui::kPicRoom : ui::kPicPath,
-                       land ? "Create a finite terrain solid." : "Grade a landmass or build a solid trail in open space."});
-      continue;
-    }
-    constexpr int icons[] = {ui::kPicBox,  ui::kPicSphere,    ui::kPicCylinder, ui::kPicCapsule,
-                             ui::kPicCone, ui::kPicEllipsoid, ui::kPicTorus,    ui::kPicPath};
-    const int icon = preset < ShapePreset::Box ? ui::kPicSkylight + i : icons[i - int(ShapePreset::Box)];
-    items.push_back({std::string("cave.shape.") + kPresetSlug[i], "Shapes", ShapePresetName(preset), icon,
-                     Attaches(preset) ? "Click a chamber's or passage's wall or ceiling: it stays on it."
-                                      : "Click the cave: it stands on the floor below the click."});
-  }
 }
 
 bool CarverEditor::ShapePresetFromId(const std::string& id, ShapePreset& out)
@@ -322,6 +398,8 @@ void CarverEditor::ShapeSection(App& app)
     ImGui::DragFloat(ui::Label("blend (m)"), &s->blend, 0.02f, 0.0f, 5.0f);
     inspect::Reset(s->blend, inspect::Defaults<Shape>().blend);
     s->blend = std::max(s->blend, 0.0f);
+    ImGui::Checkbox("Exact edges", &s->exact);
+    ImGui::SetItemTooltip("The mesh follows every edge of this shape. \"Round all edges\" of a part wears them off. Off: averaged, as in older levels.");
 
     Attach& a = s->attach;
     if (a.kind == AttachKind::Chamber) {
@@ -694,8 +772,9 @@ Shape CarverEditor::ShapeAtRay(const App& app, ShapePreset preset, const glm::ve
   return s;
 }
 
-// The placement ghost: the shape's primitives where it would go.
-void CarverEditor::DrawShapeGhost(const Shape& s) const
+// Placement and read-only previews. A single piece uses the same world
+// transform as the complete brush, including any surface attachment.
+void CarverEditor::DrawShapeGhost(const Shape& s, int onlyPrimitive) const
 {
   ShapeFrame attach;
   if (!ShapeAttachFrame(layout_, s, attach)) return;
@@ -704,7 +783,11 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
   frame.rot = attach.rot * RotationFromEulerDeg(s.rotationDeg);
   if (s.IsTerrain()) TerrainOutline(s,frame,true);
   const auto path = PathSegments(s);
-  for (const Primitive& p : (s.pathPoints.empty() ? s.primitives : path)) {
+  const auto& parts = s.pathPoints.empty() ? s.primitives : path;
+  const bool solo = onlyPrimitive >= 0 && onlyPrimitive < int(parts.size());
+  for (int i = 0; i < int(parts.size()); ++i) {
+    if (solo && i != onlyPrimitive) continue;
+    const Primitive& p = parts[i];
     const glm::mat4 m = PrimitiveMatrix(frame, p);
     Im3d::PushMatrix(*reinterpret_cast<const Im3d::Mat4*>(&m));
     Im3d::PushSize(Px(2.0f));
@@ -715,7 +798,8 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
     Im3d::PopMatrix();
   }
   Im3d::BeginPoints();
-  Im3d::Vertex(I3(frame.origin), Px(12.0f), Im3d::Color(1.0f, 0.85f, 0.3f, 1.0f));
+  const auto origin = solo ? frame.ToWorld(parts[onlyPrimitive].pos) : frame.origin;
+  Im3d::Vertex(I3(origin), Px(12.0f), Im3d::Color(1.0f, 0.85f, 0.3f, 1.0f));
   Im3d::End();
 }
 
@@ -727,9 +811,17 @@ void CarverEditor::DrawShapeGhost(const Shape& s) const
 void CarverEditor::ShapeFaces(App& app)
 {
   auto* s = SelectedShape();
-  if (!app.pointerMode || app.focusOwner != this || !s || !s->layer.visible || s->layer.locked ||
-      !app.placing.empty() || painting || s->IsTerrain() ||
-      !s->pathPoints.empty() || app.actorEditorFocused) {
+  if (!app.pointerMode || app.focusOwner != this || !s || !s->Editable() ||
+      !app.placing.empty() || painting || app.actorEditorFocused ||
+      app.editorLocked.contains({LevelKind::Shape,s->id})) {
+    face_ = {};
+    return;
+  }
+  if (s->terrain.kind == TerrainKind::Landmass && !HasPoint() && !pointGesture_.Active()) {
+    LandmassFaces(app, *s);
+    return;
+  }
+  if (s->IsTerrain() || !s->pathPoints.empty()) {
     face_ = {};
     return;
   }
@@ -743,14 +835,7 @@ void CarverEditor::ShapeFaces(App& app)
   const glm::vec2 mouse = app.input.mousePixels;
   if (face_.axis >= 0) {
     app.clickConsumed = true;
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-      p = face_.before;
-      if (s->primitives.size()==1) s->sculpt=std::move(face_.sculpt);
-      face_ = {};
-      return;
-    }
-    const auto axis = face_.projected;
-    float travel = glm::dot(mouse - face_.start, axis) / glm::dot(axis, axis);
+    float travel = face_.mouse.Travel(app);
     const auto before=PrimitiveWorld(view.frame,face_.before);
     const auto normal=before.rot[face_.axis]*face_.sign;
     const auto start=before.origin+normal*PrimitiveExtent(face_.before)[face_.axis];
@@ -770,7 +855,7 @@ void CarverEditor::ShapeFaces(App& app)
   const auto frame = PrimitiveWorld(view.frame, p);
   const auto half = PrimitiveExtent(p);
   float closest = 1e30f;
-  auto* draw = ImGui::GetForegroundDrawList();
+  auto* draw = ImGui::GetBackgroundDrawList();
   const auto vp = app.viewRect;
   const auto fb = io.DisplayFramebufferScale;
   draw->PushClipRect({vp.x / fb.x, vp.y / fb.y}, {(vp.x + vp.z) / fb.x, (vp.y + vp.w) / fb.y}, true);
@@ -778,8 +863,8 @@ void CarverEditor::ShapeFaces(App& app)
     for (float sign : {-1.f, 1.f}) {
       auto normal = frame.rot[axis] * sign;
       auto anchor = frame.origin + normal * half[axis];
-      glm::vec2 pixel, tip;
-      if (!app.WorldToPixels(anchor, pixel) || !app.WorldToPixels(anchor + normal * .1f, tip)) continue;
+      glm::vec2 pixel;
+      if (!app.WorldToPixels(anchor, pixel)) continue;
       const bool hover = !io.WantCaptureMouse && glm::distance(pixel, mouse) < 10;
       const ImVec2 screen(pixel.x / io.DisplayFramebufferScale.x, pixel.y / io.DisplayFramebufferScale.y);
       const auto color = s->mode == ShapeMode::Carve ? IM_COL32(255, 102, 90, 255) : IM_COL32(255, 191, 60, 255);
@@ -788,10 +873,9 @@ void CarverEditor::ShapeFaces(App& app)
       const float distance = glm::distance(anchor, app.camera.Eye());
       if (!hover || !ImGui::IsMouseClicked(0) || io.KeyCtrl || distance >= closest || (app.clickConsumed && closest == 1e30f))
         continue;
-      auto projected = (tip - pixel) * 10.f;
-      if (glm::length(projected) < 10.f) projected = {0, -80};
       closest = distance;
-      face_ = {s->id, i, axis, sign, io.KeyAlt, mouse, projected, p, {}};
+      face_ = {s->id, i, axis, sign, io.KeyAlt, {}, p, {}};
+      face_.mouse.Begin(app, anchor, normal);
       if (s->primitives.size()==1) face_.sculpt=s->sculpt;
       app.clickConsumed = true;
     }
@@ -819,12 +903,9 @@ void CarverEditor::ShapeHandles(App& app, Shape& s)
         const auto previous=Im3d::GetActiveId();
         const bool changed=Im3d::GizmoTranslation(side<0?"spline_in":"spline_out",&handle.x);
         if (previous==Im3d::Id_Invalid && Im3d::GetActiveId()!=Im3d::Id_Invalid)
-          drag={s.id,pathPoint_,side,offset,false};
+          drag={s.id,pathPoint_,side};
         if (drag.side!=side) continue;
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-          offset=drag.before;
-          drag.cancelled=true;
-        } else if (changed && !drag.cancelled) {
+        if (changed) {
           if (precisionEditor_) precisionEditor_->PrecisionSnap(app,handle);
           offset=glm::clamp(glm::transpose(v.frame.rot)*(handle-world),glm::vec3(-512.f),glm::vec3(512.f));
         }

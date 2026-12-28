@@ -296,7 +296,7 @@ TEST_CASE("A skylight shape opens from the chamber to the sky")
   CHECK(sdf.ElementAt(glm::vec3(0.0f, 10.0f, 0.0f)) == s.id);
 }
 
-TEST_CASE("Carver keeps the sampled bend where a skylight meets a dome")
+TEST_CASE("Carver keeps the bend where a skylight meets a dome")
 {
   Layout l = OneChamber();
   l.params.voxelSize = .25f;
@@ -305,10 +305,9 @@ TEST_CASE("Carver keeps the sampled bend where a skylight meets a dome")
   cut.blend = .25f;
   cut.primitives.front().pos.x += .31f;  // off the grid, crossing chunk boundaries
   CaveSdf field(l);
-  unsigned bends = 0, missing = 0, raw = 0, reduced = 0, borders = 0;
+  unsigned places = 0, wrong = 0, raw = 0, reduced = 0, borders = 0;
   for (int y : {0, 1}) for (int z : {-1, 0}) for (int x : {-1, 0}) {
     const auto chunk = BuildChunk(field, l.params, {x, y, z}, nullptr, true);
-    const auto& source = chunk.raw;
     const auto& result = chunk.mesh;
     raw += chunk.rawTriangles;
     reduced += unsigned(result.indices.size()/3);
@@ -321,20 +320,25 @@ TEST_CASE("Carver keeps the sampled bend where a skylight meets a dome")
       ++borders;
       REQUIRE(kept(p));
     }
-    // A shallow chord can be position-correct but skip most of the
-    // shading transition. Require both endpoints of steep rim edges.
-    for (size_t i=0; i<source.indices.size(); i+=3) for (unsigned k=0; k<3; ++k) {
-      const auto& a = source.vertices[source.indices[i+k]];
-      const auto& b = source.vertices[source.indices[i+(k+1)%3]];
-      if (a.position.y < 7 || glm::distance(a.position, glm::vec3(0,8,0)) > 2.5f ||
-          glm::dot(a.normal,b.normal) >= .965f) continue;
-      ++bends;
-      if (!kept(a.position) || !kept(b.position)) ++missing;
+    // A triangle across the rim can lie close to the rock and still be lit wrongly. Compare the light it draws with the
+    // light of the field, in its middle and halfway along its sides.
+    for (size_t i=0; i<result.indices.size(); i+=3) {
+      const Vertex* v[3];
+      for (unsigned k=0; k<3; ++k) v[k] = &result.vertices[result.indices[i+k]];
+      const auto middle = (v[0]->position+v[1]->position+v[2]->position)/3.f;
+      if (middle.y < 7 || glm::distance(middle, glm::vec3(0,8,0)) > 2.5f) continue;
+      for (const auto& w : {glm::vec3(1/3.f), glm::vec3(.5f,.5f,0), glm::vec3(0,.5f,.5f), glm::vec3(.5f,0,.5f)}) {
+        const auto drawn = glm::normalize(v[0]->normal*w.x+v[1]->normal*w.y+v[2]->normal*w.z);
+        const auto slope = -field.Gradient(v[0]->position*w.x+v[1]->position*w.y+v[2]->position*w.z, .01f*l.params.voxelSize);
+        ++places;
+        wrong += glm::dot(drawn, slope) < .94f*glm::length(slope);  // 20 degrees
+      }
     }
   }
+  MESSAGE("rim: ", places, " places, ", wrong, " lit wrongly, ", reduced, " of ", raw, " triangles");
   CHECK(borders > 0);
-  CHECK(bends > 20);
-  CHECK(missing == 0);
+  CHECK(places > 1000);
+  CHECK(wrong < places/100);
   CHECK(reduced < raw/2);
 }
 

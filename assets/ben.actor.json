@@ -1,0 +1,292 @@
+{
+  "components": [
+    {
+      "capsule": {
+        "height": 1.8296546936035156,
+        "massKg": 70.0,
+        "maxSlopeDeg": 35.0,
+        "pushForce": 100.0,
+        "radius": 0.2800000011920929,
+        "slide": 1.0,
+        "stepHeight": 0.4000000059604645
+      },
+      "componentId": 17982356162504826,
+      "crouch": {
+        "action": "Crouch",
+        "blendSeconds": 0.25,
+        "enabled": true,
+        "eyeHeight": 1.149999976158142,
+        "height": 1.25,
+        "speed": 1.100000023841858,
+        "toggle": false
+      },
+      "dash": {
+        "action": "Dash",
+        "enabled": true,
+        "speed": 5.599999904632568
+      },
+      "fall": {
+        "fallFactor": 1.2000000476837158,
+        "gravity": 9.8100004196167,
+        "hardLandHeight": 2.5,
+        "hardLandSeconds": 0.5,
+        "maxSpeed": 40.0
+      },
+      "health": {
+        "max": 100.0,
+        "regenDelay": 3.0,
+        "regenPerSecond": 0.0,
+        "showBar": true
+      },
+      "jump": {
+        "action": "Jump",
+        "airJumpHeight": 0.699999988079071,
+        "airJumps": 0,
+        "earlySeconds": 0.11999999731779099,
+        "enabled": true,
+        "height": 0.8999999761581421,
+        "lateSeconds": 0.10000000149011612,
+        "tapShare": 0.5
+      },
+      "name": "Movement",
+      "sprint": {
+        "action": "Sprint",
+        "enabled": true,
+        "fovKickDeg": 3.0,
+        "speed": 3.700000047683716
+      },
+      "stamina": {
+        "drainPerSecond": 20.0,
+        "enabled": false,
+        "max": 100.0,
+        "minToSprint": 25.0,
+        "regenDelay": 1.0,
+        "regenPerSecond": 15.0,
+        "showBar": true
+      },
+      "type": "CharacterMovement",
+      "walk": {
+        "acceleration": 7.5,
+        "airControl": 0.3499999940395355,
+        "back": "MoveBack",
+        "backShare": 0.800000011920929,
+        "braking": 11.0,
+        "facing": "Aim",
+        "forward": "MoveForward",
+        "left": "MoveLeft",
+        "right": "MoveRight",
+        "speed": 1.600000023841858,
+        "turnSpeedDeg": 540.0
+      }
+    },
+    {
+      "aim": true,
+      "aimAction": "Aim",
+      "aimArm": 1.399999976158142,
+      "aimFovDeg": 45.0,
+      "aimSeconds": 0.18000000715255737,
+      "aimSide": 0.5,
+      "aimSpeedShare": 0.6000000238418579,
+      "armLength": 3.0999999046325684,
+      "armSide": 0.41999998688697815,
+      "armUp": 0.0,
+      "bob": 0.5,
+      "componentId": 17982356162504827,
+      "eyeFovDeg": 75.0,
+      "eyeHeight": 1.7114815711975098,
+      "firstPerson": false,
+      "fovDeg": 62.0,
+      "invertX": false,
+      "invertY": false,
+      "lookDownDeg": 80.0,
+      "lookUpDeg": 75.0,
+      "mouseSensitivity": 0.11999999731779099,
+      "name": "Camera",
+      "offsetX": 0.0,
+      "offsetZ": 0.0,
+      "parentId": 0,
+      "placeSeconds": 0.05000000074505806,
+      "shake": 0.5,
+      "shoulderAction": "Shoulder",
+      "stickSpeedDeg": 180.0,
+      "turnSeconds": 0.0,
+      "type": "PlayerCamera",
+      "viewAction": "View",
+      "wallGap": 0.18000000715255737
+    },
+    {
+      "affectsGI": true,
+      "aimPitch": 0.0,
+      "albedo": {
+        "rgb": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "angularDamping": 0.05000000074505806,
+      "animSpeed": 0.0,
+      "castShadows": true,
+      "collisionBox": false,
+      "componentId": 17982356162504828,
+      "fixedRotation": false,
+      "friction": 0.5,
+      "glow": {
+        "rgb": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "glowStrength": 0.0,
+      "gravityFactor": 1.0,
+      "ikTarget": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ikWeight": 0.0,
+      "layerWeight": 0.0,
+      "linearDamping": 0.05000000074505806,
+      "lockPitch": false,
+      "lockRoll": false,
+      "lockX": false,
+      "lockY": false,
+      "lockYaw": false,
+      "lockZ": false,
+      "massKg": 1.0,
+      "material": "",
+      "materialGlow": 1.0,
+      "mobility": "Movable",
+      "model": "Ben",
+      "modelId": "18431122006004874626",
+      "name": "Body",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "overlapBox": false,
+      "parentId": 0,
+      "paused": false,
+      "playRate": 1.0,
+      "pose": {
+        "blend": 0.0,
+        "blendClip": "",
+        "board": "walker_crouch",
+        "clip": "",
+        "joint": "",
+        "lockedRoot": "",
+        "loop": true,
+        "rotationDeg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "speed": 1.0
+      },
+      "restitution": 0.05000000074505806,
+      "rotationDeg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "roughness": 1.0,
+      "roundCollision": false,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": "Box",
+      "simulatePhysics": false,
+      "slideU": 0.0,
+      "slideV": 0.0,
+      "stateSignal": 0.0,
+      "tint": {
+        "rgb": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "triggerBox": false,
+      "type": "MeshPart",
+      "visible": true,
+      "visibleInReflectionProbes": true
+    }
+  ],
+  "input": {
+    "bindings": [
+      {
+        "action": "Interact",
+        "key": "E"
+      },
+      {
+        "action": "MoveForward",
+        "key": "W"
+      },
+      {
+        "action": "MoveBack",
+        "key": "S"
+      },
+      {
+        "action": "MoveLeft",
+        "key": "A"
+      },
+      {
+        "action": "MoveRight",
+        "key": "D"
+      },
+      {
+        "action": "Jump",
+        "key": "Space"
+      },
+      {
+        "action": "Sprint",
+        "key": "Left Shift"
+      },
+      {
+        "action": "Dash",
+        "key": "Left Alt"
+      },
+      {
+        "action": "Crouch",
+        "key": "Left Ctrl"
+      },
+      {
+        "action": "View",
+        "key": "V"
+      },
+      {
+        "action": "Shoulder",
+        "key": "X"
+      },
+      {
+        "action": "Aim",
+        "key": "Mouse Right"
+      },
+      {
+        "action": "Crouch",
+        "key": "C"
+      },
+      {
+        "action": "Attack",
+        "key": "Mouse Left"
+      },
+      {
+        "action": "Wave",
+        "key": "Q"
+      }
+    ]
+  },
+  "kind": "Player",
+  "logic": {
+    "behaviors": [],
+    "rules": [],
+    "slots": [],
+    "variables": []
+  },
+  "name": "Ben",
+  "version": 1
+}

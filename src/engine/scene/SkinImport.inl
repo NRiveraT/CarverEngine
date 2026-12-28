@@ -4,12 +4,13 @@ struct RigBuilder {
   std::map<const cgltf_node*,int> indices;
   std::map<const cgltf_skin*,size_t> offsets;
   std::map<int,std::vector<Skeleton::Influence>> groups;
+  bool person=false;
 
   int Node(const cgltf_node* node,unsigned depth=0) {
     Require(node && depth<128,"Joint hierarchy exceeds 128 levels");
     if (indices.contains(node)) return indices.at(node);
     int parent=node->parent ? Node(node->parent,depth+1) : -1;
-    Require(rig->nodes.size()<Skeleton::maxNodes,"Skeleton exceeds 512 hierarchy nodes");
+    Require(rig->nodes.size()<Skeleton::maxNodes,"The model has more than 8192 bones and nodes");
     int index=int(rig->nodes.size());
     Skeleton::Node n;
     n.parent=parent;
@@ -31,7 +32,7 @@ struct RigBuilder {
   size_t Bind(const cgltf_skin* skin) {
     if (offsets.contains(skin)) return offsets.at(skin);
     size_t start=rig->joints.size();
-    Require(skin->joints_count && skin->joints_count<=Skeleton::maxJoints-start,"Skeletal model exceeds 256 joint bindings");
+    Require(skin->joints_count && skin->joints_count<=Skeleton::maxJoints-start,"The model has more than 4096 bones");
     auto* ib=skin->inverse_bind_matrices;
     Require(!ib || (ib->type==cgltf_type_mat4 && ib->component_type==cgltf_component_type_r_32f &&
             ib->count==skin->joints_count),"Invalid inverse bind matrices");
@@ -44,17 +45,22 @@ struct RigBuilder {
   }
 
   void Weights(const cgltf_skin* skin,const cgltf_primitive& prim,int group,size_t base,size_t count) {
-    const auto* j=cgltf_find_accessor(&prim,cgltf_attribute_type_joints,0);
-    const auto* w=cgltf_find_accessor(&prim,cgltf_attribute_type_weights,0);
+    // Some programs write eight bones a vertex, in two sets. The four strongest count.
+    const cgltf_accessor *joints[4]{},*weights[4]{};
+    int sets=0;
+    for (;sets<4;++sets) {
+      joints[sets]=cgltf_find_accessor(&prim,cgltf_attribute_type_joints,sets);
+      weights[sets]=cgltf_find_accessor(&prim,cgltf_attribute_type_weights,sets);
+      if (!joints[sets] || !weights[sets]) break;
+    }
+    Require(sets>0,"Invalid JOINTS_0 or WEIGHTS_0");
     auto integer=[](auto t){return t==cgltf_component_type_r_8u || t==cgltf_component_type_r_16u;};
-    Require(j && w && j->count==count && w->count==count && j->type==cgltf_type_vec4 &&
+    for (int s=0;s<sets;++s) {
+      const auto *j=joints[s],*w=weights[s];
+      Require(j->count==count && w->count==count && j->type==cgltf_type_vec4 &&
             w->type==cgltf_type_vec4 && integer(j->component_type) && !j->normalized &&
             ((integer(w->component_type) && w->normalized) ||
              (w->component_type==cgltf_component_type_r_32f && !w->normalized)),"Invalid JOINTS_0 or WEIGHTS_0");
-    for (size_t a=0;a<prim.attributes_count;++a) {
-      const auto& attr=prim.attributes[a];
-      Require(!attr.index || (attr.type!=cgltf_attribute_type_joints && attr.type!=cgltf_attribute_type_weights),
-              "Export at most four joint influences per vertex");
     }
     const auto first=Bind(skin);
     auto& stream=groups[group];
@@ -62,12 +68,22 @@ struct RigBuilder {
     for (size_t i=0;i<count;++i) {
       cgltf_uint joint[4]{};
       float weight[4]{};
-      Require(cgltf_accessor_read_uint(j,i,joint,4) && cgltf_accessor_read_float(w,i,weight,4),"Unreadable skin stream");
+      for (int s=0;s<sets;++s) {
+        cgltf_uint nextJoint[4]{};
+        float nextWeight[4]{};
+        Require(cgltf_accessor_read_uint(joints[s],i,nextJoint,4) && cgltf_accessor_read_float(weights[s],i,nextWeight,4),"Unreadable skin stream");
+        for (int k=0;k<4;++k) {
+          if (!s) {joint[k]=nextJoint[k];weight[k]=nextWeight[k];continue;}
+          const int least=int(std::min_element(weight,weight+4)-weight);
+          if (nextWeight[k]>weight[least]) {weight[least]=nextWeight[k];joint[least]=nextJoint[k];}
+        }
+      }
       float sum=0;
       for (int k=0;k<4;++k) {
         Require(joint[k]<skin->joints_count && weight[k]>=0 && weight[k]<=1,"Invalid joint or weight");
         sum+=weight[k];
       }
+      if (sum<=1e-8f && person) continue; // a person: it gets the bone that is nearest
       Require(sum>1e-8f,"Vertex has no skin weights");
       for (int k=0;k<4;++k) {
         stream[base+i].joint[k]=uint16_t(first+joint[k]);

@@ -78,7 +78,7 @@ bool MemoryBudget::Sample(bool force)
   cursor = (cursor + 1) % int(localHistory.size());
   const auto usage = local.used + shared.used;
   if (!baseline_) { initial_ = usage; baseline_ = true; }
-  if (automated_ && usage > initial_ + 384 * MiB) return Stop("Automated GPU memory growth exceeded 384 MiB");
+  if (automated_ && usage > initial_ + automatedGrowth) return Stop("Automated GPU memory growth exceeded 384 MiB");
   const auto pressured = [](Segment s) { return s.budget && s.used >= s.budget - s.budget / 10; };
   if (pressured(local) || pressured(shared)) return Stop("Video memory usage reached 90 percent of budget");
   return true;

@@ -34,7 +34,6 @@ public:
     prototype.clear();
     DrawItem base;
     base.staticSurface=false;
-    base.castShadows=false;
     base.albedo=rule.tint;
     base.materialName=rule.material;
     if (rule.model.empty()) {
@@ -62,7 +61,9 @@ public:
       glm::vec3 lo,hi;
       const auto& mesh=*prototype.front().mesh;
       TransformAabb(p.model,mesh.boundsMin,mesh.boundsMax,lo,hi);
-      if (!frustum.Intersects(lo,hi)) continue;
+      // One just outside the picture still throws its shadow into it.
+      const auto shade=glm::vec3(3*(hi.y-lo.y));
+      if (!frustum.Intersects(lo-shade,hi+shade)) continue;
       if (drawn>=ScatterData::maxInstances || ranges+prototype.size()>ScatterData::maxRanges ||
           cost>ScatterData::maxIndices-indices) { ++limited; continue; }
       for (auto& item:prototype) {

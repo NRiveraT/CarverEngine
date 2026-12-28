@@ -1,0 +1,69 @@
+{
+  "name": "Walter",
+  "look": {
+    "made": true,
+    "female": 0,
+    "age": 74,
+    "height": 193,
+    "weight": 0.4,
+    "muscle": 0.4,
+    "proportions": 0.5,
+    "african": 0,
+    "asian": 0,
+    "european": 1,
+    "tone": 18,
+    "shape": {
+      "nose_size": 0.4,
+      "ear_size": 0.5,
+      "shoulders": 0.2
+    },
+    "eyes": [
+      0.12,
+      0.22,
+      0.33
+    ],
+    "worn": [
+      {
+        "item": "hair_side",
+        "colour": [
+          0.42,
+          0.41,
+          0.39
+        ]
+      },
+      {
+        "item": "brows_bushy",
+        "colour": [
+          0.3,
+          0.29,
+          0.28
+        ]
+      },
+      {
+        "item": "longsleeve",
+        "colour": [
+          0.16,
+          0.03,
+          0.03
+        ]
+      },
+      {
+        "item": "trousers",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "item": "shoes_brown",
+        "colour": [
+          1,
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  "states": "walker_crouch"
+}

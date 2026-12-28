@@ -1,0 +1,175 @@
+--- a/src/engine/gpu/ClusterLod.h
++++ b/src/engine/gpu/ClusterLod.h
+@@ -6,6 +6,7 @@
+ #include <engine/scene/TerrainCoverage.h>
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <span>
+ 
+ namespace cave {
+@@ -178,12 +179,36 @@
+     const auto* positions=&mesh.vertices.front().position.x;
+     const auto* original=mesh.indices.data()+firstIndex;
+     const uint32_t suffix=uint32_t(mesh.indices.size()+extra.size());
+-    std::vector<uint32_t> sorted;
++    std::vector<uint32_t> sorted,cuts;
+     // Prefer spatial leaves. Under a tight index budget the existing Carver
+     // ordering still supports exact cuts, with less compact bounding boxes.
+     const bool spatial=imported || (n>span && budget>=size_t(n)*8);
+     if(spatial) {
+       sorted.resize(n);
++      if(std::getenv("CL_MESHLETS")) {
++        const size_t most=meshopt_buildMeshletsBound(n,255,64);
++        std::vector<meshopt_Meshlet> lets(most);
++        std::vector<unsigned int> ids(n);
++        std::vector<unsigned char> corners(n+3);
++        lets.resize(meshopt_buildMeshletsFlex(lets.data(),ids.data(),corners.data(),original,n,positions,mesh.vertices.size(),sizeof(Vertex),255,64,128,0.f,2.f));
++        std::vector<unsigned int> flat,counts;
++        for(const auto& m:lets) {
++          for(unsigned k=0;k<m.triangle_count*3;++k) flat.push_back(ids[m.vertex_offset+corners[m.triangle_offset+k]]);
++          counts.push_back(m.triangle_count*3);
++        }
++        std::vector<unsigned int> part(lets.size());
++        meshopt_partitionClusters(part.data(),flat.data(),flat.size(),counts.data(),counts.size(),positions,mesh.vertices.size(),sizeof(Vertex),4);
++        std::vector<unsigned> order(lets.size()),starts(lets.size());
++        unsigned at=0;
++        for(unsigned k=0;k<lets.size();++k) {order[k]=k; starts[k]=at; at+=counts[k];}
++        std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return part[a]<part[b];});
++        at=0;
++        for(unsigned k:order) {
++          std::copy_n(flat.data()+starts[k],counts[k],sorted.data()+at);
++          cuts.push_back(at); at+=counts[k];
++        }
++        cuts.push_back(at);
++      } else
+       meshopt_spatialSortTriangles(sorted.data(),original,n,
+                                   positions,mesh.vertices.size(),sizeof(Vertex));
+       extra.insert(extra.end(),sorted.begin(),sorted.end());
+@@ -193,10 +218,10 @@
+     const uint32_t base=spatial?suffix:firstIndex;
+     std::vector<uint32_t> frontier;
+     // Equalize leaf sizes so a 129-triangle patch cannot leave a one-face tail.
+-    const auto leaves=(n+span-1)/span;
++    const auto leaves=cuts.empty() ? (n+span-1)/span : uint32_t(cuts.size()-1);
+     for(uint32_t j=0;j<leaves;++j) {
+-      uint32_t first=(j*(n/3)/leaves)*3;
+-      uint32_t end=((j+1)*(n/3)/leaves)*3;
++      uint32_t first=cuts.empty() ? (j*(n/3)/leaves)*3 : cuts[j];
++      uint32_t end=cuts.empty() ? ((j+1)*(n/3)/leaves)*3 : cuts[j+1];
+       ClusterRange r{glm::vec3(1e30f),glm::vec3(-1e30f),base+first,end-first};
+       for(auto k=first;k<end;++k) {
+         auto p=mesh.vertices[src[k]].position;
+--- a/src/engine/gpu/DrivenScene.h
++++ b/src/engine/gpu/DrivenScene.h
+@@ -163,6 +163,7 @@
+   // Freeze visibility and LOD only. Rasterization still uses the live camera.
+   glm::mat4 frozenVP{1};
+   float frozenScale=0;
++  glm::mat4 auditVP{1}; float auditScale=0;
+   bool frozen=false;
+   DrivenStats stats;
+   SceneTable table;
+--- a/src/engine/gpu/DrivenScene.inl
++++ b/src/engine/gpu/DrivenScene.inl
+@@ -159,6 +159,7 @@
+                        const SDL_GPUViewport& viewport,float scale,Phase phase,bool shell) {
+   static_assert(sizeof(SDL_GPUIndexedIndirectDrawCommand)==20);
+   if(!active || !table.used || view>=views || failed) return;
++  if(phase==Recull && std::getenv("CL_NOOCC")) return;
+   if(view || (phase==Recull && (!stats.hiz || !DrivenSettings::FitsPyramid(viewport.w,viewport.h)))) phase=Whole;
+   Parameters p{vp,{table.used,view,unsigned(phase),unsigned(view ? shell : options.lod)},
+                   {viewport.w,viewport.h,scale,std::clamp(options.error,.25f,3.f)},{counting,Slots(),0,0}};
+@@ -168,6 +169,7 @@
+     zero.control.z=ZeroCamera;
+     Dispatch(cmd,&zero,sizeof(zero),Slots()/64);
+   }
++  if(!view) {auditVP=vp;auditScale=scale;}
+   Dispatch(cmd,&p,sizeof(p),(table.used+63)/64);
+ }
+ 
+--- a/src/engine/gpu/Renderer.cpp
++++ b/src/engine/gpu/Renderer.cpp
+@@ -2961,7 +2961,8 @@
+   const uint64_t bytes=uint64_t(slots)*sizeof(SDL_GPUIndexedIndirectDrawCommand);
+   if(bytes>driven.Size().ViewBytes() || !w || !h ||
+      uint64_t(w)*h>(UINT32_MAX-bytes)/4) return abandonFrame();
+-  ti.size=uint32_t(4ull*w*h+bytes);
++  const uint32_t auditBytes=std::getenv("CL_AUDIT") && indirect ? driven.table.used*20u : 0u;
++  ti.size=uint32_t(4ull*w*h+bytes+auditBytes);
+   if(!gpu_->memory.Allow(ti.size)) return abandonFrame();
+   SDL_GPUTransferBuffer* download = SDL_CreateGPUTransferBuffer(dev, &ti);
+   if (!download) return abandonFrame();
+@@ -2983,6 +2984,11 @@
+     SDL_GPUTransferBufferLocation args{download,4*w*h};
+     SDL_DownloadFromGPUBuffer(copy,&region,&args);
+   }
++  if(auditBytes) {
++    SDL_GPUBufferRegion region{driven.storage.multi,0,auditBytes};
++    SDL_GPUTransferBufferLocation to{download,uint32_t(4ull*w*h+bytes)};
++    SDL_DownloadFromGPUBuffer(copy,&region,&to);
++  }
+   SDL_EndGPUCopyPass(copy);
+   SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+   if (!fence || !SDL_WaitForGPUFences(dev, true, &fence, 1)) {
+@@ -3050,6 +3056,60 @@
+     out.close();
+     if(!out) submissionFailed_=true;
+   }
++  if(std::getenv("CL_AUDIT") && driven.stats.cameraActive) {
++    const auto* data=static_cast<const uint8_t*>(pixels)+4ull*w*h+(tileClusters_ ? uint64_t(driven.table.used)*20 : 0);
++    const auto& rows=driven.table.records;
++    const auto& vp=driven.auditVP;
++    const auto accept=[&](unsigned i) {
++      float nearW=1e30f;
++      for(int c=0;c<8;++c) {
++        const auto q=vp*glm::vec4(c&1?rows[i].hi.x:rows[i].lo.x,c&2?rows[i].hi.y:rows[i].lo.y,c&4?rows[i].hi.z:rows[i].lo.z,1);
++        if(!(q.w>.0001f && q.z>0 && q.z<q.w)) return false;
++        nearW=std::min(nearW,q.w);
++      }
++      return rows[i].lo.w*driven.auditScale<=nearW*std::clamp(driven.options.error,.25f,3.f);
++    };
++    struct Tally {unsigned total=0,cut=0,inside=0,kept=0; uint64_t totalT=0,insideT=0,keptT=0;} cluster,whole;
++    unsigned wrong=0;
++    for(unsigned i=0;i<driven.table.used;++i) {
++      const auto& r=rows[i];
++      SDL_GPUIndexedIndirectDrawCommand arg{};
++      std::memcpy(&arg,data+i*sizeof(arg),sizeof(arg));
++      const bool isCluster=r.hi.w>0,parent=r.hi.w>1;
++      auto& t=isCluster ? cluster : whole;
++      if(!parent) {++t.total; t.totalT+=r.draw.y/3;}
++      const unsigned tris=(parent ? r.draw.w : r.draw.y)/3;
++      bool chosen=true;
++      if(isCluster) {
++        if(!driven.options.lod || (r.group.w&2u)) chosen=!parent;
++        else {
++          if(parent && !accept(i)) chosen=false;
++          const unsigned next=r.group.y;
++          if(next && next<=driven.table.used && accept(next-1)) chosen=false;
++        }
++      }
++      if(!chosen) {if(arg.num_instances) ++wrong; continue;}
++      ++t.cut;
++      glm::vec2 lo(1e30f),hi(-1e30f),planes(-1e30f); bool crossing=false;
++      for(int c=0;c<8;++c) {
++        const auto q=vp*glm::vec4(c&1?r.hi.x:r.lo.x,c&2?r.hi.y:r.lo.y,c&4?r.hi.z:r.lo.z,1);
++        planes=glm::max(planes,glm::vec2(q.z,q.w-q.z));
++        crossing|=!(q.w>.0001f && q.z>0 && q.z<q.w);
++        const auto p=glm::vec2(q)/std::max(q.w,.0001f);
++        lo=glm::min(lo,p); hi=glm::max(hi,p);
++      }
++      const bool in=!(planes.x<-1e-5f || planes.y<-1e-5f) && (crossing || !(lo.x>1.0001f || lo.y>1.0001f || hi.x<-1.0001f || hi.y<-1.0001f));
++      if(!in) {if(arg.num_instances) ++wrong; continue;}
++      ++t.inside; t.insideT+=tris;
++      if(arg.num_instances) {++t.kept; t.keptT+=arg.num_indices/3;}
++    }
++    std::ofstream out(capturePath_+".cull.txt");
++    const auto line=[&](const char* name,const Tally& t) {
++      out<<name<<" total "<<t.total<<" ("<<t.totalT<<" tris)  after detail choice "<<t.cut<<"  in view "<<t.inside<<" ("<<t.insideT<<" tris)  after depth test "<<t.kept<<" ("<<t.keptT<<" tris)\n";
++    };
++    line("clusters",cluster); line("whole objects",whole);
++    out<<"disagree "<<wrong<<"\n";
++  }
+   SDL_Surface* surface = SDL_CreateSurfaceFrom(static_cast<int>(w), static_cast<int>(h), format, pixels, static_cast<int>(w * 4));
+   SDL_Surface* rgb = surface ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGB24) : nullptr;  // drop alpha
+   if (rgb && SDL_SaveBMP(rgb, capturePath_.c_str())) SDL_Log("Saved capture %s", capturePath_.c_str());

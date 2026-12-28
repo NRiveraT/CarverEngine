@@ -4,13 +4,14 @@
 
 namespace cave {
 // Keep the separate scene admission limit. ModelCollision still expands each
-// placement even when the lighting snapshot shares its local geometry.
+// placement even when the lighting snapshot shares its local geometry. What
+// stops nobody, like people who only stand there and move, is never expanded.
 inline bool ModelPlacementsFit(const Scene& scene,const ModelAsset* replacement=nullptr,
                                const Object* extra=nullptr)
 {
   size_t indices=0,vertices=0;
   auto add=[&](const Object& o) {
-    if (o.model.empty() || o.brushType!=BrushType::Standalone) return true;
+    if (o.model.empty() || o.brushType!=BrushType::Standalone || !o.collides) return true;
     const auto* model=replacement && o.model==replacement->name ? replacement : FindModel(scene,o.model);
     const auto* mesh=model ? model->Geometry() : nullptr;
     if (!mesh) return true; // A missing revision is dormant until repaired.

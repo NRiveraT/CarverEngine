@@ -11,7 +11,8 @@ float2 LocalUV(float3 p,float3 n)
 // Use the resident alpha plane even when detail RGB streams in or out.
 float Coverage(VSOut i,int layer)
 {
-  if (matVariation.w==0 || layer<0) return saturate(matTint.a);
+  // Between 0 and 1 it marks ground that plants grow on (mesh.hlsl), which is solid.
+  if ((matVariation.w>=0 && matVariation.w<1) || layer<0) return saturate(matTint.a);
   int mode=int(matPbr.w);
   float3 p=i.worldPos;
   float3 weights=abs(normalize(i.normal));
@@ -23,16 +24,19 @@ float Coverage(VSOut i,int layer)
     float2 uv=mode==7 ? i.uv : mode==6 ? LocalUV(mul(matInverse,float4(p,1)).xyz,normalize(i.localNormal))
                                       : PlaneUV(p,mode==1 ? j : axis);
     uv=mul(float2x2(c,-s,s,c),uv)*matUV.x+matUV.zw;
-    alpha+=(mode==1 ? weights[j] : 1)*pages.SampleLevel(pageSampler,float3(uv,layer),0).a;
+    alpha+=(mode==1 ? weights[j] : 1)*colorPages.SampleLevel(colorSampler,float3(uv,layer),0).a;
   }
   return saturate(alpha*matTint.a);
 }
-float SurfaceOpacity(VSOut i,int layer)
+float SurfaceOpacity(float alpha)
 {
-  float alpha=Coverage(i,layer);
   if (matVariation.w>=1) {
     clip(alpha-(matVariation.w-1));
     return 1;
   }
   return alpha;
+}
+float SurfaceOpacity(VSOut i,int layer)
+{
+  return SurfaceOpacity(Coverage(i,layer));
 }

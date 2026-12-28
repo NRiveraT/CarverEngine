@@ -42,6 +42,7 @@ struct DefaultBinding {
 constexpr DefaultBinding kDefaultKeys[] = {
     {"MoveForward", "W"}, {"MoveBack", "S"}, {"MoveLeft", "A"}, {"MoveRight", "D"}, {"Jump", "Space"},
     {"Sprint", "Left Shift"}, {"Crouch", "Left Ctrl"}, {"ToggleLight", "F"}, {"Interact", "E"},
+    {"Dash", "Left Alt"}, {"View", "V"}, {"Shoulder", "X"}, {"Aim", "Mouse Right"},
 };
 
 }  // namespace
@@ -136,6 +137,8 @@ void to_json(json& j, const ActorAsset& a)
     list.push_back(std::move(entry));
   }
   j["logic"] = a.logic;
+  if (!a.tags.empty()) j["tags"] = a.tags;
+  if (!a.category.empty()) j["category"] = a.category;
   for (auto& rule : j["logic"]["rules"]) for (auto& action : rule["actions"]) {
     if (action["componentId"] != 0 || action["target"] == "" ||
         (action["type"] != "SetPlayerLight" && action["type"] != "TogglePlayerLight")) continue;
@@ -155,6 +158,10 @@ void from_json(const json& j, ActorAsset& a)
   if (auto it = j.find("name"); it != j.end() && it->is_string()) a.name = it->get<std::string>();
   if (auto it = j.find("kind"); it != j.end()) it->get_to(a.kind);  // absent: a player file from before object actors
   if (auto it = j.find("input"); it != j.end()) it->get_to(a.input);
+  a.category = j.value("category", std::string());
+  a.tags.clear();
+  if (auto it = j.find("tags"); it != j.end() && it->is_array())
+    for (const json& tag : *it) if (tag.is_string()) a.tags.push_back(tag.get<std::string>());
   a.logic = {};
   if (auto it = j.find("logic"); it != j.end()) {
     it->get_to(a.logic);
@@ -216,7 +223,7 @@ bool LogicEventAllowed(ActorKind kind, LogicEventType type)
 
 bool LogicActionAllowed(ActorKind kind, LogicActionType type)
 {
-  // Direct world-space writes would bypass the player physics controller.
+  // Direct world-space writes would bypass the player physics controller: Teleport Player asks it.
   return kind != ActorKind::Player || (type != LogicActionType::Teleport && type != LogicActionType::Translate);
 }
 

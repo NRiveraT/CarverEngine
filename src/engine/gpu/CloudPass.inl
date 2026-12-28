@@ -3,12 +3,12 @@
 void Renderer::ReleaseClouds()
 {
   auto* device=gpu_->Device();
-  if(cloudField_) SDL_ReleaseGPUTexture(device,cloudField_);
   if(cloudNoise_) SDL_ReleaseGPUTexture(device,cloudNoise_);
-  if(cloudSun_) SDL_ReleaseGPUTexture(device,cloudSun_);
+  if(cloudSun_) gpu_->ReleaseBuffer(cloudSun_);
   if(cloudNoisePipeline_) SDL_ReleaseGPUComputePipeline(device,cloudNoisePipeline_);
   if(cloudLightPipeline_) SDL_ReleaseGPUComputePipeline(device,cloudLightPipeline_);
-  cloudField_=cloudNoise_=cloudSun_=nullptr;
+  cloudNoise_=nullptr;
+  cloudSun_=nullptr;
   cloudNoisePipeline_=cloudLightPipeline_=nullptr;
   cloudNoiseReady_=false;
 }
@@ -17,7 +17,7 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
                                         const CloudLayer& settings,bool litView)
 {
   if(!settings.enabled) {
-    if(cloudField_) ReleaseClouds();
+    if(cloudNoise_) ReleaseClouds();
     cloudStatus="Off";
     return {};
   }
@@ -46,38 +46,27 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
     return {};
   }
   if(cloudUnsupported_) return {};
-  constexpr uint32_t width=256, height=144, depth=12, shadow=128;
+  constexpr uint32_t width=air::AirFieldWide, height=air::AirFieldHigh, shadow=128; // CloudSunSide in the shaders
   constexpr uint32_t tile=64, layers=32;
-  constexpr uint64_t bytes=8ull*(width*height*depth+shadow*shadow)+4ull*tile*tile*layers;
+  constexpr uint64_t bytes=4ull*shadow*shadow+4ull*tile*tile*layers;
   static_assert(bytes<=4ull*MemoryBudget::MiB);
   auto* device=gpu_->Device();
-  if(!cloudField_) {
-    SDL_GPUTextureCreateInfo view{};
-    view.type=SDL_GPU_TEXTURETYPE_3D;
-    view.format=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-    view.usage=SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    view.width=width;
-    view.height=height;
-    view.layer_count_or_depth=depth;
-    view.num_levels=1;
-    auto noise=view;
+  if(!cloudNoise_) {
+    SDL_GPUTextureCreateInfo noise{};
+    noise.type=SDL_GPU_TEXTURETYPE_3D;
     noise.format=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    noise.usage=SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     noise.width=noise.height=tile;
     noise.layer_count_or_depth=layers;
-    auto sun=view;
-    sun.type=SDL_GPU_TEXTURETYPE_2D;
-    sun.width=sun.height=shadow;
-    sun.layer_count_or_depth=1;
-    for(const auto& input:{noise,view,sun}) {
-      if(!SDL_GPUTextureSupportsFormat(device,input.format,input.type,input.usage)) {
-        cloudUnsupported_=true;
-        cloudStatus="Cloud textures unavailable on this device";
-        SDL_Log("%s",cloudStatus);
-        return {};
-      }
+    noise.num_levels=1;
+    if(!SDL_GPUTextureSupportsFormat(device,noise.format,noise.type,noise.usage)) {
+      cloudUnsupported_=true;
+      cloudStatus="Cloud textures unavailable on this device";
+      SDL_Log("%s",cloudStatus);
+      return {};
     }
     // Decline this optional effect before a charge could trip the guard.
-    if(!gpu_->memory.FitsOptional(bytes+8ull*MemoryBudget::MiB) || !gpu_->memory.Allow(bytes)) {
+    if(!gpu_->memory.FitsOptional(bytes+8ull*MemoryBudget::MiB) || !PrepareAirField() || !gpu_->memory.Allow(bytes)) {
       cloudStatus="Clouds paused for memory budget";
       return {};
     }
@@ -90,7 +79,8 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
       info.entrypoint="CSMain";
       info.format=SDL_GPU_SHADERFORMAT_SPIRV;
       info.num_samplers=lighting ? 1 : 0;
-      info.num_readwrite_storage_textures=lighting ? 2 : 1;
+      info.num_readwrite_storage_textures=1;
+      info.num_readwrite_storage_buffers=lighting ? 1 : 0;
       info.num_uniform_buffers=lighting ? 2 : 0;
       info.threadcount_x=info.threadcount_y=8;
       info.threadcount_z=1;
@@ -100,10 +90,9 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
     cloudLightPipeline_=pipeline("cloud_light.comp.spv",true);
     if(cloudNoisePipeline_ && cloudLightPipeline_) {
       cloudNoise_=SDL_CreateGPUTexture(device,&noise);
-      cloudSun_=SDL_CreateGPUTexture(device,&sun);
-      cloudField_=SDL_CreateGPUTexture(device,&view);
+      cloudSun_=gpu_->CreateBuffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,4*shadow*shadow);
     }
-    if(!cloudNoise_ || !cloudSun_ || !cloudField_) {
+    if(!cloudNoise_ || !cloudSun_) {
       SDL_Log("Cloud setup failed. Keeping the clear sky. %s",SDL_GetError());
       ReleaseClouds();
       cloudUnsupported_=true;
@@ -144,16 +133,17 @@ Renderer::CloudView Renderer::CloudPass(SDL_GPUCommandBuffer* cmd,const FrameUni
   params.profile={scale,std::clamp(c.coverage,0.f,1.f),7.f*std::clamp(c.density,0.f,2.f)/thickness,float(q+1)};
   // Wrap each periodic domain independently in double precision so
   // long sessions do not jitter or reset the weather tile.
-  const double t=double(SDL_GetTicks())*.001;
+  const double t=double(stillAt.value_or(Clock::Ms()))*.001;
   const double seed=double(std::clamp(c.seed,0,1000000));
   const double x=.61803398875*seed-t*double(std::clamp(c.wind.x,-100.f,100.f))*scale;
   const double z=.41421356237*seed-t*double(std::clamp(c.wind.y,-100.f,100.f))*scale;
   auto wrap=[](double a){return float(a-std::floor(a));};
   params.scroll={wrap(x),wrap(z),wrap(.28*x-.17*z),wrap(.17*x+.28*z)};
-  SDL_GPUStorageTextureReadWriteBinding outputs[2]{};
-  outputs[0].texture=cloudField_;
-  outputs[1].texture=cloudSun_;
-  auto* pass=SDL_BeginGPUComputePass(cmd,outputs,2,nullptr,0);
+  SDL_GPUStorageTextureReadWriteBinding field{};
+  field.texture=cloudField_;
+  SDL_GPUStorageBufferReadWriteBinding sunlight{};
+  sunlight.buffer=cloudSun_;
+  auto* pass=SDL_BeginGPUComputePass(cmd,&field,1,&sunlight,1);
   if(!pass) { cloudStatus="Waiting for cloud lighting"; return {}; }
   SDL_BindGPUComputePipeline(pass,cloudLightPipeline_);
   const SDL_GPUTextureSamplerBinding input{cloudNoise_,materialSampler_};

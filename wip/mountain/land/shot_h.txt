@@ -1,0 +1,10 @@
+h_eye exit 0
+C:/carver-scratch/wt/work/mountain/land/out/h_eye.png
+Carver build: 1089.1 ms (sdf 13751.7, extract 5619.3, simplify 8966.4 ms CPU), upload 57.0 ms, 780/722 chunks, 1373596 -> 453862 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.62 ms over 30 frames (no vsync); last frame: 260 draws, 310952 triangles, 344 culled
+Draws 260, triangles 310952, clusters 3937, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 64 sent, 37 in view, 8 drawn. Clusters 3845, 2276, 817. Triangles 453874, 272423, 98960
+Process memory 710 MiB, peak 741 MiB, streamed textures 6 at 2048 px, 1 MiB
+Plants: 52749 drawn of 182291 asked about in view, 192680 planned, 189978 triangles. On
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

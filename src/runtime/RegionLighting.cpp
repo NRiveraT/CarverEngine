@@ -1,6 +1,5 @@
 #include "RegionLighting.h"
 #include <carver/ProbeUpdates.h>
-#include <carver/RegionCook.h>
 #include <carver/RegionLightingData.h>
 #include <engine/App.h>
 #include <game/Gameplay.h>
@@ -12,7 +11,7 @@
 
 namespace cave {
 
-std::string RestoreRegionLighting(App& app,const carver::RegionCook& package,const carver::CaveSdf* sdf)
+std::string RestoreRegionLighting(App& app,const std::vector<uint8_t>& metadata,const carver::CaveSdf* sdf)
 {
   const auto& scene=app.scene;
   const auto& render=scene.render;
@@ -22,7 +21,7 @@ std::string RestoreRegionLighting(App& app,const carver::RegionCook& package,con
   app.renderer.SetReflections(nullptr);
   if (app.options.offscreen || app.options.exitAfterFrames || app.options.tileCheck>=0)
     return "Saved lighting skipped for automation.";
-  if (package.Lighting().empty()) return "Cook regions again with static probes enabled.";
+  if (metadata.empty()) return "Cook regions again with static probes enabled.";
 
   try {
     const auto& path=app.options.scenePath;
@@ -41,12 +40,12 @@ std::string RestoreRegionLighting(App& app,const carver::RegionCook& package,con
     AppendBakeDraws(scene.actors,app.actorAssets,actors);
     std::erase_if(actors,[&](const ActorDraw& draw){return IsSkinned(scene,draw.modelAsset);});
     carver::SurfelLighting input;
-    const auto& sun=render.sun;
-    input.sunDirection=SunDirection(sun);
-    input.sunlight=sun.sunColor.rgb*sun.sunIntensity;
-    input.skyTop=sun.skyTop.rgb*render.ambient;
-    input.skyHorizon=sun.skyHorizon.rgb*render.ambient;
-    input.ground=sun.ground.rgb*render.ambient;
+    const Daylight day=LevelDaylight(render);
+    input.sunDirection=day.toSun;
+    input.sunlight=day.sun;
+    input.skyTop=day.top;
+    input.skyHorizon=day.horizon;
+    input.ground=day.ground;
     app.Motion().AppendLights(scene.lights,input.lights,false);
     input.probeRays=render.probeRays;
     input.probeBounces=render.probeBounces;
@@ -60,7 +59,7 @@ std::string RestoreRegionLighting(App& app,const carver::RegionCook& package,con
     input.reflectionGIIntensity=captures.intensity;
     input.captures=std::move(captures.probes);
 
-    const auto result=carver::RegionLighting::Restore(scene,actors,package.Lighting(),sdf,std::move(input),path);
+    const auto result=carver::RegionLighting::Restore(scene,actors,metadata,sdf,std::move(input),path);
     app.skyVolume=result.sky;
     if (result.probes) {
       app.surfelPreview=result.probes->preview;

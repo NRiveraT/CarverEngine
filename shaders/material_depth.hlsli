@@ -8,8 +8,8 @@
   int4 matLayers;
   float4x4 matInverse;
 };
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2DArray<float4> pages : register(t0, space2);
-[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState pageSampler : register(s0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] Texture2DArray<float4> colorPages : register(t0, space2);
+[[vk::combinedImageSampler]][[vk::binding(0, 2)]] SamplerState colorSampler : register(s0, space2);
 struct VSIn {
   [[vk::location(0)]] float3 position : TEXCOORD0;
   [[vk::location(1)]] float3 normal : TEXCOORD1;

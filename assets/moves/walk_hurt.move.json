@@ -1,0 +1,11 @@
+{
+  "base": "walk",
+  "speed": 0.6,
+  "seconds": 1.4,
+  "corrections": [
+    { "name": "bent over the pain", "by": "AI", "add": { "spine.bend": 18, "spine.side": -8, "head.bend": 6, "legs.knee": 6 } },
+    { "name": "hand on the side", "by": "AI", "set": { "r_arm.forward": 14, "r_arm.out": 16, "r_arm.twist": 62, "r_arm.elbow": 98 } },
+    { "name": "drags the right leg", "by": "AI", "from": 0.45, "to": 0.95, "add": { "hips.side": -7, "hips.up": -0.03 } },
+    { "name": "little swing", "by": "AI", "scale": { "l_arm.forward": 0.5, "legs.foot": 0.5 } }
+  ]
+}

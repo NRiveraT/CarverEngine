@@ -1,0 +1,1048 @@
+{
+ "actors": [],
+ "lights": [
+  {
+   "castShadows": true,
+   "color": {
+    "rgb": [
+     1,
+     0.66,
+     0.36
+    ]
+   },
+   "emitterRadius": 0.1899999976158142,
+   "enabled": true,
+   "fogScattering": 1.0,
+   "heightFieldShadows": false,
+   "id": 600,
+   "intensity": 34,
+   "lightsFog": true,
+   "name": "Cave lamp",
+   "position": [
+    33,
+    4.6,
+    23.5
+   ],
+   "range": 24,
+   "rotationDeg": [
+    -90.0,
+    0.0,
+    0.0
+   ],
+   "spotAngleDeg": 35.0,
+   "spotSoftness": 0.30000001192092896,
+   "type": "Point"
+  },
+  {
+   "castShadows": true,
+   "color": {
+    "rgb": [
+     0.35,
+     0.85,
+     1
+    ]
+   },
+   "emitterRadius": 0.1899999976158142,
+   "enabled": true,
+   "fogScattering": 1.0,
+   "heightFieldShadows": false,
+   "id": 601,
+   "intensity": 9,
+   "lightsFog": true,
+   "name": "Lamp under water",
+   "position": [
+    28,
+    0.4,
+    17
+   ],
+   "range": 10,
+   "rotationDeg": [
+    -90.0,
+    0.0,
+    0.0
+   ],
+   "spotAngleDeg": 35.0,
+   "spotSoftness": 0.30000001192092896,
+   "type": "Point"
+  }
+ ],
+ "materials": {
+  "entries": [
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "samples-sand",
+    "baseColor": {
+     "rgb": [
+      1,
+      0.93,
+      0.8
+     ]
+    },
+    "baseMap": "locker/rocks_ground_08_diff_1k.jpg",
+    "dampFalloff": 0.42,
+    "dampHeight": 0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.12,
+    "metallic": 0.0,
+    "name": "Samples / gravel",
+    "normalMap": "locker/rocks_ground_08_nor_dx_1k.jpg",
+    "normalStrength": 0.5600000023841858,
+    "occlusionStrength": 0.9200000166893005,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "locker/rocks_ground_08_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 1.5,
+    "rotationDeg": 19.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.3
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": false,
+    "alphaMask": false,
+    "assetId": "samples-rock",
+    "baseColor": {
+     "rgb": [
+      0.62,
+      0.72,
+      0.86
+     ]
+    },
+    "baseMap": "locker/cliff_side_diff_1k.jpg",
+    "dampFalloff": 0.75,
+    "dampHeight": 0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "displacement": true,
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "emissionStrength": 1.0,
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "geology": "Off",
+    "macroVariation": 0.25999999046325684,
+    "metallic": 0.0,
+    "name": "Samples / rock",
+    "normalMap": "locker/cliff_side_nor_dx_1k.jpg",
+    "normalStrength": 1.190000057220459,
+    "occlusionStrength": 0.8500000238418579,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormHeight": true,
+    "ormMap": "locker/cliff_side_ormh_1k.png",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Triplanar",
+    "reliefCm": 6,
+    "rotationDeg": 11.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 0.21
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "samples-glass",
+    "baseColor": {
+     "rgb": [
+      0.55,
+      0.85,
+      0.78
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 0.75,
+    "dampHeight": 0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0,
+    "metallic": 1.0,
+    "name": "Samples / glass",
+    "normalMap": "",
+    "normalStrength": 0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 0.4,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.05,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1,
+    "reliefCm": 0,
+    "ormHeight": false,
+    "displacement": false
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "samples-red",
+    "baseColor": {
+     "rgb": [
+      0.55,
+      0.05,
+      0.03
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 0.75,
+    "dampHeight": 0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0,
+    "metallic": 1.0,
+    "name": "Samples / painted red",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 0.45,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1,
+    "reliefCm": 0,
+    "ormHeight": false,
+    "displacement": false
+   },
+   {
+    "alphaCutoff": 0.5,
+    "alphaImported": true,
+    "alphaMask": false,
+    "assetId": "samples-lamp",
+    "baseColor": {
+     "rgb": [
+      1,
+      0.8,
+      0.5
+     ]
+    },
+    "baseMap": "",
+    "dampFalloff": 0.75,
+    "dampHeight": 0,
+    "dampTint": {
+     "rgb": [
+      1,
+      1,
+      1
+     ]
+    },
+    "emission": {
+     "rgb": [
+      1,
+      0.62,
+      0.3
+     ]
+    },
+    "emissionMap": "",
+    "floorSlope": 0.6499999761581421,
+    "floorTint": {
+     "rgb": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "macroVariation": 0,
+    "metallic": 1.0,
+    "name": "Samples / lamp",
+    "normalMap": "",
+    "normalStrength": 1.0,
+    "occlusionStrength": -1.0,
+    "offsetU": 0.0,
+    "offsetV": 0.0,
+    "opacity": 1.0,
+    "ormMap": "",
+    "overrides": [],
+    "parentId": "",
+    "projection": "Auto",
+    "rotationDeg": 0.0,
+    "roughness": 1.0,
+    "shaderId": "builtin/standard",
+    "textureOpacity": false,
+    "tilesPerMeter": 1,
+    "reliefCm": 0,
+    "ormHeight": false,
+    "displacement": false,
+    "emissionStrength": 6
+   }
+  ],
+  "rock": "asset://samples-rock",
+  "terrainContrast": 0.85,
+  "cliff": {
+   "enabled": true,
+   "slope": 46.0,
+   "slopeFade": 10.0,
+   "weathering": 0.35,
+   "material": "asset://samples-rock"
+  }
+ },
+ "models": [],
+ "nextId": 700,
+ "objects": [
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": false,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 500,
+   "material": "asset://samples-glass",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Glass in the sea",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     1,
+     0.15,
+     -7.5
+    ],
+    "rotationDeg": [
+     8,
+     28,
+     5
+    ],
+    "scale": [
+     1.6,
+     1.6,
+     1.6
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": false,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 501,
+   "material": "asset://samples-glass",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Glass pane in the sea",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     -2.6,
+     0.1,
+     -6.5
+    ],
+    "rotationDeg": [
+     0,
+     -14,
+     0
+    ],
+    "scale": [
+     2.2,
+     2.6,
+     0.12
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 502,
+   "material": "asset://samples-red",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Buoy",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Sphere",
+   "transform": {
+    "position": [
+     4.2,
+     0.05,
+     -9.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.9,
+     0.9,
+     0.9
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": false,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 503,
+   "material": "asset://samples-glass",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Glass in the lake",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     25.2,
+     8.4,
+     -3
+    ],
+    "rotationDeg": [
+     0,
+     35,
+     0
+    ],
+    "scale": [
+     1.2,
+     1.8,
+     1.2
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": true,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 504,
+   "material": "asset://samples-red",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Post in the lake",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Cylinder",
+   "transform": {
+    "position": [
+     27.6,
+     8.4,
+     -5.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.35,
+     3.4,
+     0.35
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": false,
+   "collides": true,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 505,
+   "material": "asset://samples-glass",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Glass in the pool",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Box",
+   "transform": {
+    "position": [
+     31.5,
+     1.2,
+     18.2
+    ],
+    "rotationDeg": [
+     0,
+     20,
+     0
+    ],
+    "scale": [
+     1,
+     1.6,
+     1
+    ]
+   }
+  },
+  {
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.6,
+     0.6
+    ]
+   },
+   "autoClip": true,
+   "bevels": [],
+   "brushType": "Additive",
+   "castShadows": false,
+   "collides": false,
+   "cutBevels": [],
+   "faceMaterials": {
+    "negativeX": "",
+    "negativeY": "",
+    "negativeZ": "",
+    "positiveX": "",
+    "positiveY": "",
+    "positiveZ": ""
+   },
+   "id": 506,
+   "material": "asset://samples-lamp",
+   "mobility": "Static",
+   "model": "",
+   "modelId": "",
+   "name": "Cave lamp",
+   "overrides": [],
+   "playback": {
+    "blend": 0.0,
+    "blendClip": "",
+    "board": "",
+    "clip": "",
+    "joint": "",
+    "lockedRoot": "",
+    "loop": true,
+    "rotationDeg": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed": 1.0
+   },
+   "shape": "Sphere",
+   "transform": {
+    "position": [
+     33,
+     4.6,
+     23.5
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.35,
+     0.35,
+     0.35
+    ]
+   }
+  }
+ ],
+ "organization": [],
+ "playerBindings": [],
+ "playerStart": [
+  -2,
+  1.6,
+  13
+ ],
+ "render": {
+  "adaptiveFog": true,
+  "adaptiveLighting": false,
+  "ambient": 0.62,
+  "autoReflections": false,
+  "bounceSmoothing": 1.0,
+  "coloredSun": false,
+  "exposure": 1.0,
+  "firstBounce": 1.0,
+  "flashlightShafts": 0.3499999940395355,
+  "fogBaseHeight": 0.0,
+  "fogColor": {
+   "rgb": [
+    0.58,
+    0.73,
+    0.85
+   ]
+  },
+  "fogDensity": 0.0011,
+  "fogFalloff": 0.0,
+  "fogHistoryWeight": 0.8799999952316284,
+  "fogLampAnisotropy": 0.30000001192092896,
+  "fogReach": 45.0,
+  "fogSkyDistance": 0.0,
+  "fogStart": 30.0,
+  "fogSteps": 8,
+  "fogSunAnisotropy": 0.6000000238418579,
+  "fogZones": [],
+  "fovDeg": 75.0,
+  "grade": {
+   "bloom": false,
+   "contrast": 1.0149999856948853,
+   "radius": 1.0,
+   "saturation": 1.0499999523162842,
+   "strength": 0.07000000029802322,
+   "threshold": 1.0,
+   "warmth": 0.0
+  },
+  "hybridLighting": true,
+  "indirectIntensity": 1.0,
+  "lightingMode": "StaticProbes",
+  "localShafts": 0.3499999940395355,
+  "nearSunShadows": true,
+  "normalizedFog": false,
+  "pathBake": {
+   "bounces": 4,
+   "samples": 64,
+   "smoothing": 1.0,
+   "spacingCm": 65
+  },
+  "probeBounces": 3,
+  "probeRays": 48,
+  "probeSpacingCm": 250,
+  "refinementLevel": 1,
+  "reflectionProbes": [],
+  "screenReflections": false,
+  "screenSpaceFog": false,
+  "secondBounce": 1.0,
+  "shadowBias": 0.009999999776482582,
+  "shadowNormalBias": 0.5,
+  "shadowPush": 1.0,
+  "skyAmbientFloor": 0.4,
+  "skyBounce": 0.5,
+  "skyOcclusion": false,
+  "sun": {
+   "azimuthDeg": 100.0,
+   "elevationDeg": 38.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.9,
+     0.76
+    ]
+   },
+   "sunIntensity": 2.7,
+   "skyTop": {
+    "rgb": [
+     0.13,
+     0.31,
+     0.62
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.62,
+     0.76,
+     0.86
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.22,
+     0.2,
+     0.17
+    ]
+   }
+  },
+  "sunAngularDiameter": 0.5299999713897705,
+  "sunContainment": true,
+  "sunShadows": true,
+  "sunShafts": 0.4000000059604645,
+  "surfaceLayout": 3,
+  "surfelSpacing": 3.799999952316284,
+  "volumetricFog": false,
+  "ambientOcclusion": true,
+  "contactShadows": true,
+  "clouds": {
+   "enabled": true,
+   "base": 220.0,
+   "thickness": 70.0,
+   "size": 210.0,
+   "coverage": 0.27,
+   "density": 0.62,
+   "reach": 2600.0,
+   "wind": [
+    3.0,
+    1.0
+   ],
+   "quality": 1,
+   "seed": 5
+  },
+  "water": {
+   "windDeg": 10,
+   "bodies": [
+    {
+     "id": 1,
+     "name": "Sea",
+     "enabled": true,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "turnDeg": 0,
+     "size": [
+      0,
+      0
+     ],
+     "waveHeight": 0.55,
+     "waveLength": 0,
+     "choppiness": 1,
+     "clarity": 7,
+     "color": {
+      "rgb": [
+       0.01,
+       0.05,
+       0.062
+      ]
+     },
+     "foam": 1
+    },
+    {
+     "id": 2,
+     "name": "Mountain lake",
+     "enabled": true,
+     "position": [
+      34,
+      8.35,
+      -3
+     ],
+     "turnDeg": 0,
+     "size": [
+      34,
+      28
+     ],
+     "waveHeight": 0.05,
+     "waveLength": 0,
+     "choppiness": 1,
+     "clarity": 4,
+     "color": {
+      "rgb": [
+       0.018,
+       0.055,
+       0.04
+      ]
+     },
+     "foam": 1
+    },
+    {
+     "id": 3,
+     "name": "Cave pool",
+     "enabled": true,
+     "position": [
+      30,
+      1.45,
+      20
+     ],
+     "turnDeg": 0,
+     "size": [
+      22,
+      16
+     ],
+     "waveHeight": 0.012,
+     "waveLength": 0,
+     "choppiness": 1,
+     "clarity": 9,
+     "color": {
+      "rgb": [
+       0.012,
+       0.08,
+       0.085
+      ]
+     },
+     "foam": 1
+    }
+   ]
+  }
+ },
+ "rockPaint": []
+}

@@ -1,5 +1,6 @@
 #pragma once
 #include "Layout.h"
+#include "LandStore.h"
 #include <FastNoiseLite.h>
 #include <algorithm>
 #include <cmath>
@@ -16,9 +17,13 @@ struct MountainField {
   glm::vec2 origin{}, inverseStep{};
   int width=0, height=0;
   std::vector<float> heights;
+  std::shared_ptr<const LandMap> land;
+
+  bool Empty() const { return heights.empty() && !land; }
 
   void Build(const MountainRelief& r,glm::vec2 lo,glm::vec2 hi,size_t& used) {
     if (!r.enabled) return;
+    if (!r.land.empty()) { land=LandStore::For(r); origin=lo; return; }
     if (!(r.height>=.1f && r.height<=256 && r.scale>=1 && r.scale<=512 &&
           std::abs(r.azimuth)<=360 && r.fracture>=0 && r.fracture<=1 && r.erosion>=0 && r.erosion<=1 &&
           r.strata>=0 && r.strata<=16 && r.ridge>=.1f && r.ridge<=1 &&
@@ -166,6 +171,7 @@ struct MountainField {
   }
 
   float Sample(glm::vec2 q) const {
+    if (land) return land->Sample(q-origin);
     if (heights.empty()) return 0;
     const auto v=glm::clamp((q-origin)*inverseStep,glm::vec2(0),glm::vec2(width-1,height-1));
     const int x=std::min(int(v.x),width-2), y=std::min(int(v.y),height-2);

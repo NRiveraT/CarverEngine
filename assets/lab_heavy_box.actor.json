@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "name": "Lab heavy box",
+ "kind": "Object",
+ "category": "Character lab",
+ "components": [
+  {
+   "type": "MeshPart",
+   "componentId": 771000297,
+   "name": "Box",
+   "shape": "Box",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "albedo": {
+    "rgb": [
+     0.32,
+     0.36,
+     0.42
+    ]
+   },
+   "mobility": "Movable",
+   "collisionBox": true,
+   "simulatePhysics": true,
+   "massKg": 60,
+   "friction": 0.6
+  }
+ ]
+}

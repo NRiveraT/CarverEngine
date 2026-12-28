@@ -1,0 +1,523 @@
+review id	relative source	line	source SHA-256	excerpt at review (first 360 characters)
+C01	src/engine/scene/ImportModel.inl	22	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	constexpr size_t MiB=1024*1024, maxVertices=500000, maxIndices=1500000;
+C01	src/engine/scene/ImportModel.inl	266	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(pos && pos->type==cgltf_type_vec3 && pos->count && pos->count<=maxVertices-vertexCount,""Invalid position stream or vertex cap"");"
+C01	src/engine/scene/ImportModel.inl	270	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(count && count%3==0 && count<=maxIndices-indexCount,""Invalid triangle list or index cap"");"
+C01	src/engine/scene/ImportModel.inl	347	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	if ((h.tag!=magic && h.tag!=skinMagic) || !h.vertices || !h.indices || h.vertices>maxVertices || h.indices>maxIndices || slots.size()>64) return nullptr;
+C01	src/engine/scene/ImportModel.inl	513	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(position && position->count<=maxVertices-content->vertices,""Geometry exceeds 500,000 vertices"");"
+C01	src/engine/scene/ImportModel.inl	516	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(count<=maxIndices-content->indices,""Geometry exceeds 500,000 triangles"");"
+C02	src/engine/scene/ModelUse.h	9	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	inline bool ModelPlacementsFit(const Scene& scene,const ModelAsset* replacement=nullptr,
+C02	src/engine/scene/ModelUse.h	14	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	if (o.model.empty() || o.brushType!=BrushType::Standalone || !o.collides) return true;
+C02	src/engine/scene/ModelUse.h	18	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	indices+=mesh->indices.size();
+C02	src/engine/scene/ModelUse.h	19	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	vertices+=mesh->vertices.size();
+C02	src/engine/scene/ModelUse.h	20	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	return indices<=1500000 && vertices<=1500000;
+C02	src/engine/scene/ModelUse.h	26	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	inline bool ModelCollision(const Scene& scene,const Object& object,StaticMesh& mesh)
+C02	src/engine/scene/ModelUse.h	37	f3bb13082c582967bbdc46660abe8c7c520b0ae27aefabe089852b78fb6b910f	mesh.indices=geometry->indices;
+C02	src/engine/App.cpp	750	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	if (ModelCollision(scene,o,collision)) {
+C02	src/engine/App.cpp	751	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	collision.key={StaticKey::Model,o.id};
+C02	src/engine/physics/Physics.cpp	717	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	const uint64_t hash=!keyed ? 0 : mesh.hash ? mesh.hash : StaticFingerprint(mesh);
+C02	src/engine/physics/Physics.cpp	719	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	if (keyed && old!=current.end() && hash==old->second.hash &&
+C02	src/engine/physics/Physics.cpp	722	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	++stats.reused;
+C02	src/engine/physics/Physics.cpp	749	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	MeshShapeSettings settings(std::move(verts), std::move(tris));
+C02	src/engine/scene/Scene.cpp	179	cadf72a652f1295719167beef7292e8f27550fa76d3ea139d35b74c77b05ee0b	"modelio::Require(ModelPlacementsFit(s),""Static instance geometry limit exceeded"");"
+C02	src/live/PlacePanel.cpp	534	0cdc5208bd26a3dbacd168e1dbc095c5bed2dad1c385b68764f4eecae405ae85	"else if (!ModelPlacementsFit(app.scene,nullptr,&object)) importStatus_=""Placement exceeds static geometry budget."";"
+C02	src/live/LevelCommands.h	231	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	next.lights.size()>256 || !ModelPlacementsFit(next)) return false;
+C02	src/engine/scene/Content.inl	205	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"Require(ModelPlacementsFit(scene,&next),""Updated model exceeds placement limits"");"
+C02	src/engine/scene/ImportModel.inl	711	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(ModelPlacementsFit(scene,&result),""Reimport exceeds static placement budget"");"
+C02	src/game/ModelDependencies.cpp	50	aad92a12452bd94b8eef858d804a474592d10bed5598b635e2b725020a5e22aa	if (prior!=part.model && !ModelPlacementsFit(scene)) {
+C03	src/engine/scene/ImportModel.inl	404	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(data->nodes_count<=4096,""More than 4096 nodes. Split the scene."");"
+C03	src/engine/scene/ImportModel.inl	405	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(data->buffers_count<=128,""More than 128 buffers. Merge buffers on export."");"
+C03	src/engine/scene/ImportModel.inl	406	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(data->materials_count<=64,""More than 64 materials. Merge materials or split the scene."");"
+C03	src/engine/scene/ImportModel.inl	415	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(content->images<=256,""More than 256 images in one source"");"
+C03	src/engine/scene/ImportModel.inl	543	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(key.size()<=128 && result.slots.size()<64,""Too many slots or material name too long"");"
+C03	src/engine/scene/Content.inl	146	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	asset.model.slots.size()==asset.materials.size() && asset.nodes.size()<=4096 &&
+C04	src/engine/scene/ImportModel.inl	78	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	if (header[0]!=0x46546c67) return Read(path,32*MiB);
+C04	src/engine/scene/ImportModel.inl	80	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"header[3] && header[3]<=32*MiB && header[3]%4==0,""Invalid GLB or JSON exceeds 32 MiB"");"
+C04	src/engine/scene/ImportModel.inl	150	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	size_t external=32*MiB, imageBudget=32*MiB;
+C04	src/engine/scene/ImportModel.inl	187	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	const auto cap=std::min(imageBudget,16*MiB);
+C04	src/engine/scene/ImportModel.inl	398	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	job.imageBudget=512*MiB; // total disk input, still 16 MiB per image
+C04	src/engine/scene/ImportModel.inl	425	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(b.size<=job.external,""Linked geometry exceeds 32 MiB"");"
+C04	src/engine/scene/ImportModel.inl	437	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	size_t geometryBudget=32*MiB;
+C04	src/engine/scene/ImportModel.inl	444	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(view->size && view->size<=geometryBudget,""Geometry streams exceed 32 MiB"");"
+C04	src/engine/scene/Material.inl	13	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	#define STBI_MAX_DIMENSIONS 8192 // only the import takes pictures over 2048, to make them smaller
+C04	src/engine/scene/Material.inl	93	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (length<=0 || length>16*1024*1024) return false;
+C05	src/engine/scene/ImportModel.inl	23	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	constexpr size_t projectLimit=64*MiB; // one file
+C05	src/engine/scene/ImportModel.inl	102	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	if (ec || size>projectLimit) return projectLimit+1;
+C05	src/engine/scene/ImportModel.inl	343	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	auto bytes=Read(Revision(revision),24*MiB);
+C05	src/engine/scene/ImportModel.inl	471	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	auto bytes=Read(Revision(model.revision),24*MiB);
+C05	src/engine/scene/ImportModel.inl	474	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(bytes.size()<=24*MiB,""Animated revision exceeds 24 MiB"");"
+C05	src/engine/scene/ImportModel.inl	690	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(bytes.size()<=24*MiB,""Skeletal mesh exceeds revision budget"");"
+C06	src/engine/scene/ImportModel.inl	25	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	constexpr size_t levelModels=4096, levelBytes=4096*MiB;
+C06	src/engine/scene/ImportModel.inl	386	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(existing!=scene.models.end() || scene.models.size()<levelModels,""The level has more than 4096 models"");"
+C06	src/engine/scene/ImportModel.inl	709	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"if (!ec) { Require(size<=levelBytes-total,""The models of the level need more than 4 GB""); total+=size; }"
+C06	src/engine/scene/Content.inl	191	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"Require(old!=scene.models.end() || scene.models.size()<levelModels,""The level has more than 4096 models"");"
+C06	src/engine/scene/Content.inl	193	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	size_t remaining=levelBytes;
+C06	src/engine/scene/Content.inl	204	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"Require(ResidentBytes(Revision(next.revision))<=remaining,""The models of the level need more than 4 GB"");"
+C06	src/engine/scene/Scene.cpp	164	cadf72a652f1295719167beef7292e8f27550fa76d3ea139d35b74c77b05ee0b	"modelio::Require(s.models.size()<=modelio::levelModels,""The level has more than 4096 models"");"
+C06	src/engine/scene/Scene.cpp	175	cadf72a652f1295719167beef7292e8f27550fa76d3ea139d35b74c77b05ee0b	"modelio::Require(size<=modelio::levelBytes-total,""The models of the level need more than 4 GB"");"
+C07	src/engine/scene/Content.inl	4	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"return !id.empty() && id.size()<=20 && id.find_first_not_of(""0123456789"")==std::string::npos;"
+C07	src/engine/scene/Content.inl	9	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"return Catalog()/(id+"".asset"");"
+C07	src/engine/scene/Content.inl	46	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"Require(text.size()<=32768,""Material metadata exceeds 32 KiB"");"
+C07	src/engine/scene/Content.inl	141	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	auto bytes=Read(Manifest(id),2*MiB);
+C07	src/engine/scene/Content.inl	170	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"Require(text.size()<=2*MiB,""Asset manifest exceeds 2 MiB"");"
+C07	src/engine/scene/ImportModel.inl	39	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"return ProjectRoot()/""assets""/""imported""/(key+"".cmesh"");"
+C08	src/engine/scene/Skeleton.h	18	20ae455dcda49417affd1fa5464562b28021e35d42ae7020b24953f2678572cc	static constexpr size_t maxNodes=8192, maxJoints=4096, maxVertices=500000;
+C08	src/engine/scene/Skeleton.h	68	20ae455dcda49417affd1fa5464562b28021e35d42ae7020b24953f2678572cc	static constexpr size_t maxClips=4096,maxTracks=65536,maxKeys=4194304;
+C08	src/engine/scene/ClipImport.inl	6	d04b1b21257989c8da951f354ea65406bdb1ae1b0e5c7341b5b6e91c62e58d4c	"Require(rig.clips.size()<=Skeleton::maxClips,""Animation clip budget exceeded"");"
+C08	src/engine/scene/ClipImport.inl	11	d04b1b21257989c8da951f354ea65406bdb1ae1b0e5c7341b5b6e91c62e58d4c	"Require(keys<=Skeleton::maxKeys && tracks<=Skeleton::maxTracks,""Animation key or track budget exceeded"");"
+C08	src/engine/scene/SkinImport.inl	13	b0a52b2c7b2fc524b72fb384f6d7396b4d5f5d3a274741cfa29422bbcd7a98d4	"Require(rig->nodes.size()<Skeleton::maxNodes,""The model has more than 8192 bones and nodes"");"
+C08	src/engine/scene/SkinImport.inl	35	b0a52b2c7b2fc524b72fb384f6d7396b4d5f5d3a274741cfa29422bbcd7a98d4	"Require(skin->joints_count && skin->joints_count<=Skeleton::maxJoints-start,""The model has more than 4096 bones"");"
+C08	src/engine/scene/ImportModel.inl	404	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	"Require(data->nodes_count<=4096,""More than 4096 nodes. Split the scene."");"
+C09	src/engine/scene/MoveLibrary.cpp	549	035ab14321c9ca613ed7ca4e613024da12e550b92bf6b77810900a9076768f4f	const int count=std::clamp(int(std::ceil(length*30)),length>0?1:0,30*600);
+C09	src/engine/scene/MoveLibrary.cpp	635	035ab14321c9ca613ed7ca4e613024da12e550b92bf6b77810900a9076768f4f	const int count=std::clamp(int(std::ceil(clip->duration*60)),2,3600);
+C10	src/engine/physics/Physics.cpp	271	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	impl_->temp = std::make_unique<TempAllocatorImpl>(16 * 1024 * 1024);
+C10	src/engine/physics/Physics.cpp	274	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	impl_->system.Init(65536, 0, 65536, 10240, impl_->bpInterface, impl_->objectVsBp, impl_->objectPairs);
+C10	src/engine/physics/Physics.cpp	574	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	impl_->system.Update(step,1,impl_->temp.get(),impl_->jobs.get());
+C10	Jolt/Core/TempAllocator.h	68	366bed91849bcde35effcbbbca34a76cf67baed76f0b7b6c829095c6ddc54036	if (new_top > mSize)
+C10	Jolt/Core/TempAllocator.h	71	366bed91849bcde35effcbbbca34a76cf67baed76f0b7b6c829095c6ddc54036	std::abort();
+C10	Jolt/Physics/PhysicsSystem.h	54	2a26ae1b3b8259e94dcc1e40bd36d6bedf86dde96fe4360f59dc6bdf62f4a042	/// @param inMaxBodyPairs Maximum amount of body pairs to process (anything else will fall through the world), this number should generally be much higher than the max amount of contact points as there will be lots of bodies close that are not actually touching.
+C10	Jolt/Physics/PhysicsSystem.h	59	2a26ae1b3b8259e94dcc1e40bd36d6bedf86dde96fe4360f59dc6bdf62f4a042	"void						Init(uint inMaxBodies, uint inNumBodyMutexes, uint inMaxBodyPairs, uint inMaxContactConstraints, const BroadPhaseLayerInterface &inBroadPhaseLayerInterface, const ObjectVsBroadPhaseLayerFilter &inObjectVsBroadPhaseLayerFilter, const ObjectLayerPairFilter &inObjectLayerPairFilter);"
+C10	Jolt/Physics/PhysicsSystem.h	162	2a26ae1b3b8259e94dcc1e40bd36d6bedf86dde96fe4360f59dc6bdf62f4a042	"EPhysicsUpdateError			Update(float inDeltaTime, int inCollisionSteps, TempAllocator *inTempAllocator, JobSystem *inJobSystem);"
+C11	src/engine/physics/Physics.cpp	566	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	constexpr float step=1.f/60;
+C11	src/engine/physics/Physics.cpp	567	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	impl_->remainder=std::clamp(impl_->remainder+dt,0.f,4*step);
+C11	src/engine/physics/Physics.cpp	574	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	impl_->system.Update(step,1,impl_->temp.get(),impl_->jobs.get());
+C11	src/game/Gameplay.h	382	3ebd3a5a3b6b28c34854cebff9f645cbc5a658da1a22f7b6cb6753f2a95718b2	static constexpr float kMaxStep = 0.1f;  // a longer frame is clamped, not caught up
+C12	src/engine/physics/Physics.cpp	330	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	if (!(size[k]>=.002f && size[k]<=10000)) return false;
+C12	src/engine/physics/Physics.cpp	383	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	if (!SplitTurn(glm::mat3(shape),solid) || !glm::all(glm::lessThan(glm::abs(glm::vec3(shape[3])),glm::vec3(100000)))) return {};
+C12	src/engine/physics/Physics.cpp	525	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	"if (id.IsInvalid()) {refuse(""a collision box is flat, larger than 10 km or too far away"");continue;}"
+C12	src/engine/physics/Physics.cpp	614	ba04b2a5dfb45a0e66743d285f081a3418440580f2af26b90db14a5d6ca86e0c	if (!SplitTurn(glm::mat3(world),solid) || !glm::all(glm::lessThan(glm::abs(glm::vec3(world[3])),glm::vec3(1000000)))) continue;
+C13	src/carver/CaveMesh.cpp	1018	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	RockLimits RockLimits::Of(size_t memory)
+C13	src/carver/CaveMesh.cpp	1020	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	const size_t bytes=std::clamp<size_t>(memory/32,kTerrainBytes,size_t(1)<<30);
+C13	src/carver/CaveMesh.cpp	1021	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	return {bytes,bytes/(kTerrainBytes/kTerrainChunks)};
+C13	src/carver/CaveMesh.cpp	1026	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	static const RockLimits limits=Of(size_t(std::max(SDL_GetSystemRAM(),0))<<20);
+C13	src/carver/CaveMesh.cpp	1245	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	const size_t most = RockLimits::Here().chunks*(job.measure ? 8 : 1);
+C13	src/carver/CaveMesh.cpp	1341	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	if (j->bounded && (j->retained += MeshBytes(c)) > RockLimits::Here().bytes && !j->measure) {
+C13	src/carver/CaveMesh.cpp	1401	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	if (job->bounded && job->total>RockLimits::Here().chunks) output.error=TooManyChunks();
+C13	src/carver/CaveMesh.cpp	1402	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	if (job->bounded && output.bytes>RockLimits::Here().bytes) output.error=TooManyBytes();
+C14	src/carver/CaveMesh.h	50	45c85b6dda021924325e29473b6fe42511883d071194718e6afe78a334d3295e	constexpr size_t kTerrainChunks = 4096;
+C14	src/carver/CaveMesh.h	51	45c85b6dda021924325e29473b6fe42511883d071194718e6afe78a334d3295e	constexpr size_t kTerrainBytes = 96u * 1024u * 1024u;
+C14	src/carver/RegionCook.h	19	bdaa32393c17eaac5335c1082ceb9c5b25cfc8c7e2ea4e3000f13a0596a42dbf	size_t Charge() const {
+C14	src/carver/RegionCook.h	20	bdaa32393c17eaac5335c1082ceb9c5b25cfc8c7e2ea4e3000f13a0596a42dbf	// Include the resident palette and allow for string allocation rounding.
+C14	src/carver/RegionCook.h	21	bdaa32393c17eaac5335c1082ceb9c5b25cfc8c7e2ea4e3000f13a0596a42dbf	return size_t(vertices)*sizeof(Vertex)+4ull*(indices+collision)+slots*(sizeof(PaintRun)+192ull)
+C14	src/carver/RegionCook.cpp	72	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(bytes<=kTerrainBytes,""Cooked terrain exceeds the 96 MiB mesh budget."");"
+C14	src/carver/RegionCook.cpp	162	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(chunks.size()<=kTerrainChunks,""Carver exceeds the 4096 chunk limit."");"
+C14	src/carver/RegionCook.cpp	179	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	uint64_t offset=sizeof(Header)+entries.size()*sizeof(Entry)+lighting.size(), total=0, baseTotal=0;
+C14	src/carver/RegionCook.cpp	200	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	CheckEntry(entry,charge);
+C14	src/carver/RegionCook.cpp	224	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	record(fine,chunk,runs,total);
+C14	src/carver/RegionCook.cpp	227	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	if (MakeProxy(chunk,runs,header.spacing,coarse)) record(base,coarse,coarse.terrainSlots,baseTotal);
+C14	src/carver/RegionCook.cpp	260	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	Check(size>=sizeof(Header) && size<=sizeof(Header)+maxLighting+2*(sizeof(Entry)*kTerrainChunks+kTerrainBytes),
+C14	src/carver/RegionCook.cpp	268	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"header.count<=kTerrainChunks,""Invalid region manifest."");"
+C14	src/carver/RegionCook.cpp	280	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	CheckEntry(e,total);
+C14	src/carver/RegionCook.cpp	281	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	CheckEntry(base,baseTotal);
+C15	src/carver/RegionPlan.h	30	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	for (auto& entry:file.Base()) baseline+=entry.Charge();
+C15	src/carver/RegionPlan.h	52	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	desired=baseline;
+C15	src/carver/RegionPlan.h	57	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	if (bytes>batchBytes || bytes>kTerrainBytes-desired) continue;
+C15	src/runtime/RegionPlayer.cpp	98	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	if (!s.wanted || s.resident || bytes>kTerrainBytes-resident_) continue;
+C15	src/runtime/RegionPlayer.cpp	198	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	resident_=plan_.baseline;
+C15	src/runtime/RegionPlayer.cpp	203	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	for (size_t i=0;i<tiles_.size();++i) {
+C15	src/runtime/RegionPlayer.cpp	205	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	"if (!file_.ReadBase(i,proxy,error)) throw std::runtime_error(""Damaged terrain fallback. ""+error);"
+C15	src/runtime/RegionPlayer.cpp	208	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	UploadBase();
+C15	src/runtime/RegionPlayer.cpp	212	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	// Prewarm spawn before App builds static collision. A missing detail
+C15	src/runtime/RegionPlayer.cpp	273	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	void AddStaticMeshes(App& app,std::vector<StaticMesh>& meshes,bool reuse) override {
+C15	src/runtime/RegionPlayer.cpp	279	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	m.hash=c.collisionHash;
+C16	src/carver/RegionPlan.h	12	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	static constexpr size_t maxDetail=192;
+C16	src/carver/RegionPlan.h	13	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	static constexpr size_t maxBatch=4;
+C16	src/carver/RegionPlan.h	14	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	static constexpr size_t batchBytes=4*1024*1024;
+C16	src/carver/RegionPlan.h	31	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	radius=std::clamp(2.f*kChunkCells*file.Spacing(),16.f,96.f);
+C16	src/carver/RegionPlan.h	36	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	const float margin=radius*.30f;
+C16	src/carver/RegionPlan.h	46	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	const float priority=foot<=3.f ? foot-1000.f : s.distance-(s.resident?margin:0.f);
+C16	src/carver/RegionPlan.h	55	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	if (count==maxDetail) break;
+C16	src/carver/RegionPlan.h	57	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	if (bytes>batchBytes || bytes>kTerrainBytes-desired) continue;
+C16	src/carver/RegionPlan.h	74	540fc3345b4d4737468281525efd309287cbfb4ee681243838be61122585682b	if (cost>batchBytes-bytes || resident>kTerrainBytes || bytes+cost>kTerrainBytes-resident) break;
+C16	src/runtime/RegionPlayer.cpp	248	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	auto requests=plan_.Next(file_,resident_);
+C16	src/runtime/RegionPlayer.cpp	263	d7c1de17191d84d26a2fdfa331d3038f62f96c74cf99f0087abc1824f93c20cc	"ImGui::Text(""Mesh data  %.2f / 96 MiB    Cluster data  %.2f MiB"","
+C16	tests/test_region_cook.cpp	218	498a6ff16d183d1da5c28cf978beff969ff4c66c6a95ebc70db499a1c1e05cb5	CHECK(plan.desired<=kTerrainBytes);
+C16	tests/test_region_cook.cpp	223	498a6ff16d183d1da5c28cf978beff969ff4c66c6a95ebc70db499a1c1e05cb5	CHECK(plan.Next(package,kTerrainBytes).empty());
+C17	src/carver/CaveMesh.h	58	45c85b6dda021924325e29473b6fe42511883d071194718e6afe78a334d3295e	constexpr int kChunkCells = 32;
+C17	src/carver/CaveMesh.cpp	53	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	constexpr size_t kMaxCollisionIndices = 4096 * 3;
+C17	src/carver/CaveMesh.cpp	213	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	if (target>=24 && target<=kMaxCollisionIndices) {
+C17	src/carver/CaveMesh.cpp	219	e8cd78c62668efd2e97e0cd0980d8479d31ea0256c45fa4296a74e82b0bf7c45	bool valid=n && n%3==0 && n<mesh.indices.size() && n<=kMaxCollisionIndices &&
+C17	src/carver/RegionCook.h	7	bdaa32393c17eaac5335c1082ceb9c5b25cfc8c7e2ea4e3000f13a0596a42dbf	// Offline Carver output only. One independently readable region per source
+C17	src/carver/RegionCook.cpp	62	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	for (auto x : {e.key.x,e.key.y,e.key.z})
+C17	src/carver/RegionCook.cpp	64	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	Check(e.vertices && e.vertices<=side*side*side &&
+C17	src/carver/RegionCook.cpp	65	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	e.indices && e.indices%3==0 && e.indices<=18*kChunkCells*kChunkCells*kChunkCells &&
+C17	src/carver/RegionCook.cpp	66	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"e.collision%3==0 && e.collision<=4096*3 && e.slots<=128,""Invalid region counts."");"
+C17	src/carver/AdaptiveTerrain.h	145	d072511c869f50dc95467d02459a6b2a232d5ded58f5e3ab752f114c9628e375	static constexpr size_t maxVertices=(kChunkCells+1)*(kChunkCells+1)*(kChunkCells+1);
+C17	src/carver/AdaptiveTerrain.h	146	d072511c869f50dc95467d02459a6b2a232d5ded58f5e3ab752f114c9628e375	static constexpr size_t maxIndices=18*kChunkCells*kChunkCells*kChunkCells;
+C18	src/carver/RegionCook.cpp	22	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	constexpr size_t maxLighting=1024*1024;
+C18	src/carver/RegionCook.cpp	66	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"e.collision%3==0 && e.collision<=4096*3 && e.slots<=128,""Invalid region counts."");"
+C18	src/carver/RegionCook.cpp	67	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	Check(e.coat0<=192 && e.coat1<=192 && (!e.coat1 || e.coat0) &&
+C18	src/carver/RegionCook.cpp	79	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(name.size()<=192 && name.find('\0')==std::string::npos,""Invalid terrain material name."");"
+C18	src/carver/RegionCook.cpp	168	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(lighting.size()<=maxLighting,""Terrain lighting signature table exceeded 1 MiB."");"
+C18	src/carver/RegionCook.cpp	189	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(runs.size()<=128,""Too many materials in a region."");"
+C18	src/carver/RegionCook.cpp	197	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(run.slot.size()<=192,""Material name is too long."");"
+C18	src/carver/RegionCook.cpp	223	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(!overflow,""Terrain paint exceeds 128 ranges in a region. Reduce paint complexity."");"
+C18	src/carver/PaintField.h	129	e3611de10f7e6321f236d4d2a57373908783f0919bba8a4895ba7ae5a0954858	if (out.size()==128) {
+C18	src/carver/RegionLightingData.cpp	14	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	static_assert(headerBytes+recordBytes*maxRuns<1024u*1024u);
+C19	src/engine/gpu/TerrainRefinement.h	14	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	static constexpr size_t KiB=1024, maxChunks=16, maxFaces=16384;
+C19	src/engine/gpu/TerrainRefinement.h	15	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	static constexpr size_t inputBytes=768*KiB, vertexBytes=2048*KiB, indexBytes=1536*KiB;
+C19	src/engine/gpu/TerrainRefinement.h	114	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	if(sources.empty() || sources.size()>maxChunks) return none;
+C19	src/engine/gpu/TerrainRefinement.h	119	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	m.indices.size()>3*(maxFaces-triangles) || m.vertices.size()>inputBytes/sizeof(Vertex)) return none;
+C19	src/engine/gpu/TerrainRefinement.h	122	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	if(bytes>inputBytes) return none;
+C19	src/engine/gpu/TerrainRefinement.h	184	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	const size_t extra=(view.laptop?1152:1792)*KiB;
+C19	src/engine/gpu/TerrainRefinement.h	214	c6d8d39bb575ada96a6c2b732c72121f7785c4a77b33d595d6ab5bf3ce82fcb7	(out.indices.size()+refined.indices.size())*sizeof(uint32_t)>indexBytes) return none;
+C19	src/engine/gpu/TerrainSubdivision.h	20	03e544b9a032d6ac040ead495cc25f485425ef19763f5ab4ff7d2bf00d7460d6	static constexpr unsigned maxLevel=4;
+C19	src/engine/gpu/TerrainDetail.inl	71	5a52eb8544e1c0e5ae102059463224d163d615c5fe4bf3973d796244ab3a4d79	const size_t reserve=buffers.vertexBuffer ? 0 : Refine::vertexBytes+Refine::indexBytes;
+C20	src/carver/Layout.h	414	a7382cf8c829b2c73e5b05b9dcbba6d60b42ad16a1260811c16377215ba31a91	static constexpr size_t maxShapes=1024, maxPrimitives=4096;
+C20	src/carver/Layout.h	420	a7382cf8c829b2c73e5b05b9dcbba6d60b42ad16a1260811c16377215ba31a91	bool CanAddBrushes(size_t layers,size_t primitives) const {
+C20	src/carver/Layout.h	421	a7382cf8c829b2c73e5b05b9dcbba6d60b42ad16a1260811c16377215ba31a91	return shapes.size()+layers<=maxShapes && PrimitiveCount()+primitives<=maxPrimitives;
+C20	src/carver/Terrain.h	93	aec1abd783c94c54932b4664d9cd9f9907197547afb09ffcdedd4e473ee2b487	static constexpr size_t maxPoints = 128;
+C20	src/carver/Terrain.h	94	aec1abd783c94c54932b4664d9cd9f9907197547afb09ffcdedd4e473ee2b487	static constexpr size_t maxTotalPoints = 1<<20;
+C20	src/carver/Terrain.h	95	aec1abd783c94c54932b4664d9cd9f9907197547afb09ffcdedd4e473ee2b487	static constexpr size_t maxForms = 1<<16;
+C20	src/carver/Sdf.cpp	276	cb21447e70731c54df9df024d85e8c6d9f990f470fb27bf0e110fd574a2b8976	if (++count > TerrainField::maxForms || points > TerrainField::maxTotalPoints ||
+C20	src/carver/Sdf.cpp	279	cb21447e70731c54df9df024d85e8c6d9f990f470fb27bf0e110fd574a2b8976	"throw std::invalid_argument(""Terrain exceeds the editor's control point or form limits."");"
+C20	src/live/LevelCommands.h	235	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	if (++forms>carver::TerrainField::maxForms || points>carver::TerrainField::maxTotalPoints ||
+C20	src/carver_ui/CarverShapes.cpp	198	f2f887494fb3040f43d1673da83ac4dc655c90bd9a649f8d84a2aaa949b07642	"if (!layout_.CanAddBrushes(1,s.primitives.size())) {status_=""Carver layer or primitive limit reached."";return;}"
+C21	src/carver/Layout.h	86	a7382cf8c829b2c73e5b05b9dcbba6d60b42ad16a1260811c16377215ba31a91	static constexpr size_t limit=4096; // 512 KiB of samples shared across the entire layout
+C21	src/carver/Layout.cpp	291	9615df7c9e786dabaedcecd5bc8c90db778478676dc090c0ca555f8066ff5374	size_t remaining=SculptLayer::limit;
+C21	src/carver/Layout.cpp	297	9615df7c9e786dabaedcecd5bc8c90db778478676dc090c0ca555f8066ff5374	"if (blocks->size()>remaining) throw std::length_error(""Level exceeds the sculpt memory budget"");"
+C21	src/carver/Layout.cpp	343	9615df7c9e786dabaedcecd5bc8c90db778478676dc090c0ca555f8066ff5374	if (layout.SculptBlockCount()>SculptLayer::limit) {
+C21	src/carver/Sdf.cpp	260	cb21447e70731c54df9df024d85e8c6d9f990f470fb27bf0e110fd574a2b8976	if (layout.SculptBlockCount()>SculptLayer::limit)
+C21	src/carver/SculptProjection.cpp	143	553a290cc2ef31b410b238c815d18669b8730939e5fa6af619a2c54bf94cc228	const size_t capacity=SculptLayer::limit-std::min(others,SculptLayer::limit);
+C21	src/carver_ui/CarverSculpt.cpp	367	3ff2535379494f04f7cb4bd54b2b9325a6ecf0dc95cf33af5d601222da237992	"s.message=""Surface edit limit reached. Release to keep this part or press Escape to cancel."";"
+C21	src/carver_ui/CarverSculpt.cpp	384	3ff2535379494f04f7cb4bd54b2b9325a6ecf0dc95cf33af5d601222da237992	"s.message=""Level budget reached. Release to keep the visible part of the stroke."";"
+C22	src/carver/PaintField.h	54	e3611de10f7e6321f236d4d2a57373908783f0919bba8a4895ba7ae5a0954858	static constexpr size_t maxStamps=16384,maxLinks=65536;
+C22	src/carver/PaintField.h	60	e3611de10f7e6321f236d4d2a57373908783f0919bba8a4895ba7ae5a0954858	s.materialId.empty() || s.materialId.size()>192 || stamps_.size()>=maxStamps) return false;
+C22	src/carver/PaintField.h	64	e3611de10f7e6321f236d4d2a57373908783f0919bba8a4895ba7ae5a0954858	if (cost>maxLinks-links_) return false;
+C22	src/carver/PaintAtlas.h	11	3eb75135ef84b616b76ba0cde3c402cd788097e2b4665a9a31fcdb393f9937a8	static constexpr size_t maxPages=256, maxPlanes=2048;
+C22	src/carver/PaintAtlas.h	68	3eb75135ef84b616b76ba0cde3c402cd788097e2b4665a9a31fcdb393f9937a8	if(page.layers.size()==maxPlanes) return false;
+C22	src/carver/PaintAtlas.h	76	3eb75135ef84b616b76ba0cde3c402cd788097e2b4665a9a31fcdb393f9937a8	while (pages_.size()>=maxPages || planes_+page.layers.size()>maxPlanes) {
+C22	src/carver/RegionCook.cpp	375	24e238b9364a3ad55d0ffbf77c9171b21394d629ef5051978f14e3f098a012ac	"Check(stamps.size()<=PaintField::maxStamps,""Paint stamp budget exceeded."");"
+C23	src/land/LandPlan.cpp	15	301a5fd24919e2dd1ab06bc9ee7230166d7edd2f74be61ff4f9a551578c1dcdd	"{""size"", &LandPlan::size, nullptr, 32, 1024, ""width of the land in metres""},"
+C23	src/land/LandPlan.cpp	16	301a5fd24919e2dd1ab06bc9ee7230166d7edd2f74be61ff4f9a551578c1dcdd	"{""points"", nullptr, &LandPlan::points, 256, 2048, ""stored heights along one side: 256, 512, 1024 or 2048""},"
+C23	src/land/LandPlan.cpp	113	301a5fd24919e2dd1ab06bc9ee7230166d7edd2f74be61ff4f9a551578c1dcdd	"if (std::abs(p.x) > 4096 || std::abs(p.y) > 4096 || p.z < 0 || p.z > 512) Fail(number, ""A height must lie between 0 and 512 metres, and a place within 4096."");"
+C23	src/carver/MountainField.h	16	8b63f195bce1f8ea16a194bf891f42a03766e539b067cf16acf47c3bc85a2b40	static constexpr size_t sampleBudget=1024u*1024u; // 4 MiB across all forms
+C23	src/carver/MountainField.h	41	8b63f195bce1f8ea16a194bf891f42a03766e539b067cf16acf47c3bc85a2b40	"if (used>sampleBudget || count>sampleBudget-used) throw std::length_error(""Mountain sample budget reached. Reduce the number or size of relief layers."");"
+C23	src/carver/LandStore.cpp	77	50e0f3462c971b85bd8b3b8136abe4a2a71f8f43222be0b53170816537795d36	std::shared_ptr<const LandMap> For(const MountainRelief& r) {
+C23	src/carver/LandStore.cpp	91	50e0f3462c971b85bd8b3b8136abe4a2a71f8f43222be0b53170816537795d36	std::shared_ptr<const LandMap> Finished(const MountainRelief& r) {
+C24	src/carver/Terrain.cpp	325	c351bd17db6cdda2ec43d725732cd761e943aa610560327b3670817d06a8a794	"Require(glm::all(glm::lessThanEqual(f.bounds.max - f.bounds.min, glm::vec3(1024))), ""Terrain footprint too large."");"
+C24	src/carver/Route.cpp	84	27594a05a816ba63374c83f708d14f54eed74e0154dd7a541e4d9dfe989dadbd	const int nx = std::min(static_cast<int>(std::ceil((hi.x - lo.x) / cell)) + 1, 600);
+C24	src/carver/Route.cpp	85	27594a05a816ba63374c83f708d14f54eed74e0154dd7a541e4d9dfe989dadbd	const int nz = std::min(static_cast<int>(std::ceil((hi.y - lo.y) / cell)) + 1, 600);
+C25	next/src/peaks/Peaks.cpp	119	963aac91b925da9cbb1865510cd002b947b3114663f9988cf76d4a83da543d5f	"if (points < 64 || points > 16384 || !(step > 0)) return ""Mountains need 64 to 16384 points per side and a distance between them."";"
+C25	next/src/peaks/Peaks.cpp	275	963aac91b925da9cbb1865510cd002b947b3114663f9988cf76d4a83da543d5f	"if (!file || std::memcmp(magic, kMagic, sizeof(magic)) || length > 1u << 24) throw std::runtime_error(path + "" does not hold mountains."");"
+C25	next/src/peaks/Peaks.cpp	298	963aac91b925da9cbb1865510cd002b947b3114663f9988cf76d4a83da543d5f	"if (side < 1 || side > 16384 || int(sizes.size()) != (side + kBand - 1) / kBand) throw std::runtime_error(path + "" is damaged."");"
+C25	next/src/peaks/Peaks.h	16	34076fc953823988630bd5e08e1ad3cba45f9e0935129f5c1d987743a46d0b35	int points = 0;                   // per side, for example 4096
+C26	src/engine/scene/BrushProfile.h	16	26ebab26296f57463af3e19058d3aade4edfa3e6bf28c896e38da5bdfc407f90	static constexpr size_t maxPoints = 32, maxPath = 24;
+C26	src/engine/scene/Bevel.h	12	c76060ad671da7b9b44e5bf2acfb9aea63a8f179f13502b540db17c8355a7496	inline constexpr int kMaxBevelSegments = 6;
+C26	src/engine/scene/Bevel.h	96	c76060ad671da7b9b44e5bf2acfb9aea63a8f179f13502b540db17c8355a7496	static constexpr size_t limit = 64;
+C26	src/engine/scene/Bevel.h	103	c76060ad671da7b9b44e5bf2acfb9aea63a8f179f13502b540db17c8355a7496	"if (!j.is_array() || j.size() > CutBevels::limit) throw std::invalid_argument(""Too many CSG cut bevels"");"
+C26	src/engine/scene/BrushBevel.inl	56	0eec21f6849222406440ec295e25cbbbda2bf08d6d2544888c0f82dec5ca0858	if (island.cuts.size() >= 256) { island.cutsLimited = true; return; }
+C26	src/engine/scene/BrushBevel.inl	95	0eec21f6849222406440ec295e25cbbbda2bf08d6d2544888c0f82dec5ca0858	if (world.NumTri() > 32768) { island.cutsLimited = true; return; }
+C27	src/engine/scene/Scatter.h	38	361eb1476aa7e4d0829c780c5af5731e9f194716254f3c6c346fd8c6bcad635f	static constexpr size_t maxRules=64, maxStamps=1024, maxCells=size_t(1)<<18;
+C27	src/engine/scene/Scatter.h	39	361eb1476aa7e4d0829c780c5af5731e9f194716254f3c6c346fd8c6bcad635f	static constexpr size_t maxInstances=16384, maxRanges=32768, maxIndices=6000000;
+C27	src/carver/TerrainScatter.h	80	839b110d12639665c7d5161d1fc502dc6a7e6ee8e73565ca4a17742fce685463	"if (count>ScatterData::maxCells) return ""The area has too many cells. Use larger cells or a smaller radius."";"
+C27	src/carver/TerrainScatter.h	96	839b110d12639665c7d5161d1fc502dc6a7e6ee8e73565ca4a17742fce685463	size_t remaining=20000000;
+C27	src/carver/TerrainScatter.h	121	839b110d12639665c7d5161d1fc502dc6a7e6ee8e73565ca4a17742fce685463	"if (!remaining--) return ""Projection limit reached. Reduce the radius."";"
+C27	src/carver/TerrainScatter.h	151	839b110d12639665c7d5161d1fc502dc6a7e6ee8e73565ca4a17742fce685463	"if (out.size()>=ScatterData::maxInstances) return ""This rule stops at ""+std::to_string(ScatterData::maxInstances)+"" copies. Use larger cells or a smaller radius."";"
+C28	src/carver/PlantPlaces.cpp	22	d1a5df6a05986b676aabbe07cc13203d35bd02b9bd0648c0c0be358cdabf876f	constexpr size_t mostFine=1024;                          // squares that keep all samples wherever the camera is
+C28	src/carver/PlantPlaces.cpp	23	d1a5df6a05986b676aabbe07cc13203d35bd02b9bd0648c0c0be358cdabf876f	constexpr float fineReach=240;                           // metres around it in a larger level
+C28	src/engine/gpu/RenderQuality.h	36	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	float plants=1.f;
+C28	src/engine/gpu/RenderQuality.h	61	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	q.plants=.45f;
+C28	src/engine/gpu/Plants.inl	141	e9ac45977f514aba3acb197843f77d8d58614cd9089dec53354b9f9c9cf99608	Plants::Budget Plants::BudgetAt(float level,float pixel) const {
+C28	src/engine/gpu/Plants.inl	272	e9ac45977f514aba3acb197843f77d8d58614cd9089dec53354b9f9c9cf99608	const uint32_t next=std::min<uint32_t>(65535,uint32_t(jobs_.size())*5/4+256);
+C29	src/engine/gpu/RenderQuality.h	9	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	// Device preferences only. These limits never raise the authored quality.
+C29	src/engine/gpu/RenderQuality.h	33	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	int textureMemory=256; // MiB of detailed maps, where the backend has a texture table
+C29	src/engine/gpu/RenderQuality.h	47	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	static RenderQuality Balanced() {
+C29	src/engine/gpu/RenderQuality.h	52	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	static RenderQuality Laptop() {
+C29	src/engine/gpu/RenderQuality.h	60	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	q.textureMemory=96;
+C29	src/engine/gpu/RenderQuality.h	80	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	textureMemory=std::clamp(textureMemory,16,1024);
+C29	src/live/LiveEditor.cpp	946	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	"if (ImGui::Button(""Laptop"")) { q=RenderQuality::Laptop(); options.fastPCSS=false; }"
+C29	src/live/LiveEditor.cpp	990	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	"ImGui::SliderInt(""Texture memory"",&q.textureMemory,16,1024,""%d MiB"",ImGuiSliderFlags_AlwaysClamp|ImGuiSliderFlags_Logarithmic);"
+C29	src/live/LiveEditor.cpp	1068	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	if (before!=app.CurrentRenderPreferences()) app.renderPreferencesDirty=true;
+C29	src/engine/gpu/RenderPreferences.cpp	12	71e96b8ffdb82864e69428b9cb81a67166bc9c4909da60acf9b175ab8a00e7d4	occlusion,displacement,tessellation,bloom,screenReflections,volumetricFog,specularAA,antialias,anisotropy,ambientOcclusion,contactShadows,contactLamps,textureMemory,plants,clusterError,water))
+C29	src/engine/gpu/RenderPreferences.cpp	16	71e96b8ffdb82864e69428b9cb81a67166bc9c4909da60acf9b175ab8a00e7d4	BOOST_DESCRIBE_STRUCT(RenderPreferences,(),(vsync,fpsLimit,quality,path,distances,scale))
+C29	src/engine/gpu/RenderPreferences.cpp	108	71e96b8ffdb82864e69428b9cb81a67166bc9c4909da60acf9b175ab8a00e7d4	RenderPreferences RenderPreferences::Load() {
+C29	src/engine/gpu/RenderPreferences.cpp	123	71e96b8ffdb82864e69428b9cb81a67166bc9c4909da60acf9b175ab8a00e7d4	bool RenderPreferences::Save() const {
+C29	src/main.cpp	176	9c3b49bc0eb6d941ed9398492f9fc7031fd2c2e796b074228c74148c9e368bad	"else if (!std::strcmp(argv[i], ""--texture-memory"") && i + 1 < argc) {"
+C29	src/main.cpp	178	9c3b49bc0eb6d941ed9398492f9fc7031fd2c2e796b074228c74148c9e368bad	if (options.textureMemory<16 || options.textureMemory>1024) {
+C29	src/engine/gpu/StreamDetail.inl	8	468acc36e6cbee78a0db9894823b043b0772f15594fbe7799df961b2925ce8e5	const size_t limit=size_t(quality.textureMemory)*MemoryBudget::MiB;
+C29	src/engine/gpu/StreamDetail.inl	9	468acc36e6cbee78a0db9894823b043b0772f15594fbe7799df961b2925ce8e5	const unsigned side=TextureSet::SideFor(pages.names.size(),limit);
+C29	src/engine/gpu/StreamDetail.inl	24	468acc36e6cbee78a0db9894823b043b0772f15594fbe7799df961b2925ce8e5	while (set.bytes>limit) {
+C30	src/engine/scene/Material.h	53	20928fd6f9ef0af5e1efbe9165c4f3c55f24f29ccab803cc0ba9b70f7a814265	static constexpr unsigned side = 128, limit = 96;
+C30	src/engine/scene/Material.inl	214	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (keys.size()>=TexturePages::limit) { overflow=true; return; }
+C30	src/engine/scene/Material.inl	239	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	"if (overflow) pages->errors=""Texture limit reached. Extra maps use scalar values.\n"";"
+C30	src/engine/scene/Content.inl	95	1ae04eced494bd262c5caad53c593b9a80cc6226a77b3ba20fdafac0efb9981c	"modelio::Require(!pages->overflow && pages->errors.empty(),""Missing map or level texture budget exceeded"");"
+C31	src/engine/scene/TextureDetail.h	13	b2ed9130402bf9815ec538c41098f4c71d31ec9cf31e05551df2236515991ee9	static constexpr unsigned side=512, levels=8, slots=22;
+C31	src/engine/scene/TextureDetail.h	14	b2ed9130402bf9815ec538c41098f4c71d31ec9cf31e05551df2236515991ee9	static constexpr unsigned fineSide=1024, fineSlots=6, linearSlots=4;
+C31	src/engine/gpu/TextureSet.h	27	42643c49f664eb956f41d1438a3681632c5f737fe8898e65c5d432be9ef4abac	static constexpr uint32_t slots=1024; // the table in vk/VulkanGpu.cpp
+C31	src/engine/gpu/TextureSet.h	28	42643c49f664eb956f41d1438a3681632c5f737fe8898e65c5d432be9ef4abac	static constexpr unsigned largest=2048, smallest=512, readers=3;
+C31	src/engine/gpu/TextureSet.h	52	42643c49f664eb956f41d1438a3681632c5f737fe8898e65c5d432be9ef4abac	static unsigned SideFor(size_t names,size_t limit) {
+C31	src/engine/gpu/TextureSet.h	54	42643c49f664eb956f41d1438a3681632c5f737fe8898e65c5d432be9ef4abac	while (side>smallest && names*TextureDetail::ChainBytes(side)>limit) side/=2;
+C31	src/engine/gpu/TextureSet.h	90	42643c49f664eb956f41d1438a3681632c5f737fe8898e65c5d432be9ef4abac	return bytes+coming<=limit || Victim(demand,demand.score[size_t(best)])>=0 ? best : -1;
+C31	src/engine/gpu/vk/VulkanGpu.cpp	509	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	constexpr uint32_t tableSize=1024;
+C32	src/engine/gpu/RenderQuality.h	14	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	static constexpr int sunSizes[]={1024,1536,2048,3072,4096};
+C32	src/engine/gpu/RenderQuality.h	16	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	static constexpr int lampSizes[]={2048,4096,8192};
+C32	src/engine/gpu/RenderQuality.h	75	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	divisor=std::clamp(divisor,2,4);
+C32	src/engine/gpu/RenderQuality.h	76	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	maxSteps=std::clamp(maxSteps,4,64);
+C32	src/engine/gpu/RenderQuality.h	79	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	contactLamps=std::clamp(contactLamps,0,3);
+C32	src/engine/gpu/RenderPreferences.h	57	addd8fa2d652c8c4476f31c7dd1db9b87c60f524ee721b3c6816d1304f041f5b	fpsLimit=std::clamp(fpsLimit,0,240);
+C33	src/engine/gpu/MemoryBudget.cpp	73	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	"if (automated_ || baseline_) return Stop(""Video memory telemetry unavailable or lost"");"
+C33	src/engine/gpu/MemoryBudget.cpp	81	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	"if (automated_ && usage > initial_ + automatedGrowth) return Stop(""Automated GPU memory growth exceeded 384 MiB"");"
+C33	src/engine/gpu/MemoryBudget.cpp	82	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	const auto pressured = [](Segment s) { return s.budget && s.used >= s.budget - s.budget / 10; };
+C33	src/engine/gpu/MemoryBudget.cpp	83	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	"if (pressured(local) || pressured(shared)) return Stop(""Video memory usage reached 90 percent of budget"");"
+C33	src/engine/gpu/MemoryBudget.cpp	92	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	"if (bytes > 256 * MiB) return Stop(""Single GPU request exceeds 256 MiB"");"
+C33	src/engine/gpu/MemoryBudget.cpp	93	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	const auto limit = available_ ? local.budget - local.budget / 10 - local.used : 256 * MiB;
+C33	src/engine/gpu/MemoryBudget.cpp	94	9a6810da7d62467bd2dd9383fb1252d31bc59fb93913868688530203f097b0f2	"if (reserved_ > limit || bytes > limit - reserved_) return Stop(""GPU allocation would exceed headroom"");"
+C33	src/engine/gpu/MemoryBudget.h	15	ad49d28c62f4d3922dc426fee78cf79dd3295bdf63c3683d2fe4f56fecb3575e	static constexpr uint64_t automatedGrowth = 384 * MiB; // an automated run stops above this
+C33	src/engine/gpu/MemoryBudget.h	21	ad49d28c62f4d3922dc426fee78cf79dd3295bdf63c3683d2fe4f56fecb3575e	if(!available_ || !failure_.empty() || bytes>256*MiB) return false;
+C34	src/engine/gpu/DrivenScene.h	79	1f8a0ef22406279f15e286887dc79c5b1e6f913762e2e994aafcac050d068d17	static constexpr unsigned minimum=4096, maximum=65536;
+C34	src/engine/gpu/DrivenScene.h	82	1f8a0ef22406279f15e286887dc79c5b1e6f913762e2e994aafcac050d068d17	while(n<wanted && n<maximum) n*=2;
+C34	src/engine/gpu/DrivenScene.h	180	1f8a0ef22406279f15e286887dc79c5b1e6f913762e2e994aafcac050d068d17	static constexpr unsigned runLimit=512;
+C34	src/engine/gpu/Renderer.cpp	2132	30521468780946d6251d708bcfd2d68147fd27dd1837c4befeeb14673781c776	"if(driven.stats.unplaced) driven.stats.status=""Scene table full: surplus draws go one by one"";"
+C34	src/engine/gpu/DrawBatch.h	9	c55a9cc59b82eacb1942c4f07e73f2edb75889967bd496d92f7817518c4fcfb1	constexpr unsigned instanceLimit=16;
+C35	src/engine/gpu/Renderer.cpp	40	30521468780946d6251d708bcfd2d68147fd27dd1837c4befeeb14673781c776	constexpr uint32_t kMaxLights = 256;
+C35	src/engine/gpu/Renderer.cpp	1480	30521468780946d6251d708bcfd2d68147fd27dd1837c4befeeb14673781c776	if (enabled.size()>kMaxLights)
+C35	src/engine/gpu/Renderer.cpp	1481	30521468780946d6251d708bcfd2d68147fd27dd1837c4befeeb14673781c776	chosen=LightBudget::Choose(enabled,fades,debug.playerLights,kMaxLights,gridEye,Frustum::FromViewProjection(steadyVP),driven.stats.overBudget);
+C35	src/engine/gpu/Renderer.cpp	1632	30521468780946d6251d708bcfd2d68147fd27dd1837c4befeeb14673781c776	static_assert(sizeof(GpuLight)==64 && kMaxLights==256);
+C35	src/live/LevelCommands.h	231	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	next.lights.size()>256 || !ModelPlacementsFit(next)) return false;
+C35	shaders/fog_light.hlsli	33	620333a94a595425fec685c7b714efbfd7d5a587bfb4ef07410e310a4d207807	// The first 1024 words are 256 lights. The remaining words are cell lists.
+C35	src/live/LiveEditor.cpp	1097	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	"ImGui::SetItemTooltip(""One frame holds 256 lights. The brightest near the camera stay on."");"
+C36	src/engine/gpu/FogGrid.h	30	26054b374e80e2153cdc3d715e2e491e0693d6ade8894ef6093b1958e304cef8	static constexpr int Side=16, Capacity=12;
+C36	src/live/LiveEditor.cpp	1092	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	"ImGui::TextColored(ui::kWarning,""Fog cells full. %u light entries skipped."",lights.droppedFogLights);"
+C36	src/live/LiveEditor.cpp	1093	658957495423876f76cf9633adafa6a6d009f418e43b3763808e6accd1014d09	"ImGui::SetItemTooltip(""Each fog cell holds 12 lights. Reduce light range or overlap. A light can be skipped in several cells."");"
+C37	src/engine/gpu/LocalShadows.h	14	c2e84cf33f8d0cabb069e43d39bc442918835c27e4237a3482de92d342ee5c96	static constexpr int Cell = 256;     // width of the smallest tile. Every other size is twice the one before
+C37	src/engine/gpu/LocalShadows.h	15	c2e84cf33f8d0cabb069e43d39bc442918835c27e4237a3482de92d342ee5c96	static constexpr int Capacity = 52;  // faces the shaders can address, see common.hlsli
+C37	src/engine/gpu/LocalShadows.cpp	24	8bdea703915c60f2c9092d09a6e7734a7f519af1cb797c3bf5e72a55dd1f5770	const int count = light.type == LightType::Spot ? 1 : 6;
+C37	shaders/common.hlsli	33	c20e2322a70cc46768d79d8a7fbd425a649dee4a431ac67c8da52c1f6d91206a	float4 localTiles[52];
+C37	shaders/mesh.hlsl	125	6218a1fe51c8c05305224403cdfab966889f39b7e96a51074a4f3205192d739a	float4x4 projections[52];
+C37	shaders/fog_light.hlsli	13	620333a94a595425fec685c7b714efbfd7d5a587bfb4ef07410e310a4d207807	[[vk::binding(1,2)]] cbuffer LocalMaps : register(b1,space2) { float4x4 projections[52]; };
+C38	src/engine/scene/RenderSettings.h	40	27d8021e2afbec5280f0bff857866d3ad05e486709dacd85255ea31531c82cf1	static constexpr size_t limit=4;
+C38	src/engine/scene/RenderSettings.h	53	27d8021e2afbec5280f0bff857866d3ad05e486709dacd85255ea31531c82cf1	static constexpr unsigned limit=ReflectionField::limit;
+C38	src/engine/scene/Scene.cpp	156	cadf72a652f1295719167beef7292e8f27550fa76d3ea139d35b74c77b05ee0b	"modelio::Require(s.render.reflectionProbes.size()<=ReflectionProbe::limit,""Reflection volume limit exceeded"");"
+C38	src/engine/scene/Scene.cpp	163	cadf72a652f1295719167beef7292e8f27550fa76d3ea139d35b74c77b05ee0b	"modelio::Require(s.render.fogZones.size()<=FogZone::limit,""Local fog volume limit exceeded"");"
+C38	src/engine/gpu/Reflections.h	12	ce7b97bb3bded9278f4fed626f46a8b5b1df4a1128c8e7660b6715da80835f6d	static constexpr unsigned limit=REFLECTION_CAPACITY, side=32, faceSize=REFLECTION_FACE_SIZE;
+C38	shaders/reflection_layout.hlsli	3	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_GRID_SIDE 16u
+C38	shaders/reflection_layout.hlsli	4	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_GRID_CELLS (REFLECTION_GRID_SIDE*REFLECTION_GRID_SIDE*REFLECTION_GRID_SIDE)
+C38	shaders/reflection_layout.hlsli	5	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_GRID_ROWS (2u+REFLECTION_GRID_CELLS)
+C38	shaders/reflection_layout.hlsli	7	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_FACE_SIZE 1365u
+C38	shaders/reflection_layout.hlsli	8	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_STRIDE (6u*REFLECTION_FACE_SIZE)
+C38	shaders/reflection_layout.hlsli	9	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_BUDGET (16u*1024u*1024u)
+C38	shaders/reflection_layout.hlsli	10	246bce1c407b980fa121035de73dbc85df3809c22c1b3d2d13aac3deb98852a9	#define REFLECTION_CAPACITY ((REFLECTION_BUDGET/16u-REFLECTION_GRID_ROWS)/(4u+REFLECTION_STRIDE))
+C39	src/engine/gpu/vk/VulkanGpu.cpp	44	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	constexpr uint32_t maxSamplers=16,maxStorage=8,maxUniforms=4,maxTargets=8,uniformRange=4096;
+C39	src/engine/gpu/vk/VulkanGpu.cpp	608	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"if (slot>=maxUniforms || bytes>uniformRange) {c.lost=true;return SDL_SetError(""Uniform data exceeds its slot"");}"
+C39	src/engine/gpu/vk/VulkanGpu.cpp	1327	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"SDL_SetError(""Shader bindings exceed the Vulkan backend's limits"");"
+C39	src/engine/gpu/vk/VulkanGpu.cpp	1474	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"SDL_SetError(""Compute bindings exceed the Vulkan backend's limits"");"
+C39	src/engine/gpu/vk/VulkanGpu.cpp	1696	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"if (first+count>maxSamplers) {c.lost=true;SDL_SetError(""Too many samplers"");return;}"
+C39	src/engine/gpu/vk/VulkanGpu.cpp	1711	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"if (first+count>maxStorage) {c.lost=true;SDL_SetError(""Too many storage buffers"");return;}"
+C39	src/engine/gpu/vk/VulkanGpu.cpp	1749	d22f356d1680e7a40d52e6a8fb27c574f62f9329d8ae7be8d3f768b8c35406a0	"if (count>maxTargets) {SDL_SetError(""Too many colour targets"");return nullptr;}"
+C40	src/engine/gpu/CloudPass.inl	50	4b2bfb57b9d7cbf1c27e58e264759deabb562da78b9a6114e1c181d235fa8c73	constexpr uint32_t width=256, height=144, depth=12, shadow=128; // CloudSunSide in the shaders
+C40	src/engine/gpu/CloudPass.inl	52	4b2bfb57b9d7cbf1c27e58e264759deabb562da78b9a6114e1c181d235fa8c73	constexpr uint64_t bytes=8ull*width*height*depth+4ull*shadow*shadow+4ull*tile*tile*layers;
+C40	src/engine/gpu/CloudPass.inl	78	4b2bfb57b9d7cbf1c27e58e264759deabb562da78b9a6114e1c181d235fa8c73	"cloudStatus=""Clouds paused for memory budget"";"
+C40	src/engine/gpu/FogPass.inl	104	cb0dbc36fbb85b00696dcabd6a988ea273434f96967513d7d316cbc0f8d2afc4	constexpr int width=120,height=68,depth=64;
+C40	src/engine/gpu/FogPass.inl	105	cb0dbc36fbb85b00696dcabd6a988ea273434f96967513d7d316cbc0f8d2afc4	constexpr uint64_t bytesRequired=3ull*8*width*height*depth;
+C40	src/engine/gpu/RenderQuality.h	105	e7b9198135ac057cbfa2cc9c531442ef649ef2faa9cf68f65818b290c6c13e52	if (!telemetry) return bytes(size)<=ScreenBytes(960,540);
+C41	src/live/WaterSection.cpp	68	971839f1ee28bf25eb7831165e3a111421423e0ac0a8f1725714cbe57e5966c1	constexpr size_t most=32;
+C41	src/live/WaterSection.cpp	69	971839f1ee28bf25eb7831165e3a111421423e0ac0a8f1725714cbe57e5966c1	ImGui::BeginDisabled(bodies.size()>=most);
+C41	src/live/WaterSection.cpp	70	971839f1ee28bf25eb7831165e3a111421423e0ac0a8f1725714cbe57e5966c1	"if (ImGui::Button(""Add sea"")) add(""Sea"",{0,0},kinds[2]);"
+C41	src/engine/gpu/WaterPass.inl	534	a7cb7b0f41d99d7a458a48257d9a3d0063650a6a21a5974b4e0ad3275c6ae828	const float metres=wanted<=32 ? 32.f : wanted<=64 ? 64.f : wanted<=128 || quality.water==0 ? 128.f : 192.f;
+C41	src/engine/gpu/WaterPass.inl	535	a7cb7b0f41d99d7a458a48257d9a3d0063650a6a21a5974b4e0ad3275c6ae828	const int side=metres<=64 ? 256 : metres<=128 ? 384 : quality.water>1 ? 640 : 512;
+C41	src/engine/gpu/WaterPass.inl	740	a7cb7b0f41d99d7a458a48257d9a3d0063650a6a21a5974b4e0ad3275c6ae828	const int side=quality.water==0 ? 256 : 512;
+C41	src/engine/gpu/WaterPass.inl	983	a7cb7b0f41d99d7a458a48257d9a3d0063650a6a21a5974b4e0ad3275c6ae828	constexpr size_t most=uniformSlotBytes/sizeof(glm::vec4);
+C42	src/engine/gpu/GpuTimers.h	14	91b533274ee862d65860bcc159ce67ad10443955dbda65adb3d4d568b5c9cd6d	static constexpr unsigned slots=2, maxPasses=96;
+C42	src/engine/gpu/GpuTimers.cpp	49	7e238137a5203a848f2dceb948165dfbad427be431b655fd7a077a15643ed8c0	"status_=""GPU timestamp capacity reached"";"
+C43	src/carver/BakePages.h	14	c963d2b9e9c18fd4a1c75eb312a52bd250832c4b9473986180ee5368722b38c3	// A caller may lower these limits but cannot raise the laptop ceilings.
+C43	src/carver/BakePages.h	16	c963d2b9e9c18fd4a1c75eb312a52bd250832c4b9473986180ee5368722b38c3	uint64_t resident = 64ull<<20, disk = 512ull<<20;
+C43	src/carver/BakePages.h	26	c963d2b9e9c18fd4a1c75eb312a52bd250832c4b9473986180ee5368722b38c3	static constexpr uint64_t overlap = 320ull<<20;
+C43	src/carver/BakePages.cpp	36	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	const auto ram=std::min(limits.resident,BakeLimits{}.resident);
+C43	src/carver/BakePages.cpp	37	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	const auto disk=std::min(limits.disk,BakeLimits{}.disk);
+C43	src/carver/BakePages.cpp	38	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	"if(p.metadata>ram) throw std::length_error(""Bake instance and hierarchy budget exceeded"");"
+C43	src/carver/BakePages.cpp	44	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	"if(!slots) throw std::length_error(""Bake memory cannot fit a geometry page"");"
+C43	src/carver/BakePages.cpp	47	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	"if(p.disk>disk) throw std::length_error(""Bake temporary geometry exceeds disk budget"");"
+C43	src/carver/BakePages.cpp	97	92b84e0c3607eb2d8febf2fe085669a608ab6684c072b95cd93ffe57f88b9499	"throw std::runtime_error(""Bake geometry cache budget exhausted by repeated page misses"");"
+C44	src/carver/WorldLighting.cpp	115	70d6dcd08400c64c8695d54fb6fed85b5861cef64141a0194ef9b6cf8cab524f	"if (materials_.size()>=65536) throw std::length_error(""Bake material budget exceeded"");"
+C44	src/carver/WorldLighting.cpp	197	70d6dcd08400c64c8695d54fb6fed85b5861cef64141a0194ef9b6cf8cab524f	if(count%3 || offset%3 || offset>UINT32_MAX || count>24000000 || count/3>8000000-counts_.placed)
+C44	src/carver/WorldLighting.cpp	198	70d6dcd08400c64c8695d54fb6fed85b5861cef64141a0194ef9b6cf8cab524f	"throw std::length_error(""Bake placement work exceeds 8 million triangles or contains an invalid range"");"
+C44	src/carver/WorldLighting.cpp	199	70d6dcd08400c64c8695d54fb6fed85b5861cef64141a0194ef9b6cf8cab524f	if(pending_.size()>=32768 || materials_.size()+(faces?6:1)>65536)
+C44	src/carver/WorldLighting.cpp	200	70d6dcd08400c64c8695d54fb6fed85b5861cef64141a0194ef9b6cf8cab524f	"throw std::length_error(""Bake owner or material budget exceeded"");"
+C44	src/carver/RegionLightingData.cpp	11	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	constexpr uint32_t maxRuns=32768, maxTriangles=8000000;
+C44	src/carver/RegionLightingData.cpp	77	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	Require(world.sources_.size()<=maxRuns && world.triangleCount_<=maxTriangles);
+C44	src/carver/RegionLightingData.cpp	122	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	n<=maxRuns && n<=triangles && triangles<=maxTriangles &&
+C44	src/carver/RegionLightingData.cpp	128	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	Require(world.sources_.size()<=maxRuns-n && world.triangleCount_<=maxTriangles-triangles);
+C45	src/carver/LightTiles.cpp	38	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr unsigned width=120, header=8, side=10, across=width/side, plane=across*across;
+C45	src/carver/LightTiles.cpp	39	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr unsigned capacity=plane*((128-header)/2), maxSamples=64*capacity;
+C45	src/carver/LightTiles.cpp	40	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr unsigned slots=32768, probes=16, batchSize=16384, blocked=~0u;
+C45	src/carver/LightTiles.cpp	97	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr unsigned importBudget=4096,importRanges=128,islandBudget=12000;
+C45	src/carver/LightTiles.cpp	201	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	"if(records.size()>=maxSamples) throw std::length_error(""Too many lighting samples. Increase sample spacing."");"
+C45	src/carver/LightTiles.cpp	344	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr size_t finalLimit=22*MiB, partialLimit=18*MiB;
+C45	src/carver/LightTiles.cpp	376	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	if(Bytes(count,true)>finalLimit || Bytes(count,false)>partialLimit)
+C45	src/carver/LightTiles.cpp	382	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	"(std::string_view(suffix).starts_with("".resume"")?partialLimit:finalLimit))"
+C45	src/carver/LightTiles.cpp	1831	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr unsigned candidateLimit=65536;
+C45	src/carver/LightTiles.cpp	2236	af9c57649e510ad9c01ef0d03fd8b1fc832ff52221d396b3568ee69eb16750f4	constexpr uint64_t maxWork=4000000;
+C46	src/carver/Surfels.h	53	5d2e75f271e248e406018df2d506b2770239e477f6f443f883f875067b16cb21	unsigned maxWorkers=8; // Scheduling only. Does not change cache keys or sample order.
+C46	src/carver/Surfels.h	98	5d2e75f271e248e406018df2d506b2770239e477f6f443f883f875067b16cb21	static constexpr size_t limit = 200000;
+C46	src/carver/SurfelSolver.cpp	322	6d5966eb14d5bb04df9e049f137ce07e16f70ee00325067b0f1032d893a430ef	"throw std::runtime_error(""200,000 receiver limit. Try at least ""+std::to_string(int(cm))+"" cm spacing."");"
+C46	src/carver/SurfelSolver.cpp	412	6d5966eb14d5bb04df9e049f137ce07e16f70ee00325067b0f1032d893a430ef	"throw std::runtime_error(""Display atlas limit. Try ""+std::to_string(int(std::ceil(100*check->cell)))+"
+C46	src/carver/SurfelSolver.cpp	627	6d5966eb14d5bb04df9e049f137ce07e16f70ee00325067b0f1032d893a430ef	"if (!result->preview && !stopped()) throw std::runtime_error(""Surface page budget exhausted"");"
+C47	src/carver/SkyVisibility.h	22	9101ef52197d91629287c22ff9052d47da5cd381b5327add95626a1641c6361e	int maxCells = 2000000;  // the cell grows when the cave would need more
+C47	src/carver/RegionLightingData.cpp	157	8580f00178faef3fa1909f606c28b24aecb981aca2442e6d2333a6662d23b5e5	settings.maxCells=500000;
+C47	src/carver_ui/CarverSky.cpp	224	7356eda5bbde3a9e74fd1ac3a93bc4315912f5cbb59af9dfaa6d15b40ae4eac5	settings.maxCells=500000;
+C47	src/carver_ui/CarverSky.cpp	346	7356eda5bbde3a9e74fd1ac3a93bc4315912f5cbb59af9dfaa6d15b40ae4eac5	settings.maxCells = 500000;
+C48	src/carver/StaticProbes.cpp	14	2b5fb13c9109455899c3a7c51cdacedccd01a868bbe4db05651a9f859e66035e	constexpr size_t maxGrid=65536;
+C48	src/carver/StaticProbes.cpp	87	2b5fb13c9109455899c3a7c51cdacedccd01a868bbe4db05651a9f859e66035e	const bool compact=count>maxGrid || d.x>256 || d.y>256;
+C48	src/carver/StaticProbes.cpp	88	2b5fb13c9109455899c3a7c51cdacedccd01a868bbe4db05651a9f859e66035e	if(compact && (count>262144 || glm::any(glm::greaterThan(d,glm::ivec3(1023))))) continue;
+C48	src/carver/StaticProbes.cpp	98	2b5fb13c9109455899c3a7c51cdacedccd01a868bbe4db05651a9f859e66035e	const auto capacity=(16*slice-count)/24;
+C48	src/carver/StaticProbes.cpp	150	2b5fb13c9109455899c3a7c51cdacedccd01a868bbe4db05651a9f859e66035e	"throw std::length_error(""Level bounds exceed the probe grid range."");"
+C48	src/carver/ProbeCache.cpp	16	821e08fe0694305baafcbe79f6270cda03c0fbda856b10f75478e09a7b27eef3	constexpr size_t diffuseLimit=4*1024*1024;
+C48	src/carver/ProbeCache.cpp	87	821e08fe0694305baafcbe79f6270cda03c0fbda856b10f75478e09a7b27eef3	if(glm::any(glm::lessThan(d,glm::ivec3(1))) || glm::any(glm::greaterThan(d,glm::ivec3(1024)))) return false;
+C48	src/carver/ProbeCache.cpp	88	821e08fe0694305baafcbe79f6270cda03c0fbda856b10f75478e09a7b27eef3	count=4ull*d.x*d.y*d.z;
+C48	src/carver/ProbeCache.cpp	89	821e08fe0694305baafcbe79f6270cda03c0fbda856b10f75478e09a7b27eef3	if(count>diffuseLimit) return false;
+C48	src/carver/ProbeCache.cpp	96	821e08fe0694305baafcbe79f6270cda03c0fbda856b10f75478e09a7b27eef3	const auto bytes=std::streamsize(count*sizeof(data[0]));
+C49	src/engine/App.cpp	271	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	// Every object actor next to the player's file. The player's own file, files
+C49	src/engine/App.cpp	277	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	constexpr size_t kMaxAssets = 256;
+C49	src/engine/App.cpp	279	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	const std::filesystem::path player(playerPath);
+C49	src/engine/App.cpp	282	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	for (std::filesystem::directory_iterator it(player.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+C49	src/engine/App.cpp	285	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	if (actorFile && it->path().filename() != player.filename()) files.push_back(it->path());
+C49	src/engine/App.cpp	287	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	std::sort(files.begin(), files.end());  // the same order on every run
+C49	src/engine/App.cpp	289	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	"if (actorAssets.size() >= kMaxAssets) { SDL_Log(""Actor file limit reached at %s"",file.string().c_str()); break; }"
+C50	src/game/ActorAsset.cpp	425	0ba53b772ce2819b8dd34890cd29cfcadf50adf8458340cb713b214db5bb4fea	"if (a.logic.slots.size()>256) throw std::runtime_error(""More than 256 binding slots"");"
+C50	src/game/ActorAsset.cpp	459	0ba53b772ce2819b8dd34890cd29cfcadf50adf8458340cb713b214db5bb4fea	if (!s.id || !slots.insert(s.id).second || slots.size()>256)
+C50	src/game/ActorAsset.h	425	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	// Boost.Describe limits a single variadic list to 64 entries.
+C50	src/game/ActorAsset.h	483	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	static constexpr int firstExtra=31, maxExtra=6, pinCount=firstExtra+maxExtra;
+C50	src/game/ActorAsset.h	539	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	// Behaviors, nodes, rules and variables have no count limit. In a step, a
+C51	src/game/Fragments.h	24	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	for (std::filesystem::directory_iterator it(dir,ec),end; !ec && it!=end && assets.size()<256;it.increment(ec)) {
+C51	src/game/Fragments.h	27	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	"if (path.extension()!="".fragment"" || !Safe(id) || it->file_size(ec)>262144) continue;"
+C51	src/game/Fragments.h	48	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	if (asset.components.size()>32 || asset.logic.variables.size()>32 || asset.logic.behaviors.size()!=1)
+C51	src/game/Fragments.h	63	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	"if (!Safe(id) || (!assets.contains(id) && assets.size()>=256)) return ""Invalid ID or fragment limit"";"
+C51	src/game/Fragments.h	68	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	"if (data.size()>262144 || !WriteFileAtomic((dir/(id+"".fragment"")).string(),data))"
+C51	src/game/Fragments.h	132	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	"if (graph.fragmentBase.size()>262144) {actor.logic.variables.resize(before);return ""Fragment snapshot exceeds budget"";}"
+C51	src/game/Fragments.h	241	ccfe028e105fafacf4fc5735249f3f3219d516804cb3e34772a74dd652993a38	"if (graph.fragmentBase.size()>262144) return ""Fragment snapshot exceeds budget"";"
+C51	src/game/EventLibrary.h	39	ea4817f0d91889f7d8bdaf89be07d08f99f7898564e9437940fb40deec0297d2	for (std::filesystem::directory_iterator it(directory,ec),end; !ec && it!=end && entries.size()<256; it.increment(ec)) {
+C51	src/game/EventLibrary.h	51	ea4817f0d91889f7d8bdaf89be07d08f99f7898564e9437940fb40deec0297d2	"if (!Safe(id) || (!entries.contains(id) && entries.size()>=256)) return ""Invalid event ID or event budget reached"";"
+C51	src/game/EventLibrary.h	56	ea4817f0d91889f7d8bdaf89be07d08f99f7898564e9437940fb40deec0297d2	"if (data.size()>32768 || !WriteFileAtomic((directory/(id+"".event"")).string(),data)) return ""Cannot write event"";"
+C52	src/game/ActorAsset.h	544	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	static constexpr int maxCalls = 4096;  // received by one actor in one step
+C52	src/game/ActorAsset.h	546	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	static constexpr int maxPasses = 100000;  // of all loops of one actor in one step
+C52	src/game/ActorAsset.h	548	ec8c4517f487a1e8870f67e9ff6418705b67de4d0e94240bff3491efc66d4922	static constexpr size_t maxItems = 1000000;
+C52	src/game/Gameplay.cpp	1258	9809ae444a0252e8ac9a398499434cfc54bda5d850c1608d06053d659fc9ce76	if (receiver->invocations>=LogicBoard::maxCalls) {
+C52	src/game/Gameplay.cpp	1267	9809ae444a0252e8ac9a398499434cfc54bda5d850c1608d06053d659fc9ce76	if (match<0 || nesting>=64 || itself) {
+C52	src/game/Gameplay.cpp	1403	9809ae444a0252e8ac9a398499434cfc54bda5d850c1608d06053d659fc9ce76	if (actor.passes>=LogicBoard::maxPasses) {
+C52	src/game/Gameplay.h	193	3ebd3a5a3b6b28c34854cebff9f645cbc5a658da1a22f7b6cb6753f2a95718b2	static constexpr size_t kInbox=4096;  // stops boards that answer each other for ever
+C52	src/game/Gameplay.h	381	3ebd3a5a3b6b28c34854cebff9f645cbc5a658da1a22f7b6cb6753f2a95718b2	static constexpr size_t kMaxLog = 64;
+C53	src/game/WalkGrid.cpp	11	14fc485777c8f13a597bb1d67432c7437d54289d72a1f4e6c84a0e6a2817bedb	constexpr size_t kMost = 400000;    // cells, then it starts anew
+C53	src/game/WalkGrid.cpp	12	14fc485777c8f13a597bb1d67432c7437d54289d72a1f4e6c84a0e6a2817bedb	constexpr size_t kSearch = 60000;   // places of one way
+C53	src/game/WalkGrid.cpp	19	14fc485777c8f13a597bb1d67432c7437d54289d72a1f4e6c84a0e6a2817bedb	if (cells_.size() > kMost) cells_.clear();
+C53	src/game/WalkGrid.cpp	109	14fc485777c8f13a597bb1d67432c7437d54289d72a1f4e6c84a0e6a2817bedb	if (s.open.empty() || s.nodes.size() > kSearch) {
+C54	src/carver/LevelFiles.cpp	61	5cd0dcc5f379e2519f665694091bc84c7d1f9eef2b9b4d93623072cc19d5a6ff	constexpr size_t maxDocument = 32u * 1024 * 1024;
+C54	src/carver/LevelFiles.cpp	68	5cd0dcc5f379e2519f665694091bc84c7d1f9eef2b9b4d93623072cc19d5a6ff	if (!fs::is_regular_file(path) || fs::file_size(path) > maxDocument)
+C54	src/carver/LevelFiles.cpp	118	5cd0dcc5f379e2519f665694091bc84c7d1f9eef2b9b4d93623072cc19d5a6ff	"if (fs::file_size(path) > 1024) throw std::runtime_error(""Invalid recovery record: "" + path);"
+C54	src/engine/Documents.h	75	e06d5e468327c09957f717eed02b1c8d476cd3bfa4b3cb1b55cf80784d28f758	constexpr int most = 3;  // saves of one document
+C54	src/engine/Documents.h	77	e06d5e468327c09957f717eed02b1c8d476cd3bfa4b3cb1b55cf80784d28f758	std::map<std::string, int> tries;  // by file. Above most: given up
+C55	src/carver/WorldCheck.cpp	86	ee1ac2de97d82a7d5452c34c105969865871e9f4cfe5e03fb6e6d7f40487c9fc	constexpr size_t limit=256;
+C55	src/carver/WorldCheck.cpp	90	ee1ac2de97d82a7d5452c34c105969865871e9f4cfe5e03fb6e6d7f40487c9fc	if (issues.size()>=limit) {
+C55	src/carver/WorldCheck.cpp	102	ee1ac2de97d82a7d5452c34c105969865871e9f4cfe5e03fb6e6d7f40487c9fc	if (items>65536 || scene.organization.size()>4096) {
+C55	src/carver/WorldCheck.cpp	103	ee1ac2de97d82a7d5452c34c105969865871e9f4cfe5e03fb6e6d7f40487c9fc	"report(error,""World check exceeded the item or link limit."",spawn);"
+C56	src/live/History.h	21	35c7fee13eb595c23a1329147daad5dc78efd1d94593f67d199dae6efe3e42b4	explicit SnapshotHistory(size_t limit = 256, size_t bytes = 64u*1024*1024)
+C56	src/live/History.h	57	35c7fee13eb595c23a1329147daad5dc78efd1d94593f67d199dae6efe3e42b4	if (text.size()+2*erase+insert+sizeof(Change)<=budget_ && limit_>1) {
+C56	src/live/History.h	65	35c7fee13eb595c23a1329147daad5dc78efd1d94593f67d199dae6efe3e42b4	while (!changes_.empty() && (changes_.size()>=limit_ || text.capacity()+bytes_>budget_)) {
+C56	src/engine/UndoOrder.h	39	9cd64c19d1dd43c6e96381d7d752bc2a565f523aa8d29d781a9a2a43ee56d7b9	if (undo_.size() > kLimit) undo_.erase(undo_.begin());
+C56	src/engine/UndoOrder.h	71	9cd64c19d1dd43c6e96381d7d752bc2a565f523aa8d29d781a9a2a43ee56d7b9	static constexpr size_t kLimit = 512;
+C57	src/live/ArrangeLevel.h	161	6f97f8fd377b7577b737539bd95497d943a83f6cd0738680bd5aeeac0ee8eb96	if (span.keys.size()>4096u/size_t(count)) return false;
+C57	src/live/ArrangeLevel.h	170	6f97f8fd377b7577b737539bd95497d943a83f6cd0738680bd5aeeac0ee8eb96	if (nodes+span.keys.size()*count>4096 || points>65536u/size_t(count)) return false;
+C57	src/live/ArrangePanel.inl	230	6af9e20990940764c34f10a66dd38f11e22d3eb8b19654fbb2714992fdfea85d	const int count=std::clamp(a.steps,2,128);
+C57	src/live/ArrangePanel.inl	250	6af9e20990940764c34f10a66dd38f11e22d3eb8b19654fbb2714992fdfea85d	return app.scene.objects.size()+count<=4096 && run>.01f && run<100.f &&
+C57	src/live/LevelCommands.h	239	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	if (next.organization.size()>4096) return false;
+C58	src/live/LevelCommands.h	304	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	scale=glm::clamp(scale,glm::vec3(.001f),glm::vec3(1000));
+C58	src/live/LevelCommands.h	320	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	else if (k.kind==K::Reflection) t.scale=glm::clamp(t.scale,glm::vec3(.1f),glm::vec3(20000));
+C58	src/live/LevelCommands.h	341	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	v.terrain.depth=glm::clamp(v.terrain.depth*scale.y,.25f,256.f);
+C58	src/live/LevelCommands.h	348	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	r.height=glm::clamp(r.height*scale.y,.1f,256.f);
+C58	src/live/LevelCommands.h	350	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	r.scale=glm::clamp(r.scale*std::sqrt(scale.x*scale.z),1.f,512.f);
+C58	src/live/LevelCommands.h	353	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	profile.width=glm::clamp(profile.width*scale.x,.2f,terrain?64.f:100.f);
+C58	src/live/LevelCommands.h	363	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	o.incoming=glm::clamp(o.incoming*scale,glm::vec3(-512.f),glm::vec3(512.f));
+C58	src/live/LevelCommands.h	364	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	o.outgoing=glm::clamp(o.outgoing*scale,glm::vec3(-512.f),glm::vec3(512.f));
+C58	src/live/LevelCommands.h	366	018ebb3bc68b55f790cd8a3e1b0432a9f3912226c4bd76e218b3551c61ed61c5	if (!terrain) o.height=glm::clamp(o.height*scale.y,.2f,100.f);
+C59	src/AutomationGuard.h	19	3fd72bff273214f8d7bde7a72ec991302a09cab346bbba094ca49cd6eb5486f4	static constexpr int MaxFrames = 60;
+C59	src/AutomationGuard.h	22	3fd72bff273214f8d7bde7a72ec991302a09cab346bbba094ca49cd6eb5486f4	static constexpr int MaxBenchFrames = 3000;
+C59	src/AutomationGuard.h	54	3fd72bff273214f8d7bde7a72ec991302a09cab346bbba094ca49cd6eb5486f4	limits.ProcessMemoryLimit = 1024ull * 1024 * 1024;
+C59	src/AutomationGuard.h	132	3fd72bff273214f8d7bde7a72ec991302a09cab346bbba094ca49cd6eb5486f4	if (process.PrivateUsage >= 768ull * 1024 * 1024) return 22;
+C59	src/AutomationGuard.h	133	3fd72bff273214f8d7bde7a72ec991302a09cab346bbba094ca49cd6eb5486f4	if (system.ullAvailPhys < 2 * GiB || system.ullAvailPageFile < 2 * GiB) return 23;
+C59	src/main.cpp	280	9c3b49bc0eb6d941ed9398492f9fc7031fd2c2e796b074228c74148c9e368bad	const int most=options.bench ? cave::AutomationGuard::MaxBenchFrames : cave::AutomationGuard::MaxFrames;
+C59	src/engine/App.h	263	2e28b1d43177650034baedf5e8ad63243e8aa5c5d40a0ae8a3f498bbf203bc8a	static constexpr int MaxAutomationFps = 30;
+C60	src/engine/scene/Scatter.h	39	361eb1476aa7e4d0829c780c5af5731e9f194716254f3c6c346fd8c6bcad635f	static constexpr size_t maxInstances=16384, maxRanges=32768, maxIndices=6000000;
+C60	src/engine/TerrainScatterDraw.h	10	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	// A single pass shares the draw and index budget across every rule.
+C60	src/engine/TerrainScatterDraw.h	46	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	asset->slots.empty() || asset->slots.size()>16 || !asset->Geometry() || asset->Geometry()->skin ||
+C60	src/engine/TerrainScatterDraw.h	47	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	asset->Geometry()->indices.size()>ScatterData::maxIndices ||
+C60	src/engine/TerrainScatterDraw.h	49	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	++limited;
+C60	src/engine/TerrainScatterDraw.h	64	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	// One just outside the picture still throws its shadow into it.
+C60	src/engine/TerrainScatterDraw.h	67	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	if (drawn>=ScatterData::maxInstances || ranges+prototype.size()>ScatterData::maxRanges ||
+C60	src/engine/TerrainScatterDraw.h	68	1acade4d692c0ab93695010783e9f9123074fe03ef549bebd39d82c3ebd74429	cost>ScatterData::maxIndices-indices) { ++limited; continue; }
+C60	src/carver_ui/Scatter.inl	65	067ede5f80094a43889e3140e798c4b40ff4b1cbb45046aefb9a95a323a4de86	asset.Geometry()->indices.size()>ScatterData::maxIndices || asset.name.size()>256 || asset.assetId.size()>256) continue;
+C61	src/live/LinkedMembers.h	18	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	if (members.keys.size()>512 || edit.scene.organization.size()+members.keys.size()>4096) return false;
+C61	src/live/LinkedMembers.h	148	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	if (depth>=32 || k.kind!=source.kind || !now.contains(k.id) || !now.contains(source.id) ||
+C61	src/live/LinkedMembers.h	174	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	auto bytes=dest.dump().size();
+C61	src/live/LinkedMembers.h	175	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	if (bytes>remaining) return false;
+C61	src/live/LinkedMembers.h	191	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	remaining-=bytes;
+C61	src/live/LinkedMembers.h	205	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	size_t remaining=4u*1024*1024;
+C61	src/live/LinkedMembers.h	206	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	SyncList(before.objects,scene.objects,K::Object,links,remaining,conflicts);
+C61	src/live/LinkedMembers.h	217	3bb37d55ff807263c7da032eb31fb97c807d39cdc3ccf5eb7f1993d017cffe41	SyncList(old.shapes,layout.shapes,K::Shape,links,remaining,conflicts,&budget);
+C62	src/carver/SculptField.cpp	11	7b04a38b60c3dd9e4db72326eca200a47d8db41c78ce28559d4934cb2be24c4d	constexpr int coordinateLimit=1<<20; // keep sub-cell precision in float near the lattice
+C62	src/carver/SculptField.cpp	73	7b04a38b60c3dd9e4db72326eca200a47d8db41c78ce28559d4934cb2be24c4d	"throw std::length_error(""Too many sculpt blocks in layer"");"
+C62	src/carver/SculptField.cpp	304	7b04a38b60c3dd9e4db72326eca200a47d8db41c78ce28559d4934cb2be24c4d	if (!(amount>=-65535.f && amount<=65535.f)) return Result::Full;
+C62	src/carver/SculptField.h	56	8e92b5d851808e35dab70e2e0ab2c3385b32d4f837b8711ea3539bd87a70a10c	static constexpr int lastLevel=13;
+C63	src/engine/scene/BodyRig.cpp	447	8da678eab87798492e4ff3ebbe01488ebcd0a6a5015eda5102d434f5a8f1c99e	constexpr size_t enough=150000;
+C63	src/engine/scene/BodyRig.cpp	448	8da678eab87798492e4ff3ebbe01488ebcd0a6a5015eda5102d434f5a8f1c99e	for (;;size*=std::max(1.1f,std::cbrt(float(cells.size())/enough))) {
+C63	src/engine/scene/BodyRig.cpp	451	8da678eab87798492e4ff3ebbe01488ebcd0a6a5015eda5102d434f5a8f1c99e	"Require(size_t(n.x)*n.y*n.z<40000000,""The model is too wide for a person. Is something else in the file?"");"
+C63	src/engine/scene/BodyRig.cpp	452	8da678eab87798492e4ff3ebbe01488ebcd0a6a5015eda5102d434f5a8f1c99e	std::vector<uint8_t> full(size_t(n.x)*n.y*n.z,0); // 1 skin, 2 air outside
+C64	src/carver/ReflectionBake.inl	67	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	if(env.automatic && field->count<Field::limit && !samples.empty()) {
+C64	src/carver/ReflectionBake.inl	68	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	constexpr unsigned budget=192;
+C64	src/carver/ReflectionBake.inl	72	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	static_assert(Site::limit<=budget/4);
+C64	src/carver/ReflectionBake.inl	186	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	constexpr size_t chunkCap=4096,gridCap=4*chunkCap;
+C64	src/carver/ReflectionBake.inl	195	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	constexpr size_t partCap=32768;
+C64	src/carver/ReflectionBake.inl	200	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	if(source.first.source==SurfelSource::Carver && parts.size()<partCap) parts.push_back(&source);
+C64	src/carver/ReflectionBake.inl	212	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	const auto share=std::min<size_t>(64,gridCap/std::max(1u,field->rockChunks));
+C64	src/carver/ReflectionBake.inl	216	f8702121788df6b3653e3a795a69ccabb989ee411d103c360b449c17eec33973	for(size_t i=0;i<parts.size() && chunk<chunkCap;++chunk) {
+C65	src/carver/PathTracer.cpp	236	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	// overflows, use the unbiased cosine estimator alone for every emitter.
+C65	src/carver/PathTracer.cpp	240	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	constexpr size_t maxPatches=131072;
+C65	src/carver/PathTracer.cpp	251	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	if(patches.size()==maxPatches) {overflow=true;break;}
+C65	src/carver/PathTracer.cpp	255	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	if(overflow) { patches.clear(); area=0; break; }
+C65	src/carver/PathTracer.cpp	286	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	const unsigned limit=texelSeeds && env.tiles && !Paged()
+C65	src/carver/PathTracer.cpp	287	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	? std::clamp(env.tiles->maxWorkers,1u,std::min(8u,cores>2?cores-2:1u)) : 1u;
+C65	src/carver/PathTracer.cpp	426	54ac95e77282fb304f94776e1661ecec3b4e93c42e013972f5b0b28676e95edb	const auto workers=std::min(limit,1u+unsigned(size/128));
+C66	src/carver/SurfacePages.cpp	10	b1ce4d393ae5d004030f87cafa3e43d4ad5e63b7f717fd1cdb34726a43276819	// RGBA8 atlas. The first eight slices contain 32768 three-word entries.
+C66	src/carver/SurfacePages.cpp	12	b1ce4d393ae5d004030f87cafa3e43d4ad5e63b7f717fd1cdb34726a43276819	constexpr int width = 120, header = 8, slots = 32768, probes = 16;
+C66	src/carver/SurfacePages.cpp	365	b1ce4d393ae5d004030f87cafa3e43d4ad5e63b7f717fd1cdb34726a43276819	const auto tag = Word(e+8), page = tag&32767u;
+C66	src/engine/gpu/SkyVolume.h	36	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	constexpr uint32_t terrainCountWord=104001;
+C66	src/engine/gpu/SkyVolume.h	40	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	constexpr uint32_t legacyTerrainLimit=65536*4/5;
+C66	src/engine/gpu/SkyVolume.h	41	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	constexpr uint32_t terrainLimit=(12u<<20)/128u;
+C66	src/engine/gpu/SkyVolume.h	85	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	if(v.layout!=SurfaceLayout::BakedTiles || v.texels.size()<104001*4) return 0;
+C66	src/engine/gpu/SkyVolume.h	103	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	inline constexpr size_t kSurfaceCells = 160000;
+C66	src/engine/gpu/SkyVolume.h	118	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	if(points>262144 || points+24ull*v.occupiedCells>pixels) return false;
+C66	src/engine/gpu/SkyVolume.h	121	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	pixels<=12*kSurfaceCells && pixels<=16*65536 && v.texels.size()==4*pixels &&
+C66	src/engine/gpu/SkyVolume.h	135	f9a734727bdbbb019f8811b997c62fa31b9c2ff5a8f5b79696b0cea2cc659f3d	if(slots>65536 || (slots&(slots-1)) || size_t(slots)*3>size_t(layers)*14400 ||
+C67	src/live/PeopleEditor.cpp	728	6023c0eb912786007b937ce0b0c93fb2d137acd3e971550c5e00ba3c9fd75b19	if (e.type!=SDL_EVENT_DROP_FILE || !e.drop.data || app.CurrentMode()!=Mode::Edit) return;
+C67	src/live/PeopleEditor.cpp	730	6023c0eb912786007b937ce0b0c93fb2d137acd3e971550c5e00ba3c9fd75b19	"if (const auto* tool=open_?Active():nullptr;tool && std::string_view(tool->name)==""Moves"") {app.dropped.push_back(e.drop.data);return;}"
+C67	src/live/PeopleEditor.cpp	731	6023c0eb912786007b937ce0b0c93fb2d137acd3e971550c5e00ba3c9fd75b19	if (!OwnModel::Knows(e.drop.data)) return;
+C67	src/live/OwnModel.cpp	125	a865589992791a2c0555a60e7bf376b009a83a78306fb11f73ddb97dfc20680c	bool OwnModel::Knows(const std::string& path)
+C67	src/live/OwnModel.cpp	128	a865589992791a2c0555a60e7bf376b009a83a78306fb11f73ddb97dfc20680c	"return Direct(path) || k=="".fbx"" || k=="".blend"" || k=="".gltf"" || k=="".obj"" || k=="".dae"";"
+C67	src/live/ContentBrowser.inl	55	15b3620f8cc8e05b0a92ea94aa577fc35412ac05fa4775e925a7fccbb04e7f06	"static const SDL_DialogFileFilter types[]={{""glTF 2.0"",""gltf;glb""}};"
+C67	src/live/ContentBrowser.inl	278	15b3620f8cc8e05b0a92ea94aa577fc35412ac05fa4775e925a7fccbb04e7f06	if (auto pages=scene.materials.cached) {
+C67	src/live/ContentBrowser.inl	287	15b3620f8cc8e05b0a92ea94aa577fc35412ac05fa4775e925a7fccbb04e7f06	list.push_back({Texture,label,key,j});
+C67	src/engine/scene/Material.inl	10	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	#define STBI_ONLY_JPEG
+C67	src/engine/scene/Material.inl	11	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	#define STBI_ONLY_PNG
+C67	src/engine/scene/Material.inl	13	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	#define STBI_MAX_DIMENSIONS 8192 // only the import takes pictures over 2048, to make them smaller
+C67	src/engine/scene/Material.inl	91	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	"std::ifstream stream(ProjectRoot()/""assets""/""textures""/path,std::ios::binary|std::ios::ate);"
+C67	src/engine/scene/Material.inl	93	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (length<=0 || length>16*1024*1024) return false;
+C67	src/engine/scene/Material.inl	97	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (!stbi_info_from_memory(bytes.data(),int(bytes.size()),&w,&h,&c) || w<1 || h<1 || w>2048 || h>2048) return false;
+C67	src/engine/scene/ImportModel.inl	187	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	const auto cap=std::min(imageBudget,16*MiB);
+C67	src/engine/scene/ImportModel.inl	204	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	Require(stbi_info_from_memory(bytes.data(),int(bytes.size()),&x,&y,&c) && x>0 && y>0 && x<=8192 && y<=8192,
+C67	src/engine/scene/ImportModel.inl	206	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	if (std::max(x,y)>2048) bytes=Smaller(bytes,2048);
+C67	src/engine/scene/ImportModel.inl	398	6eb23855e95e39c6560762744963b246e968640267ff36a7af29ebe3281ecc8c	job.imageBudget=512*MiB; // total disk input, still 16 MiB per image
+C67	src/engine/InputScript.h	178	6c3e5eac210a1ce719e27f21f3327898c86d011eaa250e63fed349d1d6f755a0	"} else if (a == ""drop"") {"
+C67	src/engine/InputScript.h	179	6c3e5eac210a1ce719e27f21f3327898c86d011eaa250e63fed349d1d6f755a0	e.type = SDL_EVENT_DROP_FILE;
+C68	src/engine/scene/Material.h	21	20928fd6f9ef0af5e1efbe9165c4f3c55f24f29ccab803cc0ba9b70f7a814265	bool alphaMask=false, textureOpacity=false, alphaImported=false;
+C68	src/engine/scene/Material.h	23	20928fd6f9ef0af5e1efbe9165c4f3c55f24f29ccab803cc0ba9b70f7a814265	std::string baseMap, normalMap, ormMap, emissionMap;
+C68	src/engine/scene/Material.h	34	20928fd6f9ef0af5e1efbe9165c4f3c55f24f29ccab803cc0ba9b70f7a814265	float reliefCm=0; // Opaque triplanar terrain only. Zero preserves the original coverage.
+C68	src/engine/scene/Material.h	35	20928fd6f9ef0af5e1efbe9165c4f3c55f24f29ccab803cc0ba9b70f7a814265	bool ormHeight=false; // Optional height in the linear ORM alpha channel.
+C68	src/engine/scene/Material.inl	229	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	add(m.baseMap,true); add(m.normalMap,false); add(m.ormMap,false); add(m.emissionMap,true);
+C68	src/engine/scene/Material.inl	319	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	p.layers={pages.Find(m.baseMap,true),pages.Find(m.normalMap,false),pages.Find(m.ormMap,false),pages.Find(m.emissionMap,true)};
+C68	src/engine/scene/Material.inl	338	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (height && automatic==Projection::Triplanar && projection==Projection::Triplanar &&
+C68	src/engine/scene/Material.inl	339	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	!m.alphaMask && !m.textureOpacity && p.tint.a==1 && std::isfinite(m.reliefCm) && m.reliefCm>0)
+C68	src/engine/scene/Material.inl	475	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	const bool height=m.variation.z<0 && m.layers.z>=0;
+C68	src/engine/scene/Material.inl	478	60b027df3a1e95d6b31e55bca161d26257f7c172d9eca83bc722569290161ed5	if (terms) *terms={base,ao,metal,height ? orm.a : .5f};
+C69	src/engine/App.cpp	74	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	// The memory guard of an automated run counts textures too.
+C69	src/engine/App.cpp	75	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	if (options.textureMemory>0) renderer.quality.textureMemory=options.textureMemory;
+C69	src/engine/App.cpp	76	a0e350f67d85dd927b9b8d8f865a9eff6edd6dba264ab7ef74ffe4c478b7466d	else if (options.exitAfterFrames || options.offscreen) renderer.quality.textureMemory=std::min(renderer.quality.textureMemory,48);
+C69	src/engine/gpu/StreamDetail.inl	8	468acc36e6cbee78a0db9894823b043b0772f15594fbe7799df961b2925ce8e5	const size_t limit=size_t(quality.textureMemory)*MemoryBudget::MiB;
+C69	src/engine/gpu/StreamDetail.inl	9	468acc36e6cbee78a0db9894823b043b0772f15594fbe7799df961b2925ce8e5	const unsigned side=TextureSet::SideFor(pages.names.size(),limit);

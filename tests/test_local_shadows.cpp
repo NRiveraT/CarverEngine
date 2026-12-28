@@ -3,6 +3,8 @@
 #include <engine/gpu/Renderer.h>
 #include <engine/gpu/DrawBatch.h>
 #include <engine/gpu/StaticLayout.h>
+#include <engine/gpu/RangeHeap.h>
+#include <random>
 
 TEST_CASE("Instance batches preserve visible identities and split at the shader limit") {
   using namespace cave;
@@ -79,6 +81,37 @@ TEST_CASE("Virtual surface pages prevent adjacent CSG owners sharing one draw") 
   }
 }
 
+TEST_CASE("Mesh pool ranges never overlap and merge again when freed") {
+  using namespace cave;
+  RangeHeap heap(1000);
+  CHECK_FALSE(heap.Take(0));
+  CHECK_FALSE(heap.Take(1001));
+  std::vector<int> owner(1000,0);
+  std::vector<std::pair<uint32_t,uint32_t>> live;
+  uint32_t seed=7;
+  const auto next=[&] {return (seed=seed*1664525u+1013904223u)>>16;};
+  for(int step=0;step<5000;++step) {
+    if(next()%3) {
+      const uint32_t count=1+next()%90;
+      if(auto first=heap.Take(count)) {
+        REQUIRE(*first+count<=owner.size());
+        for(uint32_t i=0;i<count;++i) REQUIRE(owner[*first+i]++==0);
+        live.push_back({*first,count});
+      }
+    } else if(!live.empty()) {
+      std::swap(live[next()%live.size()],live.back());
+      const auto [first,count]=live.back();
+      live.pop_back();
+      for(uint32_t i=0;i<count;++i) --owner[first+i];
+      heap.Give(first,count);
+    }
+    REQUIRE(heap.Free()==uint32_t(std::count(owner.begin(),owner.end(),0)));
+  }
+  for(auto [first,count]:live) heap.Give(first,count);
+  CHECK(heap.Holes()==1);
+  CHECK(heap.Take(1000)==0u);
+}
+
 TEST_CASE("Spatial upload pages preserve source offsets and respect hard limits") {
   using namespace cave;
   MeshData a;
@@ -130,33 +163,9 @@ TEST_CASE("A removed or camera-hidden range cannot be recovered by static batchi
   CHECK_FALSE(draws[0].AppendOpaque(c,true));
 }
 #include <engine/gpu/ForwardGrid.h>
-#include <engine/gpu/ClusterLod.h>
+#include <engine/scene/ClusterTree.h>
 #include <random>
 #include <set>
-
-TEST_CASE("35L diagnostic remaps each command in a multi-range chunk and limits the depth pyramid")
-{
-  using namespace cave;
-  SceneSpan multi{4092,4};
-  CHECK_FALSE(multi.UsesRemap(false));
-  CHECK(multi.UsesRemap(true));
-  CHECK(multi.PerRange(true));
-  CHECK_FALSE(multi.PerRange(false));
-  for (unsigned j=0;j<multi.count;++j) {
-    const auto one=multi.Range(j);
-    REQUIRE(one.count==1);
-    CHECK(one.UsesRemap(false));
-    CHECK(one.first==4092+j);
-    CHECK(one.first*16+15<DrivenScene::idBytes/4);
-    CHECK((one.first+1)*20<=DrivenScene::commandBytes/DrivenScene::views);
-  }
-  CHECK(multi.Range(4).count==0);
-  CHECK_FALSE(SceneSpan{}.UsesRemap(true));
-  CHECK(DrivenSettings::FitsPyramid(1920,1080));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(1921,1080));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(1920,1081));
-  CHECK_FALSE(DrivenSettings::FitsPyramid(2730,930));
-}
 
 TEST_CASE("Indirect remaps are disjoint and invalid input never changes the group") {
   cave::SceneTable table;
@@ -178,213 +187,30 @@ TEST_CASE("Indirect remaps are disjoint and invalid input never changes the grou
   CHECK_FALSE(table.Link(visible,3));
 }
 
-TEST_CASE("Scene records are bounded and do not partially allocate an overflowing cluster") {
+TEST_CASE("Scene records are bounded and do not partially allocate what overflows") {
   using namespace cave;
   SceneTable table;
   table.Begin(3);
-  REQUIRE(table.Reserve(0,SceneTable::limit-1));
+  REQUIRE(table.Reserve(0,table.capacity-1));
   CHECK_FALSE(table.Reserve(1,2));
   CHECK(table.spans[1].count==0);
   CHECK(table.Reserve(2,1));
-  CHECK(table.spans[2].first==SceneTable::limit-1);
+  CHECK(table.spans[2].first==table.capacity-1);
   table.Begin(3);
   CHECK(table.spans[2].count==0);
   CHECK_FALSE(table.Reserve(3,1));
-  CHECK(DrivenScene::total+ClusterLod::indexBudget<=16*1024*1024);
-  CHECK_FALSE(SceneTable::Coarse(5,.01f,800,1));
-  CHECK(SceneTable::Coarse(10,.01f,800,1));
-  CHECK_FALSE(SceneTable::Coarse(0,.01f,800,1));
-  CHECK_FALSE(SceneTable::Coarse(50,0,800,1));
 }
 
-TEST_CASE("35X Carver proxies preserve dropped lighting features through both LOD levels") {
-  using namespace cave;
-  MeshData mesh;
-  mesh.vertices={{{0,0,0}},{{1,0,0}},{{0,0,1}},{{.25f,0,.25f}}};
-  mesh.indices={0,1,3,1,2,3,2,0,3};
-  const std::array<uint32_t,3> proxy{0,1,2};
-  CHECK_FALSE(TerrainProxy::Build(mesh,mesh.indices,proxy,sizeof(TerrainProxy)));
-  auto test=TerrainProxy::Build(mesh,mesh.indices,proxy,4096);
-  REQUIRE(test);
-  REQUIRE(test->checks.size()==1);
-  const auto& h=test->checks.front();
-  CHECK(h.point==3);
-  CHECK(h.u==16384);
-  CHECK(h.v==16384);
-  CHECK_FALSE(std::isfinite(test->error));
-  std::array<ClusterRange,2> groups{};
-  groups[0].depth=1;
-  groups[0].parent=2;
-  groups[0].lighting=test;
-  groups[1].depth=2;
-  groups[1].lighting=std::make_shared<TerrainProxy>();
-  auto field=std::make_shared<SkyVolume>();
-  field->layout=SurfaceLayout::BakedTiles;
-  field->preciseBounce=true;
-  field->pageCount=1;
-  field->dims={120,120,10};
-  field->cell=.32f;
-  field->texels.resize(4*14400*10);
-  const unsigned count=4;
-  std::memcpy(field->texels.data()+4*terrainCountWord,&count,4);
-  const size_t base=4*(8*14400+TerrainStart(*field));
-  for(unsigned i=0;i<count;++i) field->texels[base+4*i+3]=254;
-  ClusterLod::ValidateLighting(groups,field,0,count);
-  CHECK(test->error==0);
-  CHECK(groups[1].lighting->error==0);
-  for(unsigned layer:{0u,1u}) {
-    // Both bend tags carry linear-interpolated endpoints. Dropping a
-    // ~0.001 feature in either band must defer both levels, while a
-    // single packed code above black should leave the proxy eligible.
-    auto dim=std::make_shared<SkyVolume>(*field);
-    dim->texels[base+4*3+3]=253;
-    const auto channel=base+4*(layer*14400+3);
-    dim->texels[channel]=1;
-    CHECK(test->Measure(*dim,0,count)==0);
-    dim->texels[channel]=70;
-    ClusterLod::ValidateLighting(groups,dim,0,count);
-    CHECK(std::isfinite(test->error));
-    CHECK(test->error>0);
-    CHECK(groups[1].lighting->error==test->error);
-    auto uniform=std::make_shared<SkyVolume>(*dim);
-    for(unsigned i=0;i<3;++i) uniform->texels[base+4*(layer*14400+i)]=70;
-    CHECK(test->Measure(*uniform,0,count)==0);
-    auto lit=std::make_shared<SkyVolume>(*field);
-    lit->texels[channel]=200;
-    ClusterLod::ValidateLighting(groups,lit,0,count);
-    CHECK_FALSE(std::isfinite(test->error));
-    CHECK_FALSE(std::isfinite(groups[1].lighting->error));
-  }
-  ClusterLod::ValidateLighting(groups,field,0,count);
-  CHECK(groups[1].lighting->error==0);
-  CHECK_FALSE(std::isfinite(test->Measure(*field,1,count)));
-  CHECK_FALSE(std::isfinite(test->Measure(*field,0,count-1)));
-}
-
-TEST_CASE("35O spatial terrain hierarchy covers each source triangle once and locks all cut edges") {
-  using namespace cave;
-  MeshData mesh;
-  for(int y=0;y<=32;++y) for(int x=0;x<=32;++x)
-    mesh.vertices.push_back({{float(x),float(y),0},{0,0,1}});
-  for(unsigned y=0;y<32;++y) for(unsigned x=0;x<32;++x) {
-    unsigned a=y*33+x;
-    mesh.indices.insert(mesh.indices.end(),{a,a+1,a+33,a+1,a+34,a+33});
-  }
-  const auto original=mesh.indices;
-  ClusterLod lod;
-  lod.Build(mesh,ClusterLod::indexBudget);
-  REQUIRE(lod.ranges.size()>16);
-  CHECK(mesh.indices==original);
-  auto at=[&](unsigned i){return i<original.size()?original.at(i):lod.extra.at(i-original.size());};
-  auto edges=[&](unsigned offset,unsigned count){
-    std::set<std::pair<unsigned,unsigned>> border;
-    for(unsigned i=0;i<count;i+=3) for(unsigned j=0;j<3;++j) {
-      auto a=at(offset+i+j),b=at(offset+i+(j+1)%3);
-      auto edge=std::make_pair(std::min(a,b),std::max(a,b));
-      if(!border.erase(edge)) border.insert(edge);
-    }
-    return border;
-  };
-  unsigned bytes=0,leaves=0;
-  for(unsigned i=0;i<lod.ranges.size();++i) {
-    const auto& r=lod.ranges[i];
-    bytes+=r.extraBytes;
-    if(r.parent) {
-      REQUIRE(r.parent>i+1);
-      REQUIRE(r.parent<=lod.ranges.size());
-      const auto& parent=lod.ranges[r.parent-1];
-      CHECK(parent.error>=r.error);
-      CHECK(parent.depth==r.depth+1);
-      CHECK(glm::all(glm::lessThanEqual(parent.lo,r.lo)));
-      CHECK(glm::all(glm::greaterThanEqual(parent.hi,r.hi)));
-    }
-    if(!r.depth) {++leaves;continue;}
-    REQUIRE(r.coarseCount>0);
-    CHECK(r.coarseCount<r.count);
-    REQUIRE(r.coarseFirst>=original.size());
-    REQUIRE(r.coarseFirst+r.coarseCount<=original.size()+lod.extra.size());
-    CHECK(edges(r.first,r.count)==edges(r.coarseFirst,r.coarseCount));
-  }
-  CHECK(bytes==lod.extra.size()*4);
-  CHECK(leaves==16);
-  // A CPU mirror of acceptParent. Vary the camera depth plane, projected
-  // scale and near crossings. A shadow pass always uses the complete leaves.
-  std::mt19937 rng(814);
-  std::uniform_real_distribution<float> random(-1,1);
-  unsigned smallest=leaves,largest=0;
-  for(int k=0;k<180;++k) {
-    const float distance=k==0?0.f:k==1?1000.f:140.f*(1+random(rng));
-    glm::vec3 dir{random(rng),random(rng),1};
-    const bool shadow=k%11==0;
-    auto accepted=[&](const ClusterRange& r) {
-      const auto v=glm::mix(r.lo,r.hi,glm::lessThan(dir,glm::vec3(0)));
-      const auto nearW=distance+glm::dot(dir,v);
-      return !shadow && r.depth && nearW>.1f && SceneTable::Coarse(nearW,r.error,800,1);
-    };
-    unsigned draws=0;
-    std::vector<unsigned> seen(original.size()/3);
-    for(const auto& r:lod.ranges) {
-      if(r.depth && !accepted(r)) continue;
-      if(r.parent && accepted(lod.ranges[r.parent-1])) continue;
-      ++draws;
-      for(unsigned i=0;i<r.count;i+=3) ++seen.at((r.first-original.size()+i)/3);
-    }
-    CHECK(std::all_of(seen.begin(),seen.end(),[](auto n){return n==1;}));
-    if(shadow) CHECK(draws==leaves);
-    largest=std::max(largest,draws);
-    smallest=std::min(smallest,draws);
-  }
-  CHECK(smallest==1);
-  CHECK(largest==leaves);
-  struct Run { uint32_t first,count; };
-  const uint32_t half=uint32_t(original.size()/2);
-  std::vector<Run> runs={{0,half},{half,half}};
-  for(auto budget:{size_t(0),size_t(8*half),ClusterLod::indexBudget}) {
-    lod.BuildRuns(mesh,budget,runs);
-    REQUIRE(lod.Bytes()<=budget);
-    REQUIRE(lod.extra.size()*4<=lod.Bytes());
-    CHECK(ClusterLod::Match(lod.ranges,0,2*half).empty());
-    CHECK(ClusterLod::Match(lod.ranges,half/2,half).empty());
-    for(const auto& run:runs) {
-      auto group=ClusterLod::Match(lod.ranges,run.first,run.count);
-      REQUIRE(!group.empty());
-      std::multiset<unsigned> visible;
-      for(const auto& r:group) {
-        REQUIRE(r.parent<=group.size());
-        if(r.depth) {
-          CHECK(edges(r.first,r.count)==edges(r.coarseFirst,r.coarseCount));
-          continue;
-        }
-        for(unsigned i=0;i<r.count;++i) visible.insert(at(r.first+i));
-      }
-      std::multiset<unsigned> expected(original.begin()+run.first,original.begin()+run.first+run.count);
-      CHECK(visible==expected);
-    }
-  }
-  runs.clear();
-  for(unsigned i=0;i<128;++i) runs.push_back({i*48,48});
-  lod.BuildRuns(mesh,ClusterLod::indexBudget,runs);
-  CHECK(lod.ranges.empty());
-  CHECK(lod.extra.empty());
-  lod.Build(mesh,0);
-  CHECK(lod.extra.empty());
-  CHECK(lod.ranges.size()==leaves);
-  CHECK(lod.ranges[0].coarseCount==0);
-  mesh.indices.back()=99999;
-  lod.Build(mesh,1024);
-  CHECK(lod.ranges.empty());
-}
-
-TEST_CASE("35O scene table reserves complete clusters or falls back to singles") {
+TEST_CASE("The scene table fills up to its last slot and never links an item drawn by clusters") {
   using namespace cave;
   SceneTable table;
   table.Begin(4);
-  table.records.resize(SceneTable::limit);
-  REQUIRE(table.Reserve(0,SceneTable::limit-2));
-  CHECK(table.ReserveDraw(1,12,1)==1);
-  CHECK(table.ReserveDraw(2,1,0)==1);
-  CHECK(table.ReserveDraw(3,1,0)==0);
-  CHECK(table.used==SceneTable::limit);
+  table.records.resize(table.capacity);
+  REQUIRE(table.Reserve(0,table.capacity-2));
+  CHECK(table.Reserve(1,1));
+  CHECK(table.Reserve(2,1));
+  CHECK_FALSE(table.Reserve(3,1));
+  CHECK(table.used==table.capacity);
   table.records[1].group.x=table.records[2].group.x=1;
   table.records[1].hi.w=1;
   unsigned members[]={1,2};
@@ -404,16 +230,36 @@ TEST_CASE("Spot grid excludes cells behind the lamp and retains every sampled re
   }
 }
 
-TEST_CASE("Screen pyramid buffers cover odd edges and every fixed indirect view") {
+TEST_CASE("The scene buffers have room for every fixed indirect view") {
   using namespace cave;
-  for(auto size:{glm::ivec2(1,1),glm::ivec2(1919,1079),glm::ivec2(1920,1080)}) {
-    auto groups=(size+31)/32;
-    CHECK(groups.x*4<=240);
-    CHECK(groups.y*4<=136);
-    CHECK(4*(240*136+groups.y*60)<=int(DrivenScene::pyramidBytes));
+  for(unsigned slots=SceneTable::minimum;slots<=SceneTable::maximum;slots*=2) {
+    const DrivenScene::Layout size{slots};
+    CHECK(DrivenScene::views*slots*sizeof(SDL_GPUIndexedIndirectDrawCommand)==size.CommandBytes());
+    CHECK(size.IdBytes()==slots*instanceLimit*sizeof(uint32_t));
+    // Commands per view and the late view, visibility, counts, then the map.
+    CHECK(size.CountAt()==((DrivenScene::views+1)*5+1)*slots);
+    CHECK(size.MapAt()==size.CountAt()+(DrivenScene::views+2)*slots);
+    CHECK(size.TotalsAt()==size.MapAt()+2*slots);
+    CHECK(size.MultiBytes()==4*size.TotalsAt()+2*3*4);
   }
-  CHECK(DrivenScene::views*SceneTable::limit*sizeof(SDL_GPUIndexedIndirectDrawCommand)==DrivenScene::commandBytes);
-  CHECK(DrivenScene::idBytes==SceneTable::limit*instanceLimit*sizeof(uint32_t));
+}
+
+TEST_CASE("The scene table grows with the level instead of dropping to CPU draws") {
+  using namespace cave;
+  CHECK(SceneTable::Fit(0)==SceneTable::minimum);
+  CHECK(SceneTable::Fit(SceneTable::minimum)==SceneTable::minimum);
+  CHECK(SceneTable::Fit(SceneTable::minimum+1)==2*SceneTable::minimum);
+  CHECK(SceneTable::Fit(1u<<30)==SceneTable::maximum);
+  // Slots are packed into the low 16 bits of a remap, and a run's index into
+  // the high 16 bits of the count map. A full place never reads as "none".
+  CHECK(SceneTable::maximum-1<=0xffffu);
+  CHECK(DrivenScene::runLimit<0xffffu);
+  SceneTable table;
+  const unsigned draws=3*SceneTable::minimum;
+  table.capacity=SceneTable::Fit(draws);
+  table.Begin(draws);
+  for(unsigned i=0;i<draws;++i) REQUIRE(table.Reserve(i,1));
+  CHECK(table.used==draws);
 }
 #include <engine/gpu/ShadowChanges.h>
 
@@ -507,7 +353,9 @@ TEST_CASE("Conservative opaque visibility respects silhouettes, winding, slots a
 
 TEST_CASE("Detail residency honors device limit and forgets inactive slots") {
   using namespace cave;
-  DetailPool pool;
+  TexturePages maps;
+  for(int i=0;i<24;++i) maps.names.push_back(PageName(std::to_string(i),false));
+  DetailPool pool(maps);
   TextureDemand demand;
   pool.Limit(2);
   demand.Add(0,false,.9f);
@@ -628,12 +476,15 @@ TEST_CASE("Moving one spotlight preserves the other six point views") {
   spot.type=cave::LightType::Spot;
   cave::LocalShadows a,b;
   REQUIRE(a.Add(spot)==1);
-  REQUIRE(a.Add(point)==5);
+  REQUIRE(a.Add(point)==2);
+  a.Place();
   spot.position.x+=1;
   REQUIRE(b.Add(spot)==1);
-  REQUIRE(b.Add(point)==5);
+  REQUIRE(b.Add(point)==2);
+  b.Place(a);
   CHECK_FALSE(a.faces[0]==b.faces[0]);
-  for(int i=4;i<10;++i) CHECK(a.faces[i]==b.faces[i]);
+  CHECK(a.faces[0].tile==b.faces[0].tile);
+  for(int i=1;i<7;++i) CHECK(a.faces[i]==b.faces[i]);
 }
 #include <engine/gpu/Frustum.h>
 
@@ -668,22 +519,12 @@ TEST_CASE("Local shadow view reuse includes the projection and tile placement") 
 #include <engine/gpu/SunLayout.h>
 #include <engine/scene/RenderSettings.h>
 
-TEST_CASE("Sun tiles stay aligned through camera motion and within the laptop budget") {
-  using namespace cave::sun;
-  CHECK(depthBytes==36ull*1024*1024);
-  CHECK(tintBytes==6ull*1024*1024);
-  for (float eye:{-53.13f,0.f,12.3f,101.75f}) {
-    const float origin=Snap(eye,inner);
-    const float coarse=Snap(eye,middle);
-    CHECK(std::abs(origin-eye)<=inner/tile);
-    CHECK(Snap(origin+.9f*inner/tile,inner)==origin);
-    for (float x:{eye-15,eye,eye+15}) {
-      float fine=(x-origin)/inner;
-      float remap=fine*(inner/middle)+(origin-coarse)/middle;
-      CHECK(remap==doctest::Approx((x-coarse)/middle).epsilon(.00001));
-      CHECK(std::abs(remap)<.84f);
-    }
-  }
+TEST_CASE("The laptop's shadow maps stay within the memory set aside for them") {
+  const auto laptop=cave::RenderQuality::Laptop();
+  const auto square=[](uint64_t side) {return side*side;};
+  const auto sun=2*cave::sun::Most*square(laptop.sunTexels);
+  const auto lamps=4*(square(laptop.lampTexels)+square(laptop.lampTexels/2)); // with the tiles kept without moving bodies
+  CHECK(sun+cave::sun::tintBytes+lamps<=40ull*1024*1024);
 }
 
 TEST_CASE("Glass transmission is opt in on existing levels") {
@@ -826,8 +667,9 @@ TEST_CASE("Point light faces cover the sphere and overlap across seams")
   Light point;
   point.position = {4, -3, 9};
   const int first = atlas.Add(point) - 1;
-  REQUIRE(first == 4);
+  REQUIRE(first == 0);
   REQUIRE(atlas.Count() == 6);
+  atlas.Place();
   const glm::vec3 dirs[] = {{1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}};
   for (int i = 0; i < 6; ++i) {
     const auto& face = atlas.faces[first + i];
@@ -858,9 +700,10 @@ TEST_CASE("Player flashlight follows the camera and honors the shadow switch")
   REQUIRE(light.castShadows);
   REQUIRE(light.type == LightType::Spot);
   LocalShadows atlas;
-  REQUIRE(atlas.Add(light) == 1);
+  REQUIRE(atlas.Add(light, 1000) == 1);
+  atlas.Place();
   const auto& face = atlas.faces.front();
-  CHECK(face.tile.z == 512);
+  CHECK(face.tile.z == 1024);
   const auto center = Project(face, light.position + glm::vec3(-1,0,0));
   CHECK(glm::length(glm::vec2(center)) < .0001f);
   const auto edge = Project(face, light.position + glm::vec3(-1, std::tan(glm::radians(20.f)), 0));
@@ -889,26 +732,230 @@ TEST_CASE("Shadow budget is bounded and point lights never receive partial maps"
   CHECK(atlas.Add(spot) == 0);
   spot.enabled = true;
   for (int i = 0; i < 5; ++i) CHECK(atlas.Add(spot) == i + 1);
-  for (int i = 0; i < 7; ++i) CHECK(atlas.Add(point) > 0);
+  for (int i = 0; i < 7; ++i) CHECK(atlas.Add(point) == 6 + 6 * i);
   CHECK(atlas.Add(point) == 0);
   CHECK(atlas.skipped == 1);
   for (int i = 0; i < 5; ++i) CHECK(atlas.Add(spot) > 0);
   CHECK(atlas.Add(spot) == 0);
   CHECK(atlas.Count() == LocalShadows::Capacity);
-  bool used[8][8]{};
-  for (const auto& face : atlas.faces) {
-    const auto t = face.tile;
-    REQUIRE(t.z >= 256);
-    REQUIRE(t.x >= 0);
-    REQUIRE(t.y >= 0);
-    REQUIRE(t.x + t.z <= LocalShadows::Size);
-    REQUIRE(t.y + t.z <= LocalShadows::Size);
-    for (int y = int(t.y); y < t.y + t.z; y += 256)
-      for (int x = int(t.x); x < t.x + t.z; x += 256) {
-        CHECK_FALSE(used[y / 256][x / 256]);
-        used[y / 256][x / 256] = true;
+}
+
+namespace {
+// Every face has a square of its own inside the atlas, a power of two wide.
+void CheckTiles(const LocalShadows& atlas)
+{
+  const auto size = LocalShadows::Size(atlas.cells);
+  const int columns = size.x / LocalShadows::Cell;
+  REQUIRE(columns * (size.y / LocalShadows::Cell) == atlas.cells);
+  std::vector<char> used(size_t(atlas.cells));
+  for (const auto& lamp : atlas.lamps) for (int k = 0; k < lamp.count; ++k) {
+    const glm::ivec4 t(atlas.faces[size_t(lamp.first + k)].tile);
+    REQUIRE(t.z == LocalShadows::Cell << lamp.level);
+    REQUIRE(t.x % t.z == 0);
+    REQUIRE(t.y % t.z == 0);
+    REQUIRE(t.x + t.z <= size.x);
+    REQUIRE(t.y + t.z <= size.y);
+    for (int y = t.y; y < t.y + t.z; y += LocalShadows::Cell)
+      for (int x = t.x; x < t.x + t.z; x += LocalShadows::Cell) {
+        auto& cell = used[size_t(y / LocalShadows::Cell * columns + x / LocalShadows::Cell)];
+        REQUIRE_FALSE(cell);
+        cell = 1;
       }
   }
+}
+// The width of each lamp's tiles.
+std::vector<int> Widths(const LocalShadows& atlas)
+{
+  std::vector<int> widths;
+  for (const auto& lamp : atlas.lamps) widths.push_back(LocalShadows::Cell << lamp.level);
+  return widths;
+}
+LocalShadows Atlas(int cells, std::initializer_list<std::pair<LightType, float>> lamps, const LocalShadows& last = {})
+{
+  LocalShadows atlas;
+  atlas.cells = cells;
+  Light light;
+  for (const auto& [type, wanted] : lamps) {
+    light.type = type;
+    atlas.Add(light, wanted);
+  }
+  atlas.Place(last);
+  CheckTiles(atlas);
+  return atlas;
+}
+}
+
+TEST_CASE("Lamps get a texel to a pixel while the atlas has room, then the least needed one gives way")
+{
+  const auto point = LightType::Point, spot = LightType::Spot;
+  using Sizes = std::vector<int>;
+  CHECK(Widths(Atlas(256, {{point, 90}})) == Sizes{256});
+  CHECK(Widths(Atlas(256, {{point, 500}})) == Sizes{512});
+  CHECK(Widths(Atlas(256, {{point, 1200}})) == Sizes{1024});
+  // One face can fill an atlas. Six of the next size do not fit.
+  CHECK(Widths(Atlas(256, {{spot, 9000}})) == Sizes{4096});
+  CHECK(Widths(Atlas(128, {{spot, 9000}})) == Sizes{2048});
+  CHECK(Widths(Atlas(256, {{point, 9000}})) == Sizes{1024});
+  CHECK(Widths(Atlas(64, {{point, 9000}, {spot, 900}})) == Sizes{512, 1024});
+  CHECK(Widths(Atlas(256, {{point, 3000}, {point, 3000}})) == Sizes{1024, 1024});
+  CHECK(Widths(Atlas(256, {{point, 1100}, {point, 900}, {point, 1000}})) == Sizes{1024, 512, 1024});
+  // No lamp stays small beside room it could use.
+  std::mt19937 random(11);
+  std::uniform_real_distribution<float> unit(0, 1);
+  for (int k = 0; k < 300; ++k) {
+    LocalShadows some;
+    some.cells = 64 << k % 5;
+    Light lamp;
+    for (int i = 0; i < 1 + k % 12; ++i) {
+      lamp.type = unit(random) < .5f ? spot : point;
+      some.Add(lamp, 150 * std::exp2(5 * unit(random)));
+    }
+    some.Place();
+    CheckTiles(some);
+    int room = some.cells;
+    for (const auto& one : some.lamps) room -= one.count * one.Cells();
+    for (const auto& one : some.lamps)
+      if (one.wanted > 1.42f * float(LocalShadows::Cell << one.level)) REQUIRE(3 * one.count * one.Cells() > room);
+  }
+  // The smallest atlas holds the smallest tile for every face there is.
+  LocalShadows full;
+  Light light;
+  for (int i = 0; i < 8; ++i) REQUIRE(full.Add(light, 9000) > 0);
+  light.type = spot;
+  for (int i = 0; i < 4; ++i) REQUIRE(full.Add(light, 9000) > 0);
+  full.Place();
+  CheckTiles(full);
+  // What is asked for: half the range away from the lamp, a texel has the width of a pixel.
+  light.range = 10;
+  light.spotAngleDeg = 90;
+  CHECK(LocalShadows::Texels(light, .01f) == doctest::Approx(2 * 5 / .01f));
+  light.type = point;
+  CHECK(LocalShadows::Texels(light, .01f) == doctest::Approx(2 * 5 / .01f));
+}
+
+TEST_CASE("The lamps' atlas is as large as they need and no larger")
+{
+  CHECK(LocalShadows::Size(0) == glm::ivec2(0));
+  CHECK(LocalShadows::Size(64) == glm::ivec2(2048));
+  CHECK(LocalShadows::Size(128) == glm::ivec2(4096, 2048));
+  CHECK(LocalShadows::Size(1024) == glm::ivec2(8192));
+  CHECK(LocalShadows{}.Wanted({}, 1024) == LocalShadows::Least);
+  std::mt19937 random(3);
+  std::uniform_real_distribution<float> unit(0, 1);
+  int sizes = 0;
+  for (int k = 0; k < 400; ++k) {
+    std::vector<float> wanted(size_t(1 + k % 9));
+    for (auto& w : wanted) w = 150 * std::exp2(4 * unit(random));
+    const auto frame = [&](int cells) {
+      LocalShadows atlas;
+      atlas.cells = cells;
+      for (size_t i = 0; i < wanted.size(); ++i) {
+        Light light;
+        light.type = (k >> i % 5 & 1) ? LightType::Spot : LightType::Point;
+        atlas.Add(light, wanted[i]);
+      }
+      return atlas;
+    };
+    const int cells = frame(LocalShadows::Least).Wanted({}, 1024);
+    sizes |= cells;
+    // No lamp is much smaller than it asked for.
+    const auto fine = [&](const LocalShadows& atlas, float most) {
+      return std::all_of(atlas.lamps.begin(), atlas.lamps.end(), [&](const LocalShadows::Lamp& l) {
+        return l.wanted < most * float(LocalShadows::Cell << l.level);
+      });
+    };
+    auto enough = frame(cells);
+    enough.Place();
+    CheckTiles(enough);
+    if (cells < 1024) REQUIRE(fine(enough, 1.415f));
+    if (cells > LocalShadows::Least) {
+      auto less = frame(cells / 2);
+      less.Place();
+      REQUIRE_FALSE(fine(less, 1.414f));
+    }
+    // It is not asked to grow again while nothing changes.
+    REQUIRE(frame(cells).Wanted(enough, 1024) <= cells);
+    REQUIRE(frame(cells).Wanted({}, 128) <= 128);
+  }
+  CHECK(sizes == 1024 + 512 + 256 + 128 + 64);
+}
+
+TEST_CASE("A lamp between two sizes keeps the one it has")
+{
+  LocalShadows last;
+  int changes = 0;
+  const auto run = [&](float wanted) {
+    auto atlas = Atlas(256, {{LightType::Point, wanted}}, last);
+    changes += !last.lamps.empty() && Widths(atlas) != Widths(last);
+    last = std::move(atlas);
+    return Widths(last)[0];
+  };
+  // Growing and shrinking turn over at different places.
+  for (float w = 300; w < 1000; w += 3) if (run(w) == 1024) {CHECK(w > 850); break;}
+  CHECK(changes == 2);
+  for (float w = 900; w > 280; w -= 3) if (run(w) == 512) {CHECK(w < 620); break;}
+  CHECK(changes == 3);
+  // Standing at the border does nothing.
+  run(724);
+  const int before = changes;
+  for (int i = 0; i < 50; ++i) run(i % 2 ? 700.f : 750.f);
+  CHECK(changes == before);
+  // Nor do two lamps take turns with the last large tile.
+  last = Atlas(256, {{LightType::Point, 1000}, {LightType::Point, 1000}, {LightType::Point, 990}});
+  const auto sizes = Widths(last);
+  for (int i = 0; i < 20; ++i) {
+    last = Atlas(256, {{LightType::Point, i % 2 ? 990.f : 1000.f}, {LightType::Point, 1000}, {LightType::Point, i % 2 ? 1000.f : 990.f}}, last);
+    CHECK(Widths(last) == sizes);
+  }
+}
+
+TEST_CASE("Tiles stay put while lamps come and go, and move only when they have to")
+{
+  std::mt19937 random(5);
+  std::uniform_real_distribution<float> unit(0, 1);
+  struct Source { Light light; float wanted; bool on; };
+  int moved = 0, kept = 0;
+  for (const int cells : {64, 128, 256, 1024}) {
+    std::vector<Source> sources(14);
+    for (auto& s : sources) {
+      s.light.type = unit(random) < .4f ? LightType::Spot : LightType::Point;
+      s.light.position = {30 * unit(random), 0, 30 * unit(random)};
+      s.wanted = 200 * std::exp2(4 * unit(random));
+      s.on = unit(random) < .6f;
+    }
+    LocalShadows last;
+    for (int frame = 0; frame < 400; ++frame) {
+      if (unit(random) < .1f) {
+        auto& s = sources[size_t(unit(random) * 13.99f)];
+        s.on = !s.on;
+      }
+      LocalShadows atlas;
+      atlas.cells = cells;
+      for (size_t i = 0; i < sources.size(); ++i) {
+        auto& s = sources[i];
+        s.wanted *= std::exp2(.04f * (unit(random) - .5f));
+        if (s.on) atlas.Add(s.light, s.wanted, int(i));
+      }
+      atlas.Place(last);
+      CheckTiles(atlas);
+      int same = 0, elsewhere = 0;
+      for (const auto& lamp : atlas.lamps) for (const auto& old : last.lamps) {
+        if (old.source != lamp.source) continue;
+        for (int k = 0; k < lamp.count; ++k) {
+          // The number a face had before leads to the same view of the same lamp.
+          REQUIRE(atlas.before[size_t(lamp.first + k)] == old.first + k);
+          if (old.level != lamp.level) continue;
+          ++(last.faces[size_t(old.first + k)] == atlas.faces[size_t(lamp.first + k)] ? same : elsewhere);
+        }
+      }
+      // Either nothing moves or all of it was packed again.
+      if (elsewhere) ++moved;
+      else kept += same > 0;
+      last = std::move(atlas);
+    }
+  }
+  CHECK(kept > 1000);
+  CHECK(moved < 60);
 }
 
 TEST_CASE("Local depth inversion and texel rays agree with the actual atlas projections")
@@ -923,7 +970,8 @@ TEST_CASE("Local depth inversion and texel rays agree with the actual atlas proj
   spot.spotAngleDeg = 47;
   spot.rotationDeg = {-37, 62, 15};
   REQUIRE(maps.Add(spot) == 1);
-  REQUIRE(maps.Add(point) == 5);
+  REQUIRE(maps.Add(point) == 2);
+  maps.Place();
   const float nearZ = LocalNear(point.range);
   for (const auto& face : maps.faces) {
     if (!face.tile.z) continue;
@@ -943,35 +991,28 @@ TEST_CASE("Local depth inversion and texel rays agree with the actual atlas proj
   }
 }
 
-TEST_CASE("Receiver depth follows tilted walls and rejects unsafe grazing taps")
+TEST_CASE("Reads that can pass a cube edge are always seen coming")
 {
   using namespace shadow_math;
-  const float rd = 5.f;
-  const float angle = .01f;
-  const float onPlane = ReceiverDistance(-2.5f, -.508f, rd, angle);
-  CHECK(onPlane == doctest::Approx(2.5f / .508f));
-  CHECK(onPlane < rd);
-  CHECK(ReceiverDistance(-.05f, -.02f, rd, angle) < 0);
-  CHECK(ReceiverDistance(-.05f, 0, rd, angle) == doctest::Approx(5.2f));
-  CHECK(ReceiverDistance(1.f, -.1f, rd, angle) == rd);
-  const float nearZ = LocalNear(20.f);
-  const float stored = ShadowDepth(onPlane, nearZ, 20.f);
-  CHECK(ShadowDepth(rd, nearZ, 20.f) > stored);
-  CHECK(ShadowDepth(onPlane * (1.f - 1.f/256), nearZ, 20.f) < stored);
+  for (float reach : {.003f, .024f, .09f}) {
+    CHECK(LocalDiscCrossesFace(0.f, reach));
+    CHECK_FALSE(LocalDiscCrossesFace(1.5f * reach, reach));
+    // Sweep toward an edge, with a read that aims straight at the other face.
+    int crossings = 0, interior = 0;
+    for (int step = 0; step <= 256; ++step) {
+      const auto dir = glm::normalize(glm::vec2(1.f, 1.f - step / 1024.f));
+      const auto tap = dir + glm::vec2(-dir.y, dir.x) * reach;
+      const bool crosses = LocalDiscCrossesFace(dir.x - dir.y, reach);
+      if (tap.y >= tap.x) { ++crossings; CHECK(crosses); }
+      if (!crosses) { ++interior; CHECK(tap.x > tap.y); }
+    }
+    CHECK(crossings > 0);
+    CHECK(interior > 0);
+  }
 }
 
-TEST_CASE("Physical radius controls contact hardening and survives authoring")
+TEST_CASE("The emitter radius survives authoring")
 {
-  using namespace shadow_math;
-  const float texel = 2.f / 256;
-  const float cap = 28.f * 2 / 1024;
-  const float contact = PenumbraAngle(.05f, 4.99f, 5, texel, cap);
-  const float separated = PenumbraAngle(.05f, 2, 5, texel, cap);
-  CHECK(contact == 1.5f * texel);
-  CHECK(separated > contact);
-  CHECK(PenumbraAngle(.1f, 2, 5, texel, cap) > separated);
-  CHECK(PenumbraAngle(.5f, .01f, 5, texel, cap) == cap);
-  CHECK(PenumbraAngle(0, .01f, 5, texel, cap) == contact);
   PlayerLight lamp;
   lamp.emitterRadius = .12f;
   ActorAsset asset;
@@ -1013,15 +1054,6 @@ TEST_CASE("Placed and attached lights share relief independently of shadow maps"
   }
 }
 
-TEST_CASE("Sun receiver plane follows the sampled texel in light space")
-{
-  using shadow_math::SunPlaneOffset;
-  CHECK(SunPlaneOffset(0.25f, 0.5f, 0, 0, 1) == 0);
-  CHECK(SunPlaneOffset(0.25f, 0, 0.6f, 0, 0.8f) == doctest::Approx(0.1875));
-  CHECK(SunPlaneOffset(0, 0.5f, 0, 0.6f, 0.8f) == doctest::Approx(-0.375));
-  CHECK(std::isfinite(SunPlaneOffset(1, 0, 1, 0, 0)));
-}
-
 TEST_CASE("Grazing Carver receivers converge to the tangent at the PCSS slope limit")
 {
   using shadow_math::SunFacetWeight;
@@ -1031,16 +1063,6 @@ TEST_CASE("Grazing Carver receivers converge to the tangent at the PCSS slope li
   CHECK(SunFacetWeight(limit*.5f)==doctest::Approx(.5f));
   CHECK(SunFacetWeight(limit)==doctest::Approx(1.f));
   CHECK(SunFacetWeight(.75f)==1);
-}
-
-TEST_CASE("Sun penumbra scales with blocker separation across rectangular fits")
-{
-  using shadow_math::SunRadius;
-  CHECK(SunRadius(0, 0.005f, 0.02f) == 1.5f);
-  CHECK(SunRadius(100, 0, 0.02f) == 1.5f);
-  CHECK(SunRadius(20, 0.005f, 0.02f) == doctest::Approx(5));
-  CHECK(SunRadius(20, 0.005f, 0.04f) == doctest::Approx(2.5));
-  CHECK(SunRadius(100, 0.005f, 0.02f) == 10);
 }
 
 TEST_CASE("Moving flashlight cone gates indirect light and point lights stay omnidirectional")
@@ -1055,25 +1077,9 @@ TEST_CASE("Moving flashlight cone gates indirect light and point lights stay omn
   CHECK(BounceAttenuation(2, 5, 1) > BounceAttenuation(2, 5, 2));
 }
 
-TEST_CASE("Sun filter rejects unsupported taps without brightening sealed rock")
-{
-  using namespace shadow_math;
-  // 10 cm blocker, 20 m depth span, 5 mm depth bias.
-  const float bias = 0.005f/20;
-  CHECK(SunTapGap(0.5f,0.495f,20,0,0.04f,bias) > 0);
-  CHECK(SunTapGap(0.5f,0.495f,20,-0.2f,0.04f,bias) < 0);
-  CHECK(SunTapGap(0.5f,1,20,0,0.04f,bias) < 0);
-  CHECK(SunTapGap(0.5f,0.501f,20,0.02f,0.04f,bias) == 0);
-  CHECK(FilteredSun(0,0) == 0);
-  CHECK(FilteredSun(0,8) == 0);
-  CHECK(FilteredSun(3,8) == 0.375f);
-  CHECK(FilteredSun(8,8) == 1);
-}
-
 TEST_CASE("Sun depth alone separates a sealed Carver chamber, a CSG opening and a standalone lid")
 {
   using namespace cave::carver;
-  using namespace shadow_math;
   Layout layout;
   Chamber room;
   room.id = layout.NewId();
@@ -1103,7 +1109,7 @@ TEST_CASE("Sun depth alone separates a sealed Carver chamber, a CSG opening and 
     // Build the triangle BVH. No sky probes are generated or read.
     REQUIRE(world.SolveSurfels(1.f,SurfelLighting{}));
     for (float x : {-12.f,0.f,2.f}) {
-      float lit = 0, weight = 0;
+      int lit = 0;
       for (int i = -2; i <= 2; ++i)
         for (int j = -2; j <= 2; ++j) {
           // First intersection from the sun, just like a depth texel.
@@ -1111,21 +1117,19 @@ TEST_CASE("Sun depth alone separates a sealed Carver chamber, a CSG opening and 
           float distance = 20;
           glm::vec3 normal{}, color{};
           REQUIRE(world.ClosestSurface(start,{0,-1,0},distance,normal,color));
-          const float gap = SunTapGap(0.5f,distance/20,20,0,0.08f,0.005f/20);
+          REQUIRE(distance < 20);
+          // The floor is ten metres down. Anything nearer to the sun shades it.
+          const bool reaches = distance > 10 - .005f;
           // Sample the air one metre above the floor under the same map.
           // The cut admits sunlight until the standalone lid covers it.
           if (x>=0) {
             float air=fog_test::FogVisibility(9.f/20,distance/20,.005f/20);
             CHECK(air==(x==0 && !covered ? 1.f : 0.f));
-            CHECK(air==(gap==0 ? 1.f : 0.f));
+            CHECK(air==(reaches ? 1.f : 0.f));
           }
-          if (gap < 0) continue;
-          if (gap == 0) ++lit;
-          ++weight;
+          lit += reaches;
         }
-      REQUIRE(weight == 25);
-      const float expected = x == 0 && !covered ? 1.f : 0.f;
-      CHECK(FilteredSun(lit,weight) == expected);
+      CHECK(lit == (x == 0 && !covered ? 25 : 0));
     }
   }
 }
@@ -1169,21 +1173,6 @@ TEST_CASE("Fog rejects backward cones before spending a packed slot") {
   CHECK(grid.cells[8+16*8+256*12].x==12);
 }
 
-TEST_CASE("PCSS interval encloses usable plane taps and center fallbacks") {
-  using namespace shadow_math;
-  for(float e:{.001f,.01f,.08f,.22f}) for(float axis:{.4f,.58f,.99f})
-    for(float facing:{-4.f,-.1f,0.f}) for(int j=-20;j<=20;++j) {
-      float angle=e*std::abs(j)/20.f;
-      float t=ReceiverDistance(facing,facing/5+e*j/20,5,angle);
-      if(t<0) continue;
-      for(float a:{axis-angle,axis+angle}) {
-        float depth=ShadowDepth(t*a*.996f,.025f,20);
-        CHECK(depth>=ReferenceBound(5,axis,e,-1,.008f,.025f,20)-1e-6f);
-        CHECK(depth<=ReferenceBound(5,axis,e,1,.008f,.025f,20)+1e-6f);
-      }
-    }
-}
-
 TEST_CASE("Local receiver pruning preserves seams, donor reach and original face numbers") {
   cave::LocalReceivers receivers;
   glm::vec4 sphere(0,0,0,10);
@@ -1197,28 +1186,51 @@ TEST_CASE("Local receiver pruning preserves seams, donor reach and original face
   receivers.Include(4,true,sphere,{0,0,-12},{1,1,-11},3);
   CHECK(receivers.needed[9]);
   cave::LocalShadows atlas;
-  atlas.small=6;
-  for(int i=4;i<10;++i) atlas.faces[i].tile.z=256;
+  std::fill_n(atlas.needed.begin()+4,6,true);
+  receivers.needed[20]=true; // of no lamp
   CHECK(receivers.Prune(atlas)==3);
   CHECK(atlas.Count()==3);
-  CHECK(atlas.faces[9].tile.z==256);
-  CHECK(atlas.faces[5].tile.z==0);
+  CHECK(atlas.needed[9]);
+  CHECK_FALSE(atlas.needed[5]);
+  CHECK_FALSE(atlas.needed[20]);
 }
 
-TEST_CASE("Static depth cache reserves hits, stays bounded and falls back on overflow") {
+TEST_CASE("The cache of static tiles keeps its hits, never overlaps and gives up when it is full") {
+  constexpr int cells=16; // of a texture 1024 wide
   cave::StaticTiles cache;
-  for(int i=0;i<2;++i) CHECK(cache.Reserve(i,false)==i);
-  CHECK(cache.Reserve(2,false)==-1);
-  for(int i=4;i<12;++i) CHECK(cache.Reserve(i,false)==i-2);
-  CHECK(cache.Reserve(12,false)==-1);
-  cache.busy.fill(false);
-  CHECK(cache.Reserve(4,true)==2);
-  CHECK(cache.Reserve(12,false)==3);
-  CHECK(cache.owner[2]==4);
-  for(int s=0;s<cache.count;++s) {
-    const auto end=cache.Origin(s)+(s<2?512:256);
-    CHECK(end.x<=cache.side);
-    CHECK(end.y<=cache.side);
+  const auto rest=[&] {for(auto& slot:cache.slots) slot.busy=false;};
+  CHECK(cache.Reserve(3,4,cells,true)==-1); // nothing is drawn yet
+  CHECK(cache.Reserve(3,4,cells,false)==0);
+  CHECK(cache.Reserve(7,1,cells,false)==4);
+  CHECK(cache.Reserve(8,4,cells,false)==8);
+  CHECK(cache.Reserve(9,4,cells,false)==12);
+  CHECK(cache.Reserve(10,4,cells,false)==-1);
+  CHECK(cache.Reserve(11,1,cells,false)==5);
+  CHECK(cache.Reserve(12,64,cells,false)==-1);
+  rest();
+  // Only the same size is a hit. The first idle place gives way, not one in use.
+  CHECK(cache.Reserve(3,1,cells,true)==-1);
+  CHECK(cache.Reserve(3,4,cells,true)==0);
+  CHECK(cache.Reserve(10,4,cells,false)==4);
+  CHECK(cache.slots[7].cell==-1);
+  CHECK(cache.slots[11].cell==-1);
+  CHECK(cache.slots[8].cell==8);
+  // Free cells go first.
+  rest();
+  cache.slots[8]={};
+  CHECK(cache.Reserve(20,1,cells,false)==8);
+  CHECK(cache.slots[3].cell==0);
+  // Corners follow the runs of cells.
+  for(int run:{1,4,16}) for(int at=0;at<64;at+=run) {
+    const int width=cave::LocalShadows::Cell*(run==1 ? 1 : run==4 ? 2 : 4);
+    const auto corner=cave::LocalShadows::Corner(at);
+    CHECK(corner.x%width==0);
+    CHECK(corner.y%width==0);
+    for(int k=0;k<run;++k) {
+      const auto in=cave::LocalShadows::Corner(at+k)-corner;
+      CHECK(glm::all(glm::greaterThanEqual(in,glm::ivec2(0))));
+      CHECK(glm::all(glm::lessThan(in,glm::ivec2(width))));
+    }
   }
 }
 
@@ -1231,11 +1243,11 @@ TEST_CASE("Floor mist integrates in either direction and across split steps") {
   CHECK(MistAverage(1,3)==doctest::Approx(.5f*(MistAverage(1,2)+MistAverage(2,3))));
 }
 
-TEST_CASE("Only fixed imported geometry and terrain reserve standalone cluster commands") {
+TEST_CASE("Only fixed imported geometry and terrain are drawn by clusters") {
   using namespace cave;
   GpuMesh mesh;
   mesh.indexCount=1200;
-  mesh.clusters=std::make_shared<std::vector<ClusterRange>>();
+  mesh.clusters=std::make_shared<ClusterSet>();
   DrawItem item;
   item.mesh=&mesh;
   item.staticImport=true;
@@ -1243,16 +1255,6 @@ TEST_CASE("Only fixed imported geometry and terrain reserve standalone cluster c
   item.surfaceOwner=42;
   CHECK(ClusterCandidate(item,true));
   CHECK_FALSE(ClusterCandidate(item,false));
-  auto other=item;
-  other.model[3].x=18;
-  for(bool imports:{false,true}) {
-    std::vector<DrawCandidate> input{{10,&item},{12,&other}};
-    std::vector<DrawBatch> out;
-    BatchStats stats;
-    PlanVisible(input,out,stats,true,true,imports);
-    CHECK(out.size()==(imports?2:1));
-    CHECK(out.front().instances==(imports?1:2));
-  }
   item.staticImport=false;
   CHECK_FALSE(ClusterCandidate(item,true));
   item.staticSurface=item.solidBehind=true;
@@ -1260,28 +1262,41 @@ TEST_CASE("Only fixed imported geometry and terrain reserve standalone cluster c
   CHECK(ClusterCandidate(item,false));
 }
 
-TEST_CASE("35Q split only mapped camera clusters at their leaf to parent boundary") {
+TEST_CASE("Persistent scene records tell a rewrite in place from a rebuild") {
   using namespace cave;
-  SceneTable table;
-  table.records.resize(5);
-  table.Begin(1);
-  REQUIRE(table.Reserve(0,5));
-  SceneSpan span{1,4};
-  for(unsigned j=0;j<5;++j) {
-    auto& r=table.records[j];
-    r.hi.w=j<3?1.f:float(j-1);
-    r.group.w=SceneTable::linked | SceneTable::ClusterFlags(true,true,true) |
-              (SceneTable::TerrainCode(41,8700)<<2);
-    CHECK((r.group.w>>2)+8703-SceneTable::vertexBias==44);
-  }
-  CHECK(table.TerrainSplit(span,true)==2);
-  CHECK(table.TerrainSplit(span,false)==0);
-  CHECK(table.TerrainSplit({1,2},true)==0);
-  CHECK(table.TerrainSplit({3,2},true)==0);
-  CHECK(table.TerrainSplit({3,3},true)==0);
-  table.records[1].group.w|=SceneTable::ClusterFlags(true,true);
-  CHECK(table.TerrainSplit(span,true)==0);
-  table.records[1].group.w&=~SceneTable::keepLeaves;
-  table.records[4].hi.w=1.f;
-  CHECK(table.TerrainSplit(span,true)==0);
+  using Change=ItemMemory::Change;
+  GpuMesh mesh;
+  mesh.indexCount=6;
+  mesh.vertexCount=4;
+  mesh.shadowRevision=1;
+  mesh.boundsMax=glm::vec3(1);
+  SunCover cover;
+  DrawItem item;
+  item.mesh=&mesh;
+  item.materialName="Stone";
+  ItemMemory memory;
+  memory.Store(item,0,0,&cover);
+  CHECK(memory.Compare(item,0,0,&cover)==Change::None);
+  auto moved=item;
+  moved.model[3].x=2;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Look);
+  moved=item;
+  moved.albedo.x=.1f;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Look);
+  // A new material, class or shadow role changes the run it belongs to.
+  moved=item;
+  moved.materialName="Moss";
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Shape);
+  moved=item;
+  moved.clusterPart=1;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Shape);
+  moved=item;
+  moved.castShadows=false;
+  CHECK(memory.Compare(moved,0,0,&cover)==Change::Shape);
+  CHECK(memory.Compare(item,1,0,&cover)==Change::Shape);
+  // Skinning rewrites the same buffers. A replaced mesh may share the address.
+  mesh.shadowRevision=2;
+  CHECK(memory.Compare(item,0,0,&cover)==Change::Look);
+  mesh.pageFirst=3;
+  CHECK(memory.Compare(item,0,0,&cover)==Change::Shape);
 }

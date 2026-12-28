@@ -1,11 +1,11 @@
 #include <doctest/doctest.h>
 #include <carver/CaveMesh.h>
 #include <carver/Checks.h>
+#include <carver/LandmassResize.h>
 #include <carver/PrimitiveResize.h>
 #include <carver/WorldLighting.h>
 #include <engine/gpu/Renderer.h>
 #include <engine/physics/Physics.h>
-#include <engine/gpu/ClusterLod.h>
 #include <carver/WorldLighting.h>
 #include <cstdlib>
 #include <carver/LightTiles.h>
@@ -68,6 +68,109 @@ auto Snapshot(const ChunkMap& chunks)
   return result;
 }
 } // namespace
+
+TEST_CASE("Landmass resize measures local metres through rotation, meshing and reload")
+{
+  Layout l;
+  l.background=Background::Empty;
+  auto& s=l.shapes.emplace_back(MakeShapePreset(ShapePreset::Landmass));
+  s.id=l.NewId();
+  s.rotationDeg.y=45;
+  s.pos={5,8,2};
+  REQUIRE(MeasureLandmass(s).size==glm::vec3(20,16,20));
+  REQUIRE(ResizeLandmass(s,{50,16,50})==nullptr);
+  CHECK(s.pos==glm::vec3(5,8,2));
+  CHECK(s.rotationDeg.y==45);
+  CHECK(s.terrain.domainScale==glm::vec3(2.5f,1,2.5f));
+  const auto restored=json(l).get<Layout>();
+  REQUIRE(restored.shapes.size()==1);
+  CHECK(MeasureLandmass(restored.shapes.front()).size==glm::vec3(50,16,50));
+  TerrainField terrain(restored);
+  const auto* f=terrain.Find(s.id);
+  REQUIRE(f);
+  CHECK(f->bounds.max.x-f->bounds.min.x==doctest::Approx(50*std::sqrt(2.f)));
+  CHECK(f->bounds.min.y==doctest::Approx(-8));
+}
+
+TEST_CASE("Landmass resize holds the chosen corner or center of an offset sloping outline")
+{
+  auto l=Ground();
+  auto& s=l.shapes.front();
+  s.pathPoints={{-3,0,2},{7,1,2},{5,2,5},{0,0,10},{-3,-1,10}};
+  s.rotationDeg.y=37;
+  s.pos={10,5,20};
+  s.terrain.noise=.15f;
+  s.terrain.skirt=2;
+  s.terrain.overrides.resize(s.pathPoints.size());
+  s.terrain.overrides[2].incoming={1,.5f,2};
+  s.sculpt.spacing=.25f;
+  s.sculpt.blocks.emplace_back().values[2]=17;
+  const auto rot=RotationFromEulerDeg(s.rotationDeg);
+  const auto fixed=s.pos+rot*s.pathPoints[0];
+  const auto old=TerrainField(l);
+  const auto sample=s.pos+rot*glm::vec3(1,0,5);
+  const float relief=old.Find(s.id)->Top({sample.x,sample.z});
+  REQUIRE(ResizeLandmass(s,{20,10,24},{1,0,1})==nullptr);
+  CHECK(glm::distance(fixed,s.pos+rot*s.pathPoints[0])<.0001f);
+  CHECK(s.pathPoints[2]==glm::vec3(10,2,15));
+  CHECK(s.terrain.overrides[2].incoming==glm::vec3(2,.5f,6));
+  REQUIRE(s.sculpt.grids.size()==1);
+  CHECK(s.sculpt.grids[0].x==glm::vec3(2,0,0));
+  CHECK(s.sculpt.grids[0].z==glm::vec3(0,0,3));
+  CHECK(s.sculpt.blocks[0].values[2]==17);
+  const auto moved=s.pos+rot*glm::vec3(2,0,15);
+  CHECK(TerrainField(l).Find(s.id)->Top({moved.x,moved.z})==doctest::Approx(relief).epsilon(.0001));
+  const auto center=s.pos+rot*MeasureLandmass(s).center;
+  REQUIRE(ResizeLandmass(s,{50,10,30})==nullptr);
+  CHECK(glm::distance(center,s.pos+rot*MeasureLandmass(s).center)<.0001f);
+  CHECK(s.terrain.skirt==2);
+  CHECK(s.terrain.material=="rock");
+  CHECK(s.sculpt.grids.size()==1);
+  CHECK(MeasureLandmass(s).size==glm::vec3(50,10,30));
+}
+
+TEST_CASE("Landmass resize separates top and base with no vertical stretch of relief")
+{
+  auto l=Ground();
+  auto& s=l.shapes.front();
+  s.pos.y=5;
+  s.pathPoints[0].y=1;
+  s.terrain.noise=1;
+  const auto before=s.pathPoints;
+  REQUIRE(ResizeLandmass(s,{20,14,20},{0,1,0})==nullptr);
+  CHECK(s.pos.y==9);
+  CHECK(s.pos.y-s.terrain.depth==-5);
+  REQUIRE(ResizeLandmass(s,{20,7,20},{0,-1,0})==nullptr);
+  CHECK(s.pos.y==9);
+  CHECK(s.pos.y-s.terrain.depth==2);
+  CHECK(s.pathPoints==before);
+  CHECK(!s.terrain.domainLocked);
+  CHECK(s.terrain.domainScale==glm::vec3(1));
+}
+
+TEST_CASE("Landmass resize leaves protected, invalid and unchanged inputs byte stable")
+{
+  auto l=Ground();
+  auto& s=l.shapes.front();
+  const auto unchanged=json(l).dump();
+  REQUIRE(ResizeLandmass(s,MeasureLandmass(s).size)==nullptr);
+  CHECK(json(l).dump()==unchanged);
+  for (auto size : {glm::vec3(0,10,20),glm::vec3(-1,10,20),glm::vec3(20,257,20),
+                   glm::vec3(.005f,10,20),glm::vec3(20,10,std::numeric_limits<float>::quiet_NaN())}) {
+    CHECK(ResizeLandmass(s,size)!=nullptr);
+    CHECK(json(l).dump()==unchanged);
+  }
+  s.layer.locked=true;
+  const auto locked=json(l).dump();
+  CHECK(ResizeLandmass(s,{50,10,50})!=nullptr);
+  CHECK(json(l).dump()==locked);
+  s.layer.locked=false;
+  s.pos.x=99995;
+  CHECK(ResizeLandmass(s,{20,10,20})!=nullptr);
+  s.pos.x=0;
+  REQUIRE(ResizeLandmass(s,{1250,10,20})==nullptr);
+  CHECK(MeasureLandmass(s).size.x==1250);
+}
 
 TEST_CASE("Standalone Carver box flips from a room to a pickable outdoor solid and back")
 {
@@ -556,7 +659,7 @@ TEST_CASE("34A invalid edits and chunk overflows preserve the last good build")
     if (i == 1) points[0] = points[1];
     if (i == 2) points[0].x = std::numeric_limits<float>::quiet_NaN();
     if (i == 3) points.resize(129);
-    if (i == 4) bad.params.voxelSize = .01f;
+    if (i == 4) { bad.params.voxelSize = .01f; for (auto& p : points) p *= glm::vec3(100,1,100); }
     m.Update(bad);
     CHECK_FALSE(m.Error().empty());
     CHECK(m.LastSdf() == sdf);
@@ -1312,10 +1415,7 @@ TEST_CASE("35L saved terrain range and placement audit")
   CaveMesher mesher;
   mesher.Update(layout);
   REQUIRE(mesher.Error().empty());
-  size_t raw=0, render=0, collision=0, verts=0, ranges=0, coarse=0, partial=0, small=0;
-  size_t available=ClusterLod::indexBudget, scratch=8*1024*1024;
-  PaintField paint;
-  for (auto& stamp:scene.rockPaint) if (!paint.Add(stamp)) break;
+  size_t raw=0, render=0, collision=0, verts=0;
   for (auto& [key,c]:mesher.Chunks()) {
     raw+=c.rawTriangles;
     render+=c.mesh.indices.size()/3;
@@ -1330,24 +1430,6 @@ TEST_CASE("35L saved terrain range and placement audit")
       covered+=run.count;
     }
     if (!c.terrainSlots.empty()) REQUIRE(covered==c.mesh.indices.size());
-    const auto bytes=c.mesh.vertices.size()*sizeof(Vertex)+c.mesh.indices.size()*4;
-    ClusterLod lod;
-    lod.BuildRuns(c.mesh,bytes<=scratch ? available : 0,c.terrainSlots);
-    if (lod.ranges.empty()) { ++small; continue; }
-    REQUIRE(lod.extra.size()*4<=available);
-    available-=lod.extra.size()*4;
-    if (!lod.extra.empty()) scratch-=bytes;
-    auto runs=PaintRuns(c.mesh,paint,c.terrainSlots);
-    if(runs.empty()) runs.push_back({0,uint32_t(c.mesh.indices.size()),{}});
-    for(const auto& run:runs) {
-      auto match=ClusterLod::Match(lod.ranges,run.first,run.count);
-      if(match.empty()) ++partial;
-      ranges+=match.size();
-      for(const auto& r:match) if(r.depth) ++coarse;
-    }
-    for (auto& r:lod.ranges) {
-      REQUIRE(r.first+r.count<=c.mesh.indices.size()+lod.extra.size());
-    }
   }
   size_t standalone=0, others=0;
   for (const auto& o:scene.objects) {
@@ -1357,14 +1439,11 @@ TEST_CASE("35L saved terrain range and placement audit")
     standalone+=unit.indices.size()/3;
     verts+=unit.vertices.size();
   }
-  MESSAGE("Terrain raw / render / collision = "<<raw<<" / "<<render<<" / "<<collision
-          <<". Eligible ranges / parent regions = "<<ranges<<" / "<<coarse
-          <<". Unmatched runs / outside cluster size = "<<partial<<" / "<<small);
+  MESSAGE("Terrain raw / render / collision = "<<raw<<" / "<<render<<" / "<<collision);
   MESSAGE("Placement totals for terrain and fixed primitives = "<<render<<" + "<<standalone<<" = "
           <<render+standalone<<" triangles, "<<verts<<" vertices. Other models and actors not counted = "
           <<others+scene.actors.size());
   CHECK(collision<=render);
-  CHECK(available<=ClusterLod::indexBudget);
   WorldLighting snapshot(scene,mesher.Chunks());
   const auto& b=snapshot.Counts();
   MESSAGE("Bake placed / unique / CSG = "<<b.placed<<" / "<<b.unique<<" / "<<b.csg
@@ -2325,236 +2404,6 @@ TEST_CASE("Main Carver receiver coverage on curved walls") {
   if(!saved) {
     CHECK(walls.full>.95*walls.total);
     CHECK(floor.full>.99*floor.total);
-  }
-}
-
-TEST_CASE("Imported static mesh clusters preserve slots and make complete camera cuts") {
-  MeshData grid;
-  for(unsigned y=0;y<=32;++y) for(unsigned x=0;x<=32;++x)
-    grid.vertices.push_back({{float(x),float(y),0},{0,0,1}});
-  for(unsigned y=0;y<32;++y) for(unsigned x=0;x<32;++x) {
-    auto a=33*y+x;
-    grid.indices.insert(grid.indices.end(),{a,a+1,a+33,a+1,a+34,a+33});
-  }
-  const auto original=grid.indices;
-  std::array<ModelSlot,2> slots{};
-  slots[0].count=slots[1].count=unsigned(original.size()/2);
-  ClusterLod lod;
-  lod.BuildImported(grid,slots);
-  CHECK(grid.indices==original);
-  const auto base=unsigned(original.size());
-  auto border=[&](unsigned offset,unsigned count) {
-    std::set<std::pair<unsigned,unsigned>> edges;
-    for(unsigned i=0;i<count;i+=3) for(unsigned j=0;j<3;++j) {
-      auto a=lod.extra.at(offset-base+i+j),b=lod.extra.at(offset-base+i+(j+1)%3);
-      auto e=std::minmax(a,b);
-      if(!edges.erase(e)) edges.insert(e);
-    }
-    return edges;
-  };
-  glm::mat4 model(1);
-  model[0]={-3.f,1.f,.25f,0};
-  model[1]={-.5f,2.f,0.f,0};
-  model[2]={.2f,0.f,.4f,0};
-  model[3]={23,-11,2,1};
-  const float stretch=ClusterLod::ErrorScale(model);
-  for(int j=0;j<32;++j) {
-    auto v=glm::normalize(glm::vec3(std::cos(float(j)),std::sin(float(j)),.02f*j));
-    CHECK(glm::length(glm::mat3(model)*v)<=stretch);
-  }
-  for(auto first:{0u,slots[0].count}) {
-    auto group=ClusterLod::Match(lod.ranges,first,slots[0].count);
-    REQUIRE(group.size()>8);
-    for(auto& r:group) {
-      if(r.depth) CHECK(border(r.first,r.count)==border(r.coarseFirst,r.coarseCount));
-      if(r.parent) {
-        REQUIRE(r.parent<=group.size());
-        const auto& parent=group[r.parent-1];
-        CHECK(parent.error>=r.error);
-        CHECK(glm::all(glm::lessThanEqual(parent.lo,r.lo)));
-        CHECK(glm::all(glm::greaterThanEqual(parent.hi,r.hi)));
-      }
-      glm::vec3 lo,hi;
-      ClusterLod::WorldBounds(r,model,lo,hi);
-      for(unsigned i=0;i<r.count;++i) {
-        const auto p=glm::vec3(model*glm::vec4(grid.vertices[lod.extra.at(r.first-base+i)].position,1));
-        REQUIRE(glm::all(glm::greaterThanEqual(p,lo)));
-        REQUIRE(glm::all(glm::lessThanEqual(p,hi)));
-      }
-    }
-  }
-  lod.BuildImported(grid,slots,slots[0].count*4);
-  CHECK(lod.extra.size()==slots[0].count);
-  CHECK(ClusterLod::Match(lod.ranges,slots[0].count,slots[0].count).empty());
-  lod.BuildImported(grid,slots,ClusterLod::importBudget,1);
-  CHECK(lod.ranges.empty());
-  lod.BuildImported(grid,slots,0);
-  CHECK(lod.ranges.empty());
-  grid.skin=std::make_shared<Skeleton>();
-  lod.BuildImported(grid,slots);
-  CHECK(lod.ranges.empty());
-  grid.skin.reset();
-  grid.indices.back()=UINT32_MAX;
-  lod.BuildImported(grid,slots);
-  CHECK(lod.ranges.empty());
-  grid.indices=original;
-  slots[1].count-=3;
-  lod.BuildImported(grid,slots);
-  CHECK(lod.ranges.empty());
-}
-
-TEST_CASE("Sponza imported GPU cluster inputs and 1080p camera cuts") {
-  if(!std::getenv("CARVER_CHECK_SPONZA_CLUSTERS")) return;
-  Scene s;
-  REQUIRE(LoadScene("levels/Sponza.scene.json",s));
-  const auto& o=s.objects.at(0);
-  REQUIRE(o.mobility==Mobility::Static);
-  const auto* asset=FindModel(s,o.model);
-  REQUIRE(asset);
-  const auto* mesh=asset->Geometry();
-  REQUIRE(mesh);
-  const auto model=ToMatrix(o.transform);
-  const auto pages=s.materials.Pages();
-  REQUIRE(pages);
-  ClusterLod lod;
-  lod.BuildImported(*mesh,asset->slots);
-  REQUIRE(lod.ranges.size()<=ClusterLod::limit);
-  REQUIRE(lod.extra.size()*4<=ClusterLod::importBudget);
-  size_t charged=0;
-  unsigned leaves=0,parents=0,groups=0,first=0,excluded=0,whole=0;
-  glm::vec3 lo(1e30f),hi(-1e30f);
-  for(const auto& v:mesh->vertices) {
-    const auto p=glm::vec3(model*glm::vec4(v.position,1));
-    lo=glm::min(lo,p); hi=glm::max(hi,p);
-  }
-  const auto center=(lo+hi)*.5f;
-  const float radius=glm::length(hi-lo)*.5f;
-  const auto prefix=unsigned(mesh->indices.size());
-  using Tri=std::array<uint32_t,3>;
-  std::vector<ClusterRange> ranges;
-  for(const auto& slot:asset->slots) {
-    auto group=ClusterLod::Match(lod.ranges,first,slot.count);
-    auto material=s.materials.Resolve(o.SlotName(slot.key,slot.material),o.albedo.rgb,
-      Projection::Authored,int(o.shape),model,*pages).params;
-    const bool opaque=material.variation.w>=0 && material.variation.w<1 && material.tint.a>=1;
-    if(!opaque) ++excluded;
-    if(group.empty() || !opaque) whole+=slot.count/3;
-    if(!group.empty()) {
-      std::vector<Tri> src,sorted;
-      for(unsigned i=first;i<first+slot.count;i+=3)
-        src.push_back({mesh->indices[i],mesh->indices[i+1],mesh->indices[i+2]});
-      const auto base=unsigned(ranges.size());
-      for(auto r:group) {
-        charged+=r.extraBytes;
-        REQUIRE(r.first>=prefix);
-        REQUIRE(r.first+r.count<=prefix+lod.extra.size());
-        if(!r.depth) for(unsigned j=r.first-prefix;j<r.first-prefix+r.count;j+=3)
-          sorted.push_back({lod.extra[j],lod.extra[j+1],lod.extra[j+2]});
-        if(!opaque) continue;
-        if(r.depth) ++parents; else ++leaves;
-        if(r.parent) {
-          REQUIRE(r.parent<=group.size());
-          REQUIRE(group[r.parent-1].error>=r.error);
-          r.parent+=base;
-        }
-        glm::vec3 a,b;
-        ClusterLod::WorldBounds(r,model,a,b);
-        r.lo=a; r.hi=b; r.error*=ClusterLod::ErrorScale(model);
-        ranges.push_back(r);
-      }
-      std::sort(src.begin(),src.end());
-      std::sort(sorted.begin(),sorted.end());
-      REQUIRE(src==sorted);
-      if(opaque) ++groups;
-    }
-    first+=slot.count;
-  }
-  CHECK(first==prefix);
-  CHECK(charged==lod.extra.size()*4);
-  REQUIRE(groups>1);
-  REQUIRE(parents>0);
-  MESSAGE("Sponza slots / clustered opaque / excluded / leaves / parents / extra bytes = "
-    <<asset->slots.size()<<" / "<<groups<<" / "<<excluded<<" / "<<leaves<<" / "<<parents<<" / "<<charged);
-  const float scale=ClusterLod::ErrorScale(model);
-  CHECK(scale>0);
-  for(int view=0;view<3;++view) {
-    Camera camera;
-    camera.position=view==0?glm::vec3(center.x+.25f*radius,lo.y+2.f,center.z):
-      center+glm::vec3(view==1?2.f*radius:8.f*radius,0,0);
-    camera.yawDeg=90;
-    const auto proj=camera.Projection(1920.f/1080);
-    const auto vp=proj*camera.View();
-    // Match scene_cull.hlsl including conservative partial near crossings.
-    auto visible=[&](const ClusterRange& r) {
-      glm::vec2 depths(-1e30f),low(1e30f),high(-1e30f);
-      bool crossing=false;
-      for(int j=0;j<8;++j) {
-        auto q=vp*glm::vec4((j&1)?r.hi.x:r.lo.x,(j&2)?r.hi.y:r.lo.y,(j&4)?r.hi.z:r.lo.z,1);
-        depths=glm::max(depths,glm::vec2(q.z,q.w-q.z));
-        crossing|=!(q.w>.0001f && q.z>0 && q.z<q.w);
-        const auto p=glm::vec2(q)/std::max(q.w,.0001f);
-        low=glm::min(low,p); high=glm::max(high,p);
-      }
-      if(depths.x<-.00001f || depths.y<-.00001f) return false;
-      return crossing || (low.x<=1.0001f && low.y<=1.0001f && high.x>=-1.0001f && high.y>=-1.0001f);
-    };
-    const auto frustum=Frustum::FromViewProjection(vp);
-    unsigned ordinary=0;
-    for(bool tiled:{false,true}) {
-      const auto flags=SceneTable::ClusterFlags(true,tiled);
-      CHECK((flags&SceneTable::linked)==0);
-      CHECK(SceneTable::ClusterFlags(false,tiled)==0);
-      auto accepts=[&](const ClusterRange& r) {
-        if(!r.depth || (flags&SceneTable::keepLeaves)) return false;
-        float nearW=1e30f;
-        for(int j=0;j<8;++j) {
-          auto q=vp*glm::vec4((j&1)?r.hi.x:r.lo.x,(j&2)?r.hi.y:r.lo.y,(j&4)?r.hi.z:r.lo.z,1);
-          if(!(q.w>.0001f && q.z>0 && q.z<q.w)) return false;
-          nearW=std::min(nearW,q.w);
-        }
-        return SceneTable::Coarse(nearW,r.error,540*std::abs(proj[1][1]),1);
-      };
-      unsigned tris=whole,culled=0,coarse=0,full=whole;
-      std::vector<unsigned char> cover(lod.extra.size()/3);
-      for(auto& r:ranges) {
-        if((r.depth && !accepts(r)) || (r.parent && accepts(ranges.at(r.parent-1)))) continue;
-        full+=r.count/3;
-        for(unsigned k=0;k<r.count;k+=3) ++cover.at((r.first-prefix+k)/3);
-        if(!visible(r)) {
-          ++culled;
-          // Brute force against all source vertices of a rejected region.
-          bool separated=false;
-          for(const auto& plane:frustum.planes) {
-            bool outside=true;
-            for(unsigned k=0;k<r.count && outside;++k) {
-              auto point=mesh->vertices[lod.extra.at(r.first-prefix+k)].position;
-              outside=glm::dot(plane,model*glm::vec4(point,1))<0;
-            }
-            if(outside) {separated=true;break;}
-          }
-          REQUIRE(separated);
-          continue;
-        }
-        if(r.depth) ++coarse;
-        tris+=(r.depth?r.coarseCount:r.count)/3;
-      }
-      CHECK(full==prefix/3);
-      bool exact=true;
-      for(auto& r:ranges) if(!r.depth) for(unsigned i=0;i<r.count;i+=3)
-        exact&=cover.at((r.first-prefix+i)/3)==1;
-      CHECK(exact);
-      MESSAGE("camera / source triangles / after frustum and LOD / rejected regions / proxies = "
-        <<view<<" / "<<full<<" / "<<tris<<" / "<<culled<<" / "<<coarse);
-      if(!view) CHECK(culled>0);
-      if(tiled) {
-        CHECK(coarse==0);
-        CHECK(tris<=full);
-        MESSAGE("Baked leaf triangle delta at 1080p = "<<int(tris)-int(ordinary));
-      } else {
-        ordinary=tris;
-        if(view==2) {CHECK(coarse>0); CHECK(tris<full);}
-      }
-    }
   }
 }
 

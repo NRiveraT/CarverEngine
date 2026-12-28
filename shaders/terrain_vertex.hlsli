@@ -24,7 +24,7 @@ void TerrainLight(uint vertex,uint code,uint base,uint stride,out float4 first,o
   uint transfer=stride & (TILE_LINEAR_RGB|TILE_LINEAR_WORD);
   stride &= TILE_STRIDE_MASK;
   [branch] if(code!=0 && stride!=0) {
-    uint pixel=base+code+vertex-16385u;
+    uint pixel=base+code+vertex-16777217u;
     uint3 pos=uint3(pixel%120,(pixel/120)%120,8+pixel/14400);
     first=terrainMap.Load(int4(pos,0));
     // Both traced tags use the same endpoints at every LOD. Tag 253

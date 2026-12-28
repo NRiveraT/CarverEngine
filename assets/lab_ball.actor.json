@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "name": "Lab ball",
+ "kind": "Object",
+ "category": "Character lab",
+ "components": [
+  {
+   "type": "MeshPart",
+   "componentId": 771000379,
+   "name": "Ball",
+   "shape": "Sphere",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.6,
+    0.6,
+    0.6
+   ],
+   "albedo": {
+    "rgb": [
+     0.75,
+     0.2,
+     0.12
+    ]
+   },
+   "mobility": "Movable",
+   "collisionBox": true,
+   "simulatePhysics": true,
+   "massKg": 5,
+   "roundCollision": true,
+   "restitution": 0.5,
+   "angularDamping": 0.3
+  }
+ ]
+}

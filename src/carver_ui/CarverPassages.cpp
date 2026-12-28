@@ -194,6 +194,7 @@ void CarverEditor::Connect(App& app, uint32_t fromChamber, AttachKind kind, uint
       }
     p.id = layout_.NewId();
     p.name = a.name + " - " + host.name;
+    p.edges = a.edges;
     p.from = a.id;
     p.fromAttach = {AttachKind::Chamber, a.id, FacingS(a, at), 0.0f};
     p.toAttach = {AttachKind::Passage, host.id, dist, 0.0f};
@@ -252,6 +253,8 @@ void CarverEditor::PassageSection(App& app)
   inspect::Reset(p->width, inspect::Defaults<Passage>().width);
   ImGui::DragFloat(ui::Label("height at ends"), &p->height, 0.05f, 0.5f, 50.0f);
   inspect::Reset(p->height, inspect::Defaults<Passage>().height);
+  EdgesRow("Edges");
+  RockSetRows();
   ShellSection(p->shell);
   if (ImGui::Button("Re-route")) Route(app, *p);
   if (!routeMessage_.empty()) ImGui::TextWrapped("%s", routeMessage_.c_str());

@@ -80,6 +80,98 @@ static std::string TargetCaption(const App& app,const ActorAsset& self,const Beh
   }
   return "Missing "+n.target;
 }
+// Play Move and its relatives: the body, the move, the layer and what goes with them.
+static void MoveDetails(App& app,ActorAsset& actor,BehaviorNode& n)
+{
+  std::vector<const MeshPart*> bodies;
+  const MeshPart* body=nullptr;
+  for (const auto& c:actor.components) if (const auto* m=std::get_if<MeshPart>(&c);m && !m->model.empty()) {
+    const auto* model=FindModel(app.scene,m->model);
+    if (!model || !model->Geometry() || !model->Geometry()->skin) continue;
+    bodies.push_back(m);
+    if (m->componentId==n.componentId || (!body && !n.componentId)) body=m;
+  }
+  if (bodies.size()>1) {
+    if (ImGui::BeginCombo("Body",n.componentId && body?body->name.c_str():"The first one")) {
+      if (ImGui::Selectable("The first one",!n.componentId)) n.componentId=0;
+      for (const auto* m:bodies) if (ImGui::Selectable(m->name.c_str(),n.componentId==m->componentId)) n.componentId=m->componentId;
+      ImGui::EndCombo();
+    }
+  }
+  if (bodies.empty()) ImGui::TextWrapped("This actor has no body with moves yet. Add a mesh with bones.");
+  const auto* model=body?FindModel(app.scene,body->model):nullptr;
+  const auto* rig=model?model->Geometry()->skin.get():nullptr;
+  const auto* set=model?BoardFor(*model,body->pose):nullptr;
+  const auto choose=[&](const char* label,std::string& value,const char* empty,const std::vector<std::string>& names) {
+    if (ImGui::BeginCombo(label,value.empty()?empty:value.c_str())) {
+      for (const auto& name:names) if (ImGui::Selectable(name.empty()?empty:name.c_str(),name==value)) value=name;
+      ImGui::EndCombo();
+    }
+  };
+  if (n.op==Operation::PlayMove || n.op==Operation::MoveTime) {
+    std::vector<std::string> moves;
+    if (rig) for (const auto& c:rig->clips) moves.push_back(c.name);
+    for (const auto& m:Moves()) moves.push_back(m.name);
+    std::sort(moves.begin(),moves.end());
+    moves.erase(std::unique(moves.begin(),moves.end()),moves.end());
+    choose("Move",n.target,"Choose a move",moves);
+    ImGui::InputText("Name of the move",&n.target);
+    bool exact=true;
+    if (rig && !n.target.empty()) if (const auto* clip=NearestMove(*rig,n.target,&exact);!exact)
+      ImGui::TextWrapped("This body has no move of that name. It plays %s.",clip?clip->name.c_str():"nothing");
+  }
+  if (n.op==Operation::PlayMove || n.op==Operation::MoveTime || n.op==Operation::StopMove) {
+    std::vector<std::string> layers{""};
+    if (set) for (size_t i=1;i<set->layers.size();++i) layers.push_back(set->layers[i].name);
+    for (const auto& mask:MaskNames()) if (mask!="whole body" && std::find(layers.begin(),layers.end(),mask)==layers.end()) layers.push_back(mask);
+    choose("On",n.binding,"The whole body",layers);
+  }
+  if (n.op==Operation::PlayMove || n.op==Operation::StopMove) ImGui::DragFloat("Fade (s)",&n.value,.01f,0,5,"%.2f");
+  if (n.op==Operation::PlayMove) {
+    bool round=n.repeats<0;
+    if (ImGui::Checkbox("Again and again",&round)) n.repeats=round?-1:0;
+    ImGui::SeparatorText("Marks");
+    int gone=-1;
+    for (int k=0;k<int(n.marks.size());++k) {
+      ImGui::PushID(k);
+      ImGui::SetNextItemWidth(90);
+      ImGui::InputText("##mark",&n.marks[k].name);
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(80);
+      ImGui::SliderFloat("##at",&n.marks[k].at,0,1,"%.2f");
+      ImGui::SameLine();
+      if (ImGui::Button("x")) gone=k;
+      ImGui::PopID();
+    }
+    if (gone>=0) n.marks.erase(n.marks.begin()+gone);
+    if (n.marks.size()<30 && ImGui::Button("Add mark")) n.marks.push_back({"hit",.5f});
+    if (const auto* info=FindMove(n.target);info && !info->marks.empty() && n.marks.empty()) {
+      ImGui::SameLine();
+      if (ImGui::Button("Take those of the move")) for (const auto& m:info->marks) if (m.name!="step") n.marks.push_back(m);
+    }
+    ImGui::TextWrapped("Each mark has its own output, 0 is the start of the move and 1 its end. Finished comes at the end, or when another move takes its place.");
+  }
+  if (n.op==Operation::MoveTime) ImGui::TextWrapped("Holds the move at this part of its way: 0 the first moment, 1 the last. For doors and levers. Stop Move lets go.");
+  if (n.op==Operation::SetStateValue || n.op==Operation::SendSignal) {
+    std::vector<std::string> names;
+    if (set) for (const auto& v:set->values) if ((v.kind=="signal")==(n.op==Operation::SendSignal)) names.push_back(v.name);
+    choose("Value",n.target,n.op==Operation::SendSignal?"Choose a signal":"Choose a value",names);
+    ImGui::InputText("Its name",&n.target);
+    if (n.op==Operation::SetStateValue) {
+      int kind=n.type==Port::Switch;
+      if (ImGui::Combo("Kind",&kind,"Number\0Switch\0")) n.type=kind?Port::Switch:Port::Number;
+    }
+  }
+  if (n.op==Operation::OnMark) {
+    std::vector<std::string> names{"","step"};
+    if (set) for (const auto& layer:set->layers) for (const auto& s:layer.states) for (const auto& m:s.marks)
+      if (std::find(names.begin(),names.end(),m.name)==names.end()) names.push_back(m.name);
+    choose("Mark",n.target,"Any mark",names);
+    ImGui::InputText("Its name",&n.target);
+    ImGui::TextWrapped("Fires once each time the move passes the mark. step comes from every foot that lands.");
+  }
+}
+
 static void PickComponentTarget(App& app,ActorAsset& self,BehaviorNode& n,const std::string& owner,bool named=true)
 {
   auto parts=[&](const ActorAsset& asset,const ActorInstance* placed) {
@@ -203,11 +295,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         ImGui::SameLine();
         bool attach=ImGui::Button("Attach");
         ImGui::SameLine();
-        bool full=total && graphs[graphIndex_].nodes.size()>=Behavior::limit;
-        ImGui::BeginDisabled(full);
         bool run=ImGui::Button("Use inline");
-        ImGui::EndDisabled();
-        if (full) ImGui::TextDisabled("Choose a caller with room for a node.");
         if (attach || run) {
           fragmentMessage_=AttachFragment(actor,asset,fragmentPick_,attachmentName_,fragmentTargets_,run);
           if (fragmentMessage_.empty()) {
@@ -233,7 +321,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     }
     ImGui::SameLine();
   }
-  ImGui::BeginDisabled((fragmentMode_ && total>0) || total >= LogicBoard::maxBehaviors);
+  ImGui::BeginDisabled(fragmentMode_ && total>0); // a fragment is one graph
   if (ImGui::Button("+ Behavior")) {
     graphs.emplace_back().name = "Behavior " + std::to_string(total+1);
     choose(total);
@@ -292,7 +380,6 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     zoom_ = std::clamp(std::min((room.x-265)/(right-left),(room.y-55)/(bottom-top)),.35f,1.3f);
     panX_ = -left*zoom_; panY_ = -top*zoom_;
   }
-  ImGui::BeginDisabled(cards.size() >= Behavior::limit);
   ImGui::SameLine();
   auto editName=[&](BoardVariable& v,float width) {
     std::string name=v.name;
@@ -304,6 +391,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
   };
   auto editDefault=[&](BoardVariable& v) {
     auto& d=v.initial;
+    if (v.list) {ImGui::TextDisabled("Empty when Play starts");return;}
     if (v.type==Port::Number) ImGui::DragFloat("Float",&d.number,.01f);
     else if (v.type==Port::Switch) {
       bool on=d.number!=0;
@@ -358,10 +446,11 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       return name.find_first_not_of(" \t")!=std::string::npos && name.find('#')==std::string::npos &&
         std::none_of(vars.begin(),vars.end(),[&](auto& v){return v.id!=except && v.name==name;});
     };
-    auto add=[&](const char* label,Port type,std::string owner="") {
+    auto add=[&](const char* label,Port type,std::string owner="",bool list=false) {
       if (!ImGui::MenuItem(label)) return;
       BoardVariable v;
       v.type=type;
+      v.list=list;
       v.owner=owner;
       for (int j=1;;++j) {
         v.name=std::string(label)+" "+std::to_string(j);
@@ -369,12 +458,20 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       }
       vars.push_back(v);
     };
-    if (ImGui::BeginMenu("+ Variable",vars.size()<LogicBoard::maxVariables)) {
+    if (ImGui::BeginMenu("+ Variable")) {
       add("Float",Port::Number);
       add("Bool",Port::Switch);
       add("Vector",Port::Vector);
       add("Transform",Port::Pose);
       add("Actor reference",Port::ActorRef);
+      if (ImGui::BeginMenu("List of many")) {
+        add("Actors",Port::ActorRef,"",true);
+        add("Floats",Port::Number,"",true);
+        add("Bools",Port::Switch,"",true);
+        add("Vectors",Port::Vector,"",true);
+        add("Transforms",Port::Pose,"",true);
+        ImGui::EndMenu();
+      }
       std::string last;
       for (const auto& f:BoardFields()) if (last!=f.owner) {
         last=f.owner;
@@ -390,10 +487,9 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       ImGui::PushID(i);
       ImGui::Separator();
       editName(v,190);
-      ImGui::BeginDisabled(cards.size()>=Behavior::limit);
-      for (auto op:{Operation::GetVariable,Operation::SetVariable}) {
+      for (auto op:{v.list ? Operation::ListAdd : Operation::GetVariable,v.list ? Operation::ForEach : Operation::SetVariable}) {
         ImGui::SameLine();
-        if (ImGui::Button(op==Operation::GetVariable ? "Get" : "Set")) {
+        if (ImGui::Button(op==Operation::GetVariable ? "Get" : op==Operation::SetVariable ? "Set" : op==Operation::ListAdd ? "Add to" : "For each")) {
           auto& node=cards.emplace_back();
           node.op=op;
           node.componentId=v.id;
@@ -401,14 +497,14 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           node.binding=v.owner;
           node.target=v.name;
           node.first=v.initial;
-          node.x=((op==Operation::GetVariable ? 30.f : 245.f)-panX_)/zoom_;
+          node.x=((op==Operation::GetVariable || op==Operation::ListAdd ? 30.f : 245.f)-panX_)/zoom_;
           node.y=(40.f-panY_)/zoom_;
           card_=int(cards.size())-1;
           wire_=selectedWire_=-1;
           ImGui::CloseCurrentPopup();
         }
       }
-      ImGui::EndDisabled();
+      if (v.list) ImGui::SetItemTooltip("Get, Replace, Remove, Clear, Count, Find: + Add node and type the name of the list.");
       bool used=false;
       for (auto& behavior:graphs) for (auto& n:behavior.nodes)
         used|=IsVariable(n.op) && n.componentId==v.id;
@@ -416,7 +512,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       ImGui::BeginDisabled(used);
       if (ImGui::SmallButton("Delete")) remove=i;
       ImGui::EndDisabled();
-      if (used) ImGui::SetItemTooltip("Remove Get and Set nodes before deleting.");
+      if (used) ImGui::SetItemTooltip("Remove the nodes that use it before deleting.");
       ImGui::PushItemWidth(220);
       editDefault(v);
       ImGui::PopItemWidth();
@@ -432,7 +528,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     insertX_ = (30-panX_)/zoom_;
     insertY_ = (30-panY_)/zoom_;
   }
-  if (openNodeSearch_ && cards.size() < Behavior::limit) {
+  if (openNodeSearch_) {
     nodeSearch_.clear();
     ImGui::OpenPopup("Operations");
     openNodeSearch_ = false;
@@ -477,7 +573,6 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     bool any = false;
     if (ImGui::BeginChild("Results",{360,320})) {
       if (from>=0 && type!=Port::None && type!=Port::Exec &&
-          actor.logic.variables.size()<LogicBoard::maxVariables &&
           std::string("promotetovariablecache").find(search)!=std::string::npos) {
         any=true;
         if (ImGui::Selectable("Promote to variable")) {
@@ -510,7 +605,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         if (IsVariable(prototype.op) && !visibleVariable(prototype.componentId)) continue;
         auto label = NodeTitle(prototype);
         auto* field = FieldFor(prototype);
-        if (IsVariable(prototype.op)) label+="    / Variable";
+        if (IsVariable(prototype.op)) label+=IsListNode(prototype.op) ? "    / List" : "    / Variable";
         if (field) label += "    / "+field->category;
         if (prototype.op == Operation::Reference) {
           for (const auto& f : BoardFields())
@@ -548,7 +643,6 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     ImGui::EndChild();
     ImGui::EndPopup();
   }
-  ImGui::EndDisabled();
   auto& wires = graph.wires;
   if (selectedWire_ >= int(wires.size())) selectedWire_ = -1;
   if (deletePressed_) {
@@ -583,7 +677,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     if (hover && ImGui::IsMouseDragging(2)) {
       panX_ += io.MouseDelta.x; panY_ += io.MouseDelta.y;
     }
-    if (hover && ImGui::IsMouseClicked(1) && cards.size() < Behavior::limit) {
+    if (hover && ImGui::IsMouseClicked(1)) {
       insertX_ = (mouse.x-origin.x-panX_)/zoom_;
       insertY_ = (mouse.y-origin.y-panY_)/zoom_;
       openNodeSearch_ = true;
@@ -632,6 +726,8 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     auto height = [&](int i){
       if (cards[i].op==Operation::LineTrace) return 242.f+27.f*rowsBefore(i,4);
       if (cards[i].op==Operation::Tween) return 262.f;
+      if (cards[i].op==Operation::PlayMove) return std::max(145.f,54.f+28.f*LastSignal(cards[i]));
+      if (cards[i].op==Operation::Hit) return 172.f;
       return 145.f+27.f*rowsBefore(i,4)+28.f*std::min<size_t>(6,cards[i].eventFields.size());
     };
     auto pinY = [&](int i,int pin) {
@@ -649,7 +745,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
     // Execution owns the first row only on nodes that actually have it.
     auto outputY = [&](int i,bool exec,int signal=0) {
       if (cards[i].op==Operation::Tween) return 39.f+29.f*(exec ? signal : 7);
-      const int row = !exec && (IsEvent(cards[i].op) || HasExecution(cards[i])) ? 1 : 0;
+      const int row = !exec && (IsEvent(cards[i].op) || HasExecution(cards[i])) ? (IsLoop(cards[i].op) ? 2 : 1) : 0;
       return 39.f + 31.f*row + 28.f*signal;
     };
     auto outputPoint = [&](int i,bool exec,int signal=0) { return point(i,180,outputY(i,exec,signal)); };
@@ -703,7 +799,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       dl->AddRectFilled(a,point(i,180,27),IM_COL32(47,57,68,255),8,ImDrawFlags_RoundCornersTop);
       dl->AddLine(point(i,1,27),point(i,179,27),accent,1.5f);
       dl->AddRect(a,b,i == card_ ? accent : IM_COL32(79,91,105,255),8,0,i == card_ ? 2.f : 1.f);
-      if (height(i)>145 && n.op!=Operation::Tween) dl->AddLine(point(i,6,144),point(i,174,144),IM_COL32(79,91,105,255));
+      if (height(i)>145 && n.op!=Operation::Tween && n.op!=Operation::PlayMove && n.op!=Operation::Hit) dl->AddLine(point(i,6,144),point(i,174,144),IM_COL32(79,91,105,255));
       auto text = [&](float x,float y,std::string s) {
         dl->AddText(ImGui::GetFont(),14*zoom_,point(i,x,y),IM_COL32(231,236,242,255),s.c_str());
       };
@@ -747,6 +843,9 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           pinLabel += "XYZ"[k%3];
         }
         if (n.op==Operation::Tween) pinLabel=tweenCommands[p];
+        if (const char* better=GamePinLabel(n,p)) pinLabel=better;
+        if (p==0 && n.op==Operation::PlayMove) pinLabel="Speed";
+        if (p==0 && n.op==Operation::MoveTime) pinLabel="0 to 1";
         text(10,pinY(i,p)-7.f,pinLabel);
         if ((port==Port::ComponentRef && !FieldFor(n)) || port == Port::ActorRef || port == Port::Exec || std::any_of(wires.begin(),wires.end(),
             [&](const Wire& w){ return w.to == i && w.pin == p; })) continue;
@@ -823,11 +922,10 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           dl->AddCircleFilled(outputPoint(i,true,k),5,IM_COL32_WHITE);
           text(105,outputY(i,true,k)-7.f,tweenSignals[k]);
         }
-      } else if (n.op==Operation::InputAction || n.op==Operation::Branch) {
-        const char* names[]={"Pressed","Held","Released","True","False"};
-        for (int k=0;k<(n.op==Operation::Branch?2:3);++k) {
+      } else if (LastSignal(n)>0) {
+        for (int k=0;k<=LastSignal(n);++k) {
           dl->AddCircleFilled(outputPoint(i,true,k),5,IM_COL32_WHITE);
-          text(114,outputY(i,true,k)-7.f,names[n.op==Operation::Branch?k+3:k]);
+          text(114,outputY(i,true,k)-7.f,IsLoop(n.op)?std::string(loopSignals[k]):SignalName(n,k).substr(0,9));
         }
       } else if (IsEvent(n.op) || HasExecution(n)) {
         dl->AddCircleFilled(outputPoint(i,true),5,IM_COL32_WHITE);
@@ -840,6 +938,11 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           for (int k=0;k<(n.op==Operation::LineTrace?6:4);++k) {
             dl->AddCircleFilled(outputPoint(i,false,k),5,color(OutputPort(n,k)));
             text(103,outputY(i,false,k)-7.f,outputs[n.op==Operation::LineTrace?k:k+6]);
+          }
+        } else if (GameOutputLabel(n,0)) {
+          for (int k=0;k<=MoreOutputs(n);++k) {
+            dl->AddCircleFilled(outputPoint(i,false,k),5,color(OutputPort(n,k)));
+            text(125,outputY(i,false,k)-7.f,GameOutputLabel(n,k));
           }
         } else if (OverlapEvent(n.op)) text(51,outputY(i,false)-7.f,"Overlapping Actor");
         else if (n.op==Operation::Listen) {
@@ -872,12 +975,11 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         const auto output = DescribeCard(node).output;
         bool exec = (IsEvent(node.op) || HasExecution(node)) && dist2(outputPoint(i,true)) <= 80;
         int signal=0;
-        int lastExec=node.op==Operation::Tween?6:node.op==Operation::InputAction?2:node.op==Operation::Branch?1:0;
-        if (lastExec)
+        const int lastExec=ExecOutputs(node)-1;
+        if (lastExec>0)
           for (int k=1;k<=lastExec;++k)
             if (dist2(outputPoint(i,true,k))<=80) { signal=k; exec=true; }
-        int extra=node.op==Operation::ComponentWorld?3:node.op==Operation::LineTrace?5:
-                  node.op==Operation::Listen?std::min(6,int(node.eventFields.size())):0;
+        const int extra=MoreOutputs(node);
         if (!exec)
           for (int k=1;k<=extra;++k)
             if (dist2(outputPoint(i,false,k))<=80) signal=k;
@@ -982,6 +1084,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
         ImGui::InputText("Action name",&n.target);
         ImGui::TextWrapped("Bind this action in the actor Input tab. Held fires every step while down.");
       }
+      if ((n.op>=Operation::PlayMove && n.op<=Operation::OnMark)) MoveDetails(app,actor,n);
       if (n.op==Operation::FindComponent) {
         ImGui::InputText("Component name",&n.target);
         ImGui::TextWrapped("Requires a unique name on the supplied actor.");
@@ -1017,11 +1120,13 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
       if (n.op==Operation::LineTrace || (n.op>=Operation::TraceActor && n.op<=Operation::TraceNormal)) {
         ImGui::TextWrapped("First vector is the world start, second is the world end.");
         if (ImGui::BeginCombo("Channel",n.binding.empty()?"World + Actors":n.binding.c_str())) {
-          for (auto s:{"World + Actors","World","Actors","Triggers"})
+          for (auto s:{"World + Actors","World","Actors","Triggers","Player","Everything"})
             if (ImGui::Selectable(s,n.binding==s)) n.binding=s;
           ImGui::EndCombo();
         }
+        if (n.op==Operation::LineTrace) ImGui::TextWrapped("With a radius a ball of that size is tested on its way, instead of a thin line.");
       }
+      GameNodeDetails(app,actor,n,[&]{std::erase_if(wires,[&](auto& w){return w.to==card_ && w.pin!=2;});});
       if (n.binding.starts_with("event/")) {
         ImGui::TextWrapped("Shared event  /  %s",n.target.c_str());
         if (ImGui::Button("Edit event definition")) level_.openEvent=n.binding.substr(6);
@@ -1085,20 +1190,20 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
           ImGui::PushItemWidth(std::max(80.f,ImGui::GetContentRegionAvail().x-70.f));
           editDefault(v);
           ImGui::PopItemWidth();
-          ImGui::TextWrapped("Shared by Get and Set in this actor. A Set input replaces the default when it executes.");
+          ImGui::TextWrapped(v.list ? "Every behavior of this actor sees the same list." : "Shared by Get and Set in this actor. A Set input replaces the default when it executes.");
           break;
         }
       }
       if (n.op==Operation::FilterActor) {
         ImGui::TextUnformatted("Match");
         if (ImGui::BeginCombo("##match",n.binding.c_str())) {
-          for (auto mode:{"Any","Player","Class","Instance"})
+          for (auto mode:{"Any","Player","Class","Tag","Instance"})
             if (ImGui::Selectable(mode,n.binding==mode)) {
               n.slotId=0;
               n.binding=mode;
               n.instanceId=0;
               n.targetAsset.clear();
-              n.target=mode;
+              n.target=n.binding=="Tag" ? "" : mode;
             }
           ImGui::EndCombo();
         }
@@ -1107,6 +1212,7 @@ void PlayerEditor::BehaviorCanvas(ActorAsset& actor, App& app)
             if (ImGui::Selectable(a.name.c_str())) n.target=n.targetAsset=a.name;
           ImGui::EndCombo();
         }
+        if (n.binding=="Tag") TagPicker(app,"filterTag",n.target);
         if (n.binding=="Instance" && ImGui::BeginCombo("##inst",InputName(actor,n.slotId).c_str())) {
           PickInput(actor,n,SlotKind::Actor);
           ImGui::EndCombo();

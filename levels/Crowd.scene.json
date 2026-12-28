@@ -1,0 +1,2714 @@
+{
+ "objects": [
+  {
+   "id": 1,
+   "name": "Square",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.46,
+     0.44,
+     0.4
+    ]
+   },
+   "transform": {
+    "position": [
+     0,
+     -0.1,
+     0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     46.8,
+     0.2,
+     46.8
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "House 1",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.72,
+     0.66,
+     0.56
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     2.5,
+     -8.4
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     5.0,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "name": "House 2",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.36,
+     0.26
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     3.1,
+     -4.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     6.2,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "name": "House 3",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.42,
+     0.5,
+     0.56
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     3.7,
+     -0.8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     7.4,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "name": "House 4",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.72,
+     0.66,
+     0.56
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     2.5,
+     3.0
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     5.0,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "name": "House 5",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.6,
+     0.36,
+     0.26
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     3.1,
+     6.8
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     6.2,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "name": "House 6",
+   "brushType": "Standalone",
+   "collides": true,
+   "albedo": {
+    "rgb": [
+     0.42,
+     0.5,
+     0.56
+    ]
+   },
+   "transform": {
+    "position": [
+     -17.4,
+     3.7,
+     10.6
+    ],
+    "rotationDeg": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     7.4,
+     4.6
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "name": "Banker 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -8.664,
+     0,
+     -8.797
+    ],
+    "rotationDeg": [
+     0,
+     -12.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Banker",
+   "modelId": "14542797827288648740",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "idle",
+    "loop": true,
+    "speed": 0.9
+   }
+  },
+  {
+   "id": 9,
+   "name": "Builder 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -6.433,
+     0,
+     -8.498
+    ],
+    "rotationDeg": [
+     0,
+     50.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Builder",
+   "modelId": "11913808802588259176",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "punch",
+    "loop": true,
+    "speed": 1.09
+   }
+  },
+  {
+   "id": 10,
+   "name": "Cook 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.335,
+     0,
+     -8.678
+    ],
+    "rotationDeg": [
+     0,
+     4.4,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Cook",
+   "modelId": "2448059649055582929",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "swim_idle",
+    "loop": true,
+    "speed": 0.93
+   }
+  },
+  {
+   "id": 11,
+   "name": "Doctor 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.527,
+     0,
+     -8.794
+    ],
+    "rotationDeg": [
+     0,
+     -34.3,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Doctor",
+   "modelId": "8878597846259442506",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "wave",
+    "loop": true,
+    "speed": 1.13
+   }
+  },
+  {
+   "id": 12,
+   "name": "Farmer 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     1.529,
+     0,
+     -8.093
+    ],
+    "rotationDeg": [
+     0,
+     36.1,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Farmer",
+   "modelId": "11890147877463532122",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "sit",
+    "loop": true,
+    "speed": 0.91
+   }
+  },
+  {
+   "id": 13,
+   "name": "Gardener 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.41,
+     0,
+     -8.273
+    ],
+    "rotationDeg": [
+     0,
+     27.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Gardener",
+   "modelId": "1402698548543161419",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kick",
+    "loop": true,
+    "speed": 1.11
+   }
+  },
+  {
+   "id": 14,
+   "name": "Lawyer 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     6.38,
+     0,
+     -8.813
+    ],
+    "rotationDeg": [
+     0,
+     12.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Lawyer",
+   "modelId": "10846515495194558809",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "point",
+    "loop": true,
+    "speed": 1.05
+   }
+  },
+  {
+   "id": 15,
+   "name": "Librarian 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.406,
+     0,
+     -8.722
+    ],
+    "rotationDeg": [
+     0,
+     -3.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Librarian",
+   "modelId": "3383941443709434703",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "run",
+    "loop": true,
+    "speed": 0.88
+   }
+  },
+  {
+   "id": 16,
+   "name": "Medic 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -7.965,
+     0,
+     -5.635
+    ],
+    "rotationDeg": [
+     0,
+     5.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Medic",
+   "modelId": "16844757650158087953",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "jump",
+    "loop": true,
+    "speed": 0.94
+   }
+  },
+  {
+   "id": 17,
+   "name": "Shopkeeper 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -5.591,
+     0,
+     -5.928
+    ],
+    "rotationDeg": [
+     0,
+     45.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Shopkeeper",
+   "modelId": "17918243874368971875",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "walk",
+    "loop": true,
+    "speed": 1.1
+   }
+  },
+  {
+   "id": 18,
+   "name": "Surveyor 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.592,
+     0,
+     -6.086
+    ],
+    "rotationDeg": [
+     0,
+     11.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Surveyor",
+   "modelId": "12058986386290029558",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kneel",
+    "loop": true,
+    "speed": 0.98
+   }
+  },
+  {
+   "id": 19,
+   "name": "Teacher 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.539,
+     0,
+     -6.195
+    ],
+    "rotationDeg": [
+     0,
+     37.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Teacher",
+   "modelId": "18358005751937743949",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "talk",
+    "loop": true,
+    "speed": 0.86
+   }
+  },
+  {
+   "id": 20,
+   "name": "Woodcutter 1",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     0.746,
+     0,
+     -5.874
+    ],
+    "rotationDeg": [
+     0,
+     -26.3,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Woodcutter",
+   "modelId": "7626722901379564027",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "pick_up",
+    "loop": true,
+    "speed": 1.01
+   }
+  },
+  {
+   "id": 21,
+   "name": "Banker 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.571,
+     0,
+     -6.157
+    ],
+    "rotationDeg": [
+     0,
+     59.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Banker",
+   "modelId": "14542797827288648740",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kick",
+    "loop": true,
+    "speed": 0.91
+   }
+  },
+  {
+   "id": 22,
+   "name": "Builder 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     5.913,
+     0,
+     -6.297
+    ],
+    "rotationDeg": [
+     0,
+     15.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Builder",
+   "modelId": "11913808802588259176",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "point",
+    "loop": true,
+    "speed": 0.93
+   }
+  },
+  {
+   "id": 23,
+   "name": "Cook 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.256,
+     0,
+     -5.753
+    ],
+    "rotationDeg": [
+     0,
+     -21.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Cook",
+   "modelId": "2448059649055582929",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "run",
+    "loop": true,
+    "speed": 1.02
+   }
+  },
+  {
+   "id": 24,
+   "name": "Doctor 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -7.996,
+     0,
+     -3.999
+    ],
+    "rotationDeg": [
+     0,
+     -52.6,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Doctor",
+   "modelId": "8878597846259442506",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "jump",
+    "loop": true,
+    "speed": 0.92
+   }
+  },
+  {
+   "id": 25,
+   "name": "Farmer 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -5.735,
+     0,
+     -3.485
+    ],
+    "rotationDeg": [
+     0,
+     -31.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Farmer",
+   "modelId": "11890147877463532122",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "walk",
+    "loop": true,
+    "speed": 0.95
+   }
+  },
+  {
+   "id": 26,
+   "name": "Gardener 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.922,
+     0,
+     -3.641
+    ],
+    "rotationDeg": [
+     0,
+     -54.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Gardener",
+   "modelId": "1402698548543161419",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kneel",
+    "loop": true,
+    "speed": 1.06
+   }
+  },
+  {
+   "id": 27,
+   "name": "Lawyer 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -0.804,
+     0,
+     -3.145
+    ],
+    "rotationDeg": [
+     0,
+     28.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Lawyer",
+   "modelId": "10846515495194558809",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "talk",
+    "loop": true,
+    "speed": 1.14
+   }
+  },
+  {
+   "id": 28,
+   "name": "Librarian 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     0.718,
+     0,
+     -3.811
+    ],
+    "rotationDeg": [
+     0,
+     55.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Librarian",
+   "modelId": "3383941443709434703",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "pick_up",
+    "loop": true,
+    "speed": 1.08
+   }
+  },
+  {
+   "id": 29,
+   "name": "Medic 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.51,
+     0,
+     -3.157
+    ],
+    "rotationDeg": [
+     0,
+     14.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Medic",
+   "modelId": "16844757650158087953",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "block",
+    "loop": true,
+    "speed": 1.1
+   }
+  },
+  {
+   "id": 30,
+   "name": "Shopkeeper 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     5.793,
+     0,
+     -3.909
+    ],
+    "rotationDeg": [
+     0,
+     -6.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Shopkeeper",
+   "modelId": "17918243874368971875",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "dance",
+    "loop": true,
+    "speed": 0.89
+   }
+  },
+  {
+   "id": 31,
+   "name": "Surveyor 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.282,
+     0,
+     -3.138
+    ],
+    "rotationDeg": [
+     0,
+     -20.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Surveyor",
+   "modelId": "12058986386290029558",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "crouch_idle",
+    "loop": true,
+    "speed": 0.85
+   }
+  },
+  {
+   "id": 32,
+   "name": "Teacher 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -8.855,
+     0,
+     -1.53
+    ],
+    "rotationDeg": [
+     0,
+     34.0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Teacher",
+   "modelId": "18358005751937743949",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "present",
+    "loop": true,
+    "speed": 0.96
+   }
+  },
+  {
+   "id": 33,
+   "name": "Woodcutter 2",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -6.21,
+     0,
+     -1.603
+    ],
+    "rotationDeg": [
+     0,
+     57.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Woodcutter",
+   "modelId": "7626722901379564027",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "cheer",
+    "loop": true,
+    "speed": 0.98
+   }
+  },
+  {
+   "id": 34,
+   "name": "Banker 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.892,
+     0,
+     -1.641
+    ],
+    "rotationDeg": [
+     0,
+     -53.4,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Banker",
+   "modelId": "14542797827288648740",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kneel",
+    "loop": true,
+    "speed": 0.9
+   }
+  },
+  {
+   "id": 35,
+   "name": "Builder 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.023,
+     0,
+     -1.55
+    ],
+    "rotationDeg": [
+     0,
+     -55.1,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Builder",
+   "modelId": "11913808802588259176",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "talk",
+    "loop": true,
+    "speed": 1.0
+   }
+  },
+  {
+   "id": 36,
+   "name": "Cook 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     0.949,
+     0,
+     -0.702
+    ],
+    "rotationDeg": [
+     0,
+     -45.3,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Cook",
+   "modelId": "2448059649055582929",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "pick_up",
+    "loop": true,
+    "speed": 1.01
+   }
+  },
+  {
+   "id": 37,
+   "name": "Doctor 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.874,
+     0,
+     -1.291
+    ],
+    "rotationDeg": [
+     0,
+     58.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Doctor",
+   "modelId": "8878597846259442506",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "block",
+    "loop": true,
+    "speed": 0.99
+   }
+  },
+  {
+   "id": 38,
+   "name": "Farmer 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     5.742,
+     0,
+     -1.289
+    ],
+    "rotationDeg": [
+     0,
+     -55.6,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Farmer",
+   "modelId": "11890147877463532122",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "dance",
+    "loop": true,
+    "speed": 0.98
+   }
+  },
+  {
+   "id": 39,
+   "name": "Gardener 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.149,
+     0,
+     -0.811
+    ],
+    "rotationDeg": [
+     0,
+     39.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Gardener",
+   "modelId": "1402698548543161419",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "crouch_idle",
+    "loop": true,
+    "speed": 1.0
+   }
+  },
+  {
+   "id": 40,
+   "name": "Lawyer 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -8.868,
+     0,
+     0.954
+    ],
+    "rotationDeg": [
+     0,
+     -30.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Lawyer",
+   "modelId": "10846515495194558809",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "present",
+    "loop": true,
+    "speed": 0.91
+   }
+  },
+  {
+   "id": 41,
+   "name": "Librarian 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -6.269,
+     0,
+     1.57
+    ],
+    "rotationDeg": [
+     0,
+     -43.0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Librarian",
+   "modelId": "3383941443709434703",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "cheer",
+    "loop": true,
+    "speed": 0.87
+   }
+  },
+  {
+   "id": 42,
+   "name": "Medic 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.172,
+     0,
+     1.265
+    ],
+    "rotationDeg": [
+     0,
+     58.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Medic",
+   "modelId": "16844757650158087953",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "talk_excited",
+    "loop": true,
+    "speed": 0.97
+   }
+  },
+  {
+   "id": 43,
+   "name": "Shopkeeper 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -0.799,
+     0,
+     1.354
+    ],
+    "rotationDeg": [
+     0,
+     34.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Shopkeeper",
+   "modelId": "17918243874368971875",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "idle",
+    "loop": true,
+    "speed": 1.07
+   }
+  },
+  {
+   "id": 44,
+   "name": "Surveyor 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     1.194,
+     0,
+     0.793
+    ],
+    "rotationDeg": [
+     0,
+     -34.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Surveyor",
+   "modelId": "12058986386290029558",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "punch",
+    "loop": true,
+    "speed": 1.11
+   }
+  },
+  {
+   "id": 45,
+   "name": "Teacher 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     4.0,
+     0,
+     1.625
+    ],
+    "rotationDeg": [
+     0,
+     -19.6,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Teacher",
+   "modelId": "18358005751937743949",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "swim_idle",
+    "loop": true,
+    "speed": 1.05
+   }
+  },
+  {
+   "id": 46,
+   "name": "Woodcutter 3",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     6.3,
+     0,
+     1.342
+    ],
+    "rotationDeg": [
+     0,
+     37.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Woodcutter",
+   "modelId": "7626722901379564027",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "wave",
+    "loop": true,
+    "speed": 1.01
+   }
+  },
+  {
+   "id": 47,
+   "name": "Banker 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.555,
+     0,
+     1.386
+    ],
+    "rotationDeg": [
+     0,
+     -27.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Banker",
+   "modelId": "14542797827288648740",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "crouch_idle",
+    "loop": true,
+    "speed": 1.13
+   }
+  },
+  {
+   "id": 48,
+   "name": "Builder 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -7.944,
+     0,
+     3.174
+    ],
+    "rotationDeg": [
+     0,
+     56.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Builder",
+   "modelId": "11913808802588259176",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "present",
+    "loop": true,
+    "speed": 1.14
+   }
+  },
+  {
+   "id": 49,
+   "name": "Cook 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -5.832,
+     0,
+     3.145
+    ],
+    "rotationDeg": [
+     0,
+     47.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Cook",
+   "modelId": "2448059649055582929",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "cheer",
+    "loop": true,
+    "speed": 0.89
+   }
+  },
+  {
+   "id": 50,
+   "name": "Doctor 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.131,
+     0,
+     3.767
+    ],
+    "rotationDeg": [
+     0,
+     -52.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Doctor",
+   "modelId": "8878597846259442506",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "talk_excited",
+    "loop": true,
+    "speed": 0.9
+   }
+  },
+  {
+   "id": 51,
+   "name": "Farmer 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.065,
+     0,
+     3.669
+    ],
+    "rotationDeg": [
+     0,
+     29.6,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Farmer",
+   "modelId": "11890147877463532122",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "idle",
+    "loop": true,
+    "speed": 1.13
+   }
+  },
+  {
+   "id": 52,
+   "name": "Gardener 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     0.919,
+     0,
+     3.103
+    ],
+    "rotationDeg": [
+     0,
+     50.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Gardener",
+   "modelId": "1402698548543161419",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "punch",
+    "loop": true,
+    "speed": 0.85
+   }
+  },
+  {
+   "id": 53,
+   "name": "Lawyer 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.976,
+     0,
+     3.216
+    ],
+    "rotationDeg": [
+     0,
+     37.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Lawyer",
+   "modelId": "10846515495194558809",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "swim_idle",
+    "loop": true,
+    "speed": 1.08
+   }
+  },
+  {
+   "id": 54,
+   "name": "Librarian 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     6.378,
+     0,
+     3.651
+    ],
+    "rotationDeg": [
+     0,
+     45.4,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Librarian",
+   "modelId": "3383941443709434703",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "wave",
+    "loop": true,
+    "speed": 0.91
+   }
+  },
+  {
+   "id": 55,
+   "name": "Medic 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.571,
+     0,
+     3.431
+    ],
+    "rotationDeg": [
+     0,
+     47.0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Medic",
+   "modelId": "16844757650158087953",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "sit",
+    "loop": true,
+    "speed": 1.08
+   }
+  },
+  {
+   "id": 56,
+   "name": "Shopkeeper 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -8.428,
+     0,
+     6.026
+    ],
+    "rotationDeg": [
+     0,
+     -56.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Shopkeeper",
+   "modelId": "17918243874368971875",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kick",
+    "loop": true,
+    "speed": 0.86
+   }
+  },
+  {
+   "id": 57,
+   "name": "Surveyor 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -5.906,
+     0,
+     5.989
+    ],
+    "rotationDeg": [
+     0,
+     43.8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Surveyor",
+   "modelId": "12058986386290029558",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "point",
+    "loop": true,
+    "speed": 1.03
+   }
+  },
+  {
+   "id": 58,
+   "name": "Teacher 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.961,
+     0,
+     5.863
+    ],
+    "rotationDeg": [
+     0,
+     32.1,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Teacher",
+   "modelId": "18358005751937743949",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "run",
+    "loop": true,
+    "speed": 1.01
+   }
+  },
+  {
+   "id": 59,
+   "name": "Woodcutter 4",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.689,
+     0,
+     6.338
+    ],
+    "rotationDeg": [
+     0,
+     39.3,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Woodcutter",
+   "modelId": "7626722901379564027",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "jump",
+    "loop": true,
+    "speed": 0.88
+   }
+  },
+  {
+   "id": 60,
+   "name": "Banker 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     1.243,
+     0,
+     5.881
+    ],
+    "rotationDeg": [
+     0,
+     34.5,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Banker",
+   "modelId": "14542797827288648740",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "punch",
+    "loop": true,
+    "speed": 0.94
+   }
+  },
+  {
+   "id": 61,
+   "name": "Builder 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     3.334,
+     0,
+     5.987
+    ],
+    "rotationDeg": [
+     0,
+     56.0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Builder",
+   "modelId": "11913808802588259176",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "swim_idle",
+    "loop": true,
+    "speed": 0.88
+   }
+  },
+  {
+   "id": 62,
+   "name": "Cook 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     5.614,
+     0,
+     6.121
+    ],
+    "rotationDeg": [
+     0,
+     46.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Cook",
+   "modelId": "2448059649055582929",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "wave",
+    "loop": true,
+    "speed": 1.0
+   }
+  },
+  {
+   "id": 63,
+   "name": "Doctor 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     8.334,
+     0,
+     6.358
+    ],
+    "rotationDeg": [
+     0,
+     33.2,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Doctor",
+   "modelId": "8878597846259442506",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "sit",
+    "loop": true,
+    "speed": 0.87
+   }
+  },
+  {
+   "id": 64,
+   "name": "Farmer 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -8.019,
+     0,
+     8.096
+    ],
+    "rotationDeg": [
+     0,
+     -23.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Farmer",
+   "modelId": "11890147877463532122",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "kick",
+    "loop": true,
+    "speed": 1.1
+   }
+  },
+  {
+   "id": 65,
+   "name": "Gardener 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -6.078,
+     0,
+     8.698
+    ],
+    "rotationDeg": [
+     0,
+     -39.9,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Gardener",
+   "modelId": "1402698548543161419",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "point",
+    "loop": true,
+    "speed": 1.11
+   }
+  },
+  {
+   "id": 66,
+   "name": "Lawyer 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -3.924,
+     0,
+     8.049
+    ],
+    "rotationDeg": [
+     0,
+     -0.7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Lawyer",
+   "modelId": "10846515495194558809",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "run",
+    "loop": true,
+    "speed": 0.95
+   }
+  },
+  {
+   "id": 67,
+   "name": "Librarian 5",
+   "brushType": "Standalone",
+   "collides": false,
+   "albedo": {
+    "rgb": [
+     1,
+     1,
+     1
+    ]
+   },
+   "transform": {
+    "position": [
+     -1.158,
+     0,
+     8.804
+    ],
+    "rotationDeg": [
+     0,
+     25.3,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "model": "Librarian",
+   "modelId": "3383941443709434703",
+   "mobility": "Movable",
+   "autoClip": false,
+   "playback": {
+    "clip": "jump",
+    "loop": true,
+    "speed": 0.85
+   }
+  }
+ ],
+ "actors": [],
+ "lights": [],
+ "models": [
+  {
+   "assetId": "14542797827288648740",
+   "name": "Banker",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/banker/banker.glb"
+  },
+  {
+   "assetId": "11913808802588259176",
+   "name": "Builder",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/builder/builder.glb"
+  },
+  {
+   "assetId": "2448059649055582929",
+   "name": "Cook",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/cook/cook.glb"
+  },
+  {
+   "assetId": "8878597846259442506",
+   "name": "Doctor",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/doctor/doctor.glb"
+  },
+  {
+   "assetId": "11890147877463532122",
+   "name": "Farmer",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/farmer/farmer.glb"
+  },
+  {
+   "assetId": "1402698548543161419",
+   "name": "Gardener",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/gardener/gardener.glb"
+  },
+  {
+   "assetId": "10846515495194558809",
+   "name": "Lawyer",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/lawyer/lawyer.glb"
+  },
+  {
+   "assetId": "3383941443709434703",
+   "name": "Librarian",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/librarian/librarian.glb"
+  },
+  {
+   "assetId": "16844757650158087953",
+   "name": "Medic",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/medic/medic.glb"
+  },
+  {
+   "assetId": "17918243874368971875",
+   "name": "Shopkeeper",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/shopkeeper/shopkeeper.glb"
+  },
+  {
+   "assetId": "12058986386290029558",
+   "name": "Surveyor",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/surveyor/surveyor.glb"
+  },
+  {
+   "assetId": "18358005751937743949",
+   "name": "Teacher",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/teacher/teacher.glb"
+  },
+  {
+   "assetId": "7626722901379564027",
+   "name": "Woodcutter",
+   "revision": "0",
+   "scale": 1.0,
+   "slots": [],
+   "source": "assets/people/woodcutter/woodcutter.glb"
+  }
+ ],
+ "playerStart": [
+  0,
+  0.05,
+  14.4
+ ],
+ "playerActor": "builder",
+ "nextId": 5000,
+ "render": {
+  "sun": {
+   "azimuthDeg": 145.0,
+   "elevationDeg": 42.0,
+   "sunColor": {
+    "rgb": [
+     1.0,
+     0.93,
+     0.82
+    ]
+   },
+   "sunIntensity": 2.4,
+   "skyTop": {
+    "rgb": [
+     0.2,
+     0.36,
+     0.62
+    ]
+   },
+   "skyHorizon": {
+    "rgb": [
+     0.62,
+     0.72,
+     0.82
+    ]
+   },
+   "ground": {
+    "rgb": [
+     0.2,
+     0.19,
+     0.17
+    ]
+   }
+  },
+  "ambient": 0.8,
+  "exposure": 0.62,
+  "lightingMode": "Approximate",
+  "autoBakeProbes": false,
+  "autoReflections": false,
+  "hybridLighting": false,
+  "skyAmbientFloor": 0.4,
+  "sunShadows": true,
+  "volumetricFog": false,
+  "fogDensity": 0.0
+ }
+}

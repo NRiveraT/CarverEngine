@@ -1552,6 +1552,7 @@ std::shared_ptr<const MeshData> RefineEdges(const MeshData& source,float step,un
                                             unsigned& work,bool preserveNormals) {
   MeshData mesh;
   mesh.vertices=source.vertices;
+  mesh.shading=source.shading;
   auto point=[&](unsigned i){return mesh.vertices[i].position;};
   auto distance=[&](unsigned i,unsigned j){return glm::distance(point(i),point(j));};
   auto segments=[&](unsigned i,unsigned j) {
@@ -1560,6 +1561,10 @@ std::shared_ptr<const MeshData> RefineEdges(const MeshData& source,float step,un
   };
   auto along=[&](unsigned a,unsigned b,unsigned n,unsigned k) {
     if(k==n) return b;
+    if(!mesh.shading.empty()) {
+      const V u=mesh.shading[a],v=mesh.shading[b];
+      mesh.shading.push_back(u==V(0) || v==V(0) ? V(0):glm::normalize(glm::mix(u,v,float(k)/float(n))));
+    }
     auto p=point(a),q=point(b);
     V u=mesh.vertices[a].normal,v=mesh.vertices[b].normal;
     if(std::tie(p.x,p.y,p.z)>std::tie(q.x,q.y,q.z)) {
@@ -1715,7 +1720,8 @@ void WorldLighting::CaptureTerrain(const ChunkMap& chunks,const Scene* scene,flo
       // First preserve compact owners. Long edges can only
       // consume remaining slots, never displace an already mapped brush.
       auto collect=[&](bool refine) {
-        for(const auto& obj:scene->objects) {
+        for(const auto* solid:geometry->Solids(scene->objects)) {
+          const auto& obj=*solid;
           if(refine && !general && obj.shape!=PrimitiveShape::Cylinder) continue;
           if(imports.size()==importRanges || reserved==importBudget || work>1000000) break;
           if(!obj.id || obj.brushType==BrushType::Standalone || !obj.affectsGI) continue;

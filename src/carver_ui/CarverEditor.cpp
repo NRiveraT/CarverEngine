@@ -1,4 +1,3 @@
-#include <engine/gpu/ClusterLod.h>
 #include "CarverEditor.h"
 
 #include <live/Icons.h>
@@ -8,6 +7,7 @@
 
 #include <carver/PassageGeometry.h>
 #include <carver/LevelFiles.h>
+#include <carver/LandStore.h>
 #include <carver/Sdf.h>
 #include <engine/scene/Picking.h>
 #include <engine/scene/ActorPick.h>
@@ -83,6 +83,7 @@ CarverEditor::~CarverEditor()
   }
   if (!gpu_) return;
   ClearSculptPreview();
+  rockClusters_.Clear(*gpu_);
   for (auto& [k, m] : gpuChunks_) gpu_->DestroyMesh(m);
   for (auto& [k, m] : gpuRaw_) gpu_->DestroyMesh(m);
 }
@@ -90,19 +91,20 @@ CarverEditor::~CarverEditor()
 bool CarverEditor::Load(App& app)
 {
   if (loaded_) {
-    Scene unused;
+    // The scene that is open stays, so the layout comes from the level's own files or not at all.
     const LevelFiles files{app.options.scenePath, app.options.carverPath};
-    if (!files.Load(unused, layout_, levelMessage_)) return false;
+    if (!files.Reload(layout_, levelMessage_)) return false;
   }
   loaded_ = true;
   gpu_ = &app.gpu;
   path_ = app.options.carverPath;
   status_ = "Loaded " + path_;
-  savedState_ = json(layout_).dump();
   worldIssues_.clear(); worldChecked_=false;
   reloaded_=true;
   scatterPaint_=-1;
   requestedRevision_ = 0;
+  density_ = {};
+  coarser_ = 0;
 
   // --select <name> also finds chambers, passages and shapes.
   const std::string& want = app.options.selectName;
@@ -124,10 +126,15 @@ bool CarverEditor::Load(App& app)
     show.chunkBounds = has("bounds");
     if (has("tint")) app.view.mode = ViewMode::ChunkColors;
     if (has("wire")) app.view.mode = ViewMode::LitWireframe;
+    if (has("noslices")) app.renderer.driven.options.viewSlices = false;
+    if (has("nocounts")) app.renderer.driven.options.drawCounts = false;
     if (has("view:unlit")) app.view.mode = ViewMode::Unlit;
     if (has("view:wireonly")) app.view.mode = ViewMode::Wireframe;
     if (has("view:sun")) app.view.mode = ViewMode::SunVisibility;
     if (has("view:sky")) app.view.mode = ViewMode::SkyVisibility;
+    if (has("view:ao")) app.view.mode = ViewMode::AmbientOcclusion;
+    if (has("view:candidates")) app.view.mode = ViewMode::LightCandidates;
+    if (has("view:contributors")) app.view.mode = ViewMode::LightContributors;
     if (has("collision")) show.collision = true;
     if (has("lightranges")) show.lightRanges = true;
     show.rawWire = has("raw");
@@ -208,7 +215,7 @@ void CarverEditor::DragBench(App& app, float dt)
     for (int i = 0; i < kSections; ++i)
       SDL_Log("  %-12s avg %6.2f ms  max %6.2f ms", names[i], bench_.sectionSum[i] / std::max<size_t>(bench_.frameMs.size(), 1),
               bench_.sectionMax[i]);
-    app.quit = true;
+    app.RequestQuit();
   }
 }
 
@@ -216,6 +223,7 @@ void CarverEditor::Update(App& app, float dt)
 {
   if (!loaded_) Load(app);
   UpdatePointDrag(app);
+  UpdateMountains(app, ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid);
   if (app.options.carverDragBench > 0) DragBench(app, dt);
 
   // Background regeneration: apply a finished build, then start the next one
@@ -233,7 +241,10 @@ void CarverEditor::Update(App& app, float dt)
   if (mesher_.Poll()) ApplyBuild(app);
   lap(kApply);
   const auto ticks = SDL_GetTicks();
-  // Names, guide visibility and selection locks participate in save and
+  // The rock and the buildings read each other's cuts from here on, also in the middle of a drag.
+  const bool dragging = paintGesture_.field || pointGesture_.Active() || face_.axis>=0 || ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid;
+  cutSharing_.Update(app.scene, layout_, dragging && !app.options.offscreenSize.x);
+  // Names, plants, guide visibility and selection locks participate in save and
   // undo, but must not schedule field extraction or lighting updates.
   if (layout_.shapes.size() == observedLayout_.shapes.size()) {
     for (size_t i = 0; i < layout_.shapes.size(); ++i) {
@@ -241,34 +252,55 @@ void CarverEditor::Update(App& app, float dt)
       auto& before = observedLayout_.shapes[i];
       if (current.id != before.id) continue;
       before.terrain.slopeLimit = current.terrain.slopeLimit;
+      before.terrain.plants = current.terrain.plants;
       before.layer.visible = current.layer.visible;
       before.layer.locked = current.layer.locked;
       if (before.name != current.name) before.name = current.name;
     }
   }
-  if (!layoutRevision_ || !inspect::Same(layout_, observedLayout_) || observedPaint_!=app.scene.rockPaint) {
+  if (!layoutRevision_ || !inspect::Same(layout_, observedLayout_) || !SameSharedCuts(layout_, observedLayout_) || observedPaint_!=app.scene.rockPaint) {
     observedPaint_=app.scene.rockPaint;
     observedLayout_ = layout_;
     if (layoutRevision_) settleAt_ = ticks + 120;
     ++layoutRevision_;
   }
   // Keep full-resolution seams. Coalesce rapid input when previews are expensive.
-  const bool dragging = paintGesture_.field || pointGesture_.Active() || face_.axis>=0 || ImGui::IsAnyItemActive() || Im3d::GetActiveId() != Im3d::Id_Invalid;
   if (layoutRevision_ != requestedRevision_ && !mesher_.Busy() &&
       (!dragging || ticks >= nextPreview_ || !requestedRevision_)) {
     nextPreview_ = ticks + uint64_t(std::clamp(double(stats_.wallMs) * 1.5, 16.0, 100.0));
     mesher_.SetKeepDebug(debug_.data);
-    mesher_.Begin(layout_,false,app.scene.rockPaint);
-    buildingLayout_ = layout_;
-    requestedRevision_ = layoutRevision_;
-    bench_.jobChangedAt = bench_.changedAt;
+    auto paint=std::make_shared<PaintField>();
+    for (const auto& stamp:app.scene.rockPaint) if (!paint->Add(stamp)) break;
+    mesher_.onChunk = [paint](ChunkMesh& c) {c.leaves = std::make_shared<RockLeaves>(c,*paint);};
+    rockClusters_.Stop();
+    auto next = layout_;
+    next.params.voxelSize = std::max(next.params.voxelSize, coarser_);
+    if (mesher_.Begin(next,false,app.scene.rockPaint)) {
+      buildingLayout_ = std::move(next);
+      requestedRevision_ = layoutRevision_;
+      bench_.jobChangedAt = bench_.changedAt;
+    }
   }
-  if(app.options.tileCheck>=0 && mesher_.Busy() && !mesher_.Previewing()) {
+  // A forecast uses the same worker threads as the builds and waits for them.
+  if (mesher_.PollForecast(density_.cost)) density_.measured = density_.cost.voxelSize == density_.wanted;
+  if (density_.wanted && (!density_.measured || density_.revision != layoutRevision_) && !dragging &&
+      layoutRevision_ == requestedRevision_ && !mesher_.Busy()) {
+    auto next = layout_;
+    next.params.voxelSize = density_.wanted;
+    density_.revision = layoutRevision_;
+    density_.measured = false;
+    mesher_.BeginForecast(next,app.scene.rockPaint);
+  }
+  // A finite capture can exhaust its frame count before async terrain is
+  // loaded. Only supervised comparisons wait, inside the existing watchdog.
+  if((app.options.tileCheck>=0 || app.options.offscreenSize.x) && mesher_.Busy() && !mesher_.Previewing()) {
     while(!mesher_.Poll()) SDL_Delay(1);
     ApplyBuild(app);
   }
   UpdateChecks(app);
   UpdateSkyVolume(app);
+  UpdatePlants(app);
+  rockClusters_.Update(app,mesher_,dragging);
   lap(kState);
 
   if (app.CurrentMode() != Mode::Edit) { scatterPaint_=-1; face_={}; CancelSculpt(); sculpt_.active=false; return; }
@@ -321,13 +353,6 @@ void CarverEditor::PaintTerrain(App& app)
   auto& io=ImGui::GetIO();
   auto& paint=app.scene.rockPaint;
   auto& g=paintGesture_;
-  if (app.LevelShortcuts() && ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
-    if (g.field && g.start<=paint.size()) paint.resize(g.start);
-    else painting=false;
-    g={};
-    app.clickConsumed=true;
-    return;
-  }
   if (g.field) app.clickConsumed=true;
   auto sdf=mesher_.LastSdf();
   if (!sdf || !app.CursorInView() || io.WantCaptureMouse || ImGui::IsMouseDown(1)) {
@@ -397,6 +422,11 @@ void CarverEditor::ApplyBuild(App& app)
   sculpt_.previewWanted=false;
   if (!mesher_.Error().empty()) {
     status_=mesher_.Error();
+    // Never a level without rock: with nothing to keep, show it coarser. The value in the level stays.
+    if (mesher_.OverLimits() && mesher_.Chunks().empty() && buildingLayout_.params.voxelSize < 8) {
+      coarser_=2*buildingLayout_.params.voxelSize;
+      requestedRevision_=0;
+    }
     SDL_Log("Carver kept the last good mesh. %s",status_.c_str());
     return;
   }
@@ -408,6 +438,7 @@ void CarverEditor::ApplyBuild(App& app)
   std::vector<const MeshData*> finals, raws;
   std::vector<ChunkKey> rawKeys;
   for (const ChunkKey& k : mesher_.Changed()) {
+    rockRevision_[k]=++rockBuilds_;
     for (auto* map : {&gpuChunks_, &gpuRaw_}) {
       auto old = map->find(k);
       if (old != map->end()) {
@@ -425,51 +456,20 @@ void CarverEditor::ApplyBuild(App& app)
     }
     rebuiltAt_[k] = t0;
   }
-  // Retain full-detail geometry for editing. A separate index suffix
-  // supplies the optional render-only LOD. Page packing remains available
-  // for ordinary chunks. Keep the extra indices out of shared pages so a
-  // surviving neighbour cannot retain an edited chunk's LOD allocation.
-  size_t used=0, ranges=0;
-  for (const auto& [key,m]:gpuChunks_) if (m.clusters) {
-    ranges+=m.clusters->size();
-    for (auto& r:*m.clusters) used+=r.Bytes();
+  // The clusters of a chunk are more indices behind its own.
+  std::vector<std::shared_ptr<RockLeaves>> leaves(finals.size());
+  std::vector<std::span<const uint32_t>> extra(finals.size());
+  for (size_t i=0;i<finals.size();++i) {
+    leaves[i]=mesher_.TakeLeaves(present[i]);
+    if (leaves[i]) extra[i]=leaves[i]->build.indices;
   }
-  std::vector<std::unique_ptr<MeshData>> expanded(finals.size());
-  std::vector<uint8_t> privateIndices(finals.size());
-  std::vector<std::shared_ptr<std::vector<ClusterRange>>> clusters(finals.size());
-  size_t scratch=0;
-  for(size_t i=0;i<finals.size() && ranges<ClusterLod::limit;++i) {
-    const auto& src=*finals[i];
-    ClusterLod lod;
-    const size_t copyBytes=src.vertices.size()*sizeof(Vertex)+src.indices.size()*4;
-    const bool room=app.renderer.driven.options.lod && scratch+copyBytes<=8*1024*1024;
-    lod.BuildRuns(src,room && used<ClusterLod::indexBudget ? ClusterLod::indexBudget-used : 0,
-                  mesher_.Chunks().at(present[i]).terrainSlots);
-    if(lod.ranges.empty() || ranges+lod.ranges.size()>ClusterLod::limit) continue;
-    ranges+=lod.ranges.size();
-    clusters[i]=std::make_shared<std::vector<ClusterRange>>(std::move(lod.ranges));
-    if(lod.extra.empty()) continue;
-    auto copy=std::make_unique<MeshData>();
-    copy->vertices=src.vertices;
-    copy->indices.reserve(src.indices.size()+lod.extra.size());
-    copy->indices=src.indices;
-    copy->indices.insert(copy->indices.end(),lod.extra.begin(),lod.extra.end());
-    scratch+=copyBytes;
-    for(const auto& r:*clusters[i]) used+=r.Bytes();
-    finals[i]=copy.get();
-    expanded[i]=std::move(copy);
-    privateIndices[i]=1;
-  }
-  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true,privateIndices);
+  std::vector<GpuMesh> meshes = app.gpu.CreateMeshes(finals,true,extra,{},true);
+  for (const auto& k:mesher_.Changed()) rockClusters_.Forget(k);
   for (size_t i=0;i<present.size();++i) {
     auto& m=meshes[i];
-    if(m.indexCount && clusters[i]) {
-      if(expanded[i]) {
-        const auto& original=mesher_.Chunks().at(present[i]).mesh;
-        m.indexCount=uint32_t(original.indices.size());
-        m.occluders.Build(original);
-      }
-      m.clusters=std::move(clusters[i]);
+    if (m.indexCount && leaves[i] && leaves[i]->build.set) {
+      m.clusters=leaves[i]->build.set;
+      rockClusters_.Take(present[i],std::move(*leaves[i]));
     }
     gpuChunks_[present[i]]=std::move(m);
   }
@@ -523,8 +523,6 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
         item.terrainFirst=it->first;
         item.terrainCount=it->count;
         item.terrainLod=it->lod;
-        if(it->lod && m.clusters && app.surfelPreview->preciseBounce)
-          ClusterLod::ValidateLighting(*m.clusters,app.surfelPreview,it->first,it->count);
       }
     }
     item.sealedView=sealedView;
@@ -550,6 +548,7 @@ void CarverEditor::AddDrawItems(App& app, std::vector<DrawItem>& items)
     const auto& chunk=mesher_.Chunks().at(k);
     draw(k,m,chunk.palette,it==paintRuns_.end()?chunk.terrainSlots:it->second,false);
   }
+  if (!raw && !tint) rockClusters_.Draw(app,sdf,sealedView,items);
   if (previewing) for (const auto& [k,c]:sculptPreview_)
     if (c.mesh.indexCount) draw(k,c.mesh,c.palette,c.runs,true);
   if (!raw) return;
@@ -602,15 +601,16 @@ void CarverEditor::AddStaticMeshes(App& app, std::vector<StaticMesh>& meshes, bo
 // Undo, save, shortcuts
 // ---------------------------------------------------------------------------
 // LiveEditor owns undo for the scene and layout together.
-void CarverEditor::ApplyLayout(const json& state)
+void CarverEditor::ApplyLayout(const json& state) { TakeLayout(state.get<Layout>()); }
+
+void CarverEditor::TakeLayout(Layout l)
 {
   CancelSculpt();
   worldIssues_.clear(); worldChecked_=false;
-  scatterPaint_=-1;
   face_={};
   pointGesture_={};
-  Layout l;
-  state.get_to(l);
+  paintGesture_={};
+  tangentDrag_={};
   layout_ = std::move(l);
   if (!SelectedChamber()) {
     chamber_ = 0;
@@ -630,8 +630,9 @@ void CarverEditor::ApplyLayout(const json& state)
 bool CarverEditor::SaveLevel(App& app, std::string& error)
 {
   const LevelFiles files{app.options.scenePath, app.options.carverPath};
-  if (!files.Save(app.scene, layout_, error)) return false;
-  savedState_ = json(layout_).dump();
+  if (!files.Save(app.scene, layout_, error)) return false;  // with the texts of its mountains
+  for (const auto& s : layout_.shapes)
+    if (const auto& r = s.terrain.relief; !r.plan.empty() && !LandStore::SaveLand(r, error)) return false;
   levelMessage_.clear();
   status_ = "Saved " + path_;
   return true;
@@ -722,6 +723,17 @@ Passage* CarverEditor::SelectedPassage()
   return nullptr;
 }
 
+void CarverEditor::SizeChamber(Chamber& c, float radius, float height)
+{
+  radius=std::max(radius,.5f);
+  height=std::max(height,.5f);
+  if (radius==c.radius && height==c.height) return;
+  const float across=c.footprint.empty()?radius/c.radius:1.f;
+  if (c.radius>0 && c.height>0 && !c.sculpt.Scale({across,height/c.height,across})) return;
+  c.radius=radius;
+  c.height=height;
+}
+
 // Details of the selected chamber.
 void CarverEditor::ChamberSection(App& app)
 {
@@ -735,9 +747,12 @@ void CarverEditor::ChamberSection(App& app)
   const Chamber& d = inspect::Defaults<Chamber>();
   inspect::Inspect("up", c->up, d.up);
   inspect::Inspect("yawDeg", c->yawDeg, d.yawDeg);
-  const auto oldRadius=c->radius,oldHeight=c->height;
-  inspect::Inspect("radius", c->radius, d.radius);
-  inspect::Inspect("height", c->height, d.height);
+  float radius=c->radius,height=c->height;
+  inspect::Inspect("radius", radius, d.radius);
+  inspect::Inspect("height", height, d.height);
+  SizeChamber(*c,radius,height);
+  EdgesRow("Edges");
+  RockSetRows();
   ShellSection(c->shell);
   ImGui::Checkbox(ui::Label("auto dome start"), &c->autoDomeStart);
   inspect::Reset(c->autoDomeStart, d.autoDomeStart);
@@ -746,15 +761,6 @@ void CarverEditor::ChamberSection(App& app)
     ImGui::TextDisabled("%.2f m (above the highest opening)", EffectiveDomeStart(layout_, *c));
   } else {
     inspect::Inspect("domeStart", c->domeStart, d.domeStart);
-  }
-  c->radius = std::max(c->radius, 0.5f);
-  c->height = std::max(c->height, 0.5f);
-  if (oldRadius>0 && oldHeight>0 && (oldRadius!=c->radius || oldHeight!=c->height)) {
-    const float horizontal=c->footprint.empty()?c->radius/oldRadius:1.f;
-    if (!c->sculpt.Scale({horizontal,c->height/oldHeight,horizontal})) {
-      c->height=oldHeight;
-      c->radius=oldRadius;
-    }
   }
   if (glm::length(c->up) < 1e-3f) c->up = glm::vec3(0, 1, 0);
   ImGui::TextDisabled("W move / E rotate | PageUp/Down raise/lower (Shift: fine)");
@@ -799,7 +805,8 @@ void CarverEditor::ChamberSection(App& app)
 void CarverEditor::StatsPanel(App& app)
 {
   debug_.hasHovered = false;
-  if (!ImGui::Begin("Cave Stats")) {
+  if (!app.view.caveStatsOpen) return;
+  if (!ui::BeginPanel("Cave Stats", &app.view.caveStatsOpen)) {
     ImGui::End();
     return;
   }
@@ -845,7 +852,7 @@ void CarverEditor::StatsPanel(App& app)
   const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;
   const auto& driven=app.renderer.driven;
   const bool frozen=app.view.mode==ViewMode::ClusterLod && driven.frozen;
-  const Frustum frustum = Frustum::FromViewProjection(frozen ? driven.frozenVP : app.ViewProjection());
+  const Frustum frustum = Frustum::FromViewProjection(frozen ? driven.culling.vp : app.ViewProjection());
   size_t inView = 0;
   for (const auto& [k, m] : gpuChunks_)
     if (frustum.Intersects(m.boundsMin, m.boundsMax)) ++inView;
@@ -1093,7 +1100,7 @@ CarverEditor::PickHit CarverEditor::PickAt(App& app, bool handlesOnly)
           !(ImGui::IsMouseClicked(0) && PickActor(app.scene,app.actorAssets,ro,rd,t,actorId,surfaces))) {
         const uint32_t element = sdf->ElementAt(ro + rd * std::max(t - 0.15f, 0.0f));
         const Shape* layer = layout_.FindShape(element);
-        if (element != 0 && (!layer || layer->Editable())) {
+        if (element != 0 && !(element & kOtherSide) && (!layer || layer->Editable())) {
           pick = Pick::Surface;
           id = element;
           index = -1;
@@ -1167,7 +1174,7 @@ void CarverEditor::ClickPick(App& app)
   if (hot && HasPoint()) return;
   const auto& io = ImGui::GetIO();
   if (io.KeyCtrl) return;  // level selection toggle
-  if (!io.KeyShift && PickPathPoint(app)) return;
+  if (!io.KeyShift && (PickPathPoint(app) || PickPassagePoint(app))) return;
   if (hot) return;
   if (io.KeyAlt) {
     if (SelectedPassage()) {

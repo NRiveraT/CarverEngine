@@ -35,8 +35,8 @@ struct ScatterRule {
 BOOST_DESCRIBE_STRUCT(ScatterRule,(),(enabled,model,modelId,material,center,radius,spacing,density,slope,altitude,scale,tint,seed,align,paintedOnly,pathMargin,distance,offset,stamps))
 
 struct ScatterData {
-  static constexpr size_t maxRules=8, maxStamps=64, maxCells=4096;
-  static constexpr size_t maxInstances=1024, maxRanges=2048, maxIndices=1500000;
+  static constexpr size_t maxRules=64, maxStamps=1024, maxCells=size_t(1)<<18;
+  static constexpr size_t maxInstances=16384, maxRanges=32768, maxIndices=6000000;
   std::vector<ScatterRule> rules;
   bool operator==(const ScatterData&) const = default;
 };

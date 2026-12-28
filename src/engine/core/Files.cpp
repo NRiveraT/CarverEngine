@@ -43,4 +43,13 @@ bool WriteFileAtomic(const std::string& path, const void* data, size_t size)
   return !ec;
 }
 
+bool WriteFileAtomic(const std::string& path, const std::string& text)
+{
+  if (auto old = ReadTextFile(path)) {
+    const bool same = *old == text || (std::erase(*old, '\r'), *old == text);
+    if (same) return true;
+  }
+  return WriteFileAtomic(path, text.data(), text.size());
+}
+
 }  // namespace cave

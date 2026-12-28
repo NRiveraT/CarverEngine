@@ -1,0 +1,9 @@
+k_eye exit 0
+C:/carver-scratch/wt/work/mountain/land/out/k_eye.png
+Carver build: 1486.5 ms (sdf 17525.4, extract 7326.0, simplify 11837.3 ms CPU), upload 364.5 ms, 1012/919 chunks, 2033736 -> 1255142 tris
+Carver checks: 0 issues (0 errors), 0 spaces, 0 ms (grid 0, components 0, issues 0, readouts 0), 0.00 M evaluations
+Average frame: 33.46 ms over 30 frames (no vsync); last frame: 177 draws, 425166 triangles, 674 culled
+Draws 177, triangles 425166, clusters 4096, GPU visibility 1, GPU light grid 0, GPU path ready
+Culling: objects 585 sent, 228 in view, 49 drawn. Clusters 3820, 626, 195. Triangles 1255154, 413148, 116294
+Process memory 669 MiB, peak 674 MiB, streamed textures 6 at 2048 px, 1 MiB
+Refined chunks 0, extra triangles 0, displaced shadow draws 0

@@ -5,6 +5,10 @@
 #include <engine/core/Files.h>
 #include <engine/Paths.h>
 #include <fstream>
+#include "Motion.h"
+#include "MoveLibrary.h"
+#include "States.h"
+#include <glm/gtx/quaternion.hpp>
 #include "Skinning.inl"
 #include "ImportModel.inl"
 
@@ -83,6 +87,12 @@ static void ExpandLegacyBrushes(Scene& scene, const json& data)
   scene.objects = std::move(objects);
 }
 
+void SettleWater(Scene& scene)
+{
+  scene.render.water.Settle();
+  for (const auto& body:scene.render.water.bodies) scene.nextId=std::max(scene.nextId,body.id+1);
+}
+
 bool LoadScene(const std::string& path, Scene& out, std::string* error)
 {
   auto text = ReadTextFile(path);
@@ -108,6 +118,7 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
     }
     j.get_to(s);
     ExpandLegacyBrushes(s, j);
+    for (auto& o : s.objects) KeepOldCut(o, CutScope::Buildings);
     for (const auto& o : s.objects) {
       if (o.profile.kind == ProfileKind::Primitive) continue;
       if (o.shape != PrimitiveShape::Box || o.brushType == BrushType::Standalone || !o.model.empty())
@@ -139,6 +150,7 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
     clouds.wind=glm::clamp(clouds.wind,-100.f,100.f);
     clouds.quality=std::clamp(clouds.quality,0,2);
     clouds.seed=std::clamp(clouds.seed,0,1000000);
+    SettleWater(s);  // new water takes the level's next number
     render.probeRays=std::clamp(render.probeRays,32,192);
     render.probeBounces=std::clamp(render.probeBounces,1,4);
     render.probeFireflyClamp=std::clamp(render.probeFireflyClamp,0.f,256.f);
@@ -156,7 +168,7 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
       modelio::Require(glm::all(glm::greaterThan(tr.scale,glm::vec3(0))),"Invalid probe dimensions");
     }
     modelio::Require(s.render.fogZones.size()<=FogZone::limit,"Local fog volume limit exceeded");
-    modelio::Require(s.models.size()<=64,"Level model limit exceeded");
+    modelio::Require(s.models.size()<=modelio::levelModels,"The level has more than 4096 models");
     size_t total=0;
     std::set<std::string> names;
     for (const auto& m:s.models) {
@@ -167,7 +179,7 @@ bool LoadScene(const std::string& path, Scene& out, std::string* error)
       std::error_code ec;
       auto size=modelio::ResidentBytes(modelio::Revision(m.revision),ec);
       if (!ec) {
-        modelio::Require(size<=modelio::projectLimit-total,"Model memory budget exceeded");
+        modelio::Require(size<=modelio::levelBytes-total,"The models of the level need more than 4 GB");
         total+=size;
       }
     }

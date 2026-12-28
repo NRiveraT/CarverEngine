@@ -112,6 +112,7 @@ Passage MakePassage(Layout& layout, const Chamber& a, const Chamber& b)
   Passage p;
   p.id = layout.NewId();
   p.name = a.name + " - " + b.name;
+  p.edges = a.edges;
   p.from = a.id;
   p.to = b.id;
   p.fromAttach = {AttachKind::Chamber, a.id, FacingS(a, b.pos), 0.0f};
@@ -318,6 +319,9 @@ bool LoadLayout(const std::string& path, Layout& out, std::string* error)
     j.get_to(l);
     MigrateLayout(l);  // files from before attach points
     if (j.value("version", 1) < 2) MigrateHoles(j, l);
+    for (auto& c:l.chambers) KeepOldCut(c,CutScope::Rock);
+    for (auto& p:l.passages) KeepOldCut(p,CutScope::Rock);
+    for (auto& s:l.shapes) KeepOldCut(s,CutScope::Rock);
     if (j.value("version",1)<4) {
       l.version=3;
       l.background=Background::Legacy;

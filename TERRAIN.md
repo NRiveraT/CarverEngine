@@ -22,7 +22,7 @@ Use **Lit > Geometry > Cluster LOD** with GPU camera culling and Carver cluster 
 | Amber | Independent leaf with no suitable parent |
 | Gray | Draw bypassed cluster selection |
 
-The guide counts commands before GPU rejection. Rejected commands draw no pixels. **Freeze culling camera** keeps the original frustum and distance decisions while you move. CPU occlusion and Hi-Z pause during freeze. Above 1920 by 1080, camera LOD still works and Hi-Z stays off. Leaving the view releases the freeze.
+The color list counts commands before GPU rejection. Rejected commands draw no pixels. The table above it shows what the GPU was sent, what it found in view and what it drew after the depth test, in objects, clusters and triangles. The GPU answers two frames late. **Freeze culling camera** keeps the original frustum, distance and depth decisions while you move, so everything hidden from that camera is missing when you look behind a wall. Leaving the view releases the freeze.
 
 Each eligible material range has leaves of at most 128 triangles. Sets of up to four leaves can share a simplified parent with locked boundary edges. The next level can group up to four of those parents. No hierarchy crosses a material range or a terrain chunk. Measured simplification error and a projected size threshold control the switch. Each child evaluates the same parent decision before frustum and depth rejection. Shadows draw only full-detail leaves. A missing parent leaves its children independent.
 
